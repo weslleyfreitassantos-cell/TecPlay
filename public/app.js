@@ -680,7 +680,18 @@ function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview'
 const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
 const contentNavigationSections = programmingNavigationSections.filter(([section]) => section !== 'playlists');
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
-function programmingSubnavMarkup() { const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection; return `<div id="programmingSubnav" class="nav-subnav" aria-label="Seções de programação">${programmingNavigationSections.map(([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${activeSection === section ? 'active' : ''}" data-view="playlists" data-playlist-section="${section}">${icon(sectionIcon)}<span>${sectionLabel}</span></button>`).join('')}</div>`; }
+function programmingSubnavMarkup() {
+  const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection;
+  const youtubeIndex = programmingNavigationSections.findIndex(([section]) => section === 'youtube');
+  const tiktokIndex = programmingNavigationSections.findIndex(([section]) => section === 'tiktok');
+  const renderSection = ([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${activeSection === section ? 'active' : ''}" data-view="playlists" data-playlist-section="${section}" ${section === 'youtube' ? `data-youtube-parent aria-expanded="${state.youtubeSubnavExpanded ? 'true' : 'false'}"` : ''}${section === 'tiktok' ? `data-tiktok-parent aria-expanded="${state.tiktokSubnavExpanded ? 'true' : 'false'}"` : ''}>${icon(sectionIcon)}<span>${sectionLabel}</span>${section === 'youtube' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.youtubeSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}${section === 'tiktok' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.tiktokSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}</button>`;
+  const youtubeChildren = `<div class="nav-subnav-children${state.youtubeSubnavExpanded ? '' : ' is-collapsed'}" data-youtube-children role="group" aria-label="Opções do YouTube" aria-hidden="${state.youtubeSubnavExpanded ? 'false' : 'true'}">${youtubeSubnavigationSections.map(([action, label, actionIcon]) => `<button class="nav-subnav-btn nav-subnav-child ${state.youtubeMode === action ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="youtube" data-youtube-child data-youtube-mode="${action}">${icon(actionIcon)}<span>${label}</span></button>`).join('')}</div>`;
+  const tiktokChildren = `<div class="nav-subnav-children${state.tiktokSubnavExpanded ? '' : ' is-collapsed'}" data-tiktok-children role="group" aria-label="Opções do TikTok" aria-hidden="${state.tiktokSubnavExpanded ? 'false' : 'true'}"><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'accounts' ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="tiktok" data-tiktok-child data-tiktok-mode="accounts">${icon('customers')}<span>Conta TikTok</span></button><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'playlists' ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="tiktok" data-tiktok-child data-tiktok-mode="playlists">${icon('playlists')}<span>Playlists públicas</span></button></div>`;
+  const beforeYouTube = programmingNavigationSections.slice(0, youtubeIndex).map(renderSection).join('');
+  const betweenYouTubeTikTok = programmingNavigationSections.slice(youtubeIndex + 1, tiktokIndex).map(renderSection).join('');
+  const afterTikTok = programmingNavigationSections.slice(tiktokIndex + 1).map(renderSection).join('');
+  return `<div id="programmingSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Seções de programação">${beforeYouTube}${renderSection(programmingNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(programmingNavigationSections[tiktokIndex])}${tiktokChildren}${afterTikTok}</div>`;
+}
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
   const tiktokIndex = contentNavigationSections.findIndex(([section]) => section === 'tiktok');
@@ -712,6 +723,34 @@ function syncContentsYoutubeSubnav() {
 
 function syncContentsTikTokSubnav() {
   const subnav = document.getElementById('contentsSubnav');
+  if (!subnav) return;
+  const expanded = Boolean(state.tiktokSubnavExpanded);
+  const parent = subnav.querySelector('[data-tiktok-parent]');
+  const children = subnav.querySelector('[data-tiktok-children]');
+  subnav.classList.toggle('nav-subnav-tiktok-expanded', expanded);
+  parent?.setAttribute('aria-expanded', String(expanded));
+  const chevron = parent?.querySelector('.nav-subnav-parent-chevron');
+  if (chevron) chevron.textContent = expanded ? '⌃' : '⌄';
+  children?.classList.toggle('is-collapsed', !expanded);
+  children?.setAttribute('aria-hidden', String(!expanded));
+  subnav.querySelectorAll('[data-tiktok-child]').forEach((button) => button.classList.toggle('active', button.dataset.tiktokMode === state.tiktokMode));
+}
+function syncProgrammingYoutubeSubnav() {
+  const subnav = document.getElementById('programmingSubnav');
+  if (!subnav) return;
+  const expanded = Boolean(state.youtubeSubnavExpanded);
+  const parent = subnav.querySelector('[data-youtube-parent]');
+  const children = subnav.querySelector('[data-youtube-children]');
+  subnav.classList.toggle('nav-subnav-youtube-expanded', expanded);
+  parent?.setAttribute('aria-expanded', String(expanded));
+  const chevron = parent?.querySelector('.nav-subnav-parent-chevron');
+  if (chevron) chevron.textContent = expanded ? '⌃' : '⌄';
+  children?.classList.toggle('is-collapsed', !expanded);
+  children?.setAttribute('aria-hidden', String(!expanded));
+  subnav.querySelectorAll('[data-youtube-child]').forEach((button) => button.classList.toggle('active', button.dataset.youtubeMode === state.youtubeMode));
+}
+function syncProgrammingTikTokSubnav() {
+  const subnav = document.getElementById('programmingSubnav');
   if (!subnav) return;
   const expanded = Boolean(state.tiktokSubnavExpanded);
   const parent = subnav.querySelector('[data-tiktok-parent]');
@@ -1120,6 +1159,13 @@ async function openProgrammingContentSource(source) {
   state.playlistLibrarySource = source;
   state.programmingExpanded = true;
   state.contentsExpanded = false;
+  if (source === 'youtube') {
+    state.youtubeSubnavExpanded = true;
+    state.tiktokSubnavExpanded = false;
+  } else if (source === 'tiktok') {
+    state.tiktokSubnavExpanded = true;
+    state.youtubeSubnavExpanded = false;
+  }
   await renderView();
   syncProgrammingScroll(source);
 }
@@ -1509,6 +1555,66 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
   if (!toggle || !state.contentsExpanded) return;
   event.preventDefault();
   event.stopImmediatePropagation();
+}, true);
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-playlist-section]');
+  const section = button?.dataset.playlistSection;
+  const isProgrammingSubnavButton = button && (button.dataset.youtubeParent !== undefined || button.dataset.tiktokParent !== undefined || button.dataset.youtubeChild !== undefined || button.dataset.tiktokChild !== undefined);
+  if (!button || !state.user || section === 'playlists' || section === 'external' || !programmingNavigationSections.some(([candidate]) => candidate === section) || !isProgrammingSubnavButton) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  const openProgrammingSource = () => {
+    state.programmingExpanded = true;
+    state.contentsExpanded = false;
+    state.playlistSection = section;
+    state.playlistLibrarySource = section;
+    state.view = 'playlists';
+    void openProgrammingContentSource(section);
+  };
+
+  if (button.dataset.youtubeParent !== undefined) {
+    const wasYouTube = state.view === 'playlists' && state.playlistSection === 'youtube';
+    const shouldExpand = !state.youtubeSubnavExpanded || !wasYouTube;
+    state.programmingExpanded = true;
+    state.contentsExpanded = false;
+    state.playlistSection = 'youtube';
+    state.playlistLibrarySource = 'youtube';
+    state.view = 'playlists';
+    state.youtubeSubnavExpanded = shouldExpand;
+    state.tiktokSubnavExpanded = false;
+    if (wasYouTube) syncProgrammingYoutubeSubnav();
+    else openProgrammingSource();
+    return;
+  }
+
+  if (button.dataset.tiktokParent !== undefined) {
+    const wasTikTok = state.view === 'playlists' && state.playlistSection === 'tiktok';
+    const shouldExpand = !state.tiktokSubnavExpanded || !wasTikTok;
+    state.programmingExpanded = true;
+    state.contentsExpanded = false;
+    state.playlistSection = 'tiktok';
+    state.playlistLibrarySource = 'tiktok';
+    state.view = 'playlists';
+    state.tiktokSubnavExpanded = shouldExpand;
+    state.youtubeSubnavExpanded = false;
+    if (wasTikTok) syncProgrammingTikTokSubnav();
+    else openProgrammingSource();
+    return;
+  }
+
+  state.programmingExpanded = true;
+  state.contentsExpanded = false;
+  state.playlistSection = section;
+  state.playlistLibrarySource = section;
+  state.view = 'playlists';
+  state.youtubeSubnavExpanded = button.dataset.youtubeChild !== undefined;
+  state.tiktokSubnavExpanded = button.dataset.tiktokChild !== undefined;
+  if (button.dataset.youtubeChild !== undefined) {
+    state.youtubeMode = youtubeSubnavigationSections.some(([action]) => action === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
+  }
+  if (button.dataset.tiktokChild !== undefined) state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+  openProgrammingSource();
 }, true);
 document.getElementById('mainNav').addEventListener('click', (event) => {
   const button = event.target.closest('[data-content-section]');

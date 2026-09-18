@@ -256,7 +256,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v109/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v112/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -290,7 +290,7 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
   assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v78/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v109/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v112/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -392,6 +392,18 @@ test('YouTube usa seis opções-filhas no menu lateral e abre o painel escolhido
   assert.match(appSource, /function syncContentsYoutubeSubnav\(\)/);
   assert.match(appSource, /function techPlayYouTubeBodyMarkup\(/);
   assert.match(appSource, /moduleKey === 'youtube' \? techPlayYouTubeBodyMarkup/);
+});
+
+test('Programação também expõe os filhos de YouTube e TikTok', () => {
+  assert.match(appSource, /function programmingSubnavMarkup\(\) \{/);
+  assert.match(appSource, /data-playlist-section="youtube" data-youtube-child/);
+  assert.match(appSource, /data-playlist-section="tiktok" data-tiktok-child/);
+  assert.match(appSource, /function syncProgrammingYoutubeSubnav\(\)/);
+  assert.match(appSource, /function syncProgrammingTikTokSubnav\(\)/);
+  assert.match(appSource, /const openProgrammingSource = \(\) =>/);
+  assert.match(appSource, /if \(button\.dataset\.youtubeParent !== undefined\)/);
+  assert.match(appSource, /if \(button\.dataset\.tiktokParent !== undefined\)/);
+  assert.match(appSource, /state\.playlistLibrarySource = section/);
 });
 
 test('YouTube não repete ações rápidas no cabeçalho quando usa o menu lateral', () => {
