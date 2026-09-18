@@ -52,10 +52,12 @@ function createTecRedesClient(options = {}) {
     return `${baseUrl}/api/drive/public/${encodeURIComponent(publicToken)}/rss.xml`;
   }
 
-  async function fetchPublicMedia(publicToken, fileId, headers = {}) {
+  async function fetchPublicMedia(publicToken, fileId, headers = {}, signal) {
+    const timeoutSignal = AbortSignal.timeout(30000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     return fetchImpl(publicMediaUrl(publicToken, fileId), {
       headers,
-      signal: AbortSignal.timeout(30000)
+      signal: requestSignal
     });
   }
 

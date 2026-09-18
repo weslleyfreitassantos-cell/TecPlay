@@ -259,9 +259,10 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
-  assert.match(serverSource, /const \{ pipeline \} = require\('node:stream\/promises'\)/);
-  assert.match(serverSource, /await pipeline\(Readable\.fromWeb\(remote\.body\), res\)/);
-  assert.doesNotMatch(serverSource, /return Readable\.fromWeb\(remote\.body\)\.pipe\(res\)/);
+  assert.match(serverSource, /const reader = remote\.body\.getReader\(\)/);
+  assert.match(serverSource, /await reader\.read\(\)/);
+  assert.match(serverSource, /reader\.cancel\(\)\.catch/);
+  assert.doesNotMatch(serverSource, /Readable\.fromWeb\(remote\.body\)/);
 });
 
 test('Google Drive mantém pastas abertas ao atualizar e confirma cópia no botão', () => {

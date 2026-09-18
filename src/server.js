@@ -9,8 +9,6 @@ const os = require('node:os');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
-const { Readable } = require('node:stream');
-const { pipeline } = require('node:stream/promises');
 const { promisify } = require('node:util');
 const multer = require('multer');
 const sharp = require('sharp');
@@ -843,15 +841,41 @@ async function createApp(options = {}) {
       if (value) res.set(header, value);
     }
     if (req.method === 'HEAD' || !remote.body) return res.end();
+    const reader = remote.body.getReader();
+    let responseClosed = false;
+    const onResponseClose = () => {
+      responseClosed = true;
+      void reader.cancel().catch(() => {});
+    };
+    res.once('close', onResponseClose);
     try {
-      await pipeline(Readable.fromWeb(remote.body), res);
+      while (!responseClosed && !res.destroyed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value?.byteLength || responseClosed || res.destroyed) continue;
+        if (!res.write(Buffer.from(value))) {
+          await new Promise((resolve) => {
+            const resume = () => {
+              res.off('drain', resume);
+              res.off('close', resume);
+              resolve();
+            };
+            res.once('drain', resume);
+            res.once('close', resume);
+          });
+        }
+      }
+      if (!responseClosed && !res.destroyed && !res.writableEnded) res.end();
     } catch (error) {
       // Uma aba pode cancelar uma prévia ou o Tec Redes pode atingir o timeout.
       // O erro deve encerrar somente esta resposta, nunca derrubar o servidor.
-      if (!['AbortError', 'TimeoutError'].includes(error?.name) && !['ECONNRESET', 'ERR_STREAM_PREMATURE_CLOSE'].includes(error?.code)) {
+      if (!responseClosed && !res.destroyed && !['AbortError', 'TimeoutError'].includes(error?.name)) {
         console.warn('[TechPlay][Drive media]', error?.message || error);
       }
       if (!res.destroyed) res.destroy();
+    } finally {
+      res.off('close', onResponseClose);
+      try { await reader.cancel(); } catch (_) { /* o remoto já pode ter encerrado o stream */ }
     }
     return undefined;
   }
