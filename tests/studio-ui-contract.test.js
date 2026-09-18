@@ -255,7 +255,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v101/);
+  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v102/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -288,7 +288,7 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
   assert.match(indexSource, /styles\.css\?v=20260918-tiktok-sidebar-v74/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v101/);
+  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v102/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -360,7 +360,7 @@ test('TikTok usa filhos no menu lateral e mantém o painel principal limpo', () 
   assert.match(appSource, /tiktokSubnavExpanded: false/);
   assert.match(appSource, /data-tiktok-parent/);
   assert.match(appSource, /data-tiktok-child/);
-  assert.match(appSource, /Cadastrar conta no TikTok/);
+  assert.match(appSource, /Conta TikTok/);
   assert.match(appSource, /Playlists públicas/);
   assert.match(appSource, /const activeMode = context \? 'accounts' : \(state\.tiktokMode === 'playlists' \? 'playlists' : 'accounts'\)/);
   assert.match(appSource, /if \(button\.dataset\.tiktokParent !== undefined\)/);
