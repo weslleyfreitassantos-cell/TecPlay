@@ -3062,6 +3062,7 @@ function techPlayReferenceActionButton(moduleKey, action, label, iconName) {
   return `<button class="btn btn-ghost icon-btn techplay-reference-action" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-action="techplay-reference-open" data-module-key="${escapeHtml(moduleKey)}" data-reference-action="${escapeHtml(action)}">${icon(iconName)}</button>`;
 }
 function techPlayReferenceQuickActions(moduleKey) {
+  if (moduleKey === 'youtube') return '';
   return `<div class="techplay-reference-quick-actions" role="group" aria-label="Acessos rápidos de ${escapeHtml(techPlayModuleUi(moduleKey)?.label || moduleKey)}">${(TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).map(([action, label, iconName]) => techPlayReferenceActionButton(moduleKey, action, label, iconName)).join('')}</div>`;
 }
 function techPlayReferenceTypeForAction(moduleKey, action) {
