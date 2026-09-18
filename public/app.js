@@ -1,0 +1,3652 @@
+const TAB_SESSION_STORAGE_KEY = 'tecplay-tab-id';
+function readTabId() {
+  try {
+    let value = sessionStorage.getItem(TAB_SESSION_STORAGE_KEY);
+    if (!value || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
+      value = globalThis.crypto?.randomUUID?.() || `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      sessionStorage.setItem(TAB_SESSION_STORAGE_KEY, value);
+    }
+    return value;
+  } catch (_) { return `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+}
+const TAB_ID = readTabId();
+function tabRequestHeaders(headers = {}) { return { ...headers, 'X-TecPlay-Tab': TAB_ID }; }
+function tabUrl(url) { if (!url || !url.startsWith('/')) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
+const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
+function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
+function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const THEME_STORAGE_KEY = 'tecplay-theme';
+function readThemePreference() { try { return localStorage.getItem(THEME_STORAGE_KEY); } catch (_) { return null; } }
+function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
+const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
+const LANGUAGE_TRANSLATIONS = {
+  en: {
+    'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Continuar com Apple': 'Continue with Apple', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
+    'Tema claro': 'Light theme', 'Tema escuro': 'Dark theme', 'Mudar para tema claro': 'Switch to light theme', 'Mudar para tema escuro': 'Switch to dark theme',
+    'Visão Geral': 'Overview', 'Controle de licenças e dispositivos': 'License and device control', 'Clientes': 'Customers', 'Empresas e administradores': 'Companies and administrators',
+    'Empresas vinculadas': 'Linked companies', 'Organizações do seu escopo': 'Organizations in your scope', 'Licenças': 'Licenses', 'Direitos individuais de uso': 'Individual usage rights',
+    'Terminais': 'Terminals', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminals, devices and connectivity', 'Playlists': 'Playlists', 'Arquivos': 'Files', 'Biblioteca de arquivos': 'File library', 'Pastas': 'Folders', 'Nova pasta': 'New folder', 'Adicionar à playlist': 'Add to playlist', 'Nenhum arquivo enviado ainda.': 'No files uploaded yet.', 'Todos os arquivos': 'All files', 'Selecione a playlist': 'Select a playlist',
+    'Conteúdo e programação dos terminais': 'Terminal content and scheduling', 'Ativações': 'Activations', 'Solicitações temporárias': 'Temporary requests',
+    'Auditoria': 'Audit', 'Histórico de ações administrativas': 'Administrative action history', 'Personalização': 'Personalization', 'Personalize a identidade visual do Studio.': 'Customize the Studio visual identity.', 'Relatórios': 'Reports', 'Exibições de conteúdo': 'Content playback', 'Reproduções': 'Plays', 'Conteúdo': 'Content', 'Primeira exibição': 'First played', 'Última exibição': 'Last played', 'Gerar relatório': 'Generate report',
+    'Clientes cadastrados': 'Registered customers', 'Cliente': 'Customer', 'Status': 'Status', 'Utilizadas': 'Used', 'Disponíveis': 'Available', 'Ações': 'Actions',
+    'Novo cliente': 'New customer', 'Ver': 'View', 'Editar': 'Edit', 'Aplicativo / White Label': 'App / White Label', 'Suspender': 'Suspend', 'Reativar': 'Reactivate',
+    'Adicionar licenças': 'Add licenses', 'Registro de licenças': 'License registry', 'Todos os clientes': 'All customers', 'Pesquisar': 'Search',
+    'Licença, terminal ou cliente': 'License, terminal or customer', 'Pesquisar licença, terminal ou cliente': 'Search license, terminal or customer',
+    'Controle por cliente': 'Control by customer', 'Licenças do seu cliente': 'Your customer licenses', 'Tipo': 'Type', 'Terminal': 'Terminal',
+    'Validade': 'Validity', 'Proprietário': 'Owner', 'Alocada para': 'Allocated to', 'Detalhes': 'Details', 'Nenhuma licença': 'No licenses',
+    'As licenças aparecerão aqui.': 'Licenses will appear here.', 'Nenhuma licença encontrada para essa busca.': 'No license found for this search.',
+    'Hardware e estado atual dos dispositivos': 'Hardware and current device status', 'Dispositivos vinculados': 'Linked devices', 'Dispositivo': 'Device',
+    'Conexão': 'Connection', 'Playlist': 'Playlist', 'Localização': 'Location', 'Nenhum terminal cadastrado': 'No terminals registered',
+    'Ative um player pelo fluxo de ativação.': 'Activate a player through the activation flow.', 'Nenhuma playlist': 'No playlist', 'Sem localização': 'No location',
+    'Selecionar playlist': 'Select playlist', 'Substituir': 'Replace', 'Desativar': 'Deactivate', 'Nenhuma playlist criada ainda.': 'No playlist created yet.',
+    'Crie uma playlist para começar a programar os terminais.': 'Create a playlist to start scheduling terminals.', 'Nome': 'Name', 'Itens': 'Items',
+    'Duração aproximada': 'Approximate duration', 'Terminais associados': 'Associated terminals', 'Atualizada em': 'Updated at', 'Nova playlist': 'New playlist',
+    'Criar playlist': 'Create playlist', 'Duplicar': 'Duplicate', 'Excluir': 'Delete', 'Salvar playlist': 'Save playlist', 'Biblioteca': 'Library',
+    'Adicionar mídia': 'Add media', 'Itens da playlist': 'Playlist items', 'Salvar playlist': 'Save playlist', 'Arraste imagens ou vídeos aqui': 'Drag images or videos here',
+    'Módulos': 'Modules', 'Permissões': 'Permissions', 'Usuários': 'Users', 'Resumo': 'Summary', 'Terminais': 'Terminals',
+    'Eventos': 'Events', 'Todas as ações': 'All actions', 'Inserções': 'Insertions', 'Alterações': 'Updates', 'Exclusões e recolhimentos': 'Deletions and reclaim',
+    'Suspensões e desativações': 'Suspensions and deactivations', 'Ativações e reativações': 'Activations and reactivations', 'Usuários e acessos': 'Users and access',
+    'Mídia e playlists': 'Media and playlists', 'Personalização e builds': 'Personalization and builds', 'Filtrar por cliente': 'Filter by customer',
+    'Cancelar': 'Cancel', 'Aplicar': 'Apply', 'Fechar': 'Close', 'Confirmar': 'Confirm', 'Salvar': 'Save', 'Salvar configurações': 'Save settings',
+    'Gerar APK': 'Generate APK', 'Restaurar identidade padrão Tec Play': 'Restore default Tec Play identity', 'Logo da marca': 'Brand logo',
+    'Envie uma logo e escolha como ela será usada no aplicativo.': 'Upload a logo and choose how it will be used in the app.',
+    'Identidade do aplicativo': 'App identity', 'configuração por organização': 'organization configuration', 'Nome do aplicativo': 'App name',
+    'Cor principal': 'Primary color', 'Cor de fundo': 'Background color', 'Gerados automaticamente': 'Automatically generated',
+    'Preview do aplicativo': 'App preview', 'Histórico de builds': 'Build history', 'Download APK': 'Download APK',
+    'Ativo': 'Active', 'Disponível': 'Available', 'Suspenso': 'Suspended', 'Autorizado': 'Authorized', 'Pendente': 'Pending', 'Revogado': 'Revoked',
+    'Expirado': 'Expired', 'Inativo': 'Inactive', 'Offline': 'Offline', 'Online': 'Online', 'Nunca': 'Never', 'Sem prazo': 'No expiration',
+    'Carregando...': 'Loading...', 'Nenhum cliente cadastrado': 'No customers registered', 'Crie o primeiro cliente para começar.': 'Create the first customer to get started.',
+    'Não foi possível carregar esta tela.': 'This screen could not be loaded.', 'Nenhum terminal com localização cadastrada.': 'No terminal with a registered location.', 'Defina a localização em Terminais para exibir o equipamento no mapa.': 'Set the location in Terminals to display the device on the map.',
+    'Idioma': 'Language', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'TENANT ADMIN', 'Super administrador': 'Super administrator', 'Administrador': 'Administrator'
+  },
+  es: {
+    'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Continuar com Apple': 'Continuar con Apple', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
+    'Tema claro': 'Tema claro', 'Tema escuro': 'Tema oscuro', 'Mudar para tema claro': 'Cambiar a tema claro', 'Mudar para tema escuro': 'Cambiar a tema oscuro',
+    'Visão Geral': 'Resumen', 'Controle de licenças e dispositivos': 'Control de licencias y dispositivos', 'Clientes': 'Clientes', 'Empresas e administradores': 'Empresas y administradores',
+    'Empresas vinculadas': 'Empresas vinculadas', 'Organizações do seu escopo': 'Organizaciones de su alcance', 'Licenças': 'Licencias', 'Direitos individuais de uso': 'Derechos individuales de uso',
+    'Terminais': 'Terminales', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminales, dispositivos y conectividad', 'Playlists': 'Playlists',
+    'Conteúdo e programação dos terminais': 'Contenido y programación de terminales', 'Ativações': 'Activaciones', 'Solicitações temporárias': 'Solicitudes temporales',
+    'Auditoria': 'Auditoría', 'Histórico de ações administrativas': 'Historial de acciones administrativas', 'Personalização': 'Personalización', 'Personalize a identidade visual do Studio.': 'Personaliza la identidad visual del Studio.', 'Relatórios': 'Informes', 'Exibições de conteúdo': 'Reproducciones de contenido', 'Reproduções': 'Reproducciones', 'Conteúdo': 'Contenido', 'Primeira exibição': 'Primera reproducción', 'Última exibição': 'Última reproducción', 'Gerar relatório': 'Generar informe',
+    'Clientes cadastrados': 'Clientes registrados', 'Cliente': 'Cliente', 'Status': 'Estado', 'Utilizadas': 'Utilizadas', 'Disponíveis': 'Disponibles', 'Ações': 'Acciones',
+    'Novo cliente': 'Nuevo cliente', 'Ver': 'Ver', 'Editar': 'Editar', 'Aplicativo / White Label': 'Aplicación / White Label', 'Suspender': 'Suspender', 'Reativar': 'Reactivar',
+    'Adicionar licenças': 'Añadir licencias', 'Registro de licenças': 'Registro de licencias', 'Todos os clientes': 'Todos los clientes', 'Pesquisar': 'Buscar',
+    'Licença, terminal ou cliente': 'Licencia, terminal o cliente', 'Pesquisar licença, terminal ou cliente': 'Buscar licencia, terminal o cliente',
+    'Controle por cliente': 'Control por cliente', 'Licenças do seu cliente': 'Licencias de su cliente', 'Tipo': 'Tipo', 'Terminal': 'Terminal',
+    'Validade': 'Validez', 'Proprietário': 'Propietario', 'Alocada para': 'Asignada a', 'Detalhes': 'Detalles', 'Nenhuma licença': 'Ninguna licencia',
+    'As licenças aparecerão aqui.': 'Las licencias aparecerán aquí.', 'Nenhuma licença encontrada para essa busca.': 'No se encontraron licencias para esta búsqueda.',
+    'Hardware e estado atual dos dispositivos': 'Hardware y estado actual de los dispositivos', 'Dispositivos vinculados': 'Dispositivos vinculados', 'Dispositivo': 'Dispositivo',
+    'Conexão': 'Conexión', 'Playlist': 'Playlist', 'Localização': 'Ubicación', 'Nenhum terminal cadastrado': 'No hay terminales registrados',
+    'Ative um player pelo fluxo de ativação.': 'Activa un player mediante el flujo de activación.', 'Nenhuma playlist': 'Ninguna playlist', 'Sem localização': 'Sin ubicación',
+    'Selecionar playlist': 'Seleccionar playlist', 'Substituir': 'Reemplazar', 'Desativar': 'Desactivar', 'Nenhuma playlist criada ainda.': 'Aún no hay playlists creadas.',
+    'Crie uma playlist para começar a programar os terminais.': 'Crea una playlist para comenzar a programar los terminales.', 'Nome': 'Nombre', 'Itens': 'Elementos',
+    'Duração aproximada': 'Duración aproximada', 'Terminais associados': 'Terminales asociados', 'Atualizada em': 'Actualizada el', 'Nova playlist': 'Nueva playlist',
+    'Criar playlist': 'Crear playlist', 'Duplicar': 'Duplicar', 'Excluir': 'Eliminar', 'Salvar playlist': 'Guardar playlist', 'Biblioteca': 'Biblioteca',
+    'Adicionar mídia': 'Añadir contenido', 'Itens da playlist': 'Elementos de la playlist', 'Arraste imagens ou vídeos aqui': 'Arrastra imágenes o vídeos aquí',
+    'Módulos': 'Módulos', 'Permissões': 'Permisos', 'Usuários': 'Usuarios', 'Resumo': 'Resumen', 'Eventos': 'Eventos', 'Todas as ações': 'Todas las acciones',
+    'Inserções': 'Inserciones', 'Alterações': 'Cambios', 'Exclusões e recolhimentos': 'Eliminaciones y retiros', 'Suspensões e desativações': 'Suspensiones y desactivaciones',
+    'Ativações e reativações': 'Activaciones y reactivaciones', 'Usuários e acessos': 'Usuarios y accesos', 'Mídia e playlists': 'Contenido y playlists',
+    'Personalização e builds': 'Personalización y builds', 'Filtrar por cliente': 'Filtrar por cliente', 'Cancelar': 'Cancelar', 'Aplicar': 'Aplicar',
+    'Fechar': 'Cerrar', 'Confirmar': 'Confirmar', 'Salvar': 'Guardar', 'Salvar configurações': 'Guardar configuración', 'Gerar APK': 'Generar APK',
+    'Restaurar identidade padrão Tec Play': 'Restaurar identidad predeterminada de Tec Play', 'Logo da marca': 'Logo de la marca',
+    'Identidade do aplicativo': 'Identidad de la aplicación', 'configuração por organização': 'configuración por organización', 'Nome do aplicativo': 'Nombre de la aplicación',
+    'Cor principal': 'Color principal', 'Cor de fundo': 'Color de fondo', 'Gerados automaticamente': 'Generados automáticamente', 'Preview do aplicativo': 'Vista previa de la aplicación',
+    'Histórico de builds': 'Historial de builds', 'Download APK': 'Descargar APK', 'Ativo': 'Activo', 'Disponível': 'Disponible', 'Suspenso': 'Suspendido',
+    'Autorizado': 'Autorizado', 'Pendente': 'Pendiente', 'Revogado': 'Revocado', 'Expirado': 'Expirado', 'Inativo': 'Inactivo', 'Offline': 'Sin conexión',
+    'Online': 'En línea', 'Nunca': 'Nunca', 'Sem prazo': 'Sin vencimiento', 'Carregando...': 'Cargando...', 'Nenhum cliente cadastrado': 'No hay clientes registrados',
+    'Crie o primeiro cliente para começar.': 'Crea el primer cliente para comenzar.', 'Não foi possível carregar esta tela.': 'No se pudo cargar esta pantalla.',
+    'Nenhum terminal com localização cadastrada.': 'No hay terminales con ubicación registrada.', 'Defina a localização em Terminais para exibir o equipamento no mapa.': 'Define la ubicación en Terminales para mostrar el equipo en el mapa.', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'ADMINISTRADOR'
+  }
+};
+LANGUAGE_TRANSLATIONS.en['Programação'] = 'Programming';
+LANGUAGE_TRANSLATIONS.es['Programação'] = 'Programación';
+LANGUAGE_TRANSLATIONS.en['Perfil'] = 'Role';
+LANGUAGE_TRANSLATIONS.es['Perfil'] = 'Perfil';
+LANGUAGE_TRANSLATIONS.en['Administrador'] = 'Administrator';
+LANGUAGE_TRANSLATIONS.es['Administrador'] = 'Administrador';
+LANGUAGE_TRANSLATIONS.en['Visualizador'] = 'Viewer';
+LANGUAGE_TRANSLATIONS.es['Visualizador'] = 'Visualizador';
+LANGUAGE_TRANSLATIONS.en['Notícias'] = 'News';
+LANGUAGE_TRANSLATIONS.es['Notícias'] = 'Noticias';
+LANGUAGE_TRANSLATIONS.en['Previsão do tempo'] = 'Weather forecast';
+LANGUAGE_TRANSLATIONS.es['Previsão do tempo'] = 'Pronóstico del tiempo';
+LANGUAGE_TRANSLATIONS.en['Música'] = 'Music';
+LANGUAGE_TRANSLATIONS.es['Música'] = 'Música';
+LANGUAGE_TRANSLATIONS.en['Voos'] = 'Flights';
+LANGUAGE_TRANSLATIONS.es['Voos'] = 'Vuelos';
+LANGUAGE_TRANSLATIONS.en['Campeonatos'] = 'Championships';
+LANGUAGE_TRANSLATIONS.es['Campeonatos'] = 'Campeonatos';
+LANGUAGE_TRANSLATIONS.en['Hora certa'] = 'Exact time';
+LANGUAGE_TRANSLATIONS.es['Hora certa'] = 'Hora exacta';
+LANGUAGE_TRANSLATIONS.en['Configure os campeonatos que serão exibidos nos terminais.'] = 'Configure the championships shown on the terminals.';
+LANGUAGE_TRANSLATIONS.es['Configure os campeonatos que serão exibidos nos terminais.'] = 'Configura los campeonatos que se mostrarán en los terminales.';
+LANGUAGE_TRANSLATIONS.en['Configure a hora certa que será exibida nos terminais.'] = 'Configure the exact time shown on the terminals.';
+LANGUAGE_TRANSLATIONS.es['Configure a hora certa que será exibida nos terminais.'] = 'Configura la hora exacta que se mostrará en los terminales.';
+LANGUAGE_TRANSLATIONS.en['Configure as chegadas e partidas aéreas dos terminais.'] = 'Configure the arrivals and departures shown on the terminals.';
+LANGUAGE_TRANSLATIONS.es['Configure as chegadas e partidas aéreas dos terminais.'] = 'Configura las llegadas y salidas que se mostrarán en los terminales.';
+LANGUAGE_TRANSLATIONS.en['Movimentação aérea'] = 'Flight activity';
+LANGUAGE_TRANSLATIONS.es['Movimentação aérea'] = 'Movimiento aéreo';
+LANGUAGE_TRANSLATIONS.en['Chegadas'] = 'Arrivals';
+LANGUAGE_TRANSLATIONS.es['Chegadas'] = 'Llegadas';
+LANGUAGE_TRANSLATIONS.en['Partidas'] = 'Departures';
+LANGUAGE_TRANSLATIONS.es['Partidas'] = 'Salidas';
+LANGUAGE_TRANSLATIONS.en['Chegadas aéreas'] = 'Air arrivals';
+LANGUAGE_TRANSLATIONS.es['Chegadas aéreas'] = 'Llegadas aéreas';
+LANGUAGE_TRANSLATIONS.en['Partidas aéreas'] = 'Air departures';
+LANGUAGE_TRANSLATIONS.es['Partidas aéreas'] = 'Salidas aéreas';
+LANGUAGE_TRANSLATIONS.en['Chegadas e partidas aéreas'] = 'Air arrivals and departures';
+LANGUAGE_TRANSLATIONS.es['Chegadas e partidas aéreas'] = 'Llegadas y salidas aéreas';
+LANGUAGE_TRANSLATIONS.en['Voos previstos para pousar'] = 'Flights scheduled to land';
+LANGUAGE_TRANSLATIONS.es['Voos previstos para pousar'] = 'Vuelos previstos para aterrizar';
+LANGUAGE_TRANSLATIONS.en['Voos previstos para decolar'] = 'Flights scheduled to depart';
+LANGUAGE_TRANSLATIONS.es['Voos previstos para decolar'] = 'Vuelos previstos para despegar';
+LANGUAGE_TRANSLATIONS.en['Nenhuma chegada configurada'] = 'No arrivals configured';
+LANGUAGE_TRANSLATIONS.es['Nenhuma chegada configurada'] = 'No hay llegadas configuradas';
+LANGUAGE_TRANSLATIONS.en['Nenhuma partida configurada'] = 'No departures configured';
+LANGUAGE_TRANSLATIONS.es['Nenhuma partida configurada'] = 'No hay salidas configuradas';
+LANGUAGE_TRANSLATIONS.en['Selecione um aeroporto para acompanhar os voos.'] = 'Select an airport to track flights.';
+LANGUAGE_TRANSLATIONS.es['Selecione um aeroporto para acompanhar os voos.'] = 'Selecciona un aeropuerto para seguir los vuelos.';
+LANGUAGE_TRANSLATIONS.en['Prévia do conteúdo'] = 'Content preview';
+LANGUAGE_TRANSLATIONS.es['Prévia do conteúdo'] = 'Vista previa del contenido';
+LANGUAGE_TRANSLATIONS.en['Print do conteúdo'] = 'Content snapshot';
+LANGUAGE_TRANSLATIONS.es['Print do conteúdo'] = 'Captura del contenido';
+LANGUAGE_TRANSLATIONS.en['IP do equipamento'] = 'Device IP';
+LANGUAGE_TRANSLATIONS.es['IP do equipamento'] = 'IP del dispositivo';
+LANGUAGE_TRANSLATIONS.en['Hardware, prévia de conteúdo e conectividade dos dispositivos'] = 'Hardware, content preview and device connectivity';
+LANGUAGE_TRANSLATIONS.es['Hardware, prévia de conteúdo e conectividade dos dispositivos'] = 'Hardware, vista previa del contenido y conectividad de los dispositivos';
+LANGUAGE_TRANSLATIONS.en['Ícones grandes'] = 'Large icons';
+LANGUAGE_TRANSLATIONS.en['Ícones pequenos'] = 'Small icons';
+LANGUAGE_TRANSLATIONS.en['Lista'] = 'List';
+LANGUAGE_TRANSLATIONS.en['Resolução'] = 'Resolution';
+LANGUAGE_TRANSLATIONS.en['Formato'] = 'Format';
+LANGUAGE_TRANSLATIONS.en['Arraste arquivos para uma pasta'] = 'Drag files onto a folder';
+LANGUAGE_TRANSLATIONS.en['Empresa'] = 'Company';
+LANGUAGE_TRANSLATIONS.en['Arquivo do relatório'] = 'Report file';
+LANGUAGE_TRANSLATIONS.en['Selecione uma empresa primeiro'] = 'Select a company first';
+LANGUAGE_TRANSLATIONS.en['Nenhum arquivo disponível'] = 'No file available';
+LANGUAGE_TRANSLATIONS.en['Todos os arquivos'] = 'All files';
+LANGUAGE_TRANSLATIONS.en['PDF'] = 'PDF';
+LANGUAGE_TRANSLATIONS.en['Imagem'] = 'Image';
+LANGUAGE_TRANSLATIONS.en['Baixar relatório'] = 'Download report';
+LANGUAGE_TRANSLATIONS.en['Gerar PDF'] = 'Generate PDF';
+LANGUAGE_TRANSLATIONS.en['Gerar imagem'] = 'Generate image';
+LANGUAGE_TRANSLATIONS.en['Gerar'] = 'Generate';
+LANGUAGE_TRANSLATIONS.es['Ícones grandes'] = 'Iconos grandes';
+LANGUAGE_TRANSLATIONS.es['Ícones pequenos'] = 'Iconos pequeños';
+LANGUAGE_TRANSLATIONS.es['Lista'] = 'Lista';
+LANGUAGE_TRANSLATIONS.es['Resolução'] = 'Resolución';
+LANGUAGE_TRANSLATIONS.es['Formato'] = 'Formato';
+LANGUAGE_TRANSLATIONS.es['Arraste arquivos para uma pasta'] = 'Arrastra archivos a una carpeta';
+LANGUAGE_TRANSLATIONS.es['Empresa'] = 'Empresa';
+LANGUAGE_TRANSLATIONS.es['Arquivo do relatório'] = 'Archivo del informe';
+LANGUAGE_TRANSLATIONS.es['Selecione uma empresa primeiro'] = 'Selecciona una empresa primero';
+LANGUAGE_TRANSLATIONS.es['Nenhum arquivo disponível'] = 'No hay archivos disponibles';
+LANGUAGE_TRANSLATIONS.es['Todos os arquivos'] = 'Todos los archivos';
+LANGUAGE_TRANSLATIONS.es['Imagem'] = 'Imagen';
+LANGUAGE_TRANSLATIONS.es['Baixar relatório'] = 'Descargar informe';
+LANGUAGE_TRANSLATIONS.es['Gerar PDF'] = 'Generar PDF';
+LANGUAGE_TRANSLATIONS.es['Gerar imagem'] = 'Generar imagen';
+LANGUAGE_TRANSLATIONS.es['Gerar'] = 'Generar';
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Clientes ativos': 'Active customers', 'Licenças contratadas': 'Purchased licenses', 'Licenças utilizadas': 'Used licenses', 'Terminais online': 'Online terminals', 'Analytics consolidado de digital signage': 'Consolidated digital signage analytics', 'Operação atual': 'Current operation', 'dados reais do ambiente': 'Live environment data', 'Licenças por cliente': 'Licenses by customer', 'Sem localização': 'No location', 'Localização inicial do mapa': 'Initial map location', 'Sua localização': 'Your location', 'Localização aproximada deste navegador': 'Approximate browser location',
+  'Empresa': 'Company', 'Em uso': 'In use', 'Suspensas': 'Suspended', 'Expiradas': 'Expired', 'Dispositivos autorizados': 'Authorized devices', 'Terminais ativos': 'Active terminals', 'Abrir': 'Open', 'Copiar': 'Copy', 'Duração aproximada': 'Approximate duration', 'Terminais associados': 'Associated terminals', 'Atualizada em': 'Updated at', 'Nenhuma playlist criada ainda.': 'No playlists created yet.', 'Crie uma playlist para começar a programar os terminais.': 'Create a playlist to start scheduling terminals.', 'Arquivos disponíveis para esta organização': 'Files available for this organization', 'Arraste arquivos para esta biblioteca ou para uma pasta': 'Drag files into this library or a folder', 'Modo de visualização': 'View mode', 'Adicionar': 'Add', 'Excluir arquivo': 'Delete file', 'Ampliar imagem': 'Enlarge image', 'Pré-visualizar vídeo': 'Preview video', 'Miniatura do vídeo': 'Video thumbnail', 'IMAGE': 'IMAGE', 'VIDEO': 'VIDEO', 'Arquivo': 'File', 'Resolução': 'Resolution', 'Format': 'Format',
+  'Reproduções': 'Plays', 'Conteúdos': 'Content', 'Players': 'Players', 'Exibições de conteúdo nos players': 'Content playback on players', 'Horários e quantidade de vezes que cada conteúdo foi exibido': 'Times and number of times each item was shown', 'Contagem consolidada no período': 'Consolidated count for the period', 'Nenhuma reprodução registrada no período.': 'No playback recorded for this period.', 'Horários das exibições': 'Playback times', 'Últimas passagens registradas': 'Latest recorded plays', 'O player ainda não informou nenhuma exibição.': 'The player has not reported any playback yet.', 'De': 'From', 'Até': 'To', 'Formato': 'Format', 'Código': 'Code', 'Criada em': 'Created at', 'Expira em': 'Expires at', 'Aguardando cliente': 'Awaiting customer', 'código válido por 15 minutos': 'code valid for 15 minutes', 'Solicitações recentes': 'Recent requests', 'Ativar Player': 'Activate Player', 'Ative um player pelo fluxo de ativação.': 'Activate a player through the activation flow.', 'Todas as licenças deste cliente já estão em uso.': 'All licenses for this customer are already in use.',
+  'Background da tela de login': 'Login screen background', 'Escolha a composição exibida antes da autenticação.': 'Choose the composition shown before authentication.', 'Cor sólida': 'Solid color', 'Imagem + degradê': 'Image + gradient', 'Tipo de fundo': 'Background type', 'Cor do fundo do login': 'Login background color', 'Imagem de fundo': 'Background image', 'Trocar imagem': 'Change image', 'Escolher imagem': 'Choose image', 'Imagem salva; escolha outra para substituir.': 'Image saved; choose another to replace it.', 'Nenhuma imagem selecionada.': 'No image selected.', 'Imagens grandes são ajustadas automaticamente sem distorção.': 'Large images are resized automatically without distortion.', 'Cor do degradê': 'Gradient color', 'Direção': 'Direction', 'Esquerda → direita': 'Left → right', 'Direita → esquerda': 'Right → left', 'Cima → baixo': 'Top → bottom', 'Baixo → cima': 'Bottom → top', 'Diagonal ↘': 'Diagonal ↘', 'Diagonal ↙': 'Diagonal ↙', 'Vertical': 'Vertical', 'Vertical invertido': 'Inverted vertical', 'Intensidade:': 'Intensity:', 'Cor do sistema interno': 'Internal system color', 'Usada nos botões, seleções e destaques internos do Studio.': 'Used in Studio buttons, selections and highlights.', 'Sem alterações não salvas.': 'No unsaved changes.', 'Alterações não salvas': 'Unsaved changes', 'Clique no mapa para marcar o ponto real do terminal ou ajuste as coordenadas abaixo.': 'Click the map to mark the terminal location or adjust the coordinates below.', 'Clique no mapa em uma próxima etapa ou informe as coordenadas reais do terminal.': 'Click the map in a later step or enter the terminal coordinates.', 'Nome/local': 'Name/location', 'Salvar localização': 'Save location',
+  'Logo da tela de login': 'Login screen logo', 'Imagem exibida na tela de acesso ao sistema.': 'Image shown on the system access screen.', 'Logo interna do sistema': 'Internal system logo', 'Imagem exibida dentro do Studio, incluindo a identidade da barra lateral.': 'Image shown inside the Studio, including the sidebar identity.', 'Processada': 'Processed', 'Transparência preservada': 'Transparency preserved', 'Original': 'Original', 'Padrão Tec Play': 'Tec Play default', 'Tela de login': 'Login screen', 'Menu lateral': 'Sidebar', 'Usando a identidade padrão do Tec Play.': 'Using the default Tec Play identity.', 'Imagem processada disponível; a original continua preservada.': 'Processed image available; the original remains preserved.', 'Imagem original preservada.': 'Original image preserved.', 'Salvar logo': 'Save logo', 'Preparando imagem...': 'Preparing image...', 'Não foi possível preparar esta imagem.': 'Could not prepare this image.', 'O Tec Play detectou um fundo uniforme. Você pode visualizar a remoção e aplicar somente se o recorte estiver correto.': 'Tec Play detected a uniform background. You can preview the removal and apply it only if the crop is correct.', 'O Tec Play detectou um fundo uniforme e pode removê-lo automaticamente.': 'Tec Play detected a uniform background and can remove it automatically.', 'Logo atual processada. Você pode trocá-la a qualquer momento.': 'Current logo processed. You can replace it at any time.', 'PNG, JPG ou WEBP · alta resolução recomendada · fundo transparente recomendado.': 'PNG, JPG or WEBP · high resolution recommended · transparent background recommended.', 'Revisão de transparência': 'Transparency review', 'Compare antes de aplicar a remoção de fundo.': 'Compare before applying background removal.', 'Fundo removido': 'Background removed', 'candidato transparente': 'transparent candidate', 'Usar fundo removido': 'Use background-removed version', 'Manter original': 'Keep original', 'Gerados automaticamente': 'Automatically generated', 'Usado no launcher e na lista de aplicativos.': 'Used in the launcher and app list.', 'Imagem exibida no launcher da Android TV · 320 × 180 px · 16:9.': 'Image shown in the Android TV launcher · 320 × 180 px · 16:9.', 'Exibida enquanto o aplicativo está iniciando.': 'Shown while the app is starting.', 'Visualização compacta dos formatos usados no Android.': 'Compact preview of the formats used on Android.', 'Gera uma nova versão release assinada com a identidade configurada acima.': 'Generates a new signed release with the identity configured above.', 'Versões do aplicativo': 'App versions', 'Cada tentativa legítima permanece registrada.': 'Every legitimate attempt remains recorded.', 'Criando versão…': 'Creating version…', 'Versão já gerada': 'Version already generated', 'Gerar versão do aplicativo': 'Generate app version', 'Esta versão já foi gerada.': 'This version has already been generated.', 'Salve as alterações antes de gerar uma nova versão.': 'Save changes before generating a new version.', 'Tentar novamente': 'Try again', 'Excluir tentativa': 'Delete attempt', 'Falha ao gerar o APK.': 'Failed to generate APK.',
+  'Nome do cliente': 'Customer name', 'Nome do administrador (opcional)': 'Administrator name (optional)', 'E-mail do administrador (opcional)': 'Administrator email (optional)', 'Senha inicial': 'Initial password', 'mínimo 8 caracteres': 'minimum 8 characters', 'Nome do administrador': 'Administrator name', 'E-mail do administrador': 'Administrator email', 'Nova senha (opcional)': 'New password (optional)', 'Deixe em branco para manter a atual': 'Leave blank to keep the current one', 'A senha só é alterada se você preencher este campo.': 'The password changes only if you fill in this field.', 'Salvar alterações': 'Save changes', 'Quantidade': 'Quantity', 'Data inicial (opcional)': 'Start date (optional)', 'Validade final (opcional)': 'End date (optional)', 'Motivo': 'Reason', 'Observação': 'Note', 'Detalhes': 'Details', 'Pagamento em atraso': 'Payment overdue', 'Administrativo': 'Administrative', 'Contrato encerrado': 'Contract ended', 'Outro': 'Other', 'Nome da pasta': 'Folder name', 'Campanhas de verão': 'Summer campaigns', 'Crie uma playlist antes de adicionar arquivos.': 'Create a playlist before adding files.', 'Selecione uma empresa para criar a pasta.': 'Select a company to create the folder.', 'Selecione uma empresa para excluir o arquivo.': 'Select a company to delete the file.', 'Selecione uma empresa para enviar o arquivo.': 'Select a company to upload the file.', 'Selecione uma empresa antes de enviar arquivos.': 'Select a company before uploading files.', 'Arquivos enviados para a pasta.': 'Files uploaded to the folder.', 'Arquivos enviados para a biblioteca.': 'Files uploaded to the library.', 'Arquivo excluído.': 'File deleted.', 'Pasta criada.': 'Folder created.', 'Arquivo associado automaticamente à playlist.': 'File automatically associated with the playlist.', 'O arquivo já estava na playlist.': 'The file was already in the playlist.', 'Arquivo adicionado à playlist.': 'File added to the playlist.', 'Arquivo adicionado à playlist da empresa selecionada.': 'File added to the selected company playlist.', 'Playlist salva.': 'Playlist saved.', 'Playlist duplicada.': 'Playlist duplicated.', 'Playlist excluída.': 'Playlist deleted.', 'Modo de reprodução:': 'Playback mode:', 'Loop': 'Loop', 'Aleatório': 'Random', 'Copiar arquivo': 'Copy file', 'Excluir da playlist': 'Remove from playlist', 'Mover para cima': 'Move up', 'Mover para baixo': 'Move down', 'Duração da imagem (segundos)': 'Image duration (seconds)', 'Duração natural do vídeo': 'Natural video duration', 'Adicione imagens ou vídeos à playlist.': 'Add images or videos to the playlist.', 'Arquivos disponíveis para esta organização': 'Files available for this organization', 'Adicionar à playlist': 'Add to playlist',
+  'Selecionar empresa': 'Select company', 'Empresa de destino': 'Destination company', 'Playlist de destino': 'Destination playlist', 'Nenhuma organização disponível.': 'No organization available.', 'Nenhuma mídia enviada ainda.': 'No media uploaded yet.', 'Arraste arquivos do computador para esta área.': 'Drag files from your computer to this area.', 'Arraste arquivos para esta biblioteca ou para uma pasta': 'Drag files into this library or a folder', 'Caminho de mídia inválido.': 'Invalid media path.', 'O arquivo e a pasta precisam pertencer à mesma empresa.': 'The file and folder must belong to the same company.',
+  'Habilitar todos': 'Enable all', 'Desabilitar todos': 'Disable all', 'Novo usuário': 'New user', 'Criar': 'Create', 'Editar usuário': 'Edit user', 'Role': 'Role', 'Ativado': 'Enabled', 'Desativado': 'Disabled', 'Usuário criado.': 'User created.', 'Usuário atualizado.': 'User updated.', 'Alterações salvas.': 'Changes saved.', 'Alocar licenças': 'Allocate licenses', 'Recolher licenças': 'Reclaim licenses', 'Suspender selecionadas': 'Suspend selected', 'Reativar selecionadas': 'Reactivate selected', 'Definir validade': 'Set validity', 'Selecione ao menos uma licença.': 'Select at least one license.', 'A ação concluída.': 'Action completed.', 'Ação concluída.': 'Action completed.', 'Nenhuma licença disponível para alocação.': 'No license available for allocation.', 'Licenças alocadas.': 'Licenses allocated.', 'Validade atualizada.': 'Validity updated.', 'A ação impactará': 'The action will affect', 'Confirmar?': 'Confirm?', 'Terminal desativado.': 'Terminal deactivated.', 'Dispositivo substituído; licença e terminal preservados.': 'Device replaced; license and terminal preserved.', 'Player ativado com sucesso.': 'Player activated successfully.', 'Cliente criado.': 'Customer created.', 'Cliente atualizado.': 'Customer updated.', 'Cliente suspenso.': 'Customer suspended.', 'Cliente reativado.': 'Customer reactivated.', 'Licenças adicionadas.': 'Licenses added.', 'Licença suspensa.': 'License suspended.', 'Licença reativada.': 'License reactivated.', 'Configurações salvas.': 'Settings saved.', 'Padrão Tec Play restaurado.': 'Tec Play default restored.', 'Asset derivado atualizado.': 'Derived asset updated.', 'Análise de fundo concluída.': 'Background analysis completed.', 'Versão com fundo removido aplicada.': 'Background-removed version applied.', 'Asset enviado.': 'Asset uploaded.', 'Build colocado na fila.': 'Build queued.', 'Não foi possível remover o fundo automaticamente.': 'Could not remove the background automatically.', 'Não foi possível carregar esta tela.': 'This screen could not be loaded.', 'Falha ao preparar a imagem.': 'Failed to prepare the image.', 'Falha ao salvar a imagem de fundo.': 'Failed to save the background image.', 'Falha ao enviar a logo.': 'Failed to upload the logo.', 'Falha ao salvar a logo.': 'Failed to save the logo.', 'Falha ao preparar o preview.': 'Failed to prepare the preview.', 'Falha no upload': 'Upload failed', 'Crie uma playlist para começar a programar os terminais.': 'Create a playlist to start scheduling terminals.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Clientes ativos': 'Clientes activos', 'Licenças contratadas': 'Licencias contratadas', 'Licenças utilizadas': 'Licencias utilizadas', 'Terminais online': 'Terminales en línea', 'Analytics consolidado de digital signage': 'Analítica consolidada de señalización digital', 'Operação atual': 'Operación actual', 'dados reais do ambiente': 'Datos reales del entorno', 'Licenças por cliente': 'Licencias por cliente', 'Sem localização': 'Sin ubicación', 'Localização inicial do mapa': 'Ubicación inicial del mapa', 'Sua localização': 'Tu ubicación', 'Localização aproximada deste navegador': 'Ubicación aproximada de este navegador', 'Empresa': 'Empresa', 'Em uso': 'En uso', 'Suspensas': 'Suspendidas', 'Expiradas': 'Expiradas', 'Dispositivos autorizados': 'Dispositivos autorizados', 'Terminais ativos': 'Terminales activos', 'Abrir': 'Abrir', 'Copiar': 'Copiar', 'Duração aproximada': 'Duración aproximada', 'Terminais associados': 'Terminales asociados', 'Atualizada em': 'Actualizada el', 'Nenhuma playlist criada ainda.': 'Aún no hay playlists creadas.', 'Crie uma playlist para começar a programar os terminais.': 'Crea una playlist para comenzar a programar los terminales.', 'Arquivos disponíveis para esta organização': 'Archivos disponibles para esta organización', 'Arraste arquivos para esta biblioteca ou para uma pasta': 'Arrastra archivos a esta biblioteca o a una carpeta', 'Modo de visualização': 'Modo de visualización', 'Adicionar': 'Añadir', 'Excluir arquivo': 'Eliminar archivo', 'Ampliar imagem': 'Ampliar imagen', 'Pré-visualizar vídeo': 'Previsualizar vídeo', 'Miniatura do vídeo': 'Miniatura del vídeo', 'IMAGE': 'IMAGEN', 'VIDEO': 'VÍDEO', 'Arquivo': 'Archivo', 'Reproduções': 'Reproducciones', 'Conteúdos': 'Contenidos', 'Exibições de conteúdo nos players': 'Reproducciones de contenido en los players', 'Horários e quantidade de vezes que cada conteúdo foi exibido': 'Horarios y cantidad de veces que se mostró cada contenido', 'Contagem consolidada no período': 'Conteo consolidado del período', 'Nenhuma reprodução registrada no período.': 'No hay reproducciones registradas en el período.', 'Horários das exibições': 'Horarios de las reproducciones', 'Últimas passagens registradas': 'Últimas reproducciones registradas', 'O player ainda não informou nenhuma exibição.': 'El player aún no ha informado ninguna reproducción.', 'De': 'Desde', 'Até': 'Hasta', 'Formato': 'Formato', 'Código': 'Código', 'Criada em': 'Creada el', 'Expira em': 'Expira el', 'Aguardando cliente': 'Esperando al cliente', 'código válido por 15 minutos': 'código válido durante 15 minutos', 'Solicitações recentes': 'Solicitudes recientes', 'Ativar Player': 'Activar Player', 'Todas as licenças deste cliente já estão em uso.': 'Todas las licencias de este cliente ya están en uso.', 'Background da tela de login': 'Fondo de la pantalla de inicio de sesión', 'Escolha a composição exibida antes da autenticação.': 'Elige la composición mostrada antes de la autenticación.', 'Cor sólida': 'Color sólido', 'Imagem + degradê': 'Imagen + degradado', 'Tipo de fundo': 'Tipo de fondo', 'Cor do fundo do login': 'Color de fondo del inicio de sesión', 'Imagem de fundo': 'Imagen de fondo', 'Trocar imagem': 'Cambiar imagen', 'Escolher imagem': 'Elegir imagen', 'Imagem salva; escolha outra para substituir.': 'Imagen guardada; elige otra para reemplazarla.', 'Nenhuma imagem selecionada.': 'Ninguna imagen seleccionada.', 'Imagens grandes são ajustadas automaticamente sem distorção.': 'Las imágenes grandes se ajustan automáticamente sin distorsión.', 'Cor do degradê': 'Color del degradado', 'Direção': 'Dirección', 'Esquerda → direita': 'Izquierda → derecha', 'Direita → esquerda': 'Derecha → izquierda', 'Cima → baixo': 'Arriba → abajo', 'Baixo → cima': 'Abajo → arriba', 'Intensidade:': 'Intensidad:', 'Cor do sistema interno': 'Color del sistema interno', 'Sem alterações não salvas.': 'No hay cambios sin guardar.', 'Alterações não salvas': 'Cambios sin guardar', 'Nome do cliente': 'Nombre del cliente', 'Nome do administrador (opcional)': 'Nombre del administrador (opcional)', 'E-mail do administrador (opcional)': 'Correo del administrador (opcional)', 'Senha inicial': 'Contraseña inicial', 'mínimo 8 caracteres': 'mínimo 8 caracteres', 'Nome do administrador': 'Nombre del administrador', 'E-mail do administrador': 'Correo del administrador', 'Nova senha (opcional)': 'Nueva contraseña (opcional)', 'Deixe em branco para manter a atual': 'Déjalo en blanco para mantener la actual', 'Salvar alterações': 'Guardar cambios', 'Quantidade': 'Cantidad', 'Data inicial (opcional)': 'Fecha inicial (opcional)', 'Validade final (opcional)': 'Fecha final (opcional)', 'Motivo': 'Motivo', 'Observação': 'Observación', 'Adicionar à playlist': 'Añadir a la playlist', 'Selecionar empresa': 'Seleccionar empresa', 'Empresa de destino': 'Empresa de destino', 'Playlist de destino': 'Playlist de destino', 'Nenhuma organização disponível.': 'Ninguna organización disponible.', 'Nenhuma mídia enviada ainda.': 'Aún no hay contenido subido.', 'Arraste arquivos do computador para esta área.': 'Arrastra archivos desde tu ordenador a esta área.', 'Habilitar todos': 'Habilitar todos', 'Desabilitar todos': 'Deshabilitar todos', 'Novo usuário': 'Nuevo usuario', 'Criar': 'Crear', 'Editar usuário': 'Editar usuario', 'Usuário criado.': 'Usuario creado.', 'Usuário atualizado.': 'Usuario actualizado.', 'Alterações salvas.': 'Cambios guardados.', 'Alocar licenças': 'Asignar licencias', 'Recolher licenças': 'Retirar licencias', 'Suspender selecionadas': 'Suspender seleccionadas', 'Reativar selecionadas': 'Reactivar seleccionadas', 'Definir validade': 'Definir validez', 'Selecione ao menos uma licença.': 'Selecciona al menos una licencia.', 'Ação concluída.': 'Acción completada.', 'Nenhuma licença disponível para alocação.': 'No hay licencias disponibles para asignar.', 'Licenças alocadas.': 'Licencias asignadas.', 'Validade atualizada.': 'Validez actualizada.', 'Terminal desativado.': 'Terminal desactivado.', 'Dispositivo substituído; licença e terminal preservados.': 'Dispositivo reemplazado; licencia y terminal conservados.', 'Player ativado com sucesso.': 'Player activado correctamente.', 'Cliente criado.': 'Cliente creado.', 'Cliente atualizado.': 'Cliente actualizado.', 'Cliente suspenso.': 'Cliente suspendido.', 'Cliente reativado.': 'Cliente reactivado.', 'Licenças adicionadas.': 'Licencias añadidas.', 'Licença suspensa.': 'Licencia suspendida.', 'Licença reativada.': 'Licencia reactivada.', 'Configurações salvas.': 'Configuración guardada.', 'Padrão Tec Play restaurado.': 'Predeterminado de Tec Play restaurado.', 'Asset derivado atualizado.': 'Asset derivado actualizado.', 'Análise de fundo concluída.': 'Análisis del fondo completado.', 'Versão com fundo removido aplicada.': 'Versión con fondo eliminado aplicada.', 'Asset enviado.': 'Asset enviado.', 'Build colocado na fila.': 'Build añadido a la cola.', 'Não foi possível remover o fundo automaticamente.': 'No se pudo eliminar el fondo automáticamente.', 'Falha ao preparar a imagem.': 'No se pudo preparar la imagen.', 'Falha ao salvar a imagem de fundo.': 'No se pudo guardar la imagen de fondo.', 'Falha ao enviar a logo.': 'No se pudo enviar el logo.', 'Falha ao salvar a logo.': 'No se pudo guardar el logo.', 'Falha ao preparar o preview.': 'No se pudo preparar la vista previa.', 'Crie uma playlist para começar a programar os terminais.': 'Crea una playlist para comenzar a programar los terminales.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Contratadas': 'Purchased', 'Biblioteca central de imagens e vídeos': 'Central image and video library', 'Conteúdo informativo para os terminais': 'Informational content for the terminals', 'Informações meteorológicas para os terminais': 'Weather information for the terminals', 'Conteúdo do YouTube para os terminais': 'YouTube content for the terminals', 'Arquivos do Google Drive para os terminais': 'Google Drive files for the terminals', 'Conteúdo musical para os terminais': 'Music content for the terminals', 'Conteúdo do TikTok para os terminais': 'TikTok content for the terminals', 'Analytics e operação de digital signage': 'Digital signage analytics and operations', 'Seções de programação': 'Programming sections', 'Carregando mapa': 'Loading map', 'Mapa interativo indisponível no momento. Informe latitude e longitude manualmente.': 'Interactive map is currently unavailable. Enter latitude and longitude manually.', 'Não foi possível carregar o mapa. Informe latitude e longitude manualmente.': 'Could not load the map. Enter latitude and longitude manually.', 'Sem registros.': 'No records.', 'Nenhuma ação registrada para este filtro.': 'No actions recorded for this filter.', 'Nenhuma ativação recente': 'No recent activations', 'As solicitações de novos dispositivos aparecerão aqui.': 'Requests for new devices will appear here.', 'Nenhuma empresa vinculada.': 'No linked companies.', 'Nenhum terminal no escopo desta organização.': 'No terminals in this organization scope.', 'Nenhum build gerado.': 'No builds generated.', 'Nenhuma versão gerada.': 'No versions generated.', 'Arraste para uma pasta': 'Drag onto a folder', 'Arraste arquivos para esta biblioteca ou para uma pasta': 'Drag files into this library or a folder', 'Empresas e acesso administrativo': 'Companies and administrative access', 'Empresas e acesso': 'Companies and access', 'Nova empresa vinculada': 'New linked company', 'Criar empresa': 'Create company', 'Criar cliente': 'Create customer', 'Editar cliente': 'Edit customer', 'Licença': 'License', 'Licença criada': 'License created', 'Licença alocada': 'License allocated', 'Licença recolhida': 'License reclaimed', 'Localização atualizada': 'Location updated', 'Dispositivo ativado': 'Device activated', 'Playlist criada': 'Playlist created', 'Playlist atualizada': 'Playlist updated', 'Playlist atribuída ao terminal': 'Playlist assigned to terminal', 'Playlist removida do terminal': 'Playlist removed from terminal', 'Módulo habilitado': 'Module enabled', 'Módulo desabilitado': 'Module disabled', 'Permissão alterada': 'Permission changed', 'Personalização atualizada': 'Personalization updated', 'Personalização restaurada': 'Personalization restored', 'Asset de marca enviado': 'Brand asset uploaded', 'Fundo da logo removido': 'Logo background removed', 'Logo original restaurada': 'Original logo restored', 'Asset derivado gerado': 'Derived asset generated', 'APK colocado na fila': 'APK queued', 'APK baixado': 'APK downloaded', 'Build excluído': 'Build deleted', 'Validade atualizada em massa': 'Validity updated in bulk', 'Licenças reativadas em massa': 'Licenses reactivated in bulk', 'Licenças suspensas em massa': 'Licenses suspended in bulk', 'Relatório de reproduções': 'Playback report', 'RELATÓRIO DE REPRODUÇÕES': 'PLAYBACK REPORT', 'RESUMO POR CONTEÚDO': 'SUMMARY BY CONTENT', 'HORÁRIOS DAS EXIBIÇÕES': 'PLAYBACK TIMES', 'Período': 'Period', 'reproduções': 'plays', 'player': 'player', 'versões': 'versions', 'N arquivos': 'N files', 'N usuários': 'N users', 'N terminais': 'N terminals', 'N versões': 'N versions', 'Analisando logo…': 'Analyzing logo…', 'Carregando White Label…': 'Loading White Label…', 'Prévia padrão Tec Play': 'Tec Play default preview', 'Logo do login': 'Login logo', 'Personalizações avançadas': 'Advanced customizations', 'Use apenas se quiser substituir algum dos itens gerados automaticamente.': 'Use only if you want to replace one of the automatically generated items.', 'Cada personalização é independente. Para voltar um item ao automático, use “Usar gerado automaticamente” no card correspondente.': 'Each customization is independent. To return an item to automatic, use “Use automatically generated” on its card.', 'Identidade exibida enquanto o aplicativo está iniciando.': 'Identity shown while the app is starting.', 'Saída automática: 320 × 180 px (16:9). Se você enviar somente a logo, o Tec Play cria este banner automaticamente.': 'Automatic output: 320 × 180 px (16:9). If you upload only the logo, Tec Play creates this banner automatically.', 'Personalizado: formato quadrado, 512 × 512 px ou superior recomendado.': 'Custom: square format, 512 × 512 px or larger recommended.', 'Informe o código exibido no novo dispositivo. O terminal e a licença atuais serão mantidos; o dispositivo anterior será revogado.': 'Enter the code shown on the new device. The current terminal and license will be kept; the previous device will be revoked.', 'Os players deste cliente deixarão de ser autorizados no próximo heartbeat.': 'This customer’s players will no longer be authorized at the next heartbeat.', 'Confirmar ativação': 'Confirm activation', 'Definir localização': 'Set location', 'Não foi possível identificar a organização do terminal.': 'Could not identify the terminal organization.', 'A senha só é alterada se você preencher este campo.': 'The password changes only if you fill in this field.', 'Duração em segundos': 'Duration in seconds', 'Fundo transparente': 'Transparent background', 'Fundo removido automaticamente': 'Background removed automatically', 'Remover fundo': 'Remove background', 'Remover fundo automaticamente': 'Remove background automatically', 'Usar original': 'Use original', 'Manter original': 'Keep original', 'Trocar logo': 'Change logo', 'Enviar logo': 'Upload logo', 'Escolher imagem': 'Choose image', 'Trocar imagem': 'Change image'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Contratadas': 'Contratadas', 'Biblioteca central de imagens e vídeos': 'Biblioteca central de imágenes y vídeos', 'Conteúdo informativo para os terminais': 'Contenido informativo para los terminales', 'Informações meteorológicas para os terminais': 'Información meteorológica para los terminales', 'Conteúdo do YouTube para os terminais': 'Contenido de YouTube para los terminales', 'Arquivos do Google Drive para os terminais': 'Archivos de Google Drive para los terminales', 'Conteúdo musical para os terminais': 'Contenido musical para los terminales', 'Conteúdo do TikTok para os terminais': 'Contenido de TikTok para los terminales', 'Analytics e operação de digital signage': 'Analítica y operación de señalización digital', 'Seções de programação': 'Secciones de programación', 'Carregando mapa': 'Cargando mapa', 'Mapa interativo indisponível no momento. Informe latitude e longitude manualmente.': 'El mapa interactivo no está disponible. Introduce latitud y longitud manualmente.', 'Não foi possível carregar o mapa. Informe latitude e longitude manualmente.': 'No se pudo cargar el mapa. Introduce latitud y longitud manualmente.', 'Sem registros.': 'Sin registros.', 'Nenhuma ação registrada para este filtro.': 'No hay acciones registradas para este filtro.', 'Nenhuma ativação recente': 'No hay activaciones recientes', 'As solicitações de novos dispositivos aparecerão aqui.': 'Las solicitudes de nuevos dispositivos aparecerán aquí.', 'Nenhuma empresa vinculada.': 'No hay empresas vinculadas.', 'Nenhum terminal no escopo desta organização.': 'No hay terminales en el alcance de esta organización.', 'Nenhum build gerado.': 'No hay builds generados.', 'Nenhuma versão gerada.': 'No hay versiones generadas.', 'Arraste para uma pasta': 'Arrastra a una carpeta', 'Arraste arquivos para esta biblioteca ou para uma pasta': 'Arrastra archivos a esta biblioteca o a una carpeta', 'Empresas e acesso administrativo': 'Empresas y acceso administrativo', 'Empresas e acesso': 'Empresas y acceso', 'Nova empresa vinculada': 'Nueva empresa vinculada', 'Criar empresa': 'Crear empresa', 'Criar cliente': 'Crear cliente', 'Editar cliente': 'Editar cliente', 'Licença': 'Licencia', 'Licença criada': 'Licencia creada', 'Licença alocada': 'Licencia asignada', 'Licença recolhida': 'Licencia retirada', 'Localização atualizada': 'Ubicación actualizada', 'Dispositivo ativado': 'Dispositivo activado', 'Playlist criada': 'Playlist creada', 'Playlist atualizada': 'Playlist actualizada', 'Playlist atribuída ao terminal': 'Playlist asignada al terminal', 'Playlist removida do terminal': 'Playlist retirada del terminal', 'Módulo habilitado': 'Módulo habilitado', 'Módulo desabilitado': 'Módulo deshabilitado', 'Permissão alterada': 'Permiso cambiado', 'Personalização atualizada': 'Personalización actualizada', 'Personalização restaurada': 'Personalización restaurada', 'Asset de marca enviado': 'Asset de marca enviado', 'Fundo da logo removido': 'Fondo del logo eliminado', 'Logo original restaurada': 'Logo original restaurado', 'Asset derivado gerado': 'Asset derivado generado', 'APK colocado na fila': 'APK añadido a la cola', 'APK baixado': 'APK descargado', 'Build excluído': 'Build eliminado', 'Validade atualizada em massa': 'Validez actualizada en masa', 'Licenças reativadas em massa': 'Licencias reactivadas en masa', 'Licenças suspensas em massa': 'Licencias suspendidas en masa', 'Relatório de reproduções': 'Informe de reproducciones', 'RELATÓRIO DE REPRODUÇÕES': 'INFORME DE REPRODUCCIONES', 'RESUMO POR CONTEÚDO': 'RESUMEN POR CONTENIDO', 'HORÁRIOS DAS EXIBIÇÕES': 'HORARIOS DE LAS REPRODUCCIONES', 'Período': 'Período', 'reproduções': 'reproducciones', 'player': 'player', 'versões': 'versiones', 'N arquivos': 'N archivos', 'N usuários': 'N usuarios', 'N terminais': 'N terminales', 'N versões': 'N versiones', 'Analisando logo…': 'Analizando logo…', 'Carregando White Label…': 'Cargando White Label…', 'Prévia padrão Tec Play': 'Vista previa predeterminada de Tec Play', 'Logo do login': 'Logo de inicio de sesión', 'Personalizações avançadas': 'Personalizaciones avanzadas', 'Use apenas se quiser substituir algum dos itens gerados automaticamente.': 'Úsalo solo si quieres sustituir alguno de los elementos generados automáticamente.', 'Cada personalização é independente. Para voltar um item ao automático, use “Usar gerado automaticamente” no card correspondente.': 'Cada personalización es independiente. Para volver un elemento al modo automático, usa “Usar generado automáticamente” en su tarjeta.', 'Identidade exibida enquanto o aplicativo está iniciando.': 'Identidad mostrada mientras se inicia la aplicación.', 'Saída automática: 320 × 180 px (16:9). Se você enviar somente a logo, o Tec Play cria este banner automaticamente.': 'Salida automática: 320 × 180 px (16:9). Si subes solo el logo, Tec Play crea este banner automáticamente.', 'Personalizado: formato quadrado, 512 × 512 px ou superior recomendado.': 'Personalizado: formato cuadrado, se recomienda 512 × 512 px o superior.', 'Informe o código exibido no novo dispositivo. O terminal e a licença atuais serão mantidos; o dispositivo anterior será revogado.': 'Introduce el código mostrado en el nuevo dispositivo. El terminal y la licencia actuales se conservarán; el dispositivo anterior será revocado.', 'Os players deste cliente deixarão de ser autorizados no próximo heartbeat.': 'Los players de este cliente dejarán de estar autorizados en el próximo heartbeat.', 'Confirmar ativação': 'Confirmar activación', 'Definir localização': 'Definir ubicación', 'Não foi possível identificar a organização do terminal.': 'No se pudo identificar la organización del terminal.', 'A senha só é alterada se você preencher este campo.': 'La contraseña solo cambia si completas este campo.', 'Duração em segundos': 'Duración en segundos', 'Fundo transparente': 'Fondo transparente', 'Fundo removido automaticamente': 'Fondo eliminado automáticamente', 'Remover fundo': 'Eliminar fondo', 'Remover fundo automaticamente': 'Eliminar fondo automáticamente', 'Usar original': 'Usar original', 'Manter original': 'Mantener original', 'Trocar logo': 'Cambiar logo', 'Enviar logo': 'Subir logo', 'Escolher imagem': 'Elegir imagen', 'Trocar imagem': 'Cambiar imagen'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Todas as empresas': 'All companies', 'Imagens': 'Images', 'imagens': 'images', 'Vídeos': 'Videos', 'vídeos': 'videos', 'Mídia': 'Media', 'Organização': 'Organization', 'Filtrar licenças por cliente': 'Filter licenses by customer', 'Formato do relatório': 'Report format', 'Biblioteca de imagens e vídeos': 'Image and video library', 'Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.': 'These images belong to Studio/web and are independent from the Android APK White Label.', 'Salvar background': 'Save background', 'HEX da cor de fundo': 'Background color HEX', 'HEX da cor do degradê': 'Gradient color HEX', 'HEX da cor do fundo do login': 'Login background color HEX', 'Configure as notícias que serão exibidas nos terminais.': 'Configure the news shown on the terminals.', 'A área de notícias está pronta para receber sua configuração.': 'The news area is ready for your configuration.', 'Configure a previsão do tempo que será exibida nos terminais.': 'Configure the weather forecast shown on the terminals.', 'A área de previsão do tempo está pronta para receber sua configuração.': 'The weather area is ready for your configuration.', 'Configure conteúdos do YouTube para os terminais.': 'Configure YouTube content for the terminals.', 'A área do YouTube está pronta para receber sua configuração.': 'The YouTube area is ready for your configuration.', 'Configure arquivos do Google Drive para os terminais.': 'Configure Google Drive files for the terminals.', 'A área do Google Drive está pronta para receber sua configuração.': 'The Google Drive area is ready for your configuration.', 'Configure conteúdos musicais para os terminais.': 'Configure music content for the terminals.', 'A área de música está pronta para receber sua configuração.': 'The music area is ready for your configuration.', 'Configure conteúdos do TikTok para os terminais.': 'Configure TikTok content for the terminals.', 'A área do TikTok está pronta para receber sua configuração.': 'The TikTok area is ready for your configuration.', 'Não foi possível enviar os arquivos.': 'Could not upload the files.', 'Desativar este terminal? O dispositivo será revogado e a licença poderá ser reutilizada.': 'Deactivate this terminal? The device will be revoked and the license can be reused.', 'Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.': 'Delete this playlist? Media files will remain available for other playlists.', 'Excluir esta tentativa de build?\\n\\nEsta ação removerá apenas o registro desta tentativa com falha.': 'Delete this build attempt?\\n\\nThis will only remove the record of this failed attempt.', 'Restaurar a identidade visual padrão do Tec Play para este cliente?': 'Restore Tec Play default visual identity for this customer?', 'Suspender esta licença?': 'Suspend this license?', 'Reativar este cliente?': 'Reactivate this customer?', 'Licença expirada': 'License expired', 'Licença reativada': 'License reactivated', 'Licença suspensa': 'License suspended', 'Licenças alocadas': 'Licenses allocated', 'Usuário criado': 'User created', 'Usuário atualizado': 'User updated', 'Dispositivo substituído': 'Device replaced', 'Playlist excluída': 'Playlist deleted', 'Cliente selecionado:': 'Selected customer:', 'players': 'players', 'Arquivo': 'File', 'Vídeo': 'Video', 'A área de notícias está pronta para receber sua configuração.': 'The news area is ready for your configuration.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Todas as empresas': 'Todas las empresas', 'Imagens': 'Imágenes', 'imagens': 'imágenes', 'Vídeos': 'Vídeos', 'vídeos': 'vídeos', 'Mídia': 'Contenido', 'Organização': 'Organización', 'Filtrar licenças por cliente': 'Filtrar licencias por cliente', 'Formato do relatório': 'Formato del informe', 'Biblioteca de imagens e vídeos': 'Biblioteca de imágenes y vídeos', 'Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.': 'Estas imágenes pertenecen a Studio/web y son independientes del White Label de los APK de Android.', 'Salvar background': 'Guardar fondo', 'HEX da cor de fundo': 'HEX del color de fondo', 'HEX da cor do degradê': 'HEX del color del degradado', 'HEX da cor do fundo do login': 'HEX del color de fondo del inicio de sesión', 'Configure as notícias que serão exibidas nos terminais.': 'Configura las noticias que se mostrarán en los terminales.', 'A área de notícias está pronta para receber sua configuração.': 'El área de noticias está lista para tu configuración.', 'Configure a previsão do tempo que será exibida nos terminais.': 'Configura el pronóstico del tiempo que se mostrará en los terminales.', 'A área de previsão do tempo está pronta para receber sua configuração.': 'El área del pronóstico del tiempo está lista para tu configuración.', 'Configure conteúdos do YouTube para os terminais.': 'Configura contenido de YouTube para los terminales.', 'A área do YouTube está pronta para receber sua configuração.': 'El área de YouTube está lista para tu configuración.', 'Configure arquivos do Google Drive para os terminais.': 'Configura archivos de Google Drive para los terminales.', 'A área do Google Drive está pronta para receber sua configuração.': 'El área de Google Drive está lista para tu configuración.', 'Configure conteúdos musicais para os terminais.': 'Configura contenido musical para los terminales.', 'A área de música está pronta para receber sua configuração.': 'El área de música está lista para tu configuración.', 'Configure conteúdos do TikTok para os terminais.': 'Configura contenido de TikTok para los terminales.', 'A área do TikTok está pronta para receber sua configuração.': 'El área de TikTok está lista para tu configuración.', 'Não foi possível enviar os arquivos.': 'No se pudieron subir los archivos.', 'Desativar este terminal? O dispositivo será revogado e a licença poderá ser reutilizada.': '¿Desactivar este terminal? El dispositivo será revocado y la licencia podrá reutilizarse.', 'Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.': '¿Eliminar esta playlist? Los archivos multimedia seguirán disponibles para otras playlists.', 'Excluir esta tentativa de build?\\n\\nEsta ação removerá apenas o registro desta tentativa com falha.': '¿Eliminar este intento de build?\\n\\nSolo se eliminará el registro de este intento fallido.', 'Restaurar a identidade visual padrão do Tec Play para este cliente?': '¿Restaurar la identidad visual predeterminada de Tec Play para este cliente?', 'Suspender esta licença?': '¿Suspender esta licencia?', 'Reativar este cliente?': '¿Reactivar este cliente?', 'Licença expirada': 'Licencia expirada', 'Licença reativada': 'Licencia reactivada', 'Licença suspensa': 'Licencia suspendida', 'Licenças alocadas': 'Licencias asignadas', 'Usuário criado': 'Usuario creado', 'Usuário atualizado': 'Usuario actualizado', 'Dispositivo substituído': 'Dispositivo reemplazado', 'Playlist excluída': 'Playlist eliminada', 'Cliente selecionado:': 'Cliente seleccionado:', 'players': 'players', 'Arquivo': 'Archivo', 'Vídeo': 'Vídeo'
+});
+function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_STORAGE_KEY); } catch (_) { return null; } }
+function currentLanguage() { const value = readLanguagePreference(); return Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, value) ? value : 'pt'; }
+const languageTextSources = new WeakMap();
+const languageAttributeSources = new WeakMap();
+function translateText(value) {
+  const text = String(value ?? '');
+  const lang = currentLanguage();
+  if (lang === 'pt') return text;
+  const trimmed = text.trim();
+  const direct = LANGUAGE_TRANSLATIONS[lang][trimmed];
+  if (direct) return text.replace(trimmed, direct);
+  let match = trimmed.match(/^(\d+) registros$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' records' : ' registros'));
+  match = trimmed.match(/^(\d+) itens$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' items' : ' elementos'));
+  match = trimmed.match(/^(\d+) arquivos$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' files' : ' archivos'));
+  match = trimmed.match(/^(\d+) clientes$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' customers' : ' clientes'));
+  match = trimmed.match(/^(\d+) licenças$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' licenses' : ' licencias'));
+  match = trimmed.match(/^(\d+) playlists$/);
+  if (match) return text.replace(trimmed, match[1] + ' playlists');
+  match = trimmed.match(/^(\d+) usuários$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' users' : ' usuarios'));
+  match = trimmed.match(/^(\d+) terminais$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' terminals' : ' terminales'));
+  match = trimmed.match(/^(\d+) versões$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' versions' : ' versiones'));
+  match = trimmed.match(/^(\d+) empresas$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' companies' : ' empresas'));
+  match = trimmed.match(/^(\d+) conteúdos$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' content items' : ' contenidos'));
+  match = trimmed.match(/^(\d+) players$/);
+  if (match) return text.replace(trimmed, match[1] + ' players');
+  match = trimmed.match(/^(\d+) reproduções$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' plays' : ' reproducciones'));
+  match = trimmed.match(/^Imagens(?:\s+(\d+))?$/i);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Images' : 'Imágenes') + (match[1] ? ` ${match[1]}` : ''));
+  match = trimmed.match(/^vídeos?(?:\s+(\d+))?$/i);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Videos' : 'Vídeos') + (match[1] ? ` ${match[1]}` : ''));
+  match = trimmed.match(/^Miniatura de (.+)$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Thumbnail of ' : 'Miniatura de ') + match[1]);
+  match = trimmed.match(/^Cliente selecionado:\s*(.+) · escopo organizacional$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Selected customer: ' : 'Cliente seleccionado: ') + match[1] + (lang === 'en' ? ' · organization scope' : ' · alcance organizativo'));
+  match = trimmed.match(/^Modo de reprodução:\s*(.+)$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Playback mode: ' : 'Modo de reproducción: ') + (match[1] === 'Aleatório' ? (lang === 'en' ? 'Random' : 'Aleatorio') : match[1]));
+  match = trimmed.match(/^(\d+) arquivos? adicionados? automaticamente à playlist\.$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} file${match[1] === '1' ? '' : 's'} automatically added to the playlist.` : `${match[1]} archivo${match[1] === '1' ? '' : 's'} añadido${match[1] === '1' ? '' : 's'} automáticamente a la playlist.`);
+  match = trimmed.match(/^Editor visual · (\d+) itens$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Visual editor · ' : 'Editor visual · ') + match[1] + (lang === 'en' ? ' items' : ' elementos'));
+  match = trimmed.match(/^Operação da organização (.+)$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Organization operation ' : 'Operación de la organización ') + match[1]);
+  match = trimmed.match(/^(.+) · escopo organizacional$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' · organization scope' : ' · alcance organizativo'));
+  match = trimmed.match(/^Terminal: (.+)$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Terminal: ' : 'Terminal: ') + match[1]);
+  match = trimmed.match(/^Arquivo selecionado: (.+)$/);
+  if (match) return text.replace(trimmed, (lang === 'en' ? 'Selected file: ' : 'Archivo seleccionado: ') + match[1]);
+  match = trimmed.match(/^(.+) · identidade do aplicativo$/);
+  if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' · app identity' : ' · identidad de la aplicación'));
+  return text;
+}
+function translateRenderedUi(root = document) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(node => {
+    if (node.parentElement?.closest('script,style,#themeToggle')) return;
+    if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
+    const translated = translateText(languageTextSources.get(node));
+    if (translated !== node.nodeValue) node.nodeValue = translated;
+  });
+  root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(node => {
+    ['placeholder', 'title', 'aria-label'].forEach(attribute => {
+      if (node.closest('#themeToggle')) return;
+      if (node.hasAttribute(attribute)) {
+        let sources = languageAttributeSources.get(node);
+        if (!sources) { sources = {}; languageAttributeSources.set(node, sources); }
+        if (!Object.prototype.hasOwnProperty.call(sources, attribute)) sources[attribute] = node.getAttribute(attribute);
+        const translated = translateText(sources[attribute]);
+        if (translated !== node.getAttribute(attribute)) node.setAttribute(attribute, translated);
+      }
+    });
+  });
+}
+let languagePickerDocumentBound = false;
+function languageFlag(value) {
+  const flag = document.createElement('span');
+  flag.className = `language-flag flag-${value}`;
+  flag.setAttribute('aria-hidden', 'true');
+  return flag;
+}
+function updateLanguagePicker(select) {
+  const picker = select.closest('[data-language-picker]');
+  if (!picker) return;
+  const value = LANGUAGE_NAMES[select.value] ? select.value : 'pt';
+  const current = picker.querySelector('[data-language-current-flag]');
+  if (current) current.className = `language-flag flag-${value}`;
+  picker.querySelectorAll('[data-language-option]').forEach(option => {
+    const active = option.dataset.languageOption === value;
+    option.classList.toggle('is-active', active);
+    option.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+  const trigger = picker.querySelector('.language-picker-trigger');
+  if (trigger) trigger.setAttribute('title', LANGUAGE_NAMES[value] || value);
+}
+function ensureLanguagePicker(select) {
+  let picker = select.closest('[data-language-picker]');
+  select.setAttribute('aria-hidden', 'true');
+  if (!picker) {
+    picker = document.createElement('div');
+    picker.className = 'language-picker';
+    picker.dataset.languagePicker = '';
+    select.parentNode.insertBefore(picker, select);
+    picker.appendChild(select);
+    const trigger = document.createElement('button');
+    trigger.className = 'language-picker-trigger';
+    trigger.type = 'button';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-label', 'Selecionar idioma');
+    const current = languageFlag(select.value || 'pt');
+    current.dataset.languageCurrentFlag = '';
+    trigger.appendChild(current);
+    picker.appendChild(trigger);
+    const menu = document.createElement('div');
+    menu.className = 'language-picker-menu';
+    menu.setAttribute('role', 'menu');
+    Object.keys(LANGUAGE_NAMES).forEach(value => {
+      const option = document.createElement('button');
+      option.className = 'language-picker-option';
+      option.type = 'button';
+      option.dataset.languageOption = value;
+      option.setAttribute('role', 'menuitemradio');
+      option.setAttribute('aria-label', LANGUAGE_NAMES[value]);
+      option.appendChild(languageFlag(value));
+      menu.appendChild(option);
+    });
+    picker.appendChild(menu);
+  }
+  picker.querySelector('.language-picker-trigger')?.remove();
+  if (picker.dataset.languageBound !== 'true') {
+    const trigger = picker.querySelector('.language-picker-trigger');
+    trigger?.addEventListener('click', event => {
+      event.stopPropagation();
+      const open = picker.classList.toggle('is-open');
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    picker.querySelectorAll('[data-language-option]').forEach(option => option.addEventListener('click', event => {
+      event.stopPropagation();
+      select.value = option.dataset.languageOption;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      picker.classList.remove('is-open');
+      trigger?.setAttribute('aria-expanded', 'false');
+    }));
+    picker.dataset.languageBound = 'true';
+  }
+  if (!languagePickerDocumentBound) {
+    document.addEventListener('click', event => {
+      document.querySelectorAll('.language-picker.is-open').forEach(openPicker => {
+        if (!openPicker.contains(event.target)) {
+          openPicker.classList.remove('is-open');
+          openPicker.querySelector('.language-picker-trigger')?.setAttribute('aria-expanded', 'false');
+        }
+      });
+    });
+    languagePickerDocumentBound = true;
+  }
+  return picker;
+}
+function compactLanguageSelectors() {
+  document.querySelectorAll('[data-language-select]').forEach(select => {
+    ensureLanguagePicker(select);
+    select.classList.add('language-select-flags', 'language-select-native');
+    select.title = 'Selecionar idioma';
+    select.querySelectorAll('option').forEach(option => {
+      option.textContent = LANGUAGE_FLAGS[option.value] || option.textContent;
+      option.setAttribute('aria-label', LANGUAGE_NAMES[option.value] || option.value);
+    });
+    updateLanguagePicker(select);
+  });
+}
+function applyLanguage(language) {
+  const value = Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, language) ? language : 'pt';
+  try { localStorage.setItem(LANGUAGE_STORAGE_KEY, value); } catch (_) {}
+  document.documentElement.lang = value === 'pt' ? 'pt-BR' : value;
+  compactLanguageSelectors();
+  document.querySelectorAll('[data-language-select]').forEach(select => { select.value = value; updateLanguagePicker(select); });
+  translateRenderedUi(document);
+  if (state.user) { const role = state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN'; document.getElementById('userRole').textContent = translateText(role); setHeader(); renderNav(); }
+  applyTheme(readThemePreference() || document.documentElement.dataset.theme || 'dark');
+  translateRenderedUi(document);
+}
+applyLanguage(readLanguagePreference() || 'pt');
+applyTheme(readThemePreference() || 'dark');
+const languageObserver = new MutationObserver(() => window.queueMicrotask(() => translateRenderedUi(document)));
+languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+let whiteLabelBuildToken = 0;
+let whiteLabelBuildInFlight = false;
+let whiteLabelBuildBlocked = false;
+let whiteLabelBaseValues = {};
+let whiteLabelLogoDirty = false;
+let whiteLabelLogoProcessing = false;
+let whiteLabelPendingLogoFile = null;
+let whiteLabelPendingLogoPreviewUrl = '';
+function resetWhiteLabelLogoDraft() { whiteLabelLogoDirty = false; whiteLabelLogoProcessing = false; whiteLabelPendingLogoFile = null; if (whiteLabelPendingLogoPreviewUrl) URL.revokeObjectURL(whiteLabelPendingLogoPreviewUrl); whiteLabelPendingLogoPreviewUrl = ''; }
+function wlSetLogoProcessing(processing) { whiteLabelLogoProcessing = processing; let status = document.querySelector('[data-wl-logo-status]'); if (!status && processing) { const card = document.querySelector('.wl-logo-card'); if (card) { status = document.createElement('span'); status.dataset.wlLogoStatus = ''; card.querySelector('.panel-header')?.after(status); } } if (status) { status.className = processing ? 'wl-state processing' : 'wl-state hidden'; status.textContent = processing ? 'Analisando logo…' : ''; } document.querySelectorAll('[data-action="wl-save-logo"]').forEach(save => { save.disabled = processing || !whiteLabelLogoDirty; }); }
+queueMicrotask(() => {
+  const baseWhiteLabelView = loadWhiteLabelView;
+  loadWhiteLabelView = async function wrappedWhiteLabelView() {
+    const [profileResponse, html] = await Promise.all([wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`), baseWhiteLabelView()]);
+    const profile = profileResponse.profile || {};
+    whiteLabelBaseValues = {
+      display_name: String(profile.display_name || 'Tec Play'),
+      slug: String(profile.slug || 'tec-play'),
+      application_id: String(profile.application_id || 'br.com.tecplay.player'),
+      version_name: String(profile.version_name || '1.0.0'),
+      version_code: String(Number(profile.version_code || 1)),
+      primary_color: String(profile.primary_color || '#E31B23').toUpperCase(),
+      background_color: String(profile.background_color || '#101114').toUpperCase()
+    };
+    const colorStart = html.indexOf('<div class="field"><label for="wl-primary-color">');
+    const colorEndMarker = '<small class="muted-copy">Usada na tela de abertura e na composição automática da identidade.</small></div>';
+    const colorEnd = html.indexOf(colorEndMarker, colorStart);
+    let enhancedHtml = html;
+    if (colorStart >= 0 && colorEnd >= colorStart) {
+      const colorEndOffset = colorEnd + colorEndMarker.length;
+      const primary = String(profile.primary_color || '#E31B23').toUpperCase();
+      const background = String(profile.background_color || '#101114').toUpperCase();
+      const colorMarkup = `<div class="wl-colors-heading"><div><h4>Cores da identidade</h4><small>Atualize a prévia localmente e salve as duas cores juntas.</small></div></div><div class="field wl-color-field"><label for="wl-primary-color">Cor principal</label><div class="wl-color-control"><input id="wl-primary-color" type="color" data-wl-field="primary_color" value="${escapeHtml(primary)}"><input class="wl-hex-input" type="text" data-wl-hex-input="primary_color" value="${escapeHtml(primary)}" maxlength="7" inputmode="text" aria-label="HEX da cor principal"></div><small class="muted-copy">Usada nos elementos de destaque e no indicador de carregamento.</small></div><div class="field wl-color-field"><label for="wl-background-color">Cor de fundo</label><div class="wl-color-control"><input id="wl-background-color" type="color" data-wl-field="background_color" value="${escapeHtml(background)}"><input class="wl-hex-input" type="text" data-wl-hex-input="background_color" value="${escapeHtml(background)}" maxlength="7" inputmode="text" aria-label="HEX da cor de fundo"></div><small class="muted-copy">Usada na tela de abertura e na composição automática da identidade.</small></div><div class="field wl-color-save-field"><label>Salvar cores</label><button class="btn btn-secondary" type="button" data-action="wl-save-colors" disabled>Salvar cores</button><small class="muted-copy">A prévia muda antes do salvamento.</small></div>`;
+      enhancedHtml = `${html.slice(0, colorStart)}${colorMarkup}${html.slice(colorEndOffset)}`;
+    }
+    const stripSectionByHeading = (source, heading) => {
+      const headingIndex = source.indexOf(`<h3>${heading}</h3>`);
+      if (headingIndex < 0) return source;
+      const start = source.lastIndexOf('<section', headingIndex);
+      const end = source.indexOf('</section>', headingIndex);
+      return start >= 0 && end >= 0 ? `${source.slice(0, start)}${source.slice(end + '</section>'.length)}` : source;
+    };
+    enhancedHtml = stripSectionByHeading(enhancedHtml, 'Gerados automaticamente');
+    enhancedHtml = stripSectionByHeading(enhancedHtml, 'Revisão de transparência');
+    enhancedHtml = enhancedHtml.replace(/<details class="wl-advanced">[\s\S]*?<\/details>/, '');
+    enhancedHtml = enhancedHtml.replace('<section class="panel"><div class="panel-header"><h3>Identidade do aplicativo</h3>', '<section class="panel wl-identity-panel"><div class="panel-header"><h3>Identidade do aplicativo</h3>');
+    enhancedHtml = enhancedHtml.replace(/<div class="actions"><button class="btn btn-primary" data-action="wl-save">Salvar configurações<\/button><button class="btn btn-primary" data-action="wl-build">Gerar APK<\/button>(<button class="btn btn-ghost" data-action="wl-restore">Restaurar identidade padrão Tec Play<\/button>)<\/div>/, '<div class="actions">$1</div>');
+    enhancedHtml = enhancedHtml.replace(/<button[^>]*data-action="wl-restore"[^>]*>[\s\S]*?<\/button>/g, '');
+    const logoStart = enhancedHtml.indexOf('<section class="panel wl-logo-card">');
+    const logoEnd = enhancedHtml.indexOf('</section>', logoStart);
+    if (logoStart >= 0 && logoEnd >= logoStart) {
+      const logoEndOffset = logoEnd + '</section>'.length;
+      const canRemoveBackground = profile.logo_transparency_status === 'REMOVABLE' && profile.logo_source !== 'TRANSPARENT';
+      const logoStatus = profile.logo_source === 'TRANSPARENT' ? 'Fundo removido automaticamente' : profile.logo_transparency_status === 'NATIVE' ? 'Fundo transparente' : profile.logo_source === 'ORIGINAL' ? 'Usando original' : '';
+      const logoMarkup = `<section class="panel wl-logo-card"><div class="panel-header"><div><h3>Logo da marca</h3><small>Envie uma logo e escolha como ela será usada no aplicativo.</small></div><span class="badge">${wlAssetState(profile.logo_kind || 'DEFAULT')}</span></div>${wlAssetPreview(profile, 'logo', 'logo principal')}${logoStatus ? `<span class="wl-state derived">✓ ${escapeHtml(logoStatus)}</span>` : ''}<p class="wl-asset-description">PNG, JPG ou WEBP · a logo original é sempre preservada.</p><div class="actions wl-logo-actions"><label class="btn btn-primary">${profile.logo_path ? 'Trocar logo' : 'Adicionar logo'}<input type="file" data-wl-upload="logo" accept="image/png,image/jpeg,image/webp" hidden></label>${canRemoveBackground ? '<button class="btn btn-secondary" type="button" data-action="wl-remove-background">Remover fundo</button>' : ''}${profile.logo_source === 'TRANSPARENT' ? '<button class="btn btn-ghost" type="button" data-action="wl-use-original">Usar original</button>' : ''}<button class="btn btn-secondary" type="button" data-action="wl-save-logo" ${whiteLabelLogoDirty ? '' : 'disabled'}>Salvar logo</button></div>${canRemoveBackground ? '<p class="muted-copy">O Tec Play detectou um fundo uniforme e pode removê-lo automaticamente.</p>' : ''}</section>`;
+      enhancedHtml = `${enhancedHtml.slice(0, logoStart)}${logoMarkup}${enhancedHtml.slice(logoEndOffset)}`;
+    }
+    enhancedHtml = enhancedHtml.replace('<section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3>', '<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Histórico de builds</h3>');
+    return enhancedHtml
+      .replace('<div class="view-header"><div><h2>Aplicativo / White Label</h2>', '<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="back-to-clients">← Voltar</button>')
+      .replace('<div class="actions"><button class="btn btn-primary" data-action="wl-save">', '<div class="actions"><span id="wl-dirty-state" class="wl-dirty-state hidden">Alterações não salvas</span><button class="btn btn-primary" data-action="wl-save">')
+      .replace(/class="wl-asset-preview ([^"]+)" style=/g, 'class="wl-asset-preview $1" data-wl-preview-bg style=')
+      .replace(/class="wl-loading-line" style=/g, 'class="wl-loading-line" data-wl-loading-line style=');
+  };
+  document.getElementById('content').addEventListener('click', async (event) => {
+    const target = event.target.closest('[data-action]');
+    if (!target) return;
+    if (target.dataset.action === 'organization-white-label') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      resetWhiteLabelLogoDraft();
+      whiteLabelBuildToken += 1;
+      rememberOrganizationList();
+      state.view = 'organizations';
+      state.organizationId = target.dataset.id || state.organizationId;
+      state.organizationName = target.dataset.name || state.organizationName || '';
+      state.organizationTab = 'white-label';
+      await renderView();
+    } else if (target.dataset.action === 'wl-save-logo') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (target.disabled) return;
+      try {
+        if (whiteLabelPendingLogoFile) {
+          const form = new FormData();
+          form.append('file', whiteLabelPendingLogoFile);
+          await fetch(whiteLabelApiUrl(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/assets/logo`), { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }).then(async response => { if (!response.ok) throw new Error(CLIENT_ERROR_MESSAGE); });
+          await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/analyze-background`, { method: 'POST' });
+          whiteLabelPendingLogoFile = null;
+          if (whiteLabelPendingLogoPreviewUrl) URL.revokeObjectURL(whiteLabelPendingLogoPreviewUrl);
+          whiteLabelPendingLogoPreviewUrl = '';
+        }
+        whiteLabelLogoDirty = false;
+        await renderView();
+      } catch (error) { toast(error.message, true); }
+    } else if (target.dataset.action === 'wl-remove-background') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try {
+        const analysis = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/analyze-background`, { method: 'POST' });
+        if (!analysis.available) { if (!analysis.nativeAlpha) toast('Não foi possível remover o fundo automaticamente.', true); return; }
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/apply-transparent`, { method: 'POST' });
+        whiteLabelLogoDirty = true;
+        await renderView();
+      } catch (error) { toast(error.message, true); }
+    } else if (target.dataset.action === 'wl-use-original') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try {
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/use-original`, { method: 'POST' });
+        whiteLabelLogoDirty = true;
+        await renderView();
+      } catch (error) { toast(error.message, true); }
+    } else if (target.dataset.action === 'wl-save') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const body = {};
+      document.querySelectorAll('[data-wl-field]').forEach(input => { body[input.dataset.wlField] = input.type === 'number' ? Number(input.value) : input.value; });
+      try {
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`, { method: 'PUT', body: JSON.stringify(body) });
+        await renderView();
+      } catch (error) { toast(error.message, true); }
+    } else if (target.dataset.action === 'wl-save-colors') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (target.disabled) return;
+      const body = {};
+      document.querySelectorAll('[data-wl-field]').forEach(input => { body[input.dataset.wlField] = input.type === 'number' ? Number(input.value) : input.value; });
+      try {
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`, { method: 'PUT', body: JSON.stringify(body) });
+        await renderView();
+      } catch (error) { toast(error.message, true); }
+    }
+  }, true);
+  document.getElementById('content').addEventListener('change', async event => {
+    const input = event.target.closest('[data-wl-upload="logo"]');
+    if (!input || !input.files?.[0]) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    whiteLabelPendingLogoFile = input.files[0];
+    if (whiteLabelPendingLogoPreviewUrl) URL.revokeObjectURL(whiteLabelPendingLogoPreviewUrl);
+    whiteLabelPendingLogoPreviewUrl = URL.createObjectURL(whiteLabelPendingLogoFile);
+    document.querySelectorAll('[data-wl-preview-logo]').forEach(image => { image.src = whiteLabelPendingLogoPreviewUrl; image.hidden = false; });
+    whiteLabelLogoDirty = true;
+    wlSetLogoProcessing(true);
+    wlSyncDirtyState();
+    try {
+      const form = new FormData();
+      form.append('file', whiteLabelPendingLogoFile);
+      await fetch(whiteLabelApiUrl(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/assets/logo`), { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }).then(async response => { if (!response.ok) throw new Error(CLIENT_ERROR_MESSAGE); });
+      const analysis = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/analyze-background`, { method: 'POST' });
+      if (analysis.available) await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/apply-transparent`, { method: 'POST' });
+      else if (analysis.nativeAlpha) await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/use-original`, { method: 'POST' });
+      whiteLabelPendingLogoFile = null;
+      if (whiteLabelPendingLogoPreviewUrl) URL.revokeObjectURL(whiteLabelPendingLogoPreviewUrl);
+      whiteLabelPendingLogoPreviewUrl = '';
+      wlSetLogoProcessing(false);
+      await renderView();
+    } catch (error) {
+      wlSetLogoProcessing(false);
+      toast(error.message, true);
+    }
+  }, true);
+  document.getElementById('content').addEventListener('input', event => {
+    const hexInput = event.target.closest('[data-wl-hex-input]');
+    if (hexInput) {
+      const key = hexInput.dataset.wlHexInput;
+      const value = String(hexInput.value || '').trim().toUpperCase();
+      const picker = document.querySelector(`[data-wl-field="${key}"]`);
+      const valid = /^#[0-9A-F]{6}$/.test(value);
+      hexInput.setAttribute('aria-invalid', valid ? 'false' : 'true');
+      if (valid && picker) picker.value = value;
+      wlSyncLocalPreview();
+      wlSyncDirtyState();
+      return;
+    }
+    if (!event.target.closest('[data-wl-field]')) return;
+    const field = event.target.closest('[data-wl-field]');
+    if (field.type === 'color') {
+      const hexInput = document.querySelector(`[data-wl-hex-input="${field.dataset.wlField}"]`);
+      if (hexInput) { hexInput.value = field.value.toUpperCase(); hexInput.setAttribute('aria-invalid', 'false'); }
+    }
+    wlSyncLocalPreview();
+    wlSyncDirtyState();
+  });
+});
+
+const ICONS = {
+  overview: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+  organizations: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3"/>',
+  customers: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="3"/><path d="M16 4.5a3 3 0 0 1 0 5.8M17 15h1a3 3 0 0 1 3 3v2"/>',
+  licenses: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v16H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 7h16M8 12h5"/>',
+  terminals: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  playlists: '<path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="m9 8 7 4-7 4z"/>',
+  activations: '<path d="M12 3 4 7v5c0 4.4 3.4 7.8 8 9 4.6-1.2 8-4.6 8-9V7z"/><path d="m9 12 2 2 4-4"/>',
+  audit: '<path d="M5 4h14a1 1 0 0 1 1 1v15H4V5a1 1 0 0 1 1-1z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  personalization: '<path d="M12 3a9 9 0 1 0 9 9c0-.8-.7-1.5-1.5-1.5H17a2 2 0 0 1-2-2V7.5A4.5 4.5 0 0 0 10.5 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14" cy="6.5" r="1"/>',
+  'custom-app': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6M9 17h6M12 7v6M9 10h6"/>',
+  reports: '<path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 20h18"/>',
+  news: '<path d="M4 5h16v14H4z"/><path d="M7 9h10M7 13h7M7 16h5"/>',
+  rss: '<path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  weather: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11.5 3.5 3.5 0 0 0 7 18Z"/><path d="M8 5V3M4.5 6.5 3 5M15.5 6.5 17 5"/>',
+  youtube: '<path d="M21 8.2a2.7 2.7 0 0 0-1.9-1.9C17.4 5.8 12 5.8 12 5.8s-5.4 0-7.1.5A2.7 2.7 0 0 0 3 8.2 28 28 0 0 0 2.6 12 28 28 0 0 0 3 15.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.1.5 7.1.5s5.4 0 7.1-.5a2.7 2.7 0 0 0 1.9-1.9 28 28 0 0 0 .4-3.8 28 28 0 0 0-.4-3.8Z"/><path d="m10 9 5 3-5 3z"/>',
+  drive: '<path d="m9 4 3-1 8 14-3 4H7l-3-4z"/><path d="M4 17h16M9 4l8 14"/>',
+  music: '<path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/>',
+  tiktok: '<path d="M14 4v11.2a3.8 3.8 0 1 1-3-3.7"/><path d="M14 4c.6 2.3 2 3.7 4.5 4.2"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r="1"/>',
+  flights: '<path d="M3 12h18M12 3l3 9-3 9-3-9zM6 12 3 9M18 12l3-3"/>',
+  trophy: '<path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 12v5M8 20h8M9 17h6"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  simulator: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M9 5h6M10 18h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0 2 5"/><path d="M20 4v7h-7"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  reportPdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+  edit: '<path d="m4 20 4.5-1 9.8-9.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/>',
+  arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  save: '<path d="M5 4h12l3 3v13H4V4z"/><path d="M8 4v5h8V4M8 20v-6h8v6"/>',
+  arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  folderOpen: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3.5 9h17"/>',
+  arrowUp: '<path d="m5 11 7-7 7 7M12 4v16"/>',
+  arrowDown: '<path d="m5 13 7 7 7-7M12 20V4"/>',
+  loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  shuffle: '<path d="M3 6h3c4 0 6 12 10 12h5"/><path d="m18 15 3 3-3 3"/><path d="M3 18h3c1.5 0 2.5-1.5 3.5-3"/><path d="M14 9c.7-1.4 1.4-3 3-3h4"/><path d="m18 3 3 3-3 3"/>',
+  pause: '<path d="M7 5v14M17 5v14"/>',
+  play: '<path d="m8 5 11 7-11 7z"/>',
+  power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0M8.5 16a6 6 0 0 1 7 0M12 19h.01"/>',
+  wifiOff: '<path d="m3 3 18 18M5 12.55a11 11 0 0 1 3.04-1.75M15.96 10.8A11 11 0 0 1 19 12.55M8.5 16a6 6 0 0 1 2.1-.96M13.4 15.04A6 6 0 0 1 15.5 16M12 19h.01"/>',
+  replace: '<path d="M4 7h11a4 4 0 0 1 4 4v1"/><path d="m16 5 3 3-3 3M20 17H9a4 4 0 0 1-4-4v-1"/><path d="m8 19-3-3 3-3"/>',
+  location: '<path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+};
+
+const icon = (name, className = 'icon') => `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+const date = (value) => value ? new Date(value).toLocaleString(currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const STATUS_LABELS = { ACTIVE: 'Ativo', AUTHORIZED: 'Autorizado', AVAILABLE: 'Disponível', PENDING: 'Pendente', SUSPENDED: 'Suspenso', REVOKED: 'Revogado', EXPIRED: 'Expirado', CANCELLED: 'Cancelado', INACTIVE: 'Inativo', ONLINE: 'Online', OFFLINE: 'Offline', NEVER: 'Nunca comunicou' };
+const AUDIT_GROUP_LABELS = { insertions: 'Inserções', updates: 'Alterações', deletions: 'Exclusões e recolhimentos', disablements: 'Suspensões e desativações', activations: 'Ativações e reativações', licenses: 'Licenças', users: 'Usuários e acessos', content: 'Mídia e playlists', personalization: 'Personalização e builds' };
+const AUDIT_ACTION_LABELS = { CUSTOMER_CREATED: 'Cliente criado', CUSTOMER_UPDATED: 'Cliente atualizado', CUSTOMER_SUSPENDED: 'Cliente suspenso', CUSTOMER_REACTIVATED: 'Cliente reativado', LICENSE_CREATED: 'Licença criada', LICENSE_ALLOCATED: 'Licença alocada', LICENSE_UNALLOCATED: 'Licença recolhida', LICENSE_SUSPENDED: 'Licença suspensa', LICENSE_REACTIVATED: 'Licença reativada', LICENSE_BULK_SUSPENDED: 'Licenças suspensas em massa', LICENSE_BULK_REACTIVATED: 'Licenças reativadas em massa', LICENSE_BULK_VALIDITY_UPDATED: 'Validade atualizada em massa', LICENSE_EXPIRED: 'Licença expirada', MEMBERSHIP_CREATED: 'Usuário criado', MEMBERSHIP_UPDATED: 'Usuário atualizado', ORGANIZATION_CREATED: 'Empresa criada', ORGANIZATION_UPDATED: 'Empresa atualizada', ORGANIZATION_SUSPENDED: 'Empresa suspensa', ORGANIZATION_REACTIVATED: 'Empresa reativada', TERMINAL_CREATED: 'Terminal criado', TERMINAL_DEACTIVATED: 'Terminal desativado', TERMINAL_REACTIVATED: 'Terminal reativado', TERMINAL_LOCATION_UPDATED: 'Localização atualizada', DEVICE_ACTIVATED: 'Dispositivo ativado', DEVICE_REACTIVATED: 'Dispositivo reativado', DEVICE_REPLACED: 'Dispositivo substituído', MEDIA_ASSET_UPLOADED: 'Arquivo enviado', MEDIA_ASSET_DELETED: 'Arquivo excluído', PLAYLIST_CREATED: 'Playlist criada', PLAYLIST_UPDATED: 'Playlist atualizada', PLAYLIST_DELETED: 'Playlist excluída', TERMINAL_PLAYLIST_ASSIGNED: 'Playlist atribuída ao terminal', TERMINAL_PLAYLIST_UNASSIGNED: 'Playlist removida do terminal', ENTITLEMENT_ENABLED: 'Módulo habilitado', ENTITLEMENT_DISABLED: 'Módulo desabilitado', PERMISSION_CHANGED: 'Permissão alterada', WHITE_LABEL_UPDATED: 'Personalização atualizada', WHITE_LABEL_ASSET_UPLOADED: 'Asset de marca enviado', WHITE_LABEL_LOGO_BACKGROUND_REMOVED: 'Fundo da logo removido', WHITE_LABEL_LOGO_ORIGINAL_RESTORED: 'Logo original restaurada', WHITE_LABEL_RESTORED_DEFAULT: 'Personalização restaurada', WHITE_LABEL_ASSET_DERIVED: 'Asset derivado gerado', ANDROID_BUILD_QUEUED: 'APK colocado na fila', ANDROID_BUILD_DELETED: 'Build excluído', ANDROID_APK_DOWNLOADED: 'APK baixado' };
+function auditActionLabel(action) { return AUDIT_ACTION_LABELS[action] || action; }
+function auditBadge(action) { return `<span class="badge audit-action-badge">${escapeHtml(auditActionLabel(action))}</span>`; }
+function badge(value) { const status = String(value || '—'); const className = ['ACTIVE', 'AUTHORIZED', 'AVAILABLE', 'ONLINE'].includes(status) ? 'badge-active' : ['SUSPENDED', 'PENDING'].includes(status) ? 'badge-suspended' : ['REVOKED', 'EXPIRED', 'CANCELLED', 'INACTIVE', 'OFFLINE'].includes(status) ? 'badge-danger' : ''; return `<span class="badge ${className}">${escapeHtml(STATUS_LABELS[status] || status)}</span>`; }
+function detailRow(label, value) { return `<div class="detail-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`; }
+
+const CLIENT_ERROR_MESSAGE = 'Não foi possível concluir esta operação. Tente novamente.';
+LANGUAGE_TRANSLATIONS.en[CLIENT_ERROR_MESSAGE] = 'Could not complete this operation. Please try again.';
+LANGUAGE_TRANSLATIONS.es[CLIENT_ERROR_MESSAGE] = 'No se pudo completar esta operación. Inténtalo de nuevo.';
+async function request(path, options = {}) { const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } return body; }
+function toast(message, isError = false) { if (!isError && state.organizationId && state.organizationTab === 'white-label') return; if (isError) console.warn('[TechPlay] Operação não concluída.', message); const node = document.getElementById('toast'); if (!node) return; clearTimeout(toast.timer); node.textContent = ''; node.classList.remove('error'); node.classList.add('hidden'); }
+function setLoading(message = 'Carregando...') { document.getElementById('content').innerHTML = `<div class="panel"><div class="empty">${escapeHtml(message)}</div></div>`; }
+function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
+function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
+function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
+function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['customers', 'Clientes'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios']]; const items = [['overview', 'Visão Geral'], ['organizations', 'Empresas vinculadas'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado']); return items; }
+const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
+const contentNavigationSections = programmingNavigationSections.filter(([section]) => section !== 'playlists');
+function programmingSubnavMarkup() { const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection; return `<div id="programmingSubnav" class="nav-subnav" aria-label="Seções de programação">${programmingNavigationSections.map(([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${activeSection === section ? 'active' : ''}" data-view="playlists" data-playlist-section="${section}">${icon(sectionIcon)}<span>${sectionLabel}</span></button>`).join('')}</div>`; }
+function contentsSubnavMarkup() {
+  const tiktokIndex = contentNavigationSections.findIndex(([section]) => section === 'tiktok');
+  const renderSection = ([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${state.contentSection === section ? 'active' : ''}" data-view="contents" data-content-section="${section}" ${section === 'tiktok' ? `data-tiktok-parent aria-expanded="${state.tiktokSubnavExpanded ? 'true' : 'false'}"` : ''}>${icon(sectionIcon)}<span>${sectionLabel}</span>${section === 'tiktok' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.tiktokSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}</button>`;
+  const childrenClass = state.tiktokSubnavExpanded ? '' : ' is-collapsed';
+  const beforeTikTok = contentNavigationSections.slice(0, tiktokIndex).map(renderSection).join('');
+  const afterTikTok = contentNavigationSections.slice(tiktokIndex + 1).map(renderSection).join('');
+  const children = `<div class="nav-subnav-children${childrenClass}" role="group" aria-label="Opções do TikTok" aria-hidden="${state.tiktokSubnavExpanded ? 'false' : 'true'}"><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'accounts' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="accounts">${icon('customers')}<span>Cadastrar conta no TikTok</span></button><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'playlists' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="playlists">${icon('playlists')}<span>Playlists públicas</span></button></div>`;
+  return `<div id="contentsSubnav" class="nav-subnav ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Tipos de conteúdo">${beforeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
+}
+
+function syncContentsTikTokSubnav() {
+  const subnav = document.getElementById('contentsSubnav');
+  if (!subnav) return;
+  const expanded = Boolean(state.tiktokSubnavExpanded);
+  const parent = subnav.querySelector('[data-tiktok-parent]');
+  const children = subnav.querySelector('.nav-subnav-children');
+  subnav.classList.toggle('nav-subnav-tiktok-expanded', expanded);
+  parent?.setAttribute('aria-expanded', String(expanded));
+  const chevron = parent?.querySelector('.nav-subnav-parent-chevron');
+  if (chevron) chevron.textContent = expanded ? '⌃' : '⌄';
+  children?.classList.toggle('is-collapsed', !expanded);
+  children?.setAttribute('aria-hidden', String(!expanded));
+  subnav.querySelectorAll('[data-tiktok-child]').forEach((button) => button.classList.toggle('active', button.dataset.tiktokMode === state.tiktokMode));
+}
+function syncProgrammingRail() {
+  document.getElementById('appShell')?.classList.toggle('section-menu-open', Boolean(state.programmingExpanded || state.contentsExpanded));
+}
+function syncProgrammingScroll(section) {
+  if (section === 'playlists') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  const button = [...document.querySelectorAll('[data-playlist-section]')].find((node) => node.dataset.playlistSection === section);
+  if (!button) return;
+  const sidebar = button.closest('.sidebar');
+  if (sidebar && sidebar.scrollHeight > sidebar.clientHeight) {
+    const sidebarRect = sidebar.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const sidebarTop = sidebar.scrollTop + buttonRect.top - sidebarRect.top - Math.max(24, sidebar.clientHeight * 0.32);
+    sidebar.scrollTo({ top: Math.max(0, sidebarTop), behavior: 'smooth' });
+  }
+  const buttonRect = button.getBoundingClientRect();
+  const pageTop = Math.max(0, window.scrollY + buttonRect.top - Math.round(window.innerHeight * 0.32));
+  window.scrollTo({ top: pageTop, behavior: 'smooth' });
+}
+function sectionMenuMarkup(type) { const programming = type === 'programming'; const title = programming ? 'Programação' : 'Conteúdos'; const closeAttribute = programming ? 'data-programming-close' : 'data-contents-close'; const closeLabel = programming ? 'Fechar menu de programação' : 'Fechar menu de conteúdos'; const menu = programming ? programmingSubnavMarkup() : contentsSubnavMarkup(); return `<div class="section-menu-panel" data-${programming ? 'programming' : 'contents'}-menu role="dialog" aria-label="Menu de ${programming ? 'programação' : 'conteúdos'}"><div class="section-menu-panel-header"><div><strong>${title}</strong><small>Escolha uma área para continuar</small></div><button type="button" class="btn btn-ghost icon-btn" ${closeAttribute} title="${closeLabel}" aria-label="${closeLabel}">${icon('close')}</button></div>${menu}</div>`; }
+function renderNav() { const expandedMenu = state.programmingExpanded ? sectionMenuMarkup('programming') : state.contentsExpanded ? sectionMenuMarkup('contents') : navItems().map(([id, label]) => { const isProgramming = id === 'playlists'; const isContents = id === 'contents'; return isProgramming ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-programming-toggle aria-expanded="false" aria-controls="programmingSubnav">${icon(id)}<span>${label}</span></button>` : isContents ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-contents-toggle aria-expanded="false" aria-controls="contentsSubnav">${icon('folderOpen')}<span>${label}</span></button>` : `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}">${icon(id)}<span>${label}</span></button>`; }).join(''); const nav = document.getElementById('mainNav'); nav.innerHTML = expandedMenu; syncProgrammingRail(); }
+function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
+function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
+
+let studioBrandingData = null;
+let studioBackgroundDirty = false;
+let studioBackgroundPendingFile = null;
+let studioBackgroundPendingPreviewUrl = '';
+const loginCustomizationState = {
+  mode: 'SOLID',
+  systemColor: '#2BD576',
+  solidColor: '#0A111E',
+  pendingImageFile: null,
+  pendingImageUrl: '',
+  savedImageUrl: '',
+  gradientColor: '#101114',
+  gradientDirection: 'to right',
+  gradientStrength: 0.35,
+  dirty: false
+};
+function resetStudioBackgroundDraft() {
+  studioBackgroundDirty = false;
+  studioBackgroundPendingFile = null;
+  if (studioBackgroundPendingPreviewUrl) URL.revokeObjectURL(studioBackgroundPendingPreviewUrl);
+  studioBackgroundPendingPreviewUrl = '';
+  loginCustomizationState.pendingImageFile = null;
+  loginCustomizationState.pendingImageUrl = '';
+  loginCustomizationState.dirty = false;
+}
+function applyFavicon(branding = {}) {
+  const link = document.getElementById('siteFavicon');
+  if (!link) return;
+  const logoUrl = branding.login_logo_url || branding.studio_logo_url || '/favicon.svg';
+  link.href = logoUrl;
+  link.type = logoUrl === '/favicon.svg' ? 'image/svg+xml' : '';
+}
+async function loadPublicBranding() {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
+    const body = await response.json();
+    studioBrandingData = body.branding || {};
+    applyFavicon(studioBrandingData);
+    const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
+    loginCustomizationState.systemColor = studioPrimary;
+    document.documentElement.style.setProperty('--brand-primary', studioPrimary);
+    document.documentElement.style.setProperty('--studio-primary', studioPrimary);
+    const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url };
+    Object.entries(sources).forEach(([kind, source]) => {
+      const image = document.querySelector(`[data-studio-logo="${kind}"]`);
+      const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
+      if (!image || !fallback) return;
+      image.onerror = () => { image.hidden = true; fallback.hidden = false; };
+      if (source) { image.src = source; image.hidden = false; fallback.hidden = true; }
+      else { image.removeAttribute('src'); image.hidden = true; fallback.hidden = false; }
+    });
+    const loginScreen = document.getElementById('loginScreen');
+    if (loginScreen) {
+      const background = studioBrandingData.login_background || {};
+      loginScreen.dataset.studioBackgroundMode = background.mode || 'SOLID';
+      loginScreen.style.cssText = studioBackgroundStyle(background);
+    }
+  } catch (_) {
+    applyFavicon();
+    document.documentElement.style.setProperty('--brand-primary', '#2BD576');
+    document.documentElement.style.setProperty('--studio-primary', '#2BD576');
+    /* fallback Tec Play remains visible */
+  } finally {
+    window.clearTimeout(timeout);
+  }
+  return studioBrandingData || {};
+}
+function studioBrandingStatus(item) { if (item[`${item.kind}_logo_active_variant`] === 'TRANSPARENT') return 'Processada'; if (item[`${item.kind}_logo_transparency_status`] === 'NATIVE') return 'Transparência preservada'; if (item[`${item.kind}_logo_active_variant`] === 'ORIGINAL') return 'Original'; return 'Padrão Tec Play'; }
+function studioBrandingCard(kind, label, description, branding) {
+  const prefix = `${kind}_logo`;
+  const source = branding[`${prefix}_url`];
+  const status = studioBrandingStatus({ ...branding, kind });
+  const hasOriginal = branding[`${prefix}_has_original`];
+  const hasProcessed = branding[`${prefix}_has_processed`];
+  const active = branding[`${prefix}_active_variant`] || 'DEFAULT';
+  const preview = source ? `<img data-studio-branding-preview src="${escapeHtml(source)}" alt="${escapeHtml(label)}">` : '<span class="muted-copy" data-studio-branding-preview-fallback>Padrão Tec Play</span>';
+  const simulation = kind === 'login'
+    ? `<div class="studio-branding-simulation"><strong>Tela de login</strong><div class="studio-login-simulation">${source ? `<img src="${escapeHtml(source)}" alt="">` : '<strong>Tec Play</strong>'}<span></span><span></span></div></div>`
+    : `<div class="studio-branding-simulation"><strong>Menu lateral</strong><div class="studio-sidebar-simulation">${source ? `<img src="${escapeHtml(source)}" alt="">` : '<strong>Tec Play</strong>'}<span class="muted-copy">Visão Geral</span></div></div>`;
+  return `<article class="panel studio-branding-card" data-studio-branding-card="${kind}"><div class="panel-header"><div><h3>${escapeHtml(label)}</h3><small>${escapeHtml(description)}</small></div><span class="badge">${escapeHtml(status)}</span></div><div class="studio-branding-preview">${preview}</div><div class="studio-branding-state muted-copy">${active === 'DEFAULT' ? 'Usando a identidade padrão do Tec Play.' : hasProcessed ? 'Imagem processada disponível; a original continua preservada.' : 'Imagem original preservada.'}</div><div class="actions studio-branding-actions"><label class="btn btn-primary">${source ? 'Trocar logo' : 'Adicionar logo'}<input type="file" data-studio-branding-upload="${kind}" accept="image/png,image/jpeg,image/webp" hidden></label>${hasProcessed ? `<button class="btn btn-secondary" type="button" data-action="studio-branding-remove-background" data-kind="${kind}">Remover fundo</button>` : ''}${hasOriginal ? `<button class="btn btn-ghost" type="button" data-action="studio-branding-use-original" data-kind="${kind}">Usar original</button>` : ''}<button class="btn btn-secondary" type="button" data-action="studio-branding-save" data-kind="${kind}" data-variant="${active === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL'}">Salvar logo</button></div>${simulation}</article>`;
+}
+function studioHexToRgb(value) { const match = String(value || '').match(/^#([0-9A-F]{6})$/i); if (!match) return [10, 17, 30]; return [0, 1, 2].map(index => parseInt(match[1].slice(index * 2, index * 2 + 2), 16)); }
+function studioBackgroundStyle(background = {}) {
+  const mode = background.mode || background.login_background_mode || 'SOLID';
+  const color = /^#[0-9A-F]{6}$/i.test(background.color || '') ? background.color : '#0A111E';
+  const color2 = /^#[0-9A-F]{6}$/i.test(background.color2 || '') ? background.color2 : '#101114';
+  const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(background.direction) ? background.direction : 'to right';
+  const opacity = Math.max(0, Math.min(1, Number(background.overlay_opacity ?? 0.35) || 0));
+  const image = background.image_url ? `url("${escapeHtml(background.image_url)}")` : '';
+  const [r2, g2, b2] = studioHexToRgb(color2);
+  const gradient = `linear-gradient(${direction}, rgba(${r2},${g2},${b2},0) 0%, rgba(${r2},${g2},${b2},${Math.min(1, opacity * 0.2)}) 38%, rgba(${r2},${g2},${b2},${Math.min(1, opacity * 0.72)}) 72%, rgba(${r2},${g2},${b2},${opacity}) 100%)`;
+  const layers = mode === 'IMAGE_GRADIENT' && image ? `${gradient}, ${image}` : mode === 'IMAGE' && image ? image : '';
+  return `background-color:${color};${layers ? `background-image:${layers};` : ''}background-size:cover;background-position:center;background-repeat:no-repeat;`;
+}
+function studioBackgroundCard(branding) {
+  const background = branding.login_background || {};
+  const mode = background.mode || branding.login_background_mode || 'SOLID';
+  const color = background.color || branding.login_background_color || '#0A111E';
+  const color2 = background.color2 || branding.login_background_color2 || '#101114';
+  const direction = background.direction || branding.login_background_direction || 'to right';
+  const opacity = Number(background.overlay_opacity ?? branding.login_background_overlay_opacity ?? 0.35);
+  const logo = branding.login_logo_url ? `<img src="${escapeHtml(branding.login_logo_url)}" alt="Logo do login">` : '<strong>Tec Play</strong>';
+  const imageStatus = branding.login_background_has_image ? 'Imagem salva; escolha outra para substituir.' : 'Nenhuma imagem selecionada.';
+  return `<article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Background da tela de login</h3><small>Escolha a composição exibida antes da autenticação.</small></div><span class="badge">${mode === 'SOLID' ? 'Cor sólida' : mode === 'IMAGE' ? 'Imagem' : 'Imagem + degradê'}</span></div><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-fields" data-studio-background-fields="SOLID"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX da cor do fundo do login"></div></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE IMAGE_GRADIENT"><div class="field"><label>Imagem de fundo</label><label class="btn btn-secondary studio-background-upload">${branding.login_background_has_image ? 'Trocar imagem' : 'Escolher imagem'}<input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div><div class="studio-login-real-preview" data-studio-login-preview data-image-url="${escapeHtml(background.image_url || '')}" style="${studioBackgroundStyle(background)}"><div class="studio-login-real-card">${logo}<span></span><span></span><b>Entrar</b></div></div><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar background</button></div></article>`;
+}
+async function loadPersonalizationView() {
+  resetStudioBackgroundDraft();
+  const data = await request('/api/admin/studio-branding');
+  const branding = data.branding || {};
+  studioBrandingData = { ...(studioBrandingData || {}), ...branding };
+  const background = branding.login_background || {};
+  loginCustomizationState.mode = background.mode || branding.login_background_mode || 'SOLID';
+  loginCustomizationState.systemColor = branding.studio_primary_color || '#2BD576';
+  loginCustomizationState.solidColor = background.color || branding.login_background_color || '#0A111E';
+  loginCustomizationState.gradientColor = background.color2 || branding.login_background_color2 || '#101114';
+  loginCustomizationState.gradientDirection = background.direction || branding.login_background_direction || 'to right';
+  loginCustomizationState.gradientStrength = Number(background.overlay_opacity ?? branding.login_background_overlay_opacity ?? 0.35);
+  loginCustomizationState.savedImageUrl = background.image_url || '';
+  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize a identidade visual do Studio.</p></div></div><p class="wl-intro">Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.</p><section class="studio-branding-grid">${studioBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso ao sistema.', branding)}${studioBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio, incluindo a identidade da barra lateral.', branding)}${studioBackgroundCard(branding)}</section>`;
+}
+
+let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };
+let dashboardMapViewState = { center: null, zoom: null };
+let dashboardMapShouldFit = true;
+let dashboardMapInstance = null;
+let dashboardMapRoot = null;
+const dashboardMapWarmups = new Map();
+const dashboardMapWarmupInstances = new Map();
+let dashboardMapStyleWarmup = null;
+let dashboardUserLocation = null;
+let dashboardUserLocationRequest = null;
+let loginMapPreloadStarted = false;
+const dashboardMapDefaultCenter = [-38.5016, -12.9777];
+function dashboardMapStyleUrl() { return window.TECPLAY_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty'; }
+function preloadDashboardMapStyle() {
+  if (dashboardMapStyleWarmup) return dashboardMapStyleWarmup;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 4000);
+  dashboardMapStyleWarmup = fetch(dashboardMapStyleUrl(), { mode: 'cors', credentials: 'omit', cache: 'force-cache', signal: controller.signal })
+    .then((response) => response.ok ? response.json() : null)
+    .catch(() => null)
+    .finally(() => window.clearTimeout(timeout));
+  return dashboardMapStyleWarmup;
+}
+function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
+  const validPoints = (points || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const firstPoint = validPoints[0];
+  const center = preferredCenter?.length === 2 ? [Number(preferredCenter[0]), Number(preferredCenter[1])] : firstPoint ? [Number(firstPoint.longitude), Number(firstPoint.latitude)] : dashboardMapDefaultCenter;
+  const zoom = validPoints.length > 1 ? 4 : 14;
+  return { center, zoom, key: `${center[0].toFixed(4)}:${center[1].toFixed(4)}:${zoom}` };
+}
+function preloadDashboardMap(points = [], preferredCenter = null) {
+  if (!window.maplibregl) return Promise.resolve(false);
+  const { center, zoom, key } = dashboardMapWarmupTarget(points, preferredCenter);
+  if (dashboardMapWarmupInstances.has(key)) return Promise.resolve(true);
+  if (dashboardMapWarmups.has(key)) return dashboardMapWarmups.get(key);
+  const warmup = Promise.resolve(preloadDashboardMapStyle()).then(() => new Promise((resolve) => {
+    const host = document.createElement('div');
+    host.id = 'terminalMap';
+    host.className = 'terminal-map terminal-map-dashboard';
+    host.setAttribute('aria-hidden', 'true');
+    Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: '720px', height: '480px', opacity: '0', pointerEvents: 'none' });
+    document.body.appendChild(host);
+    let map = null;
+    let finished = false;
+    const finish = (loaded) => {
+      if (finished) return;
+      finished = true;
+      if (loaded && map) {
+        dashboardMapWarmupInstances.set(key, { map, root: host });
+      } else {
+        try { map?.remove(); } catch (_) {}
+        host.remove();
+      }
+      resolve(loaded);
+    };
+    try {
+      map = new window.maplibregl.Map({ container: host, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, interactive: false, attributionControl: false });
+      map.once('idle', () => finish(true));
+      window.setTimeout(() => finish(false), 6000);
+    } catch (_) {
+      finish(false);
+    }
+  }));
+  dashboardMapWarmups.set(key, warmup);
+  return warmup;
+}
+function takeDashboardMapWarmup(points = [], preferredCenter = null) {
+  const { key } = dashboardMapWarmupTarget(points, preferredCenter);
+  const warmup = dashboardMapWarmupInstances.get(key);
+  if (!warmup) return null;
+  dashboardMapWarmupInstances.delete(key);
+  return warmup;
+}
+function requestDashboardUserLocation() {
+  if (dashboardUserLocation) return Promise.resolve(dashboardUserLocation);
+  if (dashboardUserLocationRequest) return dashboardUserLocationRequest;
+  dashboardUserLocationRequest = new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition((position) => {
+      const location = [Number(position.coords.longitude), Number(position.coords.latitude)];
+      if (location.every(Number.isFinite) && location[0] >= -180 && location[0] <= 180 && location[1] >= -90 && location[1] <= 90) {
+        dashboardUserLocation = location;
+        return resolve(location);
+      }
+      resolve(null);
+    }, () => resolve(null), { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+  });
+  return dashboardUserLocationRequest;
+}
+function preloadLoginMap() {
+  if (loginMapPreloadStarted) return;
+  loginMapPreloadStarted = true;
+  void preloadDashboardMap();
+  void requestDashboardUserLocation().then((location) => location ? preloadDashboardMap([], location) : null);
+}
+window.setTimeout(() => { void preloadDashboardMap(); }, 0);
+function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
+function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
+function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
+async function loadDashboardMap(admin) {
+  if (dashboardWidgetData.map && !dashboardWidgetData.mapNeedsRefresh) return dashboardWidgetData.map;
+  const map = await request(admin ? '/api/admin/terminal-map' : '/api/studio/terminal-map');
+  dashboardWidgetData.map = map;
+  dashboardWidgetData.mapNeedsRefresh = false;
+  dashboardMapShouldFit = true;
+  return map;
+}
+function dashboardMapPanel() {
+  return '<section class="panel dashboard-map-card"><div id="terminalMap" class="terminal-map terminal-map-dashboard" data-map-provider="MapLibre GL JS"><div class="map-loading" aria-label="Carregando mapa"></div></div></section>';
+}
+function renderDashboard(data, analytics, map, admin) {
+  const s = analytics?.summary || data.summary || {};
+  const locationsMissing = Math.max(0, Number(s.terminals || s.active_terminals || 0) - Number(s.located_terminals || 0));
+  const subtitle = admin ? '' : `Operação da organização ${escapeHtml(data.customer?.name || '')}`;
+  const cards = admin
+    ? `${statCard('Clientes ativos', data.summary?.active_customers || 0, 'green', 'customers')}${statCard('Licenças contratadas', s.total_licenses || data.summary?.total_licenses || 0, 'blue', 'licenses')}${statCard('Licenças utilizadas', s.used_licenses || data.summary?.used_licenses || 0, 'purple', 'terminals')}${statCard('Terminais', s.terminals || data.summary?.active_terminals || 0, 'amber', 'terminals')}`
+    : `${statCard('Licenças contratadas', s.licenses || data.summary?.total_licenses || 0, 'blue', 'licenses')}${statCard('Licenças utilizadas', s.used_licenses || data.summary?.used_licenses || 0, 'purple', 'terminals')}${statCard('Terminais online', (analytics?.organizations?.[0]?.online_terminals || 0), 'green', 'terminals')}`;
+  return `<div class="view-header"><div><h2>Visão Geral</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel()}<section class="panel dashboard-chart-card"><div class="panel-header"><div><h3>${admin ? 'Licenças por cliente' : 'Operação atual'}</h3><small>dados reais do ambiente</small></div></div>${admin && analytics?.organizations?.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : `<div class="detail-list">${detailRow('Online', analytics?.organizations?.[0]?.online_terminals || 0)}${detailRow('Offline', Math.max(0, Number(s.terminals || 0) - Number(analytics?.organizations?.[0]?.online_terminals || 0)))}${detailRow('Sem localização', locationsMissing)}</div>`}</section></div>`;
+}
+function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
+function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
+async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const [data, analytics, map] = await Promise.all([request(admin ? '/api/admin/summary' : '/api/studio/summary'), request(admin ? '/api/admin/analytics' : '/api/studio/analytics'), loadDashboardMap(admin)]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; await preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
+function initDashboardWidgets() {
+  if (state.view !== 'overview') return;
+  const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
+  if (chart && window.Chart && organizations.length) {
+    if (window.__tecPlayDashboardChart) window.__tecPlayDashboardChart.destroy();
+    const chartContext = chart.getContext('2d');
+    const areaGradient = (topColor, bottomColor) => { const gradient = chartContext.createLinearGradient(0, 0, 0, 320); gradient.addColorStop(0, topColor); gradient.addColorStop(1, bottomColor); return gradient; };
+    const lineDataset = (label, values, color, fill) => ({ label, data: values, borderColor: color, backgroundColor: fill, borderWidth: 3, pointRadius: 4, pointHoverRadius: 7, pointBackgroundColor: color, pointBorderColor: '#0a111e', pointBorderWidth: 2, fill: true, tension: .42, cubicInterpolationMode: 'monotone' });
+    window.__tecPlayDashboardChart = new Chart(chart, { type: 'line', data: { labels: organizations.map((item) => item.name), datasets: [lineDataset(translateText('Contratadas'), organizations.map((item) => Number(item.licenses || 0)), '#58b9ff', areaGradient('rgba(88,185,255,.24)', 'rgba(88,185,255,0)')), lineDataset(translateText('Utilizadas'), organizations.map((item) => Number(item.used_licenses || 0)), '#2bd576', areaGradient('rgba(43,213,118,.2)', 'rgba(43,213,118,0)')), lineDataset(translateText('Disponíveis'), organizations.map((item) => Math.max(0, Number(item.licenses || 0) - Number(item.used_licenses || 0))), '#f6bd4f', areaGradient('rgba(246,189,79,.18)', 'rgba(246,189,79,0)'))] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1400, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { color: '#9db1ca', padding: 8 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#9db1ca', precision: 0, padding: 8 }, title: { display: true, text: translateText('Licenças'), color: '#91a1b8' }, grid: { color: 'rgba(135,164,198,.12)' } } }, plugins: { legend: { labels: { color: '#dbe8f7', usePointStyle: true, pointStyle: 'line', padding: 18 } }, tooltip: { mode: 'index', intersect: false } } } });
+  }
+  const root = document.getElementById('terminalMap'); if (!root) return;
+  if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
+    if (root !== dashboardMapRoot) root.replaceWith(dashboardMapRoot);
+    window.requestAnimationFrame(() => dashboardMapInstance?.resize?.());
+    return;
+  }
+  if (dashboardMapInstance) disposeDashboardMap();
+  dashboardMapRoot = root;
+  const points = (dashboardWidgetData.map?.terminals || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const fallback = () => { root.innerHTML = points.length ? `<div class="map-pin-list">${points.map((point) => `<div class="map-pin-row"><span class="map-pin-dot"></span><div><strong>${escapeHtml(point.name)}</strong><small>${escapeHtml(point.organization_name || '')} · ${escapeHtml(point.location_label || `${point.latitude}, ${point.longitude}`)}</small></div>${badge(point.connection_status || (point.last_seen_at ? 'ONLINE' : 'OFFLINE'))}</div>`).join('')}</div>` : ''; };
+  if (!window.maplibregl) return fallback();
+  try {
+    const savedView = dashboardMapViewState.center && !dashboardMapShouldFit && points.length ? dashboardMapViewState : null;
+    const center = savedView?.center || (points.length ? [Number(points[0].longitude), Number(points[0].latitude)] : dashboardMapDefaultCenter);
+    const zoom = savedView?.zoom || (points.length > 1 ? 4 : 14);
+    const preloaded = !savedView ? takeDashboardMapWarmup(points, points.length ? null : dashboardUserLocation) : null;
+    let map;
+    if (preloaded) {
+      preloaded.root.style.cssText = '';
+      preloaded.root.removeAttribute('aria-hidden');
+      root.replaceWith(preloaded.root);
+      dashboardMapRoot = preloaded.root;
+      map = preloaded.map;
+      dashboardMapShouldFit = false;
+      window.requestAnimationFrame(() => map.resize());
+    } else {
+      root.innerHTML = '';
+      map = new window.maplibregl.Map({ container: root, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, attributionControl: true });
+      dashboardMapRoot = root;
+    }
+    dashboardMapInstance = map;
+    const mapContainer = preloaded?.root || root;
+    const mapLoading = preloaded ? null : document.createElement('div');
+    if (mapLoading) {
+      mapLoading.className = 'map-loading';
+      mapLoading.setAttribute('aria-label', 'Carregando mapa');
+      mapContainer.appendChild(mapLoading);
+      const hideMapLoading = () => mapLoading.remove();
+      window.setTimeout(hideMapLoading, 8000);
+      map.once('idle', hideMapLoading);
+    }
+    map.on('moveend', () => { const current = map.getCenter(); dashboardMapViewState = { center: [current.lng, current.lat], zoom: map.getZoom() }; });
+    if (!points.length) {
+      const emptyOverlay = document.createElement('div');
+      emptyOverlay.className = 'map-empty-overlay';
+      emptyOverlay.innerHTML = '<strong>Nenhum terminal com localização cadastrada.</strong><span>Defina a localização em Terminais para exibir o equipamento no mapa.</span>';
+      mapContainer.appendChild(emptyOverlay);
+      if (!savedView) requestDashboardUserLocation().then((userLocation) => {
+        if (!userLocation || dashboardMapInstance !== map) return;
+        const locationMarker = new window.maplibregl.Marker({ color: '#58b9ff' }).setLngLat(userLocation).setPopup(new window.maplibregl.Popup({ offset: 18 }).setHTML('<strong>Sua localização</strong><br><small>Localização aproximada deste navegador</small>')).addTo(map);
+        map.easeTo({ center: userLocation, zoom: 14, duration: 900 });
+        locationMarker.getElement().setAttribute('aria-label', 'Sua localização aproximada');
+      });
+    }
+    map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+    if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
+    const bounds = new window.maplibregl.LngLatBounds();
+    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#58b9ff'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
+    if (map.isStyleLoaded?.()) addTerminalLayers(); else map.once('load', addTerminalLayers);
+    if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
+  } catch (_) { dashboardMapInstance = null; fallback(); }
+}
+
+function customerTable(customers) { if (!customers.length) return `<div class="empty"><strong>Nenhum cliente cadastrado</strong>Crie o primeiro cliente para começar.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Terminais</th><th>Ações</th></tr></thead><tbody>${customers.map((c) => `<tr><td><strong>${escapeHtml(c.name)}</strong><br><small class="muted-copy">${escapeHtml(c.slug)}</small></td><td>${badge(c.status)}</td><td>${c.total_licenses}</td><td>${c.used_licenses}</td><td>${c.available_licenses}</td><td>${c.active_terminals}/${c.total_terminals}</td><td><div class="actions"><button class="btn btn-secondary" data-action="customer-detail" data-id="${c.id}">${icon('eye')}Ver</button><button class="btn btn-ghost" data-action="edit-customer" data-id="${c.id}">${icon('edit')}Editar</button><button class="btn btn-ghost" data-action="customer-white-label" data-id="${c.id}" data-name="${escapeHtml(c.name)}">Aplicativo / White Label</button><button class="btn btn-ghost" data-action="add-licenses" data-id="${c.id}">${icon('plus')}Licenças</button>${c.status === 'SUSPENDED' ? `<button class="btn btn-primary" data-action="reactivate-customer" data-id="${c.id}">${icon('play')}Reativar</button>` : `<button class="btn btn-danger" data-action="suspend-customer" data-id="${c.id}">${icon('pause')}Suspender</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
+async function loadCustomers() { const data = await request('/api/admin/customers'); return `<div class="view-header"><div><h2>Clientes</h2><p>Empresas e acesso administrativo</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Novo cliente</button></div><section class="panel"><div class="panel-header"><h3>Clientes cadastrados</h3><small>${data.customers.length} registros</small></div>${customerTable(data.customers)}</section>`; }
+
+function normalizeSearch(value) { return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+function applyLicenseSearch() { const input = document.querySelector('[data-license-search]'); if (!input) return; const query = normalizeSearch(input.value); const rows = [...document.querySelectorAll('[data-license-row]')]; let visible = 0; rows.forEach((row) => { const matches = !query || row.dataset.licenseSearch.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const counter = document.querySelector('[data-license-count]'); if (counter) counter.textContent = `${visible} registros`; const empty = document.querySelector('[data-license-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
+function licenseTable(licenses, admin) { if (!licenses.length) return `<div class="empty"><strong>Nenhuma licença</strong>As licenças aparecerão aqui.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Licença</th>${admin ? '<th>Cliente</th>' : ''}<th>Tipo</th><th>Status</th><th>Terminal</th><th>Validade</th><th>Proprietário</th><th>Alocada para</th><th>Ações</th></tr></thead><tbody>${licenses.map((l) => { const searchText = normalizeSearch([l.license_number, l.name, l.terminal_name, l.customer_name, l.owner_organization_name, l.allocated_organization_name].filter(Boolean).join(' ')); return `<tr data-license-row data-license-search="${escapeHtml(searchText)}"><td><strong>${escapeHtml(l.license_number)}</strong></td>${admin ? `<td>${escapeHtml(l.customer_name)}</td>` : ''}<td>${escapeHtml(l.license_type || l.type || 'STANDARD')}</td><td>${badge(l.status)}</td><td>${escapeHtml(l.terminal_name || 'Disponível')}</td><td>${l.valid_until || l.expires_at ? date(l.valid_until || l.expires_at) : 'Sem prazo'}</td><td>${escapeHtml(l.owner_organization_name || l.owner_organization_id || '—')}</td><td>${escapeHtml(l.allocated_organization_name || l.allocated_organization_id || '—')}</td><td><div class="actions table-actions"><button class="btn btn-secondary icon-btn" title="Ver detalhes da licença" aria-label="Ver detalhes da licença" data-action="license-detail" data-id="${l.id}">${icon('eye')}</button>${admin ? (['AVAILABLE', 'ACTIVE'].includes(l.status) ? `<button class="btn btn-danger icon-btn" title="Suspender licença" aria-label="Suspender licença" data-action="suspend-license" data-id="${l.id}">${icon('close')}</button>` : l.status === 'SUSPENDED' ? `<button class="btn btn-primary icon-btn" title="Reativar licença" aria-label="Reativar licença" data-action="reactivate-license" data-id="${l.id}">${icon('play')}</button>` : '') : ''}</div></td></tr>`; }).join('')}</tbody></table></div>`; }
+async function loadLicenses() { const admin = state.user.role === 'SUPER_ADMIN'; const [data, customerData] = admin ? await Promise.all([request('/api/admin/licenses'), request('/api/admin/customers')]) : [await request('/api/studio/licenses'), { customers: [] }]; const licenses = admin && state.licenseCustomerId ? data.licenses.filter((license) => license.customer_id === state.licenseCustomerId) : data.licenses; const filters = `<div class="filters license-filters">${admin ? `<select data-license-filter="customerId" aria-label="Filtrar licenças por cliente"><option value="">Todos os clientes</option>${customerData.customers.map((customer) => `<option value="${escapeHtml(customer.id)}" ${state.licenseCustomerId === customer.id ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : ''}<label class="license-search-field"><span>Pesquisar</span><input type="search" data-license-search value="${escapeHtml(state.licenseSearch)}" placeholder="Licença, terminal ou cliente" aria-label="Pesquisar licença, terminal ou cliente"></label></div>`; return `<div class="view-header"><div><h2>Licenças</h2><p>${admin ? 'Controle por cliente' : 'Licenças do seu cliente'}</p></div></div><section class="panel"><div class="panel-header"><h3>Registro de licenças</h3><small data-license-count>${licenses.length} registros</small></div>${filters}${licenseTable(licenses, admin)}<div class="empty license-search-empty hidden" data-license-search-empty>Nenhuma licença encontrada para essa busca.</div></section>`; }
+
+function terminalPreview(t) { const hasContent = Boolean(t.preview_asset_id && ['IMAGE', 'VIDEO'].includes(t.preview_media_type)); const base = state.user?.role === 'SUPER_ADMIN' ? '/api/organizations/' + encodeURIComponent(t.organization_id || state.user.organizationId || '') : '/api/org'; const previewUrl = hasContent ? tabUrl(base + '/media/' + encodeURIComponent(t.preview_asset_id) + '/file') : ''; const mediaMarkup = hasContent && t.preview_media_type === 'IMAGE' ? '<img class="terminal-preview-media" src="' + escapeHtml(previewUrl) + '" alt="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" loading="lazy">' : hasContent ? '<video class="terminal-preview-media" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" src="' + escapeHtml(previewUrl) + '"></video>' : '<div class="terminal-preview-empty">' + icon('terminals') + '<span>Sem conteúdo</span></div>'; const mediaLabel = t.preview_media_name || t.playlist_name || 'Nenhuma playlist'; return '<div class="terminal-preview"><div class="terminal-preview-screen' + (hasContent ? ' has-content' : '') + '">' + mediaMarkup + '</div><small title="' + escapeHtml(mediaLabel) + '">' + escapeHtml(mediaLabel) + '</small></div>'; }
+function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
+function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
+function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL'; document.querySelectorAll('[data-terminal-filter]').forEach((button) => { const active = button.dataset.terminalFilter === selected; button.classList.toggle('is-selected', active); button.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('.terminal-table tbody tr').forEach((row) => { const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE'; row.hidden = selected !== 'ALL' && connection !== selected; }); }
+function terminalTable(terminals, admin) { if (!terminals.length) return `<div class="empty"><strong>Nenhum terminal cadastrado</strong>Ative um player pelo fluxo de ativação.</div>`; return `${terminalStatusSummary(terminals)}<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th>Terminal</th>${admin ? '<th>Cliente</th>' : ''}<th>Licença</th><th>Dispositivo</th><th>IP do equipamento</th><th>Status</th><th>Playlist</th><th>Localização</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Terminal"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small></td>${admin ? `<td data-label="Cliente">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Licença">${escapeHtml(t.license_number)}</td><td data-label="Dispositivo">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">${escapeHtml(t.device_uuid || '—')}</small></td><td data-label="IP do equipamento"><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Localização">${escapeHtml(t.location_label || 'Sem localização')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar terminal" aria-label="Reativar terminal" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir dispositivo" aria-label="Substituir dispositivo" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar terminal" aria-label="Desativar terminal" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
+async function loadTerminals() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await request(admin ? '/api/admin/terminals' : '/api/studio/terminals'); return `<div class="view-header"><div><h2>${admin ? 'Terminais' : 'Players'}</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header"><h3>Dispositivos vinculados</h3><small>${data.terminals.length} registros</small></div>${terminalTable(data.terminals, admin)}</section>`; }
+function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
+function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
+function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="lazy">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
+function playlistCard(playlist) { const searchText = normalizeSearch([playlist.name, playlist.organization_name].filter(Boolean).join(' ')); const itemCount = Number(playlist.item_count || 0); return `<article class="playlist-card" data-playlist-card data-playlist-search="${escapeHtml(searchText)}"><div class="playlist-card-content">${playlistCardPreview(playlist)}<div class="playlist-card-info"><h3>${escapeHtml(playlist.name)}</h3><p>${itemCount} ${itemCount === 1 ? 'item' : 'itens'}${playlist.duration_seconds ? ` · ${escapeHtml(playlistDuration(playlist.duration_seconds))}` : ''}</p>${playlist.organization_name ? `<small class="playlist-card-owner">${escapeHtml(playlist.organization_name)}</small>` : ''}</div></div><div class="actions playlist-card-actions"><button class="btn btn-secondary icon-btn" data-action="playlist-edit" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Editar playlist" aria-label="Editar playlist">${icon('edit')}</button><button class="btn btn-ghost icon-btn" data-action="playlist-duplicate" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Copiar playlist" aria-label="Copiar playlist">${icon('copy')}</button><button class="btn btn-danger icon-btn" data-action="playlist-delete" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Excluir playlist" aria-label="Excluir playlist">${icon('trash')}</button></div></article>`; }
+function playlistTable(playlists) { if (!playlists.length) return '<div class="empty"><strong>Nenhuma playlist criada ainda.</strong>Crie uma playlist para começar a programar os terminais.</div>'; return `<div class="playlist-card-list">${playlists.map(playlistCard).join('')}</div>`; }
+function applyPlaylistSearch() { const input = document.querySelector('[data-playlist-search]'); if (!input) return; const query = normalizeSearch(input.value); const cards = [...document.querySelectorAll('[data-playlist-card]')]; let visible = 0; cards.forEach((card) => { const matches = !query || card.dataset.playlistSearch.includes(query); card.hidden = !matches; if (matches) visible += 1; }); const counter = document.querySelector('[data-playlist-count]'); if (counter) counter.textContent = `${visible} ${visible === 1 ? 'playlist' : 'playlists'}`; const empty = document.querySelector('[data-playlist-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || cards.length === 0); }
+function applyPlaylistLibrarySearch(scope = document) { const root = scope.querySelector?.('[data-playlist-editor]') || scope; const input = root.querySelector?.('[data-playlist-library-search]'); if (!input) return; const query = normalizeSearch(input.value); const rows = [...root.querySelectorAll('[data-playlist-library-asset]')]; let visible = 0; rows.forEach((row) => { const matches = !query || row.dataset.playlistLibrarySearch.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const empty = root.querySelector('[data-playlist-library-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
+function syncPlaylistLibrarySearch(scope = document) { const editor = scope.querySelector?.('[data-playlist-editor]'); const column = editor?.querySelector('.playlist-library-column'); const list = column?.querySelector('.media-library'); if (!editor || !column || !list) return; let field = column.querySelector('[data-playlist-library-search-field]'); if (!field) { field = document.createElement('label'); field.className = 'playlist-library-search'; field.dataset.playlistLibrarySearchField = ''; field.innerHTML = '<span>Pesquisar arquivo</span><input type="search" data-playlist-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo">'; column.insertBefore(field, list); } const input = field.querySelector('[data-playlist-library-search]'); if (input && input.value !== state.playlistLibrarySearch) input.value = state.playlistLibrarySearch; editor.querySelectorAll('[data-playlist-library-asset]').forEach((row) => { row.dataset.playlistLibrarySearch = normalizeSearch(row.dataset.assetName || row.querySelector('strong')?.textContent || ''); }); let empty = column.querySelector('[data-playlist-library-search-empty]'); if (!empty) { empty = document.createElement('div'); empty.className = 'empty playlist-library-search-empty hidden'; empty.dataset.playlistLibrarySearchEmpty = ''; empty.textContent = 'Nenhum arquivo encontrado.'; list.after(empty); } applyPlaylistLibrarySearch(editor); }
+function applyMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; const query = normalizeSearch(input.value); const type = ['IMAGE', 'VIDEO'].includes(state.mediaTypeFilter) ? state.mediaTypeFilter : 'ALL'; const cards = [...panel.querySelectorAll('[data-media-library-asset]')]; let visible = 0; cards.forEach((card) => { const matches = (!query || normalizeSearch(card.dataset.assetName || '').includes(query)) && (type === 'ALL' || card.dataset.assetType === type); card.hidden = !matches; if (matches) visible += 1; }); panel.querySelectorAll('[data-media-type-filter]').forEach((button) => { const active = button.dataset.mediaTypeFilter === type; button.classList.toggle('active', active); button.setAttribute('aria-pressed', active ? 'true' : 'false'); }); const count = panel.querySelector('[data-media-library-count]'); if (count) count.textContent = `${visible} ${visible === 1 ? 'arquivo' : 'arquivos'}`; const empty = panel.querySelector('[data-media-library-filter-empty]'); if (empty) empty.hidden = visible !== 0 || cards.length === 0; }
+function syncMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; if (input.value !== state.mediaSearch) input.value = state.mediaSearch; applyMediaLibraryFilters(panel); }
+function bindPlaylistCarousels(scope = document) { bindVideoThumbnails(scope); scope.querySelectorAll('[data-playlist-carousel]').forEach((carousel) => { if (carousel.dataset.carouselBound) return; carousel.dataset.carouselBound = '1'; const slides = [...carousel.querySelectorAll('[data-playlist-carousel-slide]')]; const counter = carousel.querySelector('[data-playlist-carousel-counter]'); let active = 0; const show = (index) => { active = (index + slides.length) % slides.length; slides.forEach((slide, slideIndex) => slide.classList.toggle('is-active', slideIndex === active)); if (counter) counter.textContent = `${active + 1}/${slides.length}`; }; show(0); if (slides.length < 2) return; const timer = window.setInterval(() => { if (!document.body.contains(carousel)) return window.clearInterval(timer); show(active + 1); }, 1000); }); }
+function playlistTargetOrg() { return state.user.role === 'SUPER_ADMIN' ? state.playlistOrganizationId : state.user.organizationId; }
+function syncPlaylistEditorHeaderActions(scope = document) { const editor = scope.querySelector('[data-playlist-editor]'); const header = editor?.previousElementSibling?.classList.contains('view-header') ? editor.previousElementSibling : null; const back = header?.querySelector('[data-action="playlist-back"]'); const save = header?.querySelector('[data-action="playlist-save"]'); if (!header || !back || !save || header.querySelector('.playlist-editor-actions')) return; back.closest('.detail-title')?.classList.add('playlist-editor-title'); const actions = document.createElement('div'); actions.className = 'actions playlist-editor-actions'; back.className = 'btn btn-ghost playlist-editor-header-action'; back.type = 'button'; back.innerHTML = `${icon('arrowLeft')}<span>Voltar</span>`; save.className = 'btn btn-primary playlist-editor-header-action'; save.type = 'button'; save.innerHTML = `${icon('save')}<span>Salvar playlist</span>`; actions.append(back, save); header.append(actions); }
+const playlistEditorHeaderObserver = new MutationObserver(() => syncPlaylistEditorHeaderActions(document.getElementById('content')));
+playlistEditorHeaderObserver.observe(document.getElementById('content'), { childList: true });
+function playlistBase(orgId = playlistTargetOrg()) { return state.user.role === 'SUPER_ADMIN' && orgId ? `/api/organizations/${encodeURIComponent(orgId)}` : state.user.role === 'SUPER_ADMIN' ? '/api/admin' : '/api/org'; }
+function playlistContentTabs(active) { return `<div class="content-section-tabs" role="tablist"><button class="btn ${active === 'files' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-files">${icon('folder')}Arquivos</button><button class="btn ${active === 'playlists' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-list">${icon('play')}Playlists</button></div>`; }
+function flightBoardCard(title, description, emptyTitle, modifier = '') { return `<article class="flight-board-card ${modifier}"><div class="flight-board-card-header">${icon('flights')}<div><h3>${title}</h3><p>${description}</p></div></div><div class="empty"><strong>${emptyTitle}</strong>Selecione um aeroporto para acompanhar os voos.</div></article>`; }
+function loadProgrammingPlaceholder(section) { const content = { news: { title: 'Notícias', description: 'Configure as notícias que serão exibidas nos terminais.', message: 'A área de notícias está pronta para receber sua configuração.' }, weather: { title: 'Previsão do tempo', description: 'Configure a previsão do tempo que será exibida nos terminais.', message: 'A área de previsão do tempo está pronta para receber sua configuração.' }, youtube: { title: 'YouTube', description: 'Configure conteúdos do YouTube para os terminais.', message: 'A área do YouTube está pronta para receber sua configuração.' }, drive: { title: 'Google Drive', description: 'Configure arquivos do Google Drive para os terminais.', message: 'A área do Google Drive está pronta para receber sua configuração.' }, music: { title: 'Música', description: 'Configure conteúdos musicais para os terminais.', message: 'A área de música está pronta para receber sua configuração.' }, tiktok: { title: 'TikTok', description: 'Configure conteúdos do TikTok para os terminais.', message: 'A área do TikTok está pronta para receber sua configuração.' }, flights: { title: 'Voos', description: 'Configure as chegadas e partidas aéreas dos terminais.' }, championships: { title: 'Campeonatos', description: 'Configure os campeonatos que serão exibidos nos terminais.', message: 'A área de campeonatos está pronta para receber sua configuração.' }, clock: { title: 'Hora certa', description: 'Configure a hora certa que será exibida nos terminais.', message: 'A área de hora certa está pronta para receber sua configuração.' } }[section]; if (!content) return loadPlaylists(); if (section === 'flights') return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel flight-module-panel"><div class="panel-header"><div><h3>Movimentação aérea</h3><small>Chegadas e partidas aéreas</small></div></div><div class="flight-module-grid">${flightBoardCard('Chegadas', 'Voos previstos para pousar', 'Nenhuma chegada configurada', 'flight-board-card-arrivals')}${flightBoardCard('Partidas', 'Voos previstos para decolar', 'Nenhuma partida configurada', 'flight-board-card-departures')}</div></section>`; return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel"><div class="empty"><strong>${content.title}</strong>${content.message}</div></section>`; }
+async function loadPlaylists() { const data = await request(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists'); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e programação dos terminais</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label></div><section class="panel playlist-list-panel"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
+const programmingAssociationLabels = { files: ['arquivos', 'arquivos da biblioteca'], news: ['notícias', 'notícias criadas'], weather: ['previsão do tempo', 'configuração de previsão do tempo'], youtube: ['conteúdo do YouTube', 'conteúdos do YouTube'], instagram: ['conteúdo do Instagram', 'Fotos, Reels e Stories'], drive: ['arquivos do Google Drive', 'arquivos do Google Drive'], music: ['músicas', 'conteúdos musicais'], tiktok: ['conteúdo do TikTok', 'conteúdos do TikTok'], flights: ['voos', 'informações de voos'], championships: ['campeonatos', 'campeonatos configurados'], clock: ['hora certa', 'configuração de hora certa'] };
+async function loadProgrammingAssociation(source) {
+  return loadPlaylists();
+}
+async function openProgrammingContentSource(source) {
+  const data = await request(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists');
+  const playlists = data.playlists || [];
+  const selected = playlists.find((playlist) => playlist.id === state.lastPlaylistId) || playlists[0];
+  if (!selected) { toast('Crie uma playlist antes de adicionar conteúdo.', true); return; }
+  state.view = 'playlists';
+  state.playlistId = selected.id;
+  state.playlistOrganizationId = selected.organization_id || state.lastPlaylistOrganizationId || state.user.organizationId;
+  state.lastPlaylistId = selected.id;
+  state.lastPlaylistOrganizationId = state.playlistOrganizationId;
+  state.playlistSection = source;
+  state.playlistLibrarySource = source;
+  state.programmingExpanded = true;
+  state.contentsExpanded = false;
+  await renderView();
+  syncProgrammingScroll(source);
+}
+async function libraryOrganizationContext() {
+  if (state.user.role !== 'SUPER_ADMIN') return { orgId: state.user.organizationId, customers: [] };
+  const customers = (await request('/api/admin/customers')).customers || [];
+  const selected = state.playlistOrganizationId === 'all' || customers.some((customer) => `customer-${customer.id}` === state.playlistOrganizationId) ? state.playlistOrganizationId || 'all' : 'all';
+  state.playlistOrganizationId = selected;
+  return { orgId: selected, customers };
+}
+function mediaFileFormat(asset) {
+  const mime = String(asset.mime_type || '').toLowerCase();
+  const extension = String(asset.original_filename || '').split('.').pop();
+  return (mime === 'video/mp4' ? 'MP4' : extension || mime.split('/').pop() || asset.media_type || 'Arquivo').toUpperCase();
+}
+function mediaFileSize(asset) {
+  const bytes = Number(asset.size_bytes || 0);
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+function mediaFileResolution(asset) { return asset.width && asset.height ? `${asset.width} × ${asset.height}` : '—'; }
+function mediaAssetsNewestFirst(assets) {
+  return [...(assets || [])].sort((left, right) => {
+    const created = String(right.created_at || '').localeCompare(String(left.created_at || ''));
+    return created || String(right.id || '').localeCompare(String(left.id || ''));
+  });
+}
+function mediaFolderEntry(folder, orgId, allOrganizations = false) {
+  const root = !folder.id;
+  const active = (root && !state.mediaFolderId) || (!root && folder.id === state.mediaFolderId);
+  const folderOrgId = folder.organization_id || (allOrganizations ? '' : orgId);
+  const label = root ? 'Todos os arquivos' : folder.name;
+  const count = root ? '' : `<small>${Number(folder.asset_count || 0)}</small>`;
+  const owner = allOrganizations && folder.organization_name ? `<small class="media-folder-owner">${escapeHtml(folder.organization_name)}</small>` : '';
+  const controls = !root && active ? `<span class="media-folder-actions"><button class="icon-btn folder-action-button" data-action="media-folder-edit" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(folder.name)}" title="Editar pasta" aria-label="Editar pasta">${icon('edit')}</button><button class="icon-btn folder-action-button folder-delete-button" data-action="media-folder-delete" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(folder.name)}" data-folder-count="${Number(folder.asset_count || 0)}" title="Excluir pasta" aria-label="Excluir pasta">${icon('trash')}</button></span>` : '';
+  return `<div class="media-folder-entry folder-chip-drop ${active ? 'active' : ''}" data-media-folder-drop data-folder-id="${escapeHtml(folder.id || '')}" data-folder-org-id="${escapeHtml(folderOrgId)}" title="${root ? 'Arquivos sem pasta' : 'Abrir pasta'}"><button class="folder-chip-main" data-action="media-folder-select" data-folder-id="${escapeHtml(folder.id || '')}">${icon(active && !root ? 'folderOpen' : 'folder')}<span>${escapeHtml(label)}</span>${count}${owner}</button>${controls}</div>`;
+}
+function mediaLibraryCard(asset, base, showOrganization = false) {
+  const url = asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file`;
+  const organizationId = asset.organization_id || '';
+  return `<article class="media-library-card" draggable="true" data-media-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(organizationId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}" title="Arraste para uma pasta ou playlist"><div class="media-library-card-preview">${mediaPreviewButton(url, asset.media_type, asset.original_filename)}</div><div class="media-library-card-body"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong>${showOrganization && asset.organization_name ? `<small class="media-file-meta"><span class="media-meta-label">Empresa</span> ${escapeHtml(asset.organization_name)}</small>` : ''}<small class="media-file-meta"><span class="media-meta-label">${escapeHtml(mediaFileFormat(asset))}</span> · ${escapeHtml(mediaFileSize(asset))}</small><small class="media-file-meta"><span class="media-meta-label">Resolução</span> ${escapeHtml(mediaFileResolution(asset))}</small><div class="media-library-card-actions"><button class="btn btn-primary icon-btn media-add-button" data-action="media-add-to-playlist" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Adicionar à playlist" aria-label="Adicionar à playlist">${icon('plus')}</button><button class="btn btn-danger icon-btn media-delete-button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo" aria-label="Excluir arquivo">${icon('trash')}</button></div></div></article>`;
+}
+function mediaDeleteConfirmation(name, references) {
+  const lang = currentLanguage();
+  if (lang === 'en') return `Delete "${name}" from the library?${references ? `\n\nIt is in ${references} playlist${references === 1 ? '' : 's'} and will also be removed from it${references === 1 ? '' : 'them'}.` : ''}`;
+  if (lang === 'es') return `¿Eliminar "${name}" de la biblioteca?${references ? `\n\nEstá en ${references} playlist${references === 1 ? '' : 's'} y también se eliminará de ella${references === 1 ? '' : 's'}.` : ''}`;
+  return `Excluir "${name}" da biblioteca?${references ? `\n\nEle está em ${references} playlist${references === 1 ? '' : 's'} e também será removido dela${references === 1 ? '' : 's'}.` : ''}`;
+}
+function openMediaFolderEdit(target) {
+  const folderId = target.dataset.folderId;
+  const orgId = target.dataset.folderOrgId || playlistTargetOrg();
+  if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para editar a pasta.', true); return; }
+  const base = mediaOrganizationBase(orgId);
+  openModal('Editar pasta', `<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" value="${escapeHtml(target.dataset.folderName || '')}"></div>`, 'Salvar pasta', async (form) => { await request(`${base}/media/folders/${encodeURIComponent(folderId)}`, { method: 'PATCH', body: JSON.stringify({ name: form.get('name') }) }); toast('Pasta atualizada.'); });
+}
+async function deleteMediaFolderFromLibrary(target) {
+  const folderId = target.dataset.folderId;
+  const orgId = target.dataset.folderOrgId || playlistTargetOrg();
+  if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir a pasta.', true); return; }
+  const assetCount = Number(target.dataset.folderCount || 0);
+  const message = `Excluir a pasta "${target.dataset.folderName || 'esta pasta'}"?${assetCount ? `\n\nOs ${assetCount} arquivo${assetCount === 1 ? '' : 's'} serão mantidos e voltarão para Todos os arquivos.` : ''}`;
+  if (!confirm(message)) return;
+  const base = mediaOrganizationBase(orgId);
+  await request(`${base}/media/folders/${encodeURIComponent(folderId)}`, { method: 'DELETE' });
+  if (state.mediaFolderId === folderId) state.mediaFolderId = '';
+  toast('Pasta excluída.');
+  await renderView();
+}
+async function loadMediaLibrary() {
+  const { orgId, customers } = await libraryOrganizationContext();
+  if (!orgId) return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca de imagens e vídeos</p></div>${playlistContentTabs('files')}</div><section class="panel"><div class="empty">Nenhuma organização disponível.</div></section>`;
+  const allOrganizations = orgId === 'all'; const base = allOrganizations ? '/api/admin' : playlistBase(orgId); const folderQuery = state.mediaFolderId ? `?folderId=${encodeURIComponent(state.mediaFolderId)}` : '';
+  const [folderData, mediaData] = await Promise.all([request(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), request(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
+  const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || []);
+  const organizationPicker = state.user.role === 'SUPER_ADMIN' ? `<select class="media-library-organization" data-media-organization aria-label="Organização"><option value="all" ${allOrganizations ? 'selected' : ''}>Todas as empresas</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${`customer-${customer.id}` === orgId ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : '';
+  const folderChips = folders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
+  const viewModeButtons = [['large', 'Ícones grandes'], ['small', 'Ícones pequenos'], ['list', 'Lista']].map(([mode, label]) => `<button class="media-view-mode ${state.mediaViewMode === mode ? 'active' : ''}" data-action="media-view-mode" data-mode="${mode}">${label}</button>`).join('');
+  return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca central de imagens e vídeos</p></div></div><section class="panel media-library-panel" data-media-library-dropzone><div class="panel-header"><div><h3>Biblioteca de arquivos</h3><small>${assets.length} arquivos</small></div><div class="media-library-panel-tools">${organizationPicker}<button class="btn btn-secondary icon-btn media-new-folder-button" data-action="media-create-folder" title="Nova pasta" aria-label="Nova pasta">${icon('folder')}</button></div></div><div class="media-folder-bar">${folderChips}</div><div class="media-library-toolbar"><span class="muted-copy">Arraste arquivos para esta biblioteca ou para uma pasta</span><div class="media-view-modes" role="group" aria-label="Modo de visualização">${viewModeButtons}</div></div>${assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset) => mediaLibraryCard(asset, base, allOrganizations)).join('')}</div>` : '<div class="empty">Arraste arquivos do computador para esta área.</div>'}</section>`;
+}
+const driveImagePreloadCache = new Map();
+function preloadDriveImage(url, priority = 'low') {
+  const rawUrl = String(url || '');
+  const normalizedUrl = rawUrl.includes('tab=') ? rawUrl : tabUrl(rawUrl);
+  if (!normalizedUrl || typeof Image === 'undefined') return Promise.resolve(false);
+  const cached = driveImagePreloadCache.get(normalizedUrl);
+  if (cached) return cached;
+  const image = new Image();
+  image.decoding = 'async';
+  try { image.fetchPriority = priority; } catch (_) {}
+  const promise = new Promise((resolve) => {
+    image.addEventListener('load', () => resolve(true), { once: true });
+    image.addEventListener('error', () => { driveImagePreloadCache.delete(normalizedUrl); resolve(false); }, { once: true });
+  });
+  driveImagePreloadCache.set(normalizedUrl, promise);
+  image.src = normalizedUrl;
+  return promise;
+}
+function preloadTecRedesDriveThumbnails(sources) {
+  let index = 0;
+  (sources || []).forEach((source) => (source.files || []).forEach((file) => {
+    if (file.media_type !== 'IMAGE') return;
+    void preloadDriveImage(file.thumbnail_url || file.url, index++ < (sources || []).length ? 'high' : 'low');
+  }));
+}
+function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = {}) {
+  url = tabUrl(url);
+  thumbnailUrl = tabUrl(thumbnailUrl);
+  const image = mediaType === 'IMAGE';
+  const preview = image
+    ? `<img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(name)}" loading="${options.eager ? 'eager' : 'lazy'}"${options.eager ? ' fetchpriority="high"' : ''} decoding="async" data-media-thumbnail-image>`
+    : `<video class="media-thumb-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video><span class="media-thumb-play">${icon('play')}</span>`;
+  return `<button class="media-preview-trigger${options.drive ? ' drive-preview-trigger' : ''}" type="button" title="${image ? 'Ampliar imagem' : 'Pré-visualizar vídeo'}" data-action="playlist-preview-asset" data-media-url="${escapeHtml(url)}" data-media-type="${escapeHtml(mediaType)}" data-media-name="${escapeHtml(name)}"${options.drive ? ' data-drive-preview-target' : ''}><span class="media-thumb${image ? '' : ' media-thumb-video-wrap'}">${preview}</span></button>`;
+}
+function bindImageThumbnails(scope = document) {
+  scope.querySelectorAll('[data-media-thumbnail-image]').forEach((image) => {
+    if (image.dataset.thumbnailBound) return;
+    image.dataset.thumbnailBound = '1';
+    image.addEventListener('error', () => {
+      if (!image.dataset.thumbnailRetried) {
+        image.dataset.thumbnailRetried = '1';
+        window.setTimeout(() => {
+          if (!document.body.contains(image)) return;
+          const separator = image.src.includes('?') ? '&' : '?';
+          image.src = `${image.src}${separator}retry=1`;
+        }, 350);
+        return;
+      }
+      const fallback = document.createElement('span');
+      fallback.className = 'media-thumb-fallback';
+      fallback.textContent = 'Prévia indisponível';
+      image.replaceWith(fallback);
+    });
+  });
+}
+function bindVideoThumbnails(scope = document) {
+  scope.querySelectorAll('[data-video-thumbnail]').forEach((video) => {
+    if (video.dataset.thumbnailState) return;
+    video.dataset.thumbnailState = 'loading';
+    video.preload = 'auto';
+    const capture = () => {
+      if (!video.videoWidth || !video.videoHeight || video.dataset.thumbnailState === 'ready') return;
+      try {
+        const maxWidth = 320;
+        const scale = Math.min(1, maxWidth / video.videoWidth);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const image = document.createElement('img');
+        image.className = 'media-thumb-video-image';
+        image.alt = video.getAttribute('aria-label') || 'Miniatura do vídeo';
+        image.src = canvas.toDataURL('image/jpeg', .82);
+        video.replaceWith(image);
+        video.dataset.thumbnailState = 'ready';
+      } catch (_) { video.dataset.thumbnailState = 'fallback'; }
+    };
+    const seekToFirstFrame = () => {
+      if (video.dataset.thumbnailState !== 'loading') return;
+      try {
+        video.currentTime = 0;
+        video.addEventListener('seeked', capture, { once: true });
+        window.requestAnimationFrame(() => { if (video.currentTime === 0) capture(); });
+      } catch (_) { capture(); }
+    };
+    if (video.readyState >= 2) seekToFirstFrame();
+    else video.addEventListener('loadeddata', seekToFirstFrame, { once: true });
+    video.addEventListener('error', () => { video.dataset.thumbnailState = 'fallback'; }, { once: true });
+  });
+  bindImageThumbnails(scope);
+}
+const playlistThumbnailObserver = new MutationObserver(() => bindVideoThumbnails(document));
+playlistThumbnailObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+function playlistEditorMarkup(playlist, assets, orgId) {
+  const items = playlist.items || [];
+  const moduleResources = playlist.module_resources || [];
+  const totalEntries = items.length + moduleResources.length;
+  const playbackMode = playlist.playback_mode === 'RANDOM' ? 'RANDOM' : 'LOOP';
+  const playbackLabel = playbackMode === 'RANDOM' ? 'Aleatório' : 'Loop';
+  const moduleRows = moduleResources.map((resource, index) => `<div class="playlist-module-item" data-playlist-module-resource data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}"><span class="drag-handle" aria-hidden="true">⋮⋮</span><span class="playlist-order">${items.length + index + 1}</span><span class="playlist-module-item-icon">${icon(techPlayModuleUi(resource.module_key)?.icon || 'folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(resource.name)}</strong><small class="playlist-item-meta">${escapeHtml(techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type))} · Conteúdo associado</small></span><span class="playlist-duration"><span>${escapeHtml(String(Number(resource.duration_seconds || 10)))} s</span></span><div class="playlist-item-actions"><button class="btn btn-danger icon-btn" type="button" title="Remover conteúdo da playlist" aria-label="Remover conteúdo da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('trash')}</button></div></div>`).join('');
+  return `<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button><h2>${escapeHtml(playlist.name)}</h2><p>Editor visual · ${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</p></div><button class="btn btn-primary" data-action="playlist-save" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}">Salvar playlist</button></div><section class="panel playlist-editor" data-playlist-editor data-playlist-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}" data-playlist-description="${escapeHtml(playlist.description || '')}" data-playlist-mode="${playbackMode}"><div class="playlist-layout"><aside class="playlist-library-column"><div class="playlist-section-heading"><div><h3>Biblioteca</h3><small>Arquivos disponíveis para esta organização</small></div></div><div class="media-library">${assets.length ? assets.map((asset) => `<div class="media-library-row" draggable="true" data-playlist-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-url="${escapeHtml(asset.url)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}">${mediaPreviewButton(asset.url, asset.media_type, asset.original_filename)}<span><strong>${escapeHtml(asset.original_filename)}</strong><small>${escapeHtml([asset.media_type, mediaFileFormat(asset), mediaFileSize(asset), mediaFileResolution(asset)].join(' | '))}</small></span></div>`).join('') : '<div class="empty">Nenhuma mídia enviada ainda.</div>'}</div></aside><div class="playlist-canvas-column" data-playlist-dropzone><div class="field playlist-name-field"><label for="playlist-name">Nome da playlist</label><input id="playlist-name" data-playlist-field="name" value="${escapeHtml(playlist.name)}"></div><div class="playlist-section-heading playlist-items-heading"><div><h3>Itens da playlist</h3><small data-playlist-item-count>${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</small></div><button class="btn btn-ghost playlist-mode-toggle" type="button" data-action="playlist-toggle-mode" data-mode="${playbackMode}" aria-pressed="${playbackMode === 'RANDOM'}" title="Modo de reprodução: ${playbackLabel}">${icon(playbackMode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${playbackLabel}</span></button></div><div class="playlist-items playlist-dropzone" data-playlist-items data-playlist-dropzone aria-label="Itens da playlist">${items.length ? items.map((item, index) => playlistItemMarkup(item, index, items.length)).join('') : ''}${moduleRows}${totalEntries ? '' : '<div class="playlist-items-empty" aria-hidden="true"></div>'}</div></div></div></section>`;
+}
+function playlistItemMarkup(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-item" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-item" data-direction="down" ${index === total - 1 ? 'disabled' : ''}>${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; }
+function insertPlaylistAssetsAt(assets, targetItem = null, insertBefore = false) { const editor = document.querySelector('[data-playlist-items]'); if (!editor || !assets?.length) return 0; editor.querySelector('.playlist-items-empty')?.remove(); const fragment = document.createDocumentFragment(); assets.forEach((asset) => { const normalized = { ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(document.querySelector('[data-playlist-editor]')?.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }; if (!normalized.media_asset_id || !normalized.media_type) return; const row = document.createElement('div'); row.innerHTML = playlistItemMarkup(normalized, 0).trim(); if (row.firstElementChild) fragment.appendChild(row.firstElementChild); }); const count = fragment.childNodes.length; if (!count) return 0; if (targetItem?.parentElement === editor) { if (insertBefore) editor.insertBefore(fragment, targetItem); else editor.insertBefore(fragment, targetItem.nextSibling); } else { const firstItem = editor.querySelector('[data-playlist-item]'); if (firstItem) editor.insertBefore(fragment, firstItem); else editor.appendChild(fragment); } renumberPlaylistItems(); return count; }
+function appendPlaylistAsset(asset) { const editor = document.querySelector('[data-playlist-items]'); insertPlaylistAssetsAt([asset], editor?.querySelector('[data-playlist-item]') || null, true); }
+function previewPlaylistMedia(url, mediaType, name) { const body = mediaType === 'VIDEO' ? `<div class="media-preview-dialog"><video class="media-preview-video" controls preload="auto" src="${escapeHtml(url)}"></video></div>` : `<div class="media-preview-dialog"><img class="media-preview-image" src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="high" decoding="async"></div>`; infoModal(name, body); }
+async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase(orgId); const [detail, media] = await Promise.all([request(`${base}/playlists/${playlistId}`), request(`${base}/media?includeFolders=1`)]); state.playlistId = playlistId; state.playlistOrganizationId = orgId; state.lastPlaylistId = playlistId; state.lastPlaylistOrganizationId = orgId; const contextualSource = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistLibrarySource) ? state.playlistLibrarySource : 'files'; state.playlistLibrarySource = contextualSource; state.playlistSection = contextualSource; const playlist = { ...detail.playlist, items: (detail.playlist.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) }; const assets = (media.assets || []).map((asset) => ({ ...asset, url: `${base}/media/${encodeURIComponent(asset.id)}/file` })); return playlistEditorMarkup(playlist, assets, orgId); }
+async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; document.getElementById('content').innerHTML = await loadPlaylistEditor(state.playlistId, playlistTargetOrg()); syncPlaylistLibrarySearch(document.getElementById('content')); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+async function savePlaylistEditor(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const items = [...editor.querySelectorAll('[data-playlist-item]')].map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; return { mediaAssetId: row.dataset.mediaId, sortOrder: index, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); }
+async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) { if (!files?.length) return []; const form = new FormData(); [...files].forEach((file) => form.append('files', file)); if (folderId) form.append('folderId', folderId); const base = playlistBase(orgId); const response = await fetch(`${base}/media`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } if (options.refresh !== false) { if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor(); else await renderView(); } return body.assets || []; }
+async function uploadNewsLogo(file) { const form = new FormData(); form.append('file', file); const response = await fetch('/api/org/news/logo', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body.assets || []; }
+async function loadOrganizations() { const data = await request('/api/org/children'); const canManage = state.user?.role === 'SUPER_ADMIN' || state.user?.organizationRole === 'ADMIN' || (state.user?.role === 'TENANT_ADMIN' && !state.user?.organizationRole); return `<div class="view-header"><div><h2>Empresas vinculadas</h2><p>Organizações filhas do seu escopo Tech Player</p></div><button class="btn btn-primary" data-action="new-organization">${icon('plus')}Nova empresa</button></div><section class="panel"><div class="panel-header"><h3>Empresas</h3><small>${data.organizations.length} registros</small></div>${data.organizations.length ? `<div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Licenças</th><th>Em uso</th><th>Usuários</th><th>Ações</th></tr></thead><tbody>${data.organizations.map((o) => `<tr><td><strong>${escapeHtml(o.name)}</strong><br>${badge(o.status)}</td><td>${o.total_licenses || 0}</td><td>${o.used_licenses || 0}</td><td>${o.users || 0}</td><td><div class="actions table-actions organization-actions"><button class="btn btn-secondary icon-btn" title="Abrir empresa" aria-label="Abrir empresa" data-action="organization-detail" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('folderOpen')}</button>${canManage ? `${o.status === 'SUSPENDED' ? `<button class="btn btn-secondary icon-btn" title="Reativar empresa" aria-label="Reativar empresa" data-action="reactivate-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('play')}</button>` : `<button class="btn btn-danger icon-btn" title="Suspender empresa" aria-label="Suspender empresa" data-action="suspend-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('pause')}</button>`}<button class="btn btn-ghost icon-btn" title="Editar empresa" aria-label="Editar empresa" data-action="edit-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir empresa" aria-label="Excluir empresa" data-action="delete-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('trash')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma empresa vinculada.</div>'}</section>`; }
+async function loadOrganizationDetail(orgId, orgName, tab='summary') { const data=await Promise.all([request(`/api/organizations/${orgId}/licenses`),request(`/api/organizations/${orgId}/users`),request(`/api/organizations/${orgId}/entitlements`),request(`/api/organizations/${orgId}/permissions`),request(`/api/organizations/${orgId}/audit`)]); const licenses=data[0].licenses, users=data[1].users, modules=data[2].entitlements, permissions=data[3].permissions, audit=data[4].audit; const moduleCatalog=['Imagem','Vídeo','Instagram','YouTube','Google Drive','TikTok','RSS','Relatórios']; const permissionCatalog=['conteúdo:visualizar','conteúdo:criar','conteúdo:editar','conteúdo:excluir','YouTube:visualizar','Instagram:visualizar','Drive:visualizar','usuários:visualizar','relatórios:visualizar','licenças:visualizar','terminais:visualizar','Players:visualizar']; const moduleRows=moduleCatalog.map(feature=>modules.find(x=>x.feature===feature)||{feature,enabled:false}); const permissionRows=permissionCatalog.map(permission=>permissions.find(x=>x.permission===permission)||{permission,enabled:false}); const labels={summary:'Resumo',licenses:'Licenças',terminals:'Terminais',players:'Players',users:'Usuários',modules:'Módulos',permissions:'Permissões',audit:'Auditoria'}; let body=''; if(tab==='licenses') body=licenseTable(licenses,false); else if(tab==='users') body='<div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.email)+'</td><td>'+escapeHtml(u.role)+'</td><td>'+badge(u.status)+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='modules') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+moduleRows.map(x=>detailRow(x.feature,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='permissions') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+permissionRows.map(x=>detailRow(x.permission,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='audit') body='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Entidade</th><th>Motivo</th></tr></thead><tbody>'+audit.map(a=>'<tr><td>'+date(a.created_at)+'</td><td>'+escapeHtml(a.action)+'</td><td>'+escapeHtml(a.entity_type)+'</td><td>'+escapeHtml(a.reason||'—')+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='terminals'||tab==='players') body='<div class="empty">Nenhum terminal no escopo desta organização.</div>'; else body='<div class="cards">'+statCard('Licenças alocadas',licenses.length,'blue','licenses')+statCard('Disponíveis',licenses.filter(l=>l.status==='AVAILABLE').length,'green','overview')+statCard('Usuários',users.length,'purple','customers')+statCard('Players',0,'amber','terminals')+'</div>'; const nav=Object.keys(labels); return '<div class="view-header organization-detail-header"><div class="detail-title"><h2>'+escapeHtml(orgName)+'</h2><p>Cliente selecionado: '+escapeHtml(orgName)+' · escopo organizacional</p></div><button class="btn btn-ghost back-link organization-back-link" data-action="back-to-clients">← Voltar</button></div><div class="tabs">'+nav.map(x=>'<button class="btn '+(tab===x?'btn-primary':'btn-ghost')+'" data-action="organization-tab" data-id="'+orgId+'" data-name="'+escapeHtml(orgName)+'" data-tab="'+x+'">'+labels[x]+'</button>').join('')+'</div><section class="panel"><div class="panel-header"><h3>'+labels[tab]+'</h3></div>'+body+'</section>'; }
+
+function activationTable(activations, admin) { if (!activations.length) return `<div class="empty"><strong>Nenhuma ativação recente</strong>As solicitações de novos dispositivos aparecerão aqui.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Dispositivo</th>${admin ? '<th>Cliente</th>' : ''}<th>Criada em</th><th>Expira em</th><th>Status</th>${!admin ? '<th>Ações</th>' : ''}</tr></thead><tbody>${activations.map((a) => `<tr><td><strong class="activation-code">${escapeHtml(a.activation_code)}</strong></td><td>${escapeHtml(a.manufacturer)} · ${escapeHtml(a.model)}<br><small class="muted-copy">${escapeHtml(a.device_uuid)}</small></td>${admin ? `<td>${escapeHtml(a.customer_name || 'Aguardando cliente')}</td>` : ''}<td>${date(a.created_at)}</td><td>${date(a.expires_at)}</td><td>${badge(a.status)}</td>${!admin ? `<td>${a.status === 'PENDING' ? `<button class="btn btn-primary" data-action="activate-request" data-code="${escapeHtml(a.activation_code)}">${icon('activations')}Ativar</button>` : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`; }
+async function loadActivations() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await request(admin ? '/api/admin/activations' : '/api/studio/activations'); return `<div class="view-header"><div><h2>Ativações</h2><p>Códigos temporários e aprovação de dispositivos</p></div>${!admin ? `<button class="btn btn-primary" data-action="activate-request" data-code="">${icon('activations')}Ativar Player</button>` : ''}</div><section class="panel"><div class="panel-header"><h3>Solicitações recentes</h3><small>código válido por 15 minutos</small></div>${activationTable(data.activations, admin)}</section>`; }
+
+const ORGANIZATION_ACCESS = { modules: [{ key: 'image', label: 'Imagem' }, { key: 'video', label: 'Vídeo' }, { key: 'instagram', label: 'Instagram' }, { key: 'youtube', label: 'YouTube' }, { key: 'google_drive', label: 'Google Drive' }, { key: 'tiktok', label: 'TikTok' }, { key: 'rss', label: 'RSS' }, { key: 'reports', label: 'Relatórios' }], permissions: [{ key: 'content.view', label: 'Conteúdo: visualizar' }, { key: 'content.create', label: 'Conteúdo: criar' }, { key: 'content.edit', label: 'Conteúdo: editar' }, { key: 'content.delete', label: 'Conteúdo: excluir' }, { key: 'youtube.view', label: 'YouTube: visualizar' }, { key: 'instagram.view', label: 'Instagram: visualizar' }, { key: 'drive.view', label: 'Google Drive: visualizar' }, { key: 'users.view', label: 'Usuários: visualizar' }, { key: 'reports.view', label: 'Relatórios: visualizar' }, { key: 'licenses.view', label: 'Licenças: visualizar' }, { key: 'terminals.view', label: 'Terminais: visualizar' }, { key: 'players.view', label: 'Players: visualizar' }] };
+const baseLoadOrganizationDetail = loadOrganizationDetail;
+loadOrganizationDetail = async function loadOrganizationDetailWithAccessCatalog(orgId, orgName, tab = 'summary') { const html = await baseLoadOrganizationDetail(orgId, orgName, tab); const catalog = ORGANIZATION_ACCESS[tab]; if (!catalog) return html; const resource = tab === 'modules' ? 'entitlements' : 'permissions'; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/${resource}`); const field = tab === 'modules' ? 'feature' : 'permission'; const values = data[resource] || []; const rows = catalog.map(item => { const current = values.find(value => value[field] === item.key); return detailRow(item.label, badge(current?.enabled ? 'ACTIVE' : 'SUSPENDED')); }).join(''); const panelStart = html.lastIndexOf('<section class="panel">'); const action = tab === 'modules' ? 'modules' : 'permissions'; const title = tab === 'modules' ? 'Módulos' : 'Permissões'; const panel = `<section class="panel organization-access-panel"><div class="panel-header"><div><h3>${title}</h3><small>Controle o acesso disponível para esta organização.</small></div></div><div class="actions organization-access-actions"><button class="btn btn-secondary" data-action="${action}-all">Habilitar todos</button><button class="btn btn-ghost" data-action="${action}-none">Desabilitar todos</button><button class="btn btn-primary" data-action="${action}-save">Salvar</button></div><div class="detail-list organization-access-list">${rows}</div></section>`; return panelStart >= 0 ? `${html.slice(0, panelStart)}${panel}` : html; };
+
+const AUDIT_ENTITY_LABELS = { LICENSE: 'Licença', MEMBERSHIP: 'Usuário', ORGANIZATION: 'Empresa', TERMINAL: 'Terminal', DEVICE: 'Dispositivo', MEDIA_ASSET: 'Arquivo', PLAYLIST: 'Playlist', WHITE_LABEL: 'Personalização', ANDROID_BUILD: 'Versão do aplicativo' };
+function auditEntityLabel(entity) { return AUDIT_ENTITY_LABELS[entity] || String(entity || '—').replace(/_/g, ' ').toLowerCase().replace(/^./, value => value.toUpperCase()); }
+function auditReasonLabel(reason) { return ({ PAYMENT_OVERDUE: 'Pagamento em atraso', ADMINISTRATIVE: 'Administrativo', CONTRACT_ENDED: 'Contrato encerrado', OTHER: 'Outro', TERMINAL_REACTIVATION: 'Reativação do terminal' })[reason] || reason || '—'; }
+const baseLoadOrganizationDetailWithAccessCatalog = loadOrganizationDetail;
+loadOrganizationDetail = async function loadOrganizationDetailWithAuditLabels(orgId, orgName, tab = 'summary') { const html = await baseLoadOrganizationDetailWithAccessCatalog(orgId, orgName, tab); if (tab !== 'audit') return html; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/audit`); const rows = (data.audit || []).map(item => `<tr><td>${date(item.created_at)}</td><td>${auditBadge(item.action)}</td><td>${escapeHtml(auditEntityLabel(item.entity_type))}</td><td>${escapeHtml(auditReasonLabel(item.reason))}</td></tr>`).join(''); const panelStart = html.lastIndexOf('<section class="panel">'); const panel = `<section class="panel organization-audit-panel"><div class="panel-header"><div><h3>Auditoria</h3><small>Histórico das ações desta organização.</small></div></div>${rows ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Entidade</th><th>Motivo</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para esta organização.</div>'}</section>`; return panelStart >= 0 ? `${html.slice(0, panelStart)}${panel}` : html; };
+const baseLoadOrganizationDetailWithAuditLabels = loadOrganizationDetail;
+loadOrganizationDetail = async function loadOrganizationDetailWithUserActions(orgId, orgName, tab = 'summary') { const html = await baseLoadOrganizationDetailWithAuditLabels(orgId, orgName, tab); if (tab !== 'users') return html; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/users`); const rows = (data.users || []).map(user => `<tr><td>${escapeHtml(user.name)}</td><td>${escapeHtml(user.email)}</td><td>${escapeHtml(user.role)}</td><td><span class="organization-user-status">${badge(user.status)}</span></td><td><button type="button" class="btn btn-ghost organization-user-edit-button" title="Editar usuário" aria-label="Editar usuário" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button></td></tr>`).join(''); const panelStart = html.lastIndexOf('<section class="panel">'); const panel = `<section class="panel"><div class="panel-header"><h3>Usuários</h3></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado.</div>'}</section>`; return panelStart >= 0 ? `${html.slice(0, panelStart)}${panel}` : html; };
+
+function reportExportLines() {
+  const data = state.reportData || {}; const summary = data.summary || {}; const t = translateText;
+  const organization = document.querySelector('[data-report-organization] option:checked')?.textContent?.trim() || state.user?.organizationName || (currentLanguage() === 'en' ? 'My company' : currentLanguage() === 'es' ? 'Mi empresa' : 'Minha empresa');
+  const asset = document.querySelector('[data-report-asset] option:checked')?.textContent?.trim() || t('Todos os arquivos');
+  const rangeSeparator = currentLanguage() === 'en' ? 'to' : currentLanguage() === 'es' ? 'hasta' : 'até';
+  const lines = [t('RELATÓRIO DE REPRODUÇÕES'), `${t('Empresa')}: ${organization}`, `${t('Arquivo')}: ${asset}`, `${t('Período')}: ${state.reportFilters.from || '—'} ${rangeSeparator} ${state.reportFilters.to || '—'}`, '', `${t('Reproduções')}: ${summary.total_plays || 0} | ${t('Conteúdos')}: ${summary.unique_assets || 0} | ${t('Players')}: ${summary.unique_terminals || 0}`, '', t('RESUMO POR CONTEÚDO')];
+  if (data.content?.length) data.content.forEach((row) => lines.push(`${row.original_filename} · ${t(row.media_type)} · ${row.play_count} ${t('reproduções')} · ${row.terminal_count} ${t('players')}`)); else lines.push(t('Nenhuma reprodução registrada no período.'));
+  lines.push('', t('HORÁRIOS DAS EXIBIÇÕES'));
+  if (data.events?.length) data.events.forEach((row) => lines.push(`${date(row.played_at)} · ${row.original_filename} · ${row.playlist_name} · ${row.terminal_name} · ${row.device_uuid}`)); else lines.push(t('O player ainda não informou nenhuma exibição.'));
+  return lines;
+}
+function normalizeReportExportText(value) { return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '?'); }
+function wrapReportExportLine(value, width = 104) { const text = normalizeReportExportText(value); if (!text) return ['']; const words = text.split(/\s+/); const lines = []; let line = ''; words.forEach((word) => { if (!line) line = word; else if (`${line} ${word}`.length <= width) line += ` ${word}`; else { lines.push(line); line = word; } }); if (line) lines.push(line); return lines; }
+function downloadReportBlob(blob, filename) { if (!blob) return; const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; document.body.appendChild(link); link.click(); window.setTimeout(() => { link.remove(); URL.revokeObjectURL(url); }, 0); }
+function downloadReportImage(lines) { const lineHeight = 25; const margin = 54; const canvas = document.createElement('canvas'); canvas.width = 1500; canvas.height = Math.max(720, margin * 2 + lines.length * lineHeight); const context = canvas.getContext('2d'); context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); context.fillStyle = '#0b1730'; context.font = '600 22px Segoe UI, Arial, sans-serif'; const sectionSummary = translateText('RESUMO POR CONTEÚDO'); const sectionTimes = translateText('HORÁRIOS DAS EXIBIÇÕES'); lines.forEach((line, index) => { if (index === 0) { context.font = '700 30px Segoe UI, Arial, sans-serif'; context.fillStyle = '#07152c'; } else if (line === sectionSummary || line === sectionTimes) { context.font = '700 18px Segoe UI, Arial, sans-serif'; context.fillStyle = '#075f92'; } else { context.font = '600 18px Segoe UI, Arial, sans-serif'; context.fillStyle = '#26364d'; } context.fillText(String(line).slice(0, 150), margin, margin + index * lineHeight); }); canvas.toBlob((blob) => downloadReportBlob(blob, `relatorio-reproducoes-${new Date().toISOString().slice(0, 10)}.png`), 'image/png'); }
+function pdfEscape(value) { return normalizeReportExportText(value).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)'); }
+function downloadReportPdf(lines) { const wrapped = lines.flatMap((line) => wrapReportExportLine(line)); const pageSize = 52; const pages = []; for (let index = 0; index < wrapped.length; index += pageSize) pages.push(wrapped.slice(index, index + pageSize)); const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']; const pageRefs = []; pages.forEach((page) => { const pageRef = objects.length + 1; const contentRef = pageRef + 1; pageRefs.push(pageRef); const stream = `BT\n/F1 10 Tf\n42 750 Td\n${page.map((line, index) => `${index ? '0 -14 Td ' : ''}(${pdfEscape(line)}) Tj`).join('\n')}\nET`; objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentRef} 0 R >>`); objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`); }); objects[1] = `<< /Type /Pages /Kids [${pageRefs.map((ref) => `${ref} 0 R`).join(' ')}] /Count ${pages.length} >>`; let pdf = '%PDF-1.4\n'; const offsets = [0]; objects.forEach((object, index) => { offsets[index + 1] = pdf.length; pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; }); const xref = pdf.length; pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n `).join('\n')}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`; downloadReportBlob(new Blob([pdf], { type: 'application/pdf' }), `relatorio-reproducoes-${new Date().toISOString().slice(0, 10)}.pdf`); }
+function downloadPlaybackReport() { if (!state.reportData) return; const format = document.querySelector('[data-report-format]')?.value || state.reportExportFormat; const lines = reportExportLines(); if (format === 'image') downloadReportImage(lines); else downloadReportPdf(lines); }
+async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; let customers = []; if (admin) { customers = (await request('/api/admin/customers')).customers || []; if (state.reportOrganizationId && !customers.some((customer) => `customer-${customer.id}` === state.reportOrganizationId)) state.reportOrganizationId = ''; } let assets = []; if (!admin || state.reportOrganizationId) { const mediaEndpoint = admin ? `/api/admin/media?organizationId=${encodeURIComponent(state.reportOrganizationId)}` : '/api/org/media'; assets = (await request(mediaEndpoint)).assets || []; if (state.reportAssetId && !assets.some((asset) => asset.id === state.reportAssetId)) state.reportAssetId = ''; } else state.reportAssetId = ''; const query = new URLSearchParams(); if (admin && state.reportOrganizationId) query.set('organizationId', state.reportOrganizationId); if (state.reportAssetId) query.set('assetId', state.reportAssetId); if (state.reportFilters.from) query.set('from', state.reportFilters.from); if (state.reportFilters.to) query.set('to', state.reportFilters.to); const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback'; const data = await request(`${endpoint}${query.toString() ? `?${query}` : ''}`); state.reportData = data; const summary = data.summary || {}; const organizationFilter = admin ? `<label class="report-filter-field"><span>Empresa</span><select data-report-organization aria-label="Empresa"><option value="">Todos os clientes</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${state.reportOrganizationId === `customer-${customer.id}` ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select></label>` : ''; const assetPlaceholder = admin && !state.reportOrganizationId ? 'Selecione uma empresa primeiro' : assets.length ? 'Todos os arquivos' : 'Nenhum arquivo disponível'; const assetFilter = `<label class="report-filter-field report-file-filter"><span>Arquivo do relatório</span><select data-report-asset aria-label="Arquivo do relatório" ${admin && !state.reportOrganizationId ? 'disabled' : ''}><option value="">${assetPlaceholder}</option>${assets.map((asset) => `<option value="${escapeHtml(asset.id)}" ${state.reportAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename)} · ${escapeHtml(mediaFileFormat(asset))}</option>`).join('')}</select></label>`; const filters = `<div class="filters report-filters">${organizationFilter}${assetFilter}<label class="report-filter-field"><span>De</span><input type="date" data-report-filter="from" value="${escapeHtml(state.reportFilters.from)}"></label><label class="report-filter-field"><span>Até</span><input type="date" data-report-filter="to" value="${escapeHtml(state.reportFilters.to)}"></label><label class="report-filter-field report-format-filter"><span>Formato</span><select data-report-format aria-label="Formato do relatório"><option value="pdf" ${state.reportExportFormat === 'pdf' ? 'selected' : ''}>PDF</option><option value="image" ${state.reportExportFormat === 'image' ? 'selected' : ''}>Imagem</option></select></label><button class="btn btn-primary" data-action="reports-generate">${icon('refresh')}Gerar relatório</button><button class="btn btn-secondary report-export-button" data-action="reports-export">${icon('download')}Baixar relatório</button></div>`; const contentRows = (data.content || []).map((row) => `<tr><td><strong>${escapeHtml(row.original_filename)}</strong></td><td>${escapeHtml(row.media_type)}</td><td>${row.play_count}</td><td>${row.terminal_count}</td><td>${date(row.first_played_at)}</td><td>${date(row.last_played_at)}</td></tr>`).join(''); const eventRows = (data.events || []).map((row) => `<tr><td>${date(row.played_at)}</td><td><strong>${escapeHtml(row.original_filename)}</strong><br><small>${escapeHtml(row.media_type)}</small></td><td>${escapeHtml(row.playlist_name)}</td><td>${escapeHtml(row.terminal_name)}</td><td><small>${escapeHtml(row.device_uuid)}</small></td></tr>`).join(''); return `<div class="view-header"><div><h2>Relatórios</h2><p>Exibições de conteúdo nos players</p></div></div><section class="panel reports-panel"><div class="panel-header"><div><h3>Reproduções</h3><small>Horários e quantidade de vezes que cada conteúdo foi exibido</small></div></div>${filters}<div class="cards report-metrics">${statCard('Reproduções', summary.total_plays || 0, 'blue', 'play')} ${statCard('Conteúdos', summary.unique_assets || 0, 'green', 'playlists')} ${statCard('Players', summary.unique_terminals || 0, 'purple', 'terminals')}</div></section><section class="panel"><div class="panel-header"><div><h3>Resumo por conteúdo</h3><small>Contagem consolidada no período</small></div></div>${contentRows ? `<div class="table-wrap"><table><thead><tr><th>Conteúdo</th><th>Tipo</th><th>Reproduções</th><th>Players</th><th>Primeira exibição</th><th>Última exibição</th></tr></thead><tbody>${contentRows}</tbody></table></div>` : '<div class="empty">Nenhuma reprodução registrada no período.</div>'}</section><section class="panel"><div class="panel-header"><div><h3>Horários das exibições</h3><small>Últimas passagens registradas</small></div><small>${data.events?.length || 0} registros</small></div>${eventRows ? `<div class="table-wrap"><table><thead><tr><th>Horário</th><th>Conteúdo</th><th>Playlist</th><th>Terminal</th><th>Dispositivo</th></tr></thead><tbody>${eventRows}</tbody></table></div>` : '<div class="empty">O player ainda não informou nenhuma exibição.</div>'}</section>`; }
+
+async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await request('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const actions = [...new Set(data.audit.map((item) => item.action))].sort(); const filters = `<div class="filters audit-filters"><select data-audit-filter="customerId"><option value="">Todos os clientes</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select><select data-audit-filter="actionGroup"><option value="">Todas as ações</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">Ação específica</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></div>`; return `<div class="view-header"><div><h2>Auditoria</h2><p>Registro das ações administrativas</p></div></div><section class="panel"><div class="panel-header"><div><h3>Eventos</h3><small>Filtre por cliente, categoria ou ação específica</small></div><small>${data.audit.length} registros</small></div>${filters}${data.audit.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Cliente</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>${data.audit.map((a) => `<tr><td>${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td>${escapeHtml(a.actor_name || 'Player')}</td><td>${escapeHtml(a.reason || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para este filtro.</div>'}</section>`; }
+
+async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); document.getElementById('content').innerHTML = html; if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(document.getElementById('content')); } if (state.view === 'playlists' && state.playlistId) syncPlaylistLibrarySearch(document.getElementById('content')); if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
+
+function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') { const root = document.getElementById('modalRoot'); root.innerHTML = `<div class="modal-backdrop" data-close-modal><form class="modal ${escapeHtml(modalClass)}" id="activeModal"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ${submitTone}">${escapeHtml(submitLabel)}</button></div></form></div>`; root.querySelector('.modal-backdrop').addEventListener('click', (event) => { if (event.target.dataset.closeModal !== undefined) root.innerHTML = ''; }); root.querySelector('#activeModal').addEventListener('submit', async (event) => { event.preventDefault(); const button = event.currentTarget.querySelector('button[type=submit]'); button.disabled = true; try { const result = await onSubmit(new FormData(event.currentTarget)); if (result === false) { button.disabled = false; return; } root.innerHTML = ''; await renderView(); } catch (error) { toast(error.message, true); button.disabled = false; } }); }
+function customerForm() { return `<div class="field"><label>Nome do cliente</label><input name="name" required placeholder="Coca-Cola"></div><div class="field"><label>Nome do administrador (opcional)</label><input name="adminName" placeholder="Administrador"></div><div class="field"><label>E-mail do administrador (opcional)</label><input name="adminEmail" type="email" placeholder="admin@cliente.local"></div><div class="field"><label>Senha inicial</label><input name="adminPassword" type="password" minlength="8" placeholder="mínimo 8 caracteres"></div>`; }
+function organizationEditForm(name) { return `<div class="field"><label>Nome da empresa</label><input name="name" value="${escapeHtml(name)}" maxlength="120" required></div>`; }
+function openOrganizationEdit(organizationId, name) { openModal('Editar empresa', organizationEditForm(name), 'Salvar alterações', async (form) => { await request(`/api/org/children/${encodeURIComponent(organizationId)}`, { method: 'PATCH', body: JSON.stringify({ name: form.get('name') }) }); toast('Empresa atualizada.'); }); }
+function openOrganizationUserEdit(organizationId, user) { openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>E-mail</label><input name="email" type="email" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Perfil</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="VIEWER" ${user.role === 'VIEWER' ? 'selected' : ''}>Visualizador</option></select></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { await request(`/api/organizations/${encodeURIComponent(organizationId)}/users/${encodeURIComponent(user.id)}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); }); }
+function customerEditForm(customer, admin) { return `<div class="field"><label>Nome do cliente</label><input name="name" value="${escapeHtml(customer.name)}" required></div><div class="field"><label>Nome do administrador</label><input name="adminName" value="${escapeHtml(admin?.name || '')}" required></div><div class="field"><label>E-mail do administrador</label><input name="adminEmail" type="email" value="${escapeHtml(admin?.email || '')}" required></div><div class="field"><label>Nova senha (opcional)</label><input name="adminPassword" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"><small class="muted-copy">A senha só é alterada se você preencher este campo.</small></div>`; }
+async function openCustomerEdit(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const admin = data.users.find((user) => user.role === 'TENANT_ADMIN') || data.users[0] || null; openModal('Editar cliente', customerEditForm(data.customer, admin), 'Salvar alterações', async (form) => { await request(`/api/admin/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Cliente atualizado.'); }); }
+function licenseForm() { return `<div class="field"><label>Quantidade</label><input name="quantity" type="number" min="1" max="500" value="10" required></div><div class="field"><label>Data inicial (opcional)</label><input name="validFrom" type="datetime-local"></div><div class="field"><label>Validade final (opcional)</label><input name="validUntil" type="datetime-local"></div>`; }
+function infoModal(title, body) { openModal(title, body, 'Fechar', async () => {}, 'btn-secondary', 'media-preview-modal'); }
+async function showCustomerDetail(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const c = data.customer; const s = data.summary || {}; infoModal(c.name, `<div class="detail-list compact-list">${detailRow('Status', badge(c.status))}${detailRow('Licenças contratadas', s.total_licenses || 0)}${detailRow('Em uso', s.used_licenses || 0)}${detailRow('Disponíveis', s.available_licenses || 0)}${detailRow('Suspensas', s.suspended_licenses || 0)}${detailRow('Expiradas', s.expired_licenses || 0)}${detailRow('Dispositivos autorizados', s.authorized_devices || 0)}${detailRow('Terminais ativos', s.active_terminals || 0)}${detailRow('Usuários', data.users.length)}</div>`); }
+async function showLicenseDetail(licenseId) { const path = state.user.role === 'SUPER_ADMIN' ? `/api/admin/licenses/${licenseId}` : `/api/studio/licenses/${licenseId}`; const data = await request(path); const l = data.license; infoModal(l.license_number, `<div class="detail-list compact-list">${detailRow('Status', badge(l.status))}${detailRow('Cliente', escapeHtml(l.customer_name))}${detailRow('Terminal', escapeHtml(l.terminal_name || 'Disponível'))}${detailRow('Validade', l.valid_until ? date(l.valid_until) : 'Sem prazo')}${detailRow('Dispositivo', escapeHtml(l.device_uuid || '—'))}${detailRow('Conexão', badge(l.connection_status || 'NEVER'))}${detailRow('Último heartbeat', date(l.last_seen_at))}</div><h4>Histórico da licença</h4>${data.audit.slice(0, 8).map((a) => `<p class="audit-line">${date(a.created_at)} · <strong>${escapeHtml(a.action)}</strong></p>`).join('') || '<p class="muted-copy">Sem registros.</p>'}`); }
+async function openActivation(code = '') { const data = await request('/api/studio/licenses'); const available = data.licenses.filter((license) => license.status === 'AVAILABLE'); openModal('Ativar Player', `<div class="field"><label>Código do dispositivo</label><input name="activationCode" value="${escapeHtml(code)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><div class="field"><label>Nome do terminal</label><input name="terminalName" required placeholder="Loja Shopping Barra - TV 01"></div><div class="field"><label>Licença disponível</label><select name="licenseId" required>${available.map((l) => `<option value="${l.id}">${escapeHtml(l.license_number)}</option>`).join('')}</select></div>`, 'Confirmar ativação', async (form) => { if (!available.length) throw new Error('Todas as licenças deste cliente já estão em uso.'); await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: form.get('licenseId') }) }); invalidateDashboardMap(); toast('Player ativado com sucesso.'); }); }
+function openReplacement(terminalId) { openModal('Substituir dispositivo', '<p class="muted-copy">Informe o código exibido no novo dispositivo. O terminal e a licença atuais serão mantidos; o dispositivo anterior será revogado.</p><div class="field"><label>Código do novo dispositivo</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div>', 'Substituir', async (form) => { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${terminalId}/replace-device` : `/api/studio/terminals/${terminalId}/replace-device`; await request(endpoint, { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode') }) }); toast('Dispositivo substituído; licença e terminal preservados.'); }); }
+function openReactivation(terminalId) { openModal('Reativar terminal', '<p class="muted-copy">Abra o player que será usado neste terminal e informe o código de ativação exibido nele. O terminal e a licença atuais serão mantidos.</p><div class="field"><label>Código do dispositivo</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div>', 'Reativar', async (form) => { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${terminalId}/reactivate` : `/api/studio/terminals/${terminalId}/reactivate`; await request(endpoint, { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode') }) }); toast('Terminal reativado; licença e dispositivo vinculados novamente.'); }); }
+
+document.querySelectorAll('[data-language-select]').forEach(select => select.addEventListener('change', event => applyLanguage(event.target.value)));
+document.querySelector('.sidebar-home-button')?.addEventListener('click', () => { void goToOverview(); });
+document.getElementById('themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
+document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
+document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const error = document.getElementById('loginError'); error.textContent = ''; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; showApp(); } catch (err) { error.textContent = translateText(CLIENT_ERROR_MESSAGE); } });
+document.getElementById('logoutBtn').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
+document.getElementById('mainNav').addEventListener('click', (event) => { const button = event.target.closest('[data-view]'); if (button) { const programmingSource = button.dataset.playlistSection; if (button.dataset.view === 'playlists' && programmingSource && programmingSource !== 'playlists' && programmingSource !== 'external' && !state.playlistId) { event.preventDefault(); state.programmingExpanded = true; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; void openProgrammingContentSource(programmingSource); return; } if (button.dataset.programmingToggle !== undefined) { if (state.view === 'playlists') { state.programmingExpanded = !state.programmingExpanded; state.contentsExpanded = false; renderNav(); return; } state.programmingExpanded = true; state.contentsExpanded = false; } else if (button.dataset.contentsToggle !== undefined) { if (state.view === 'contents') { state.contentsExpanded = !state.contentsExpanded; state.programmingExpanded = false; renderNav(); return; } state.contentsExpanded = true; state.programmingExpanded = false; } else { state.programmingExpanded = false; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; } resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (button.dataset.view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; state.contentsExpanded = false; } if (button.dataset.view === 'contents') { state.contentSection = button.dataset.contentSection || 'files'; state.contentsExpanded = true; state.programmingExpanded = false; } state.view = button.dataset.view; void renderView().then(() => { if (button.dataset.view === 'playlists') syncProgrammingScroll(button.dataset.playlistSection || 'playlists'); }); } });
+document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'image' ? 'image' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
+document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const closeButton = event.target.closest('[data-programming-close]');
+  if (!closeButton) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.programmingExpanded = false;
+  renderNav();
+}, true);
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-programming-toggle]');
+  if (!toggle || !state.programmingExpanded) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const closeButton = event.target.closest('[data-contents-close]');
+  if (!closeButton) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.contentsExpanded = false;
+  state.tiktokSubnavExpanded = false;
+  renderNav();
+}, true);
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-contents-toggle]');
+  if (!toggle || !state.contentsExpanded) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-content-section]');
+  const section = button?.dataset.contentSection;
+  if (!button || !state.user || !contentNavigationSections.some(([candidate]) => candidate === section)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  if (button.dataset.tiktokParent !== undefined) {
+    const wasTikTok = state.view === 'contents' && state.contentSection === 'tiktok';
+    const shouldExpand = !state.tiktokSubnavExpanded || !wasTikTok;
+    state.contentsExpanded = true;
+    state.programmingExpanded = false;
+    state.contentSection = 'tiktok';
+    state.view = 'contents';
+    state.tiktokSubnavExpanded = shouldExpand;
+    if (wasTikTok) syncContentsTikTokSubnav();
+    else void renderView();
+    return;
+  }
+
+  state.contentsExpanded = true;
+  state.programmingExpanded = false;
+  state.contentSection = section;
+  state.tiktokSubnavExpanded = false;
+  if (button.dataset.tiktokChild !== undefined) {
+    state.tiktokSubnavExpanded = true;
+    state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+  }
+  void renderView();
+}, true);
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-view], [data-action]'); if (!target) return;
+  if (target.dataset.view) { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (target.dataset.view === 'playlists') state.playlistSection = target.dataset.playlistSection || 'playlists'; state.view = target.dataset.view; return renderView(); }
+  const action = target.dataset.action; const recordId = target.dataset.id;
+  try {
+    if (action === 'back-to-clients') { return clearOrganizationContext(); }
+    if (action === 'terminal-filter') { applyTerminalFilter(target.dataset.terminalFilter); return; }
+    if (action === 'organization-detail') { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
+    else if (action === 'organization-tab') { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
+    else if (action === 'new-customer') openModal('Novo cliente', customerForm(), 'Criar cliente', async (form) => { await request('/api/admin/customers', { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Cliente criado.'); });
+    else if (action === 'edit-customer') await openCustomerEdit(recordId);
+    else if (action === 'new-organization') openModal('Nova empresa vinculada', '<div class="field"><label>Nome</label><input name="name" required placeholder="Pepsi"></div>', 'Criar empresa', async (form) => { await request('/api/org/children', { method: 'POST', body: JSON.stringify({ name: form.get('name') }) }); toast('Empresa criada.'); });
+    else if (action === 'edit-organization') openOrganizationEdit(recordId, target.dataset.name || '');
+    else if (action === 'suspend-organization') { const name = target.dataset.name || 'esta empresa'; if (!confirm(`Suspender "${name}"? Os usuários perderão o acesso até a reativação.`)) return; await request(`/api/org/children/${encodeURIComponent(recordId)}/suspend`, { method: 'POST' }); await renderView(); }
+    else if (action === 'reactivate-organization') { await request(`/api/org/children/${encodeURIComponent(recordId)}/reactivate`, { method: 'POST' }); await renderView(); }
+    else if (action === 'delete-organization') { const name = target.dataset.name || 'esta empresa'; if (!confirm(`Excluir "${name}"? Essa ação só será concluída se não houver dados vinculados.`)) return; await request(`/api/org/children/${encodeURIComponent(recordId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Empresa excluída.'); await renderView(); }
+    else if (action === 'add-licenses') openModal('Adicionar licenças', licenseForm(), 'Adicionar', async (form) => { await request(`/api/admin/customers/${recordId}/licenses`, { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Licenças adicionadas.'); });
+    else if (action === 'customer-detail') await showCustomerDetail(recordId); else if (action === 'customer-white-label' && state.user.role === 'SUPER_ADMIN') { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='customers'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab='white-label'; await renderView(); }
+    else if (action === 'license-detail') await showLicenseDetail(recordId);
+    else if (action === 'replace-device') openReplacement(recordId);
+    else if (action === 'reactivate-terminal') openReactivation(recordId);
+    else if (action === 'suspend-customer') openModal('Suspender cliente', '<p>Os players deste cliente deixarão de ser autorizados no próximo heartbeat.</p><div class="field"><label>Motivo</label><select name="reason"><option value="PAYMENT_OVERDUE">Pagamento em atraso</option><option value="ADMINISTRATIVE">Administrativo</option><option value="CONTRACT_ENDED">Contrato encerrado</option><option value="OTHER">Outro</option></select></div><div class="field"><label>Observação</label><textarea name="note" placeholder="Detalhe opcional"></textarea></div>', 'Suspender', async (form) => { await request(`/api/admin/customers/${recordId}/suspend`, { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); await renderView(); }, 'btn-danger');
+    else if (action === 'reactivate-customer') { if (!confirm(translateText('Reativar este cliente?'))) return; await request(`/api/admin/customers/${recordId}/reactivate`, { method: 'POST' }); toast('Cliente reativado.'); await renderView(); }
+    else if (action === 'suspend-license') { if (!confirm(translateText('Suspender esta licença?'))) return; await request(`/api/admin/licenses/${recordId}/suspend`, { method: 'POST' }); toast('Licença suspensa.'); await renderView(); }
+    else if (action === 'reactivate-license') { await request(`/api/admin/licenses/${recordId}/reactivate`, { method: 'POST' }); toast('Licença reativada.'); await renderView(); }
+    else if (action === 'deactivate-terminal') { if (!confirm(translateText('Desativar este terminal? O dispositivo será revogado e a licença poderá ser reutilizada.'))) return; const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${recordId}/deactivate` : `/api/studio/terminals/${recordId}/deactivate`; await request(endpoint, { method: 'POST' }); toast('Terminal desativado.'); await renderView(); }
+     else if (action === 'activate-request') await openActivation(target.dataset.code);
+     else if (action === 'reports-generate') await renderView();
+     else if (action === 'reports-export') downloadPlaybackReport();
+  } catch (error) { toast(error.message, true); }
+});
+async function refreshPersonalizationView() { const scrollY = window.scrollY || document.documentElement.scrollTop || 0; await loadPublicBranding(); document.getElementById('content').innerHTML = await loadPersonalizationView(); ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+document.getElementById('content').addEventListener('click', async event => {
+  const target = event.target.closest('[data-action^="studio-branding-"]');
+  if (!target || state.view !== 'personalization') return;
+  event.preventDefault();
+  try {
+    const kind = target.dataset.kind;
+    if (target.dataset.action === 'studio-branding-save') await request(`/api/admin/studio-branding/${kind}/save`, { method: 'POST', body: JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) });
+    else if (target.dataset.action === 'studio-branding-remove-background') await request(`/api/admin/studio-branding/${kind}/remove-background`, { method: 'POST' });
+    else if (target.dataset.action === 'studio-branding-use-original') await request(`/api/admin/studio-branding/${kind}/use-original`, { method: 'POST' });
+    else return;
+    await refreshPersonalizationView();
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('change', async event => {
+  const input = event.target.closest('[data-studio-branding-upload]');
+  if (!input || !input.files?.[0] || state.view !== 'personalization') return;
+  const kind = input.dataset.studioBrandingUpload;
+  const card = input.closest('[data-studio-branding-card]');
+  const preview = card?.querySelector('[data-studio-branding-preview]');
+  const stateLine = card?.querySelector('.studio-branding-state');
+  if (preview) { preview.src = URL.createObjectURL(input.files[0]); preview.hidden = false; }
+  if (stateLine) stateLine.textContent = 'Preparando imagem...';
+  card?.classList.add('studio-branding-processing');
+  try {
+    const form = new FormData();
+    form.append('file', input.files[0]);
+    const response = await fetch(`/api/admin/studio-branding/${kind}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao preparar a imagem.');
+    await refreshPersonalizationView();
+  } catch (error) { if (stateLine) stateLine.textContent = 'Não foi possível preparar esta imagem.'; toast(error.message, true); }
+  finally { card?.classList.remove('studio-branding-processing'); }
+});
+function studioBackgroundFormValues() {
+  const values = {
+    mode: document.querySelector('select[data-studio-background-mode]')?.value || 'SOLID',
+    color: document.querySelector('[data-studio-background-color]')?.value || '#0A111E',
+    color2: document.querySelector('[data-studio-background-color2]')?.value || '#101114',
+    direction: document.querySelector('[data-studio-background-direction]')?.value || 'to right',
+    overlay_opacity: Number(document.querySelector('[data-studio-background-opacity]')?.value || 0.35),
+    studio_primary_color: document.querySelector('[data-studio-primary-color]')?.value || studioBrandingData?.studio_primary_color || '#2BD576'
+  };
+  Object.assign(loginCustomizationState, {
+    mode: values.mode,
+    systemColor: values.studio_primary_color,
+    solidColor: values.color,
+    gradientColor: values.color2,
+    gradientDirection: values.direction,
+    gradientStrength: values.overlay_opacity,
+    pendingImageFile: studioBackgroundPendingFile,
+    pendingImageUrl: studioBackgroundPendingPreviewUrl,
+    dirty: studioBackgroundDirty
+  });
+  return values;
+}
+function syncStudioBackgroundFields() {
+  const mode = document.querySelector('select[data-studio-background-mode]')?.value || 'SOLID';
+  document.querySelectorAll('[data-studio-background-card]').forEach(card => {
+    card.dataset.backgroundMode = mode;
+    card.querySelectorAll('[data-studio-background-fields]').forEach((fields) => {
+      const modes = String(fields.dataset.studioBackgroundFields || '').split(/\s+/).filter(Boolean);
+      const visible = modes.includes(mode);
+      fields.hidden = !visible;
+      fields.style.display = visible ? 'block' : 'none';
+      fields.classList.toggle('is-visible', visible);
+      fields.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    });
+  });
+}
+function markStudioBackgroundDirty() {
+  studioBackgroundDirty = true;
+  loginCustomizationState.dirty = true;
+  const button = document.querySelector('[data-action="studio-background-save"]');
+  if (button) button.disabled = false;
+  const stateLine = document.querySelector('[data-studio-background-dirty-state]');
+  if (stateLine) { stateLine.textContent = 'Alterações não salvas'; stateLine.classList.add('is-dirty'); }
+}
+function ensureStudioPrimaryColorControl() {
+  const card = document.querySelector('[data-studio-background-card]');
+  if (!card || card.querySelector('[data-studio-primary-color]')) return;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'field studio-primary-color-field';
+  const value = studioBrandingData?.studio_primary_color || '#2BD576';
+  wrapper.innerHTML = `<label for="studio-primary-color">Cor do sistema interno</label><div class="wl-color-control"><input id="studio-primary-color" type="color" data-studio-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-studio-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor do sistema interno"></div><small class="muted-copy">Usada nos botões, seleções e destaques internos do Studio.</small>`;
+  card.querySelector('[data-studio-background-mode]')?.parentElement?.after(wrapper);
+}
+function stageStudioBackgroundFile(file) {
+  if (!file || studioBackgroundPendingFile === file) return;
+  if (studioBackgroundPendingPreviewUrl) URL.revokeObjectURL(studioBackgroundPendingPreviewUrl);
+  studioBackgroundPendingFile = file;
+  studioBackgroundPendingPreviewUrl = URL.createObjectURL(file);
+  loginCustomizationState.pendingImageFile = file;
+  loginCustomizationState.pendingImageUrl = studioBackgroundPendingPreviewUrl;
+  const preview = document.querySelector('[data-studio-login-preview]');
+  if (preview) {
+    preview.dataset.previewImageUrl = studioBackgroundPendingPreviewUrl;
+    preview.style.backgroundImage = `url("${studioBackgroundPendingPreviewUrl}")`;
+  }
+  const fileName = document.querySelector('[data-studio-background-file-name]');
+  if (fileName) fileName.textContent = `Arquivo selecionado: ${file.name}`;
+  markStudioBackgroundDirty();
+  syncStudioBackgroundPreview();
+}
+function bindStudioBackgroundUpload() {
+  const input = document.querySelector('[data-studio-background-upload]');
+  if (!input || input.dataset.bound === 'true') return;
+  input.addEventListener('change', () => {
+    try { stageStudioBackgroundFile(input.files?.[0]); }
+    catch (error) { toast(error.message || 'Falha ao preparar o preview.', true); }
+    input.value = '';
+  });
+  input.dataset.bound = 'true';
+}
+function syncStudioBackgroundPreview() {
+  const preview = document.querySelector('[data-studio-login-preview]');
+  if (!preview) return;
+  const values = studioBackgroundFormValues();
+  const imageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || loginCustomizationState.savedImageUrl || '';
+  preview.dataset.previewImageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || '';
+  preview.style.cssText = studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl });
+  const output = document.querySelector('[data-studio-background-opacity-value]');
+  if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
+}
+function bindStudioBackgroundMode() {
+  const mode = document.querySelector('select[data-studio-background-mode]');
+  if (!mode || mode.dataset.bound === 'true') return;
+  const update = () => { syncStudioBackgroundFields(); syncStudioBackgroundPreview(); };
+  mode.addEventListener('change', update);
+  mode.addEventListener('input', update);
+  mode.addEventListener('click', () => window.setTimeout(update, 0));
+  mode.dataset.bound = 'true';
+  update();
+}
+document.getElementById('content').addEventListener('click', async event => {
+  const target = event.target.closest('[data-action="studio-background-save"]');
+  if (!target || state.view !== 'personalization') return;
+  target.disabled = true;
+  try {
+    const values = studioBackgroundFormValues();
+    if (studioBackgroundPendingFile) {
+      const form = new FormData();
+      form.append('file', studioBackgroundPendingFile);
+      form.append('mode', values.mode);
+      const uploadResponse = await fetch('/api/admin/studio-branding/login-background', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
+      const uploadBody = await uploadResponse.json().catch(() => ({}));
+      if (!uploadResponse.ok || uploadBody.success === false) throw new Error(uploadBody.message || 'Falha ao salvar a imagem de fundo.');
+    }
+    await request('/api/admin/studio-branding/login-background', { method: 'PUT', body: JSON.stringify(values) });
+    await refreshPersonalizationView();
+  }
+  catch (error) { toast(error.message, true); target.disabled = false; }
+});
+document.getElementById('content').addEventListener('change', async event => {
+  const mode = event.target.closest('[data-studio-background-mode]');
+  if (mode) { markStudioBackgroundDirty(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); return; }
+  const input = event.target.closest('[data-studio-background-upload]');
+  if (!input || !input.files?.[0] || state.view !== 'personalization') return;
+  try {
+    stageStudioBackgroundFile(input.files[0]);
+  } catch (error) { toast(error.message, true); }
+  input.value = '';
+});
+document.getElementById('content').addEventListener('input', event => {
+  if (!event.target.closest('[data-studio-background-card]')) return;
+  const primary = event.target.closest('[data-studio-primary-color]');
+  const primaryHex = event.target.closest('[data-studio-primary-hex]');
+  if (primary || primaryHex) {
+    const value = primary ? primary.value.toUpperCase() : primaryHex.value.trim().toUpperCase();
+    if (/^#[0-9A-F]{6}$/.test(value)) {
+      document.documentElement.style.setProperty('--brand-primary', value);
+      document.documentElement.style.setProperty('--studio-primary', value);
+      if (primary) document.querySelector('[data-studio-primary-hex]').value = value;
+      else document.querySelector('[data-studio-primary-color]').value = value;
+      markStudioBackgroundDirty();
+    }
+    return;
+  }
+  const mode = event.target.closest('[data-studio-background-mode]');
+  if (mode) { markStudioBackgroundDirty(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); return; }
+  const hex = event.target.closest('[data-studio-background-hex]');
+  const hex2 = event.target.closest('[data-studio-background-hex2]');
+  if (hex && /^#[0-9A-F]{6}$/i.test(hex.value.trim())) document.querySelector('[data-studio-background-color]').value = hex.value.trim().toUpperCase();
+  if (hex2 && /^#[0-9A-F]{6}$/i.test(hex2.value.trim())) document.querySelector('[data-studio-background-color2]').value = hex2.value.trim().toUpperCase();
+  const color = event.target.closest('[data-studio-background-color]');
+  const color2 = event.target.closest('[data-studio-background-color2]');
+  if (color) document.querySelector('[data-studio-background-hex]').value = color.value.toUpperCase();
+  if (color2) document.querySelector('[data-studio-background-hex2]').value = color2.value.toUpperCase();
+  markStudioBackgroundDirty();
+  syncStudioBackgroundPreview();
+});
+async function showLogin() {
+  state.user = null;
+  const appShell = document.getElementById('appShell');
+  const loginScreen = document.getElementById('loginScreen');
+  appShell.classList.add('hidden');
+  loginScreen.classList.remove('hidden');
+  loginScreen.classList.add('branding-pending');
+  document.getElementById('loginPassword').value = '';
+  applyLanguage(currentLanguage());
+  await loadPublicBranding();
+  loginScreen.classList.remove('branding-pending');
+}
+async function showApp() {
+  const appShell = document.getElementById('appShell');
+  const loginScreen = document.getElementById('loginScreen');
+  appShell.classList.add('hidden');
+  loginScreen.classList.add('hidden', 'branding-pending');
+  await loadPublicBranding();
+  document.getElementById('userName').textContent = state.user.name;
+  document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN');
+  applyLanguage(currentLanguage());
+  await renderView();
+  appShell.classList.remove('hidden');
+}
+async function bootstrap() { try { const data = await request('/api/auth/me'); if (data.user) { state.user = data.user; await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
+bootstrap();
+
+// Keep APK generation as one idempotent UI action. This wrapper is installed
+// once, outside the rerendered HTML, so polling never adds another listener.
+queueMicrotask(() => {
+  const baseBuildView = loadWhiteLabelView;
+  loadWhiteLabelView = async function buildSafeWhiteLabelView() {
+    let html = await baseBuildView();
+    const buildsPayload = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`);
+    const builds = buildsPayload.builds || [];
+    const readField = key => html.match(new RegExp(`data-wl-field="${key}"[^>]*value="([^"]*)"`))?.[1] || '—';
+    const applicationId = readField('application_id');
+    const versionCode = Number(readField('version_code'));
+    const active = builds.find(job => job.application_id === applicationId && Number(job.version_code) === versionCode && ['QUEUED', 'BUILDING'].includes(job.status));
+    const current = builds.find(job => job.is_current);
+    const disabled = Boolean(active || whiteLabelBuildInFlight || current?.status === 'SUCCESS');
+    const label = active || whiteLabelBuildInFlight ? 'Criando versão…' : current?.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
+    const progressPercent = active ? Math.max(0, Math.min(100, Number(active.progress_percent) || 0)) : whiteLabelBuildInFlight ? 0 : null;
+    const progressPhase = active?.progress_phase || (active?.status === 'QUEUED' ? 'Aguardando início' : 'Preparando o projeto');
+    const progressMarkup = progressPercent === null ? '' : `<div class="wl-build-progress" aria-label="Progresso da criação da versão"><div class="wl-build-progress-meta"><span>${escapeHtml(progressPhase)}</span><strong>${progressPercent}%</strong></div><div class="wl-build-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}"><span style="width:${progressPercent}%"></span></div></div>`;
+    const field = key => escapeHtml(readField(key));
+    const buildCard = `<section class="panel wl-build-card"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Application ID</span><strong>${field('application_id')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div><div><span>Version Code</span><strong>${field('version_code')}</strong></div></div>${progressMarkup}<div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${whiteLabelLogoDirty ? '' : 'disabled'}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
+    const historyStart = Math.max(
+      html.lastIndexOf('<section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3>'),
+      html.lastIndexOf('<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Histórico de builds</h3>')
+    );
+    if (historyStart >= 0) {
+      const historyEnd = html.indexOf('</section>', historyStart);
+       const history = `<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Versões do aplicativo</h3><small>Cada tentativa legítima permanece registrada.</small></div></div>${builds.length ? `<div class="table-wrap"><table><thead><tr><th>Versão</th><th>Code</th><th>Application ID</th><th>Status</th><th>Criado em</th><th>Tamanho</th><th>SHA-256</th><th>Ação</th></tr></thead><tbody>${builds.map(job => { const pending = ['QUEUED', 'BUILDING'].includes(job.status); const jobProgress = Math.max(0, Math.min(100, Number(job.progress_percent) || 0)); const progressInfo = pending ? `<span class="wl-history-progress">${jobProgress}% · ${escapeHtml(job.progress_phase || 'Em andamento')}</span>` : ''; const deleteButton = ['SUCCESS', 'FAILED'].includes(job.status) ? `<button type="button" class="btn btn-icon-danger" title="Excluir versão" aria-label="Excluir versão" data-action="wl-delete-build" data-id="${escapeHtml(job.id)}">${icon('trash')}</button>` : ''; return `<tr><td>${escapeHtml(job.version_name || '—')}</td><td>${job.version_code || '—'}</td><td>${escapeHtml(job.application_id || '—')}</td><td>${badge(job.status)}${job.is_current ? '<span class="badge">Atual</span>' : ''}${progressInfo}</td><td>${date(job.created_at)}</td><td>${wlFormatBytes(job.artifact_size)}</td><td>${escapeHtml(job.artifact_sha256 ? `${job.artifact_sha256.slice(0, 8)}…${job.artifact_sha256.slice(-8)}` : '—')}</td><td class="wl-build-actions">${job.status === 'SUCCESS' ? `<a class="btn btn-secondary" href="${tabUrl(`/api/admin/android-builds/${job.id}/download`)}">Download APK</a>${deleteButton}` : job.status === 'FAILED' ? `<span class="build-error">${escapeHtml(job.error_summary || 'Falha ao gerar o APK.')}</span><button type="button" class="btn btn-ghost" data-action="wl-retry-build">Tentar novamente</button>${deleteButton}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma versão gerada.</div>'}</section>`;
+      html = `${html.slice(0, historyStart)}${history}${html.slice(historyEnd + '</section>'.length)}`;
+    }
+    const headerBuildButton = /<button class="btn btn-primary" data-action="wl-build">Gerar APK<\/button>/;
+    html = html.replace(headerBuildButton, '');
+    const finalHistoryStart = html.lastIndexOf('<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Versões do aplicativo</h3>');
+    return finalHistoryStart >= 0 ? `${html.slice(0, finalHistoryStart)}${buildCard}${html.slice(finalHistoryStart)}` : `${html}${buildCard}`;
+  };
+
+  const content = document.getElementById('content');
+  content.addEventListener('click', async event => {
+    const target = event.target.closest('[data-action="wl-build"], [data-action="wl-retry-build"], [data-action="wl-delete-build"]');
+    if (!target || !whiteLabelOrganizationId()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (target.dataset.action === 'wl-delete-build') {
+       if (!confirm(translateText('Excluir esta versão?\n\nO registro, o APK e os arquivos desta geração serão removidos.'))) return;
+      try {
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds/${encodeURIComponent(target.dataset.id)}`, { method: 'DELETE' });
+        await refreshWhiteLabelViewPreservingScroll();
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+    if (whiteLabelBuildInFlight || target.disabled) return;
+    whiteLabelBuildInFlight = true;
+    whiteLabelBuildBlocked = false;
+    target.disabled = true;
+    target.textContent = 'Criando versão…';
+    try {
+      const queued = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`, { method: 'POST', body: JSON.stringify({ regenerate: target.dataset.regenerate === 'true' }) });
+      await refreshWhiteLabelViewPreservingScroll();
+      if (queued.job?.id) {
+        const job = await pollWhiteLabelBuild(queued.job.id);
+        whiteLabelBuildInFlight = false;
+        whiteLabelBuildBlocked = job?.status === 'SUCCESS';
+        await refreshWhiteLabelViewPreservingScroll();
+      } else {
+        whiteLabelBuildInFlight = false;
+        await refreshWhiteLabelViewPreservingScroll();
+      }
+    } catch (error) {
+      whiteLabelBuildInFlight = false;
+      await refreshWhiteLabelViewPreservingScroll().catch(() => {});
+      toast(error.message, true);
+    }
+  }, true);
+  content.addEventListener('input', event => {
+    if (event.target.closest('[data-wl-field="application_id"], [data-wl-field="version_name"], [data-wl-field="version_code"]')) whiteLabelBuildBlocked = false;
+  }, true);
+});
+
+function localizeUserRoleTable() {
+  const roleLabels = { ADMIN: 'Administrador', EDITOR: 'Editor', VIEWER: 'Visualizador' };
+  document.querySelectorAll('#content table').forEach((table) => {
+    const headers = [...table.querySelectorAll('thead th')];
+    const roleHeader = headers.find((header) => ['Role', 'Perfil'].includes(header.textContent.trim()));
+    if (!roleHeader) return;
+    roleHeader.textContent = 'Perfil';
+    const roleColumn = headers.indexOf(roleHeader);
+    table.querySelectorAll('tbody tr').forEach((row) => {
+      const cell = row.children[roleColumn];
+      const role = cell?.textContent.trim();
+      if (roleLabels[role]) cell.textContent = roleLabels[role];
+    });
+  });
+}
+function bindOrganizationControls() {
+  if (!state.organizationId) return;
+  const panel = document.querySelector('#content .panel'); if (!panel || panel.dataset.bound) return; panel.dataset.bound='1';
+  localizeUserRoleTable();
+  const heading = panel.querySelector('.panel-header h3')?.textContent;
+  if (heading === 'Usuários') { const header=panel.querySelector('.panel-header'); if (header && !header.querySelector('[data-action="target-new-user"]')) { const b=document.createElement('button'); b.className='btn btn-primary'; b.dataset.action='target-new-user'; b.type='button'; b.textContent='Novo usuário'; header.appendChild(b); } }
+  if (heading === 'Módulos') { panel.querySelectorAll('.detail-row').forEach(row=>{const value=row.querySelector('strong'); if(value){value.innerHTML='<label><input type="checkbox" data-module-toggle> '+value.innerHTML+'</label>';}}); }
+  if (heading === 'Permissões') { panel.querySelectorAll('.detail-row').forEach(row=>{const value=row.querySelector('strong'); if(value){value.innerHTML='<label><input type="checkbox" data-permission-toggle> '+value.innerHTML+'</label>';}}); }
+}
+new MutationObserver(bindOrganizationControls).observe(document.getElementById('content'),{childList:true,subtree:true});
+new MutationObserver(() => { document.querySelectorAll('.organization-access-list .detail-row').forEach(row => { const input = row.querySelector('input[data-module-toggle], input[data-permission-toggle]'); if (!input || input.dataset.initialized) return; input.checked = Boolean(row.querySelector('.badge-active')); input.dataset.initialized = '1'; }); }).observe(document.getElementById('content'), { childList: true, subtree: true });
+new MutationObserver(() => { if(!state.organizationId)return; const panel=document.querySelector('#content .panel'); if(!panel||panel.dataset.actionsBound)return; const heading=panel.querySelector('.panel-header h3')?.textContent; if(heading==='Módulos'||heading==='Permissões'){panel.dataset.actionsBound='1';const actions=panel.querySelector('.actions');actions?.querySelectorAll('button').forEach((b,i)=>{if(b.dataset.action)return;b.dataset.action=heading==='Módulos'?(i?'modules-none':'modules-all'):(i?'permissions-none':'permissions-all');});if(actions&&!actions.querySelector('[data-action="modules-save"],[data-action="permissions-save"]')){const save=document.createElement('button');save.className='btn btn-primary';save.dataset.action=heading==='Módulos'?'modules-save':'permissions-save';save.textContent='Salvar';actions.appendChild(save);}}}).observe(document.getElementById('content'),{childList:true,subtree:true});
+document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['modules-all','modules-none','modules-save','permissions-all','permissions-none','permissions-save'].includes(action))return;const panel=target.closest('.panel');const checks=[...panel.querySelectorAll('input[type=checkbox]')];if(action.endsWith('-all')||action.endsWith('-none')){checks.forEach(c=>{c.checked=action.endsWith('-all');});return;}try{const endpoint=action.startsWith('modules')?'entitlements':'permissions';const values=checks.map((c,i)=>({feature:c.closest('.detail-row')?.querySelector('span')?.textContent||String(i),enabled:c.checked}));for(const value of values)await request(`/api/org/children/${state.organizationId}/${endpoint}`,{method:'PUT',body:JSON.stringify({[endpoint==='entitlements'?'feature':'permission']:value[endpoint==='entitlements'?'feature':'feature'],enabled:value.enabled})});toast('Alterações salvas.');await renderView();}catch(error){toast(error.message,true);}});
+new MutationObserver(()=>{if(!state.organizationId)return;const panel=document.querySelector('#content .panel');if(!panel||panel.dataset.licenseBound)return;if(panel.querySelector('.panel-header h3')?.textContent!=='Licenças')return;panel.dataset.licenseBound='1';panel.querySelectorAll('tbody tr').forEach(row=>{const cell=row.querySelector('td');if(cell){const input=document.createElement('input');input.type='checkbox';input.dataset.licenseCheck='1';input.dataset.id=row.querySelector('button')?.dataset.id||'';cell.prepend(input);}});const actions=document.createElement('div');actions.className='actions';actions.innerHTML='<button class="btn btn-secondary" data-action="target-allocate">Alocar licenças</button><button class="btn btn-secondary" data-action="target-reclaim">Recolher licenças</button><button class="btn btn-danger" data-action="target-bulk-suspend">Suspender selecionadas</button><button class="btn btn-primary" data-action="target-bulk-reactivate">Reativar selecionadas</button><button class="btn btn-ghost" data-action="target-bulk-validity">Definir validade</button>';panel.querySelector('.panel-header').appendChild(actions);}).observe(document.getElementById('content'),{childList:true,subtree:true});
+document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['target-reclaim','target-bulk-suspend','target-bulk-reactivate'].includes(action))return;const ids=[...document.querySelectorAll('[data-license-check]:checked')].map(x=>x.dataset.id).filter(Boolean);if(!ids.length){toast('Selecione ao menos uma licença.',true);return;}try{if(action==='target-reclaim'){const preview=await request(`/api/org/children/${state.organizationId}/reclaim`,{method:'POST',body:JSON.stringify({quantity:ids.length})});if(preview.requiresConfirmation&&!confirm(licenseReclaimConfirmation(preview.impact)))return;await request(`/api/org/children/${state.organizationId}/reclaim`,{method:'POST',body:JSON.stringify({quantity:ids.length,confirm:true})});}else{await request(`/api/organizations/${state.organizationId}/licenses/${action.endsWith('suspend')?'bulk-suspend':'bulk-reactivate'}`,{method:'POST',body:JSON.stringify({licenseIds:ids})});}toast('Ação concluída.');await renderView();}catch(error){toast(error.message,true);}});
+document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['target-allocate','target-bulk-validity'].includes(action))return;try{if(action==='target-allocate'){const available=(await request('/api/studio/licenses')).licenses.filter(l=>l.status==='AVAILABLE'&&!l.terminal_name);if(!available.length){toast('Nenhuma licença disponível para alocação.',true);return;}openModal('Alocar licenças',available.map(l=>`<label class="detail-row"><span><input type="checkbox" name="licenseIds" value="${escapeHtml(l.id)}"> ${escapeHtml(l.license_number)}</span><strong>${escapeHtml(l.type||'STANDARD')} · ${badge(l.status)}</strong></label>`).join(''),'Alocar',async form=>{const licenseIds=form.getAll('licenseIds');if(!licenseIds.length)throw new Error('Selecione ao menos uma licença.');await request(`/api/org/children/${state.organizationId}/allocate`,{method:'POST',body:JSON.stringify({licenseIds})});toast('Licenças alocadas.');});}else{const ids=[...document.querySelectorAll('[data-license-check]:checked')].map(x=>x.dataset.id).filter(Boolean);if(!ids.length){toast('Selecione ao menos uma licença.',true);return;}openModal('Definir validade','<div class="field"><label>Validade final</label><input name="expiresAt" type="datetime-local" required></div>','Salvar',async form=>{await request(`/api/organizations/${state.organizationId}/licenses/bulk-validity`,{method:'POST',body:JSON.stringify({licenseIds:ids,expiresAt:form.get('expiresAt')})});toast('Validade atualizada.');});}}catch(error){toast(error.message,true);}});
+document.getElementById('content').addEventListener('click', async (event) => { const target=event.target.closest('[data-action]'); if(!target||!state.organizationId)return; try { if(target.dataset.action==='target-new-user'){openModal('Novo usuário','<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha</label><input name="password" type="password" minlength="8" required></div><div class="field"><label>Role</label><select name="role"><option>ADMIN</option><option>EDITOR</option><option>VIEWER</option></select></div>','Criar',async form=>{await request(`/api/organizations/${state.organizationId}/users`,{method:'POST',body:JSON.stringify(Object.fromEntries(form.entries()))});toast('Usuário criado.');});} else if(target.dataset.action==='target-edit-user'){openOrganizationUserEdit(state.organizationId,{id:target.dataset.id,name:target.dataset.name,email:target.dataset.email,role:target.dataset.role,status:target.dataset.status});}} catch(error){toast(error.message,true);} });
+
+document.getElementById('content').addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); const action = target?.dataset.action; if (!target || !state.organizationId || !['modules-all', 'modules-none', 'modules-save', 'permissions-all', 'permissions-none', 'permissions-save'].includes(action)) return; event.preventDefault(); event.stopImmediatePropagation(); const panel = target.closest('.panel'); const checks = [...(panel?.querySelectorAll('input[data-module-toggle], input[data-permission-toggle]') || [])]; if (action.endsWith('-all') || action.endsWith('-none')) { checks.forEach(check => { check.checked = action.endsWith('-all'); }); return; } try { const modules = action.startsWith('modules'); const catalog = modules ? ORGANIZATION_ACCESS.modules : ORGANIZATION_ACCESS.permissions; const field = modules ? 'feature' : 'permission'; const resource = modules ? 'entitlements' : 'permissions'; const labelToKey = new Map(catalog.map(item => [item.label, item.key])); for (const check of checks) { const label = check.closest('.detail-row')?.querySelector('span')?.textContent.trim(); const value = labelToKey.get(label); if (!value) continue; await request(`/api/org/children/${encodeURIComponent(state.organizationId)}/${resource}`, { method: 'PUT', body: JSON.stringify({ [field]: value, enabled: check.checked }) }); } toast('Alterações salvas.'); await renderView(); } catch (error) { toast(error.message, true); } }, true);
+
+function localizeUserRoleModal() {
+  const modal = document.getElementById('activeModal');
+  if (!modal) return;
+  const roleLabels = { ADMIN: 'Administrador', EDITOR: 'Editor', VIEWER: 'Visualizador' };
+  modal.querySelectorAll('select[name="role"] option').forEach((option) => {
+    const role = option.value || option.textContent.trim();
+    const sourceLabel = roleLabels[role];
+    if (!sourceLabel) return;
+    const label = translateText(sourceLabel);
+    option.value = role;
+    if (option.textContent.trim() !== label) option.textContent = label;
+  });
+  const statusLabels = { ACTIVE: 'Ativo', SUSPENDED: 'Suspenso' };
+  modal.querySelectorAll('select[name="status"] option').forEach((option) => {
+    const status = option.value || option.textContent.trim();
+    const sourceLabel = statusLabels[status];
+    if (!sourceLabel) return;
+    const label = translateText(sourceLabel);
+    option.value = status;
+    if (option.textContent.trim() !== label) option.textContent = label;
+  });
+  const roleLabel = modal.querySelector('select[name="role"]')?.closest('.field')?.querySelector('label');
+  const localizedRoleLabel = translateText('Perfil');
+  if (roleLabel && roleLabel.textContent.trim() !== localizedRoleLabel) roleLabel.textContent = localizedRoleLabel;
+}
+const userRoleModalObserver = new MutationObserver(localizeUserRoleModal);
+userRoleModalObserver.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
+function whiteLabelOrganizationId() { if (!state.organizationId) return ''; return state.organizationId.startsWith('customer-') ? state.organizationId : `customer-${state.organizationId}`; }
+async function wlJson(url, options={}) { return request(url, options); }
+function wlFieldValue(input) { const key=input.dataset.wlField; const value=input.type==='number' ? Number(input.value) : input.value; return key.endsWith('_color') ? String(value || '').toUpperCase() : String(value ?? ''); }
+function wlCurrentValues() { const values={}; document.querySelectorAll('[data-wl-field]').forEach(input=>{ values[input.dataset.wlField]=wlFieldValue(input); }); return values; }
+function wlColorValues() { const values=wlCurrentValues(); return { primary_color: String(values.primary_color || '').toUpperCase(), background_color: String(values.background_color || '').toUpperCase() }; }
+function wlSyncDirtyState() { const current=wlCurrentValues(); const colors=wlColorValues(); const dirty=Object.keys(whiteLabelBaseValues).some(key=>String(current[key] ?? '')!==String(whiteLabelBaseValues[key] ?? '')); const colorsDirty=colors.primary_color!==String(whiteLabelBaseValues.primary_color || '').toUpperCase()||colors.background_color!==String(whiteLabelBaseValues.background_color || '').toUpperCase(); const anyDirty=dirty||whiteLabelLogoDirty; const marker=document.getElementById('wl-dirty-state'); if(marker){ marker.classList.toggle('hidden',!anyDirty); marker.textContent=anyDirty?'Alterações não salvas':'Tudo salvo'; } document.querySelectorAll('[data-action="wl-save"]').forEach(save=>{save.disabled=!anyDirty;save.classList.toggle('wl-save-dirty',anyDirty);}); document.querySelectorAll('[data-action="wl-save-colors"]').forEach(save=>{save.disabled=!colorsDirty;save.classList.toggle('wl-save-dirty',colorsDirty);}); document.querySelectorAll('[data-action="wl-save-logo"]').forEach(save=>{save.disabled=!whiteLabelLogoDirty;save.classList.toggle('wl-save-dirty',whiteLabelLogoDirty);}); document.querySelectorAll('[data-wl-build]').forEach(build=>{const blocked=anyDirty||whiteLabelBuildInFlight||build.dataset.status==='SUCCESS';build.disabled=blocked;const hint=document.querySelector('[data-wl-build-hint]');if(hint){hint.hidden=!blocked;hint.textContent=build.dataset.status==='SUCCESS'?'Esta versão já foi gerada.':anyDirty?'Salve as alterações antes de gerar uma nova versão.':'';}}); return anyDirty; }
+function wlSyncLocalPreview() { const primary=document.querySelector('[data-wl-field="primary_color"]')?.value || '#E31B23'; const background=document.querySelector('[data-wl-field="background_color"]')?.value || '#101114'; document.querySelectorAll('[data-wl-preview-bg]').forEach(node=>{node.style.backgroundColor=background;node.style.setProperty('--wl-background',background);}); document.querySelectorAll('[data-wl-loading-line]').forEach(node=>{node.style.setProperty('--wl-accent',primary);}); document.querySelectorAll('[data-wl-preview-primary]').forEach(node=>{node.style.setProperty('--wl-accent',primary);node.style.borderColor=primary;}); }
+async function refreshWhiteLabelViewPreservingScroll() { const scrollY = window.scrollY || document.documentElement.scrollTop || 0; document.getElementById('content').innerHTML = await loadWhiteLabelView(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+async function pollWhiteLabelBuild(jobId) { const token=++whiteLabelBuildToken; const terminal = new Set(['SUCCESS','FAILED']); for (;;) { const result = await wlJson(`/api/admin/android-builds/${jobId}`); const status = result.job?.status; if (terminal.has(status)) { if(token!==whiteLabelBuildToken || state.organizationTab!=='white-label' || !state.organizationId)return result.job; if (status === 'FAILED') toast('Não foi possível gerar o APK. Tente novamente.', true); await refreshWhiteLabelViewPreservingScroll(); return result.job; } if (token!==whiteLabelBuildToken || state.organizationTab!=='white-label' || !state.organizationId) return result.job; await refreshWhiteLabelViewPreservingScroll(); await new Promise(resolve => setTimeout(resolve, 1500)); } }
+function wlAssetCard(label, key, profile) {
+  const field=key==='tv_banner'?'tv_banner':key; const routeKey=key==='tv_banner'?'banner':key;
+  const path=profile[field+'_path']; const kind=profile[field+'_kind']||'DEFAULT'; const derived=key!=='logo';
+  const help={logo:'Envie a logo da sua empresa. O Tec Play ajusta automaticamente a imagem para os formatos necessários.',icon:'Gerado automaticamente a partir da logo da marca.',tv_banner:'Imagem exibida no launcher da Android TV.',splash:'Identidade exibida enquanto o aplicativo está iniciando.'}[key];
+  const guide={logo:'PNG, JPG ou WEBP · alta resolução recomendada',icon:'Personalizado: formato quadrado, 512 × 512 px ou superior recomendado.',tv_banner:'Saída automática: 320 × 180 px (16:9). Se você enviar somente a logo, o Tec Play cria este banner automaticamente.',splash:'Gerada automaticamente usando a logo da marca e a cor de fundo. Adaptada automaticamente para o dispositivo.'}[key];
+  const stateLabel=kind==='DEFAULT'?'Padrão Tec Play':kind==='DERIVED'?'Gerado automaticamente':'Personalizado';
+  const button=key==='logo'?'Enviar logo':key==='icon'?'Personalizar ícone':key==='tv_banner'?'Personalizar banner':'Personalizar tela de abertura';
+  return `<div class="panel" style="margin:0"><div class="panel-header"><h3>${label}</h3><span class="badge">${stateLabel}</span></div><p class="muted-copy">${help}</p><p class="muted-copy">${guide}</p><div style="min-height:120px;display:flex;align-items:center;justify-content:center;background:${escapeHtml(profile.background_color||'#101114')};border-radius:10px;padding:12px">${path?`<span class="muted-copy">Asset salvo: ${escapeHtml(path.split('\\').pop())}</span>`:'<span class="muted-copy">Padrão Tec Play</span>'}</div><div class="actions" style="margin-top:12px"><label class="btn btn-secondary">${button}<input type="file" data-wl-upload="${routeKey}" accept="image/png,image/jpeg,image/webp" hidden></label>${derived&&kind==='CUSTOM'?`<button class="btn btn-ghost" data-action="wl-derived" data-kind="${routeKey}">Usar gerado automaticamente</button>`:''}</div></div>`;
+}async function loadWhiteLabelView() { const [p,b]=await Promise.all([wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`),wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`)]); const profile=p.profile||{}; const locked=Boolean(profile.application_id_locked_at); const builds=b.builds||[]; return `<div class="view-header"><div><h2>Aplicativo / White Label</h2><p>${escapeHtml(state.organizationName)} · identidade do aplicativo</p></div><div class="actions"><button class="btn btn-secondary" data-action="wl-restore">Restaurar identidade padrão Tec Play</button><button class="btn btn-primary" data-action="wl-save">Salvar configurações</button><button class="btn btn-primary" data-action="wl-build">Gerar APK</button></div></div><section class="panel"><div class="panel-header"><h3>Identidade do aplicativo</h3><small>configuração por organização</small></div><div class="split-grid"><div class="field"><label>Nome do aplicativo</label><input data-wl-field="display_name" value="${escapeHtml(profile.display_name||'Tec Play')}"></div><div class="field"><label>Slug</label><input data-wl-field="slug" value="${escapeHtml(profile.slug||'tec-play')}"></div><div class="field"><label>Application ID</label><input data-wl-field="application_id" value="${escapeHtml(profile.application_id||'br.com.tecplay.player')}" ${locked?'disabled':''}></div><div class="field"><label>Version Name</label><input data-wl-field="version_name" value="${escapeHtml(profile.version_name||'1.0.0')}"></div><div class="field"><label>Version Code</label><input type="number" min="1" data-wl-field="version_code" value="${profile.version_code||1}"></div><div class="field"><label>Cor principal</label><input type="color" data-wl-field="primary_color" value="${escapeHtml(profile.primary_color||'#E31B23')}"></div><div class="field"><label>Cor de fundo</label><input type="color" data-wl-field="background_color" value="${escapeHtml(profile.background_color||'#101114')}"></div></div>${locked?'<p class="muted-copy">Este Application ID foi bloqueado após a primeira release e não pode ser alterado.</p>':''}</section><section class="cards">${wlAssetCard('Logo da marca','logo',profile)}${wlAssetCard('Ícone do aplicativo','icon',profile)}${wlAssetCard('Banner para Android TV','tv_banner',profile)}${wlAssetCard('Tela de abertura (Splash)','splash',profile)}</section><section class="panel"><div class="panel-header"><h3>Preview do aplicativo</h3></div><div class="split-grid"><div><h4>Ícone do aplicativo</h4><div style="width:150px;height:150px;margin:auto;display:flex;align-items:center;justify-content:center;background:${escapeHtml(profile.background_color||'#101114')};text-align:center;border-radius:18px"><strong>${escapeHtml(profile.display_name||'Tec Play')}</strong></div></div><div><h4>Banner para Android TV</h4><div style="aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:${escapeHtml(profile.background_color||'#101114')};text-align:center"><strong>${escapeHtml(profile.display_name||'Tec Play')}</strong></div></div><div><h4>Tela de abertura</h4><div style="min-height:220px;display:flex;align-items:center;justify-content:center;background:${escapeHtml(profile.background_color||'#101114')};text-align:center"><strong>${escapeHtml(profile.display_name||'Tec Play')}</strong></div></div></div></section><section class="panel"><div class="panel-header"><h3>Histórico de builds</h3></div>${builds.length?`<div class="table-wrap"><table><thead><tr><th>Versão</th><th>Code</th><th>Application ID</th><th>Status</th><th>Criado em</th><th>Tamanho</th><th>SHA-256</th><th>Ação</th></tr></thead><tbody>${builds.map(x=>`<tr><td>${escapeHtml(x.version_name||'—')}</td><td>${x.version_code||'—'}</td><td>${escapeHtml(x.application_id||'—')}</td><td>${badge(x.status)}</td><td>${date(x.created_at)}</td><td>${x.artifact_size||'—'}</td><td>${escapeHtml(x.artifact_sha256 ? `${x.artifact_sha256.slice(0,8)}…${x.artifact_sha256.slice(-8)}` : '—')}</td><td>${x.status === 'SUCCESS' ? `<a class="btn btn-secondary" href="/api/admin/android-builds/${x.id}/download">Download APK</a>` : '—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum build gerado.</div>'}</section>`; }
+
+function wlFormatBytes(value) { const n=Number(value); if(!Number.isFinite(n)||n<=0)return '—'; if(n<1024)return `${n} B`; if(n<1024*1024)return `${(n/1024).toFixed(1)} KB`; return `${(n/1024/1024).toFixed(1)} MB`; }
+function wlAssetState(kind) { return kind==='DEFAULT'?'Padrão Tec Play':kind==='DERIVED'?'✓ Gerado automaticamente':'Personalizado'; }
+function wlAssetUrl(profile, key) { const field={banner:'tv_banner','logo-transparent':'logo_transparent'}[key]||key; if(!profile[`${field}_path`])return ''; const version=profile.updated_at||'1'; return tabUrl(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/assets/${key}?v=${encodeURIComponent(version)}`); }
+function wlAssetPreview(profile, key, title) { const field={banner:'tv_banner','logo-transparent':'logo_transparent'}[key]||key; const path=profile[`${field}_path`]; const url=wlAssetUrl(profile,key); const splash=key==='splash'; const dynamic=key==='banner'||key==='splash'; const accent=profile.primary_color||'#E31B23'; const background=profile.background_color||'#101114'; const logoUrl=profile.logo_transparent_path?wlAssetUrl(profile,'logo-transparent'):wlAssetUrl(profile,'logo'); const previewLogoAttr=key==='logo'?' data-wl-preview-logo':''; const image=url?`<img${previewLogoAttr} src="${escapeHtml(url)}" alt="${escapeHtml(title)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="wl-preview-error" hidden>Não foi possível carregar a prévia.</span>`:'<strong>Prévia padrão Tec Play</strong>'; const composedLogo=logoUrl?`<div class="wl-composite-stage"><img data-wl-preview-logo src="${escapeHtml(logoUrl)}" alt="Logo da marca" onerror="this.hidden=true"></div>`:'<strong>Logo da marca</strong>'; const content=dynamic?(logoUrl?composedLogo:image):image; return `<div class="wl-asset-preview is-${key}${dynamic?' is-dynamic-composition':''}" data-wl-preview-bg data-wl-preview-primary style="background:${escapeHtml(background)}">${content}${splash?`<span class="wl-loading-line" data-wl-loading-line style="--wl-accent:${escapeHtml(accent)}" aria-label="Indicador de carregamento"></span>`:''}<small>${escapeHtml(title)}</small></div>`; }
+function wlAssetCard(label, key, profile, description) { const field=key==='banner'?'tv_banner':key; const kind=profile[`${field}_kind`]||'DEFAULT'; const path=profile[`${field}_path`]; const routeKey=key; const custom=kind==='CUSTOM'; const action=key==='logo'?(path?'Trocar logo':'Enviar logo'):'Personalizar'; return `<article class="panel"><div class="panel-header"><h3>${label}</h3><span class="badge">${wlAssetState(kind)}</span></div>${wlAssetPreview(profile,key,label)}<p class="wl-asset-description">${description}</p><div class="actions"><label class="btn ${key==='logo'?'btn-primary':'btn-ghost'}">${action}<input type="file" data-wl-upload="${routeKey}" accept="image/png,image/jpeg,image/webp" hidden></label>${custom&&key!=='logo'?`<button class="btn btn-ghost" data-action="wl-derived" data-kind="${routeKey}">Usar gerado automaticamente</button>`:''}</div></article>`; }
+async function loadWhiteLabelView() { const [p,b]=await Promise.all([wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`),wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`)]); const profile=p.profile||{}; const locked=Boolean(profile.application_id_locked_at); const builds=b.builds||[]; const primary=profile.primary_color||'#E31B23'; const background=profile.background_color||'#101114'; const transparencyHint=profile.logo_transparency_status==='REMOVABLE'; const transparencyLabel=profile.logo_transparency_status==='NATIVE'?'Fundo transparente':profile.logo_source==='TRANSPARENT'?'Fundo removido automaticamente':''; return `<div class="view-header"><div><h2>Aplicativo / White Label</h2><p>${escapeHtml(state.organizationName)} · identidade do aplicativo</p></div><div class="actions"><button class="btn btn-primary" data-action="wl-save">Salvar configurações</button><button class="btn btn-primary" data-action="wl-build">Gerar APK</button><button class="btn btn-ghost" data-action="wl-restore">Restaurar identidade padrão Tec Play</button></div></div><p class="wl-intro">Envie uma logo e o Tec Play cuida do resto. O sistema gera automaticamente o ícone, o banner para Android TV e a tela de abertura.</p><section class="panel"><div class="panel-header"><h3>Identidade do aplicativo</h3><small>configuração por organização</small></div><div class="split-grid"><div class="field"><label for="wl-display-name">Nome do aplicativo</label><input id="wl-display-name" data-wl-field="display_name" value="${escapeHtml(profile.display_name||'Tec Play')}"></div><div class="field"><label for="wl-slug">Slug</label><input id="wl-slug" data-wl-field="slug" value="${escapeHtml(profile.slug||'tec-play')}"></div><div class="field"><label for="wl-application-id">Application ID</label><input id="wl-application-id" data-wl-field="application_id" value="${escapeHtml(profile.application_id||'br.com.tecplay.player')}" ${locked?'disabled':''}>${locked?'<span class="wl-lock-note">🔒 Application ID bloqueado</span><small class="muted-copy">Este identificador foi bloqueado após a primeira release.</small>':''}</div><div class="field"><label for="wl-version-name">Version Name</label><input id="wl-version-name" data-wl-field="version_name" value="${escapeHtml(profile.version_name||'1.0.0')}"></div><div class="field"><label for="wl-version-code">Version Code</label><input id="wl-version-code" type="number" min="1" data-wl-field="version_code" value="${profile.version_code||1}"></div><div class="field"><label for="wl-primary-color">Cor principal</label><div class="wl-color-control"><input id="wl-primary-color" type="color" data-wl-field="primary_color" value="${escapeHtml(primary)}"><output data-wl-hex-for="primary_color">${escapeHtml(primary)}</output></div><small class="muted-copy">Usada em elementos de destaque e no indicador de carregamento.</small></div><div class="field"><label for="wl-background-color">Cor de fundo</label><div class="wl-color-control"><input id="wl-background-color" type="color" data-wl-field="background_color" value="${escapeHtml(background)}"><output data-wl-hex-for="background_color">${escapeHtml(background)}</output></div><small class="muted-copy">Usada na tela de abertura e na composição automática da identidade.</small></div></div></section><section class="panel wl-logo-card"><div class="panel-header"><div><h3>Logo da marca</h3><small>Envie sua logo e o Tec Play prepara automaticamente a identidade do aplicativo.</small></div><span class="badge">${wlAssetState(profile.logo_kind||'DEFAULT')}</span></div>${wlAssetPreview(profile,'logo','logo principal')}${transparencyLabel?`<span class="wl-state derived">✓ ${transparencyLabel}</span>`:''}${profile.logo_path?'<p class="wl-asset-description">Logo atual processada. Você pode trocá-la a qualquer momento.</p>':'<p class="wl-asset-description">PNG, JPG ou WEBP · alta resolução recomendada · fundo transparente recomendado.</p>'}<div class="actions"><label class="btn btn-primary">${profile.logo_path?'Trocar logo':'Enviar logo'}<input type="file" data-wl-upload="logo" accept="image/png,image/jpeg,image/webp" hidden></label>${transparencyHint?'<button class="btn btn-secondary" data-action="wl-analyze-logo">Remover fundo automaticamente</button>':''}${profile.logo_source==='TRANSPARENT'?'<button class="btn btn-ghost" data-action="wl-use-original">Usar original</button>':''}</div>${transparencyHint?'<p class="muted-copy">O Tec Play detectou um fundo uniforme. Você pode visualizar a remoção e aplicar somente se o recorte estiver correto.</p>':''}<p class="muted-copy">Após enviar sua logo, o Tec Play gera automaticamente o ícone, o banner para Android TV e a tela de abertura. Você não precisa fazer três uploads extras.</p></section>${profile.logo_transparent_path?`<section class="panel"><div class="panel-header"><div><h3>Revisão de transparência</h3><small>Compare antes de aplicar a remoção de fundo.</small></div></div><div class="wl-generated-grid"><div><h4>Original</h4>${wlAssetPreview(profile,'logo','logo original')}</div><div><h4>Fundo removido</h4>${wlAssetPreview(profile,'logo-transparent','candidato transparente')}</div></div><div class="actions"><button class="btn btn-primary" data-action="wl-apply-transparent">Usar fundo removido</button><button class="btn btn-ghost" data-action="wl-use-original">Manter original</button></div></section>`:''}<section class="panel"><div class="panel-header"><div><h3>Gerados automaticamente</h3><small>O Tec Play adapta sua identidade para cada formato necessário.</small></div></div><div class="wl-generated-grid">${wlAssetCard('Ícone do aplicativo','icon',profile,'Usado no launcher e na lista de aplicativos.')}${wlAssetCard('Banner para Android TV','banner',profile,'Imagem exibida no launcher da Android TV · 320 × 180 px · 16:9.')}${wlAssetCard('Tela de abertura','splash',profile,'Exibida enquanto o aplicativo está iniciando.')}</div></section><details class="wl-advanced"><summary>Personalizações avançadas</summary><div class="wl-advanced-body"><p class="muted-copy">Use apenas se quiser substituir algum dos itens gerados automaticamente.</p><p class="muted-copy">Cada personalização é independente. Para voltar um item ao automático, use “Usar gerado automaticamente” no card correspondente.</p></div></details><section class="panel"><div class="panel-header"><div><h3>Preview do aplicativo</h3><small>Visualização compacta dos formatos usados no Android.</small></div></div><div class="wl-generated-grid"><div><h4>Ícone do aplicativo</h4>${wlAssetPreview(profile,'icon','launcher')}</div><div><h4>Android TV</h4>${wlAssetPreview(profile,'banner','launcher 16:9')}</div><div><h4>Tela de abertura</h4>${wlAssetPreview(profile,'splash','logo centralizada')}</div></div></section><section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3><small>Gera uma nova versão release assinada com a identidade configurada acima.</small></div></div>${builds.length?`<div class="table-wrap"><table><thead><tr><th>Versão</th><th>Code</th><th>Application ID</th><th>Status</th><th>Criado em</th><th>Tamanho</th><th>SHA-256</th><th>Ação</th></tr></thead><tbody>${builds.map(x=>`<tr><td>${escapeHtml(x.version_name||'—')}</td><td>${x.version_code||'—'}</td><td>${escapeHtml(x.application_id||'—')}</td><td>${badge(x.status)}</td><td>${date(x.created_at)}</td><td class="wl-history-size">${wlFormatBytes(x.artifact_size)}</td><td>${escapeHtml(x.artifact_sha256?`${x.artifact_sha256.slice(0,8)}…${x.artifact_sha256.slice(-8)}`:'—')}</td><td>${x.status==='SUCCESS'?`<a class="btn btn-secondary" href="/api/admin/android-builds/${x.id}/download">Download APK</a>`:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum build gerado.</div>'}</section>`; }
+new MutationObserver(()=>{if(!whiteLabelOrganizationId()||state.user?.role!=='SUPER_ADMIN')return;const tabs=document.querySelector('#content .tabs');if(!tabs||tabs.querySelector('[data-action="organization-white-label"]'))return;const b=document.createElement('button');b.className='btn btn-ghost';b.dataset.action='organization-white-label';b.dataset.id=whiteLabelOrganizationId();b.textContent='Aplicativo / White Label';tabs.appendChild(b);}).observe(document.getElementById('content'),{childList:true,subtree:true});
+document.getElementById('content').addEventListener('click',async event=>{const target=event.target.closest('[data-action]');if(!target||!whiteLabelOrganizationId())return;try{if(target.dataset.action==='organization-white-label'){document.getElementById('content').innerHTML='<div class="panel"><div class="empty">Carregando White Label…</div></div>';document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-save'){const body={};document.querySelectorAll('[data-wl-field]').forEach(x=>body[x.dataset.wlField]=x.type==='number'?Number(x.value):x.value);await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`,{method:'PUT',body:JSON.stringify(body)});toast('Configurações salvas.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-restore'){if(!confirm(translateText('Restaurar a identidade visual padrão do Tec Play para este cliente?')))return;await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/restore-default`,{method:'POST'});toast('Padrão Tec Play restaurado.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-derived'){await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/assets/${target.dataset.kind}/derived`,{method:'POST'});toast('Asset derivado atualizado.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-analyze-logo'){await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/analyze-background`,{method:'POST'});toast('Análise de fundo concluída.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-apply-transparent'){await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/apply-transparent`,{method:'POST'});toast('Versão com fundo removido aplicada.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}else if(target.dataset.action==='wl-use-original'){await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/use-original`,{method:'POST'});toast('Logo original restaurada.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}}catch(error){toast(error.message,true);}});
+function licenseReclaimConfirmation(impact = {}) { const players = Number(impact.players || 0); const terminals = Number(impact.terminals || 0); if (currentLanguage() === 'en') return `This action will affect ${players} player${players === 1 ? '' : 's'} and ${terminals} terminal${terminals === 1 ? '' : 's'}. Confirm?`; if (currentLanguage() === 'es') return `Esta acción afectará a ${players} player${players === 1 ? '' : 's'} y ${terminals} terminal${terminals === 1 ? '' : 'es'}. ¿Confirmar?`; return `A ação impactará ${players} Players e ${terminals} terminais. Confirmar?`; }
+document.getElementById('content').addEventListener('change',async event=>{const input=event.target.closest('[data-wl-upload]');if(!input||!input.files?.[0])return;try{const form=new FormData();form.append('file',input.files[0]);await fetch(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/assets/${input.dataset.wlUpload}`,{method:'POST',body:form,credentials:'same-origin',headers:tabRequestHeaders()}).then(async r=>{if(!r.ok)throw new Error(CLIENT_ERROR_MESSAGE);});if(input.dataset.wlUpload==='logo')await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label/logo/analyze-background`,{method:'POST'});toast('Asset enviado.');document.getElementById('content').innerHTML=await loadWhiteLabelView();}catch(error){toast(error.message,true);}});
+document.getElementById('content').addEventListener('input',event=>{const input=event.target.closest('[data-wl-field][type="color"]');if(!input)return;const output=document.querySelector(`[data-wl-hex-for="${input.dataset.wlField}"]`);if(output)output.value=output.textContent=input.value.toUpperCase();});
+document.getElementById('content').addEventListener('click',async event=>{const target=event.target.closest('[data-action="wl-build"]');if(!target||!whiteLabelOrganizationId())return;try{target.disabled=true;const queued=await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`,{method:'POST'});toast('Build colocado na fila.');document.getElementById('content').innerHTML=await loadWhiteLabelView();if(queued.job?.id)pollWhiteLabelBuild(queued.job.id).catch(error=>toast(error.message,true));}catch(error){toast(error.message,true);}finally{target.disabled=false;}});
+
+function renumberPlaylistItems() { const rows = [...document.querySelectorAll('[data-playlist-item]')]; rows.forEach((row, index) => { const order = row.querySelector('.playlist-order'); if (order) order.textContent = String(index + 1); row.querySelector('[data-direction="up"]')?.toggleAttribute('disabled', index === 0); row.querySelector('[data-direction="down"]')?.toggleAttribute('disabled', index === rows.length - 1); }); const count = document.querySelector('[data-playlist-item-count]'); if (count) count.textContent = `${rows.length} itens`; }
+async function openMediaAssetPlaylistModal(target) {
+  const assetId = target.dataset.assetId;
+  if (state.user.role !== 'SUPER_ADMIN') {
+    const orgId = state.user.organizationId;
+    const base = playlistBase(orgId);
+    const data = await request(`${base}/playlists`);
+    if (!data.playlists?.length) { toast('Crie uma playlist antes de adicionar arquivos.', true); return; }
+    openModal('Adicionar à playlist', `<div class="field"><label>Selecione a playlist</label><select name="playlistId" required>${data.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}">${escapeHtml(playlist.name)}</option>`).join('')}</select></div><div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>`, 'Adicionar', async (form) => { await request(`${base}/media/${encodeURIComponent(assetId)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: form.get('playlistId'), durationSeconds: form.get('durationSeconds') }) }); toast('Arquivo adicionado à playlist.'); });
+    return;
+  }
+  const organizations = (await request('/api/admin/customers')).customers.map((customer) => ({ id: `customer-${customer.id}`, name: customer.name }));
+  const catalogs = await Promise.all(organizations.map(async (organization) => ({ ...organization, playlists: (await request(`/api/admin/playlists?organizationId=${encodeURIComponent(organization.id)}`)).playlists || [] })));
+  const available = catalogs.filter((organization) => organization.playlists.length);
+  if (!available.length) { toast('Crie uma playlist antes de adicionar arquivos.', true); return; }
+  const sourceOrgId = target.dataset.orgId && target.dataset.orgId !== 'all' ? target.dataset.orgId : available[0].id;
+  const defaultOrgId = available.some((organization) => organization.id === sourceOrgId) ? sourceOrgId : available[0].id;
+  const organizationOptions = available.map((organization) => `<option value="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId ? 'selected' : ''}>${escapeHtml(organization.name)}</option>`).join('');
+  const playlistOptions = catalogs.flatMap((organization) => organization.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-organization-id="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId && playlist.id === organization.playlists[0].id ? 'selected' : ''}>${escapeHtml(organization.name)} · ${escapeHtml(playlist.name)}</option>`)).join('');
+  openModal('Adicionar à playlist', `<div class="field"><label>Empresa de destino</label><select name="targetOrganizationId" data-media-target-organization required>${organizationOptions}</select></div><div class="field"><label>Playlist de destino</label><select name="playlistId" data-media-target-playlist required>${playlistOptions}</select></div><div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>`, 'Adicionar', async (form) => { const destination = form.get('targetOrganizationId'); await request(`/api/organizations/${encodeURIComponent(destination)}/media/${encodeURIComponent(assetId)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: form.get('playlistId'), durationSeconds: form.get('durationSeconds') }) }); toast('Arquivo adicionado à playlist da empresa selecionada.'); });
+  const organizationSelect = document.querySelector('[data-media-target-organization]');
+  const playlistSelect = document.querySelector('[data-media-target-playlist]');
+  const syncPlaylists = () => { const selectedOrgId = organizationSelect?.value; const options = [...(playlistSelect?.options || [])]; options.forEach((option) => { option.hidden = option.dataset.organizationId !== selectedOrgId; }); const selected = options.find((option) => option.dataset.organizationId === selectedOrgId); if (selected) playlistSelect.value = selected.value; };
+  organizationSelect?.addEventListener('change', syncPlaylists);
+  syncPlaylists();
+}
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]'); if (!target) return;
+  const action = target.dataset.action;
+  try {
+    if (action === 'playlist-files') { state.playlistSection = 'files'; state.playlistId = null; state.mediaFolderId = ''; await renderView();
+    } else if (action === 'playlist-list') { state.playlistSection = 'playlists'; state.playlistId = null; await renderView();
+    } else if (action === 'media-folder-select') { state.mediaFolderId = target.dataset.folderId || ''; await renderView();
+    } else if (action === 'media-folder-edit') { openMediaFolderEdit(target);
+    } else if (action === 'media-folder-delete') { await deleteMediaFolderFromLibrary(target);
+    } else if (action === 'media-view-mode') { if (['large', 'small', 'list'].includes(target.dataset.mode)) { state.mediaViewMode = target.dataset.mode; persistMediaViewMode(state.mediaViewMode); await renderView(); }
+    } else if (action === 'media-create-folder') { if (state.user.role === 'SUPER_ADMIN' && playlistTargetOrg() === 'all') { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', '<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" placeholder="Campanhas de verão"></div>', 'Criar pasta', async (form) => { const base = playlistBase(); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name') }) }); toast('Pasta criada.'); });
+     } else if (action === 'media-add-to-playlist') { await openMediaAssetPlaylistModal(target);
+    } else if (action === 'media-delete') { const orgId = target.dataset.orgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir o arquivo.', true); return; } const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : playlistBase(); const references = Number(target.dataset.playlistReferences || 0); const name = target.dataset.assetName || 'este arquivo'; if (!confirm(mediaDeleteConfirmation(name, references))) return; await request(`${base}/media/${encodeURIComponent(target.dataset.assetId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Arquivo excluído.'); await renderView();
+    } else if (action === 'playlist-new') {
+      let body = '<div class="field"><label>Nome da playlist</label><input name="name" required placeholder="Recepção"></div>';
+      if (state.user.role === 'SUPER_ADMIN') { const customers = (await request('/api/admin/customers')).customers; body += `<div class="field"><label>Organização</label><select name="organizationId" required>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join('')}</select></div>`; }
+      openModal('Nova playlist', body, 'Criar playlist', async (form) => { const orgId = state.user.role === 'SUPER_ADMIN' ? form.get('organizationId') : state.user.organizationId; state.playlistOrganizationId = orgId; const result = await request(`${playlistBase(orgId)}/playlists`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), description: '' }) }); state.view = 'playlists'; state.playlistId = result.playlist.id; state.playlistOrganizationId = orgId; state.lastPlaylistId = result.playlist.id; state.lastPlaylistOrganizationId = orgId; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; await renderView(); });
+    } else if (action === 'playlist-edit') { state.programmingExpanded = true; state.contentsExpanded = false; state.view = 'playlists'; state.playlistId = target.dataset.id; state.playlistOrganizationId = target.dataset.orgId || state.user.organizationId; state.lastPlaylistId = state.playlistId; state.lastPlaylistOrganizationId = state.playlistOrganizationId; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; await renderView();
+    } else if (action === 'playlist-back') { state.playlistId = null; state.playlistOrganizationId = null; state.playlistSection = 'playlists'; state.playlistLibrarySource = 'files'; await renderView();
+     } else if (action === 'playlist-save') { await savePlaylistEditor(); toast('Playlist salva.');
+     } else if (action === 'playlist-toggle-mode') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const mode = target.dataset.mode === 'RANDOM' ? 'LOOP' : 'RANDOM'; const label = mode === 'RANDOM' ? 'Aleatório' : 'Loop'; editor.dataset.playlistMode = mode; target.dataset.mode = mode; target.setAttribute('aria-pressed', String(mode === 'RANDOM')); target.title = `Modo de reprodução: ${label}`; target.innerHTML = `${icon(mode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${label}</span>`;
+     } else if (action === 'playlist-move-item') { const item = target.closest('[data-playlist-item]'); const sibling = target.dataset.direction === 'up' ? item?.previousElementSibling : item?.nextElementSibling; if (item && sibling?.matches('[data-playlist-item]')) { item.parentElement.insertBefore(item, target.dataset.direction === 'up' ? sibling : sibling.nextSibling); renumberPlaylistItems(); }
+     } else if (action === 'playlist-copy-item') { const item = target.closest('[data-playlist-item]'); if (item) { const copy = item.cloneNode(true); copy.classList.remove('is-dragging'); item.parentElement.insertBefore(copy, item.nextSibling); renumberPlaylistItems(); }
+    } else if (action === 'playlist-duplicate') { const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); toast('Playlist duplicada.'); state.playlistId = null; state.view = 'playlists'; state.playlistSection = 'playlists'; await renderView();
+    } else if (action === 'playlist-delete') { if (!confirm(translateText('Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.'))) return; const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}`, { method: 'DELETE' }); toast('Playlist excluída.'); state.playlistId = null; await renderView();
+     } else if (action === 'playlist-preview-asset') { if (target.dataset.drivePreviewTarget !== undefined && target.dataset.mediaType === 'IMAGE') void preloadDriveImage(target.dataset.mediaUrl, 'high'); previewPlaylistMedia(target.dataset.mediaUrl, target.dataset.mediaType, target.dataset.mediaName);
+    } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
+    } else if (action === 'terminal-playlist') {
+      let orgId = target.dataset.orgId || state.user.organizationId;
+      if (state.user.role === 'SUPER_ADMIN' && !orgId) {
+        const detail = await request(`/api/admin/terminals/${encodeURIComponent(target.dataset.id)}`);
+        orgId = detail.terminal?.organization_id || '';
+      }
+      if (!orgId) throw new Error('Não foi possível identificar a organização do terminal.');
+      const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org';
+      const playlistEndpoint = state.user.role === 'SUPER_ADMIN'
+        ? `/api/admin/playlists?organizationId=${encodeURIComponent(orgId)}`
+        : `${base}/playlists`;
+      const available = (await request(playlistEndpoint)).playlists;
+      const currentId = target.dataset.playlistId || '';
+      const currentName = available.find((playlist) => playlist.id === currentId)?.name || 'Nenhuma playlist';
+      openModal('Selecionar playlist', `<p class="muted-copy">Terminal: ${escapeHtml(target.closest('tr')?.querySelector('td strong')?.textContent || '')}</p><div class="field"><label>Playlist atual</label><strong class="modal-current-value">${escapeHtml(currentName)}</strong></div><div class="field"><label>Nova playlist</label><select name="playlistId"><option value="">Nenhuma playlist</option>${available.map((playlist) => `<option value="${escapeHtml(playlist.id)}" ${playlist.id === currentId ? 'selected' : ''}>${escapeHtml(playlist.name)}</option>`).join('')}</select></div>`, 'Aplicar', async (form) => { await request(`${base}/terminals/${target.dataset.id}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: form.get('playlistId') || null }) }); invalidateDashboardMap(); });
+    } else if (action === 'terminal-location') { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${target.dataset.id}` : `/api/studio/terminals/${target.dataset.id}`; const detail = await request(endpoint); const terminal = detail.terminal || {}; openModal('Definir localização', `<p class="muted-copy">Clique no mapa para marcar o ponto real do terminal ou ajuste as coordenadas abaixo.</p><div class="field"><label>Nome/local</label><input name="locationLabel" value="${escapeHtml(terminal.location_label || '')}" placeholder="Recepção Matriz"></div><div class="split-grid"><div class="field"><label>Latitude</label><input name="latitude" type="number" step="0.000001" inputmode="decimal" min="-90" max="90" value="${escapeHtml(terminal.latitude ?? '')}" required></div><div class="field"><label>Longitude</label><input name="longitude" type="number" step="0.000001" inputmode="decimal" min="-180" max="180" value="${escapeHtml(terminal.longitude ?? '')}" required></div></div>`, 'Salvar localização', async (form) => { const orgId = target.dataset.orgId || state.user.organizationId; const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; await request(`${base}/terminals/${target.dataset.id}/location`, { method: 'PUT', body: JSON.stringify({ locationLabel: form.get('locationLabel'), latitude: form.get('latitude'), longitude: form.get('longitude') }) }); invalidateDashboardMap(); }); }
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('change', async (event) => { const organizationSelect = event.target.closest('[data-media-organization]'); if (!organizationSelect) return; state.playlistOrganizationId = organizationSelect.value; state.mediaFolderId = ''; await renderView(); });
+function mediaOrganizationBase(orgId) { return state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; }
+async function moveMediaAssetToFolder(assetId, folderId, orgId) { const base = mediaOrganizationBase(orgId || playlistTargetOrg()); await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) }); }
+async function associateMediaAssetsWithPlaylist(assets, editor) { const base = playlistBase(editor.dataset.orgId); let added = 0; for (const asset of assets || []) { try { await request(`${base}/media/${encodeURIComponent(asset.id)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, durationSeconds: asset.media_type === 'IMAGE' ? 10 : -1 }) }); added += 1; } catch (error) { if (error.code !== 'MEDIA_ALREADY_IN_PLAYLIST') throw error; } } await refreshPlaylistEditor(); return added; }
+document.getElementById('content').addEventListener('dragover', (event) => { const folder = event.target.closest('[data-media-folder-drop]'); if (folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; folder.classList.add('is-drag-over'); } const library = event.target.closest('[data-media-library-dropzone]'); if (library && !folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; library.classList.add('is-drag-over'); } const zone = event.target.closest('[data-playlist-dropzone]'); if (zone) { event.preventDefault(); const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); event.dataTransfer.dropEffect = draggedItem ? 'move' : 'copy'; zone.classList.add('is-dragging'); updatePlaylistDropIndicator(event); } const item = event.target.closest('[data-playlist-item]'); if (item) event.preventDefault(); });
+document.getElementById('content').addEventListener('dragleave', (event) => { event.target.closest('[data-media-folder-drop]')?.classList.remove('is-drag-over'); event.target.closest('[data-media-library-dropzone]')?.classList.remove('is-drag-over'); event.target.closest('[data-playlist-dropzone]')?.classList.remove('is-dragging'); if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget)) clearPlaylistDropIndicator(); });
+document.getElementById('content').addEventListener('drop', async (event) => { const folder = event.target.closest('[data-media-folder-drop]'); if (folder) { event.preventDefault(); folder.classList.remove('is-drag-over'); const files = event.dataTransfer?.files; try { if (files?.length) { const orgId = folder.dataset.folderOrgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa para enviar o arquivo.'); await uploadPlaylistFiles(files, orgId, folder.dataset.folderId || ''); } else { const raw = event.dataTransfer?.getData('application/x-tecplay-library-asset') || event.dataTransfer?.getData('text/plain'); if (raw) { const payload = JSON.parse(raw); const assetId = payload.assetId || payload.media_asset_id; if (!assetId) throw new Error('Não foi possível identificar o arquivo arrastado.'); const folderOrg = folder.dataset.folderOrgId || payload.orgId || playlistTargetOrg(); if (payload.orgId && folderOrg && payload.orgId !== folderOrg) throw new Error('O arquivo e a pasta precisam pertencer à mesma empresa.'); await moveMediaAssetToFolder(assetId, folder.dataset.folderId || '', folderOrg); await renderView(); } } } catch (error) { toast(error.message, true); } return; } const zone = event.target.closest('[data-playlist-dropzone]'); const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); if (zone && draggedItem) { event.preventDefault(); const item = event.target.closest('[data-playlist-item]'); if (item && item !== draggedItem) item.parentElement.insertBefore(draggedItem, event.clientY < item.getBoundingClientRect().top + item.offsetHeight / 2 ? item : item.nextSibling); draggedItem.classList.remove('is-dragging'); zone.classList.remove('is-dragging'); clearPlaylistDropIndicator(); renumberPlaylistItems(); await savePlaylistEditor(); return; } if (zone) { event.preventDefault(); zone.classList.remove('is-dragging'); const editor = document.querySelector('[data-playlist-editor]'); const files = event.dataTransfer?.files; try { if (files?.length) { const assets = await uploadPlaylistFiles(files, editor.dataset.orgId, '', { refresh: false }); const added = await associateMediaAssetsWithPlaylist(assets, editor); toast(`${added} arquivo${added === 1 ? '' : 's'} adicionado${added === 1 ? '' : 's'} automaticamente à playlist.`); } else { const raw = event.dataTransfer?.getData('application/x-tecplay-media') || event.dataTransfer?.getData('text/plain'); if (raw) { const payload = JSON.parse(raw); const added = await associateMediaAssetsWithPlaylist([{ id: payload.media_asset_id, media_type: payload.media_type }], editor); toast(added ? 'Arquivo associado automaticamente à playlist.' : 'O arquivo já estava na playlist.'); } } } catch (error) { toast(error.message, true); } return; } const library = event.target.closest('[data-media-library-dropzone]'); if (library) { event.preventDefault(); library.classList.remove('is-drag-over'); const files = event.dataTransfer?.files; if (!files?.length) return; try { const orgId = playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.'); await uploadPlaylistFiles(files, orgId, state.mediaFolderId); toast('Arquivos enviados para a biblioteca.'); } catch (error) { toast(error.message, true); } } });
+document.getElementById('content').addEventListener('dragstart', (event) => { const mediaAsset = event.target.closest('[data-media-library-asset]'); if (mediaAsset) { const payload = { media_asset_id: mediaAsset.dataset.assetId, media_type: mediaAsset.dataset.assetType, original_filename: mediaAsset.dataset.assetName, mime_type: mediaAsset.dataset.assetMime, size_bytes: Number(mediaAsset.dataset.assetSize || 0), width: Number(mediaAsset.dataset.assetWidth || 0) || null, height: Number(mediaAsset.dataset.assetHeight || 0) || null, duration_seconds: mediaAsset.dataset.assetType === 'IMAGE' ? 10 : -1 }; event.dataTransfer.setData('application/x-tecplay-library-asset', JSON.stringify({ assetId: mediaAsset.dataset.assetId, orgId: mediaAsset.dataset.assetOrgId || '', ...payload })); event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copyMove'; mediaAsset.classList.add('is-dragging'); return; } const libraryAsset = event.target.closest('[data-playlist-library-asset]'); if (libraryAsset) { const payload = { media_asset_id: libraryAsset.dataset.assetId, media_type: libraryAsset.dataset.assetType, original_filename: libraryAsset.dataset.assetName, mime_type: libraryAsset.dataset.assetMime, size_bytes: Number(libraryAsset.dataset.assetSize || 0), width: Number(libraryAsset.dataset.assetWidth || 0) || null, height: Number(libraryAsset.dataset.assetHeight || 0) || null, duration_seconds: libraryAsset.dataset.assetType === 'IMAGE' ? 10 : -1, url: libraryAsset.dataset.assetUrl }; event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copy'; libraryAsset.classList.add('is-dragging'); return; } const item = event.target.closest('[data-playlist-item]'); if (item) { item.classList.add('is-dragging'); event.dataTransfer.effectAllowed = 'move'; } });
+document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-playlist-item]')?.classList.remove('is-dragging'); event.target.closest('[data-playlist-library-asset]')?.classList.remove('is-dragging'); event.target.closest('[data-media-library-asset]')?.classList.remove('is-dragging'); clearPlaylistDropIndicator(); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((folder) => folder.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((library) => library.classList.remove('is-drag-over')); });
+
+function initLocationPickerMap() {
+  const body = document.querySelector('#activeModal .modal-body');
+  const mapRoot = body?.querySelector('[data-location-picker-map]');
+  if (!body || !mapRoot || mapRoot.dataset.ready === 'true') return;
+  const latitudeInput = body.querySelector('[name="latitude"]');
+  const longitudeInput = body.querySelector('[name="longitude"]');
+  if (!latitudeInput || !longitudeInput) return;
+  mapRoot.dataset.ready = 'true';
+  const currentLatitude = Number(latitudeInput.value);
+  const currentLongitude = Number(longitudeInput.value);
+  const hasLocation = Number.isFinite(currentLatitude) && Number.isFinite(currentLongitude)
+    && currentLatitude >= -90 && currentLatitude <= 90
+    && currentLongitude >= -180 && currentLongitude <= 180;
+  const defaultCenter = [-38.5016, -12.9777];
+  const validLngLat = (lngLat) => Number.isFinite(Number(lngLat?.lng)) && Number.isFinite(Number(lngLat?.lat))
+    && Number(lngLat.lat) >= -90 && Number(lngLat.lat) <= 90
+    && Number(lngLat.lng) >= -180 && Number(lngLat.lng) <= 180;
+  const setInputs = (lngLat) => {
+    longitudeInput.value = Number(lngLat.lng).toFixed(6);
+    latitudeInput.value = Number(lngLat.lat).toFixed(6);
+  };
+  if (!window.maplibregl || !window.TECPLAY_MAP_STYLE_URL) {
+    mapRoot.innerHTML = '<div class="map-picker-fallback">Mapa interativo indisponível no momento. Informe latitude e longitude manualmente.</div>';
+    return;
+  }
+  try {
+    const map = new window.maplibregl.Map({
+      container: mapRoot,
+      style: window.TECPLAY_MAP_STYLE_URL,
+      center: hasLocation ? [currentLongitude, currentLatitude] : defaultCenter,
+      zoom: 14,
+      minZoom: 2,
+      maxZoom: 20,
+      attributionControl: true
+    });
+    map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+    if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
+    let marker = null;
+    const setMarker = (lngLat, { center = false } = {}) => {
+      if (!validLngLat(lngLat)) return false;
+      const normalized = { lng: Number(lngLat.lng), lat: Number(lngLat.lat) };
+      marker?.remove();
+      marker = new window.maplibregl.Marker({ color: '#e31b23' }).setLngLat(normalized).addTo(map);
+      setInputs(normalized);
+      if (center) map.easeTo({ center: [normalized.lng, normalized.lat], zoom: Math.max(map.getZoom(), 16), duration: 250 });
+      return true;
+    };
+    if (hasLocation) setMarker({ lng: currentLongitude, lat: currentLatitude });
+    const syncMarkerFromInputs = () => {
+      const latitude = Number(latitudeInput.value);
+      const longitude = Number(longitudeInput.value);
+      if (validLngLat({ lat: latitude, lng: longitude })) setMarker({ lat: latitude, lng: longitude }, { center: true });
+    };
+    latitudeInput.addEventListener('change', syncMarkerFromInputs);
+    longitudeInput.addEventListener('change', syncMarkerFromInputs);
+    map.on('click', (event) => setMarker(event.lngLat));
+    map.once('load', () => map.resize());
+    window.requestAnimationFrame(() => map.resize());
+  } catch (error) {
+    mapRoot.innerHTML = '<div class="map-picker-fallback">Não foi possível carregar o mapa. Informe latitude e longitude manualmente.</div>';
+  }
+}
+
+const locationPickerObserver = new MutationObserver(() => {
+  const body = document.querySelector('#activeModal .modal-body');
+  if (!body || body.dataset.locationPickerReady === 'true') return;
+  const latitudeInput = body.querySelector('[name="latitude"]');
+  const longitudeInput = body.querySelector('[name="longitude"]');
+  if (!latitudeInput || !longitudeInput) return;
+  body.dataset.locationPickerReady = 'true';
+  const hint = body.querySelector('p.muted-copy');
+  if (hint) hint.textContent = 'Clique no mapa para marcar o ponto real do terminal ou ajuste as coordenadas abaixo.';
+  const firstField = body.querySelector('.field');
+  firstField?.insertAdjacentHTML('beforebegin', '<div class="location-picker-map" data-location-picker-map aria-label="Mapa para selecionar a localização do terminal"></div>');
+  window.requestAnimationFrame(initLocationPickerMap);
+});
+locationPickerObserver.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
+
+const loadReportsWithResultPanels = loadReports;
+loadReports = async function loadReportsCompact() {
+  const html = await loadReportsWithResultPanels();
+  const root = document.createElement('div');
+  root.innerHTML = html;
+  root.querySelector('.report-metrics')?.remove();
+  root.querySelectorAll('.reports-panel ~ .panel').forEach((panel) => panel.remove());
+  const generateButton = root.querySelector('[data-action="reports-generate"]');
+  const exportButton = root.querySelector('[data-action="reports-export"]');
+  if (generateButton && exportButton) {
+    const actionGroup = document.createElement('div');
+    actionGroup.className = 'report-action-buttons';
+    generateButton.parentNode.insertBefore(actionGroup, generateButton);
+    actionGroup.append(generateButton, exportButton);
+  }
+  const generateIcon = generateButton?.querySelector('.icon');
+  if (generateIcon) generateIcon.outerHTML = icon('reportPdf');
+  const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE);
+  if (labelNode) labelNode.nodeValue = 'Gerar';
+  return root.innerHTML;
+};
+
+function readDataTransferJson(dataTransfer, types) {
+  for (const type of types) {
+    try {
+      const raw = dataTransfer?.getData(type);
+      if (raw) return JSON.parse(raw);
+    } catch (_) { /* outro formato pode estar disponível */ }
+  }
+  return null;
+}
+function clearPlaylistDropIndicator() { document.querySelector('[data-playlist-drop-indicator]')?.remove(); }
+function updatePlaylistDropIndicator(event) { const zone = event.target.closest?.('[data-playlist-dropzone]'); if (!zone) return; const list = zone.querySelector('[data-playlist-items]') || zone; const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); const draggedLibraryAsset = document.querySelector('[data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging'); const transferTypes = [...(event.dataTransfer?.types || [])]; const isExternalMedia = transferTypes.includes('Files') || transferTypes.includes('application/x-tecplay-media') || transferTypes.includes('application/x-tecplay-library-asset') || transferTypes.includes('application/x-tecplay-google-drive') || transferTypes.includes('application/x-tecplay-google-drive-folder'); if (!draggedItem && !draggedLibraryAsset && !isExternalMedia) return; const targetItem = event.target.closest?.('[data-playlist-item]'); if (draggedItem && targetItem === draggedItem) { clearPlaylistDropIndicator(); return; } let indicator = document.querySelector('[data-playlist-drop-indicator]'); if (!indicator) { indicator = document.createElement('div'); indicator.dataset.playlistDropIndicator = ''; indicator.className = 'playlist-drop-indicator'; indicator.setAttribute('aria-hidden', 'true'); } const before = targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2; if (targetItem?.parentElement === list) { list.insertBefore(indicator, before ? targetItem : targetItem.nextSibling); } else { list.appendChild(indicator); } }
+function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-playlist-dropzone].is-dragging').forEach((node) => node.classList.remove('is-dragging')); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); }
+async function handleMediaDrop(event) {
+  const target = event.target;
+  const folder = target.closest?.('[data-media-folder-drop]');
+  const playlistZone = target.closest?.('[data-playlist-items]') || target.closest?.('[data-playlist-dropzone]');
+  const library = target.closest?.('[data-media-library-dropzone]');
+  if (!folder && !playlistZone && !library) return false;
+  const dataTransfer = event.dataTransfer;
+  const files = [...(dataTransfer?.files || [])].filter((file) => file?.name);
+  const mediaPayload = readDataTransferJson(dataTransfer, ['application/x-tecplay-media']);
+  const libraryPayload = readDataTransferJson(dataTransfer, ['application/x-tecplay-library-asset']);
+  const payload = libraryPayload || mediaPayload;
+  if (!files.length && !payload) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  clearMediaDropIndicators();
+  try {
+    if (folder) {
+      const orgId = folder.dataset.folderOrgId || playlistTargetOrg();
+      if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa para enviar o arquivo.');
+      if (files.length) { await uploadPlaylistFiles(files, orgId, folder.dataset.folderId || ''); return true; }
+      const assetId = payload.assetId || payload.media_asset_id;
+      if (!assetId) return true;
+      if (payload.orgId && orgId && payload.orgId !== orgId) throw new Error('O arquivo e a pasta precisam pertencer à mesma empresa.');
+      await moveMediaAssetToFolder(assetId, folder.dataset.folderId || '', orgId);
+      await renderView();
+      return true;
+    }
+    if (playlistZone) {
+      const editor = document.querySelector('[data-playlist-editor]');
+      if (!editor) return true;
+      const targetItem = target.closest?.('[data-playlist-item]');
+      const insertBefore = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
+      let assets = [];
+      if (files.length) {
+        assets = await uploadPlaylistFiles(files, editor.dataset.orgId, '', { refresh: false });
+      } else if (payload.media_asset_id) {
+        assets = [payload];
+      }
+      const normalizedAssets = assets.map((asset) => ({ ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }));
+      if (insertPlaylistAssetsAt(normalizedAssets, targetItem, insertBefore)) await savePlaylistEditor();
+      return true;
+    }
+    if (library) {
+      const orgId = playlistTargetOrg();
+      if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.');
+      if (files.length) { await uploadPlaylistFiles(files, orgId, state.mediaFolderId); return true; }
+      const assetId = payload.assetId || payload.media_asset_id;
+      if (!assetId) return true;
+      if (payload.orgId && orgId && payload.orgId !== orgId) throw new Error('O arquivo e a pasta precisam pertencer à mesma empresa.');
+      await moveMediaAssetToFolder(assetId, '', orgId);
+      await renderView();
+      return true;
+    }
+  } catch (error) { toast(error.message, true); }
+  return true;
+}
+document.getElementById('content').addEventListener('drop', (event) => { handleMediaDrop(event); }, true);
+
+function openPlaylistCard(card) {
+  const edit = card?.querySelector('[data-action="playlist-edit"]');
+  if (!edit) return;
+  const source = state.playlistSection !== 'playlists' && Object.prototype.hasOwnProperty.call(programmingAssociationLabels, state.playlistSection) ? state.playlistSection : 'files';
+  state.programmingExpanded = true;
+  state.contentsExpanded = false;
+  state.view = 'playlists';
+  state.playlistSection = source;
+  state.playlistLibrarySource = source;
+  state.playlistId = edit.dataset.id;
+  state.playlistOrganizationId = edit.dataset.orgId || state.user.organizationId;
+  state.lastPlaylistId = state.playlistId;
+  state.lastPlaylistOrganizationId = state.playlistOrganizationId;
+  renderView();
+}
+function syncPlaylistCardNavigation(scope = document) {
+  scope.querySelectorAll?.('[data-playlist-card]').forEach((card) => {
+    if (card.dataset.cardNavigationBound) return;
+    card.dataset.cardNavigationBound = '1';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    const name = card.querySelector('.playlist-card-info h3')?.textContent?.trim() || 'playlist';
+    card.setAttribute('aria-label', `Abrir playlist ${name}`);
+  });
+}
+
+const playlistContextualSourceMeta = {
+  news: {
+    title: 'Notícias',
+    description: 'Notícias criadas para esta organização',
+    emptyTitle: 'Nenhuma notícia criada',
+    emptyCopy: 'As notícias cadastradas aparecerão aqui para você adicionar à playlist.'
+  },
+  weather: {
+    title: 'Previsão do tempo',
+    description: 'Previsões configuradas para esta organização',
+    emptyTitle: 'Nenhuma previsão configurada',
+    emptyCopy: 'As configurações de previsão do tempo aparecerão aqui para você adicionar à playlist.'
+  },
+  youtube: {
+    title: 'YouTube',
+    description: 'Conteúdos do YouTube para esta organização',
+    emptyTitle: 'Nenhum conteúdo do YouTube configurado',
+    emptyCopy: 'Os conteúdos do YouTube aparecerão aqui para você adicionar à playlist.'
+  },
+  instagram: {
+    title: 'Instagram',
+    description: 'Fotos, Reels e Stories para esta organização',
+    emptyTitle: 'Nenhum conteúdo do Instagram configurado',
+    emptyCopy: 'As fontes de Fotos, Reels e Stories aparecerão aqui para você adicionar à playlist.'
+  },
+  drive: {
+    title: 'Google Drive',
+    description: 'Arquivos do Google Drive para esta organização',
+    emptyTitle: 'Nenhum arquivo do Google Drive configurado',
+    emptyCopy: 'Os arquivos do Google Drive aparecerão aqui para você adicionar à playlist.'
+  },
+  music: {
+    title: 'Música',
+    description: 'Conteúdos musicais para esta organização',
+    emptyTitle: 'Nenhuma música configurada',
+    emptyCopy: 'As músicas cadastradas aparecerão aqui para você adicionar à playlist.'
+  },
+  tiktok: {
+    title: 'TikTok',
+    description: 'Conteúdos do TikTok para esta organização',
+    emptyTitle: 'Nenhum conteúdo do TikTok configurado',
+    emptyCopy: 'Os conteúdos do TikTok aparecerão aqui para você adicionar à playlist.'
+  },
+  flights: {
+    title: 'Voos',
+    description: 'Informações de voos para esta organização',
+    emptyTitle: 'Nenhuma configuração de voos',
+    emptyCopy: 'As informações de voos aparecerão aqui para você adicionar à playlist.'
+  },
+  championships: {
+    title: 'Campeonatos',
+    description: 'Campeonatos para esta organização',
+    emptyTitle: 'Nenhum campeonato configurado',
+    emptyCopy: 'Os campeonatos cadastrados aparecerão aqui para você adicionar à playlist.'
+  },
+  clock: {
+    title: 'Hora certa',
+    description: 'Configuração de hora certa para esta organização',
+    emptyTitle: 'Nenhuma hora certa configurada',
+    emptyCopy: 'A configuração de hora certa aparecerá aqui para você adicionar à playlist.'
+  }
+};
+
+function playlistContextualSourceMarkup(source) {
+  const meta = playlistContextualSourceMeta[source];
+  if (!meta) return '';
+  const sourceIcons = { news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
+  return `<div class="playlist-context-source" data-playlist-context-source="${escapeHtml(source)}"><div class="playlist-source-heading"><div><h3>${escapeHtml(meta.title)}</h3><small>${escapeHtml(meta.description)}</small></div><span class="playlist-source-status">Biblioteca</span></div><div class="playlist-source-empty"><div class="playlist-source-empty-icon">${icon(sourceIcons[source] || 'folder')}</div><strong>${escapeHtml(meta.emptyTitle)}</strong><span>${escapeHtml(meta.emptyCopy)}</span></div></div>`;
+}
+
+const basePlaylistEditorMarkupWithSources = playlistEditorMarkup;
+playlistEditorMarkup = function playlistEditorMarkupWithSources(playlist, assets, orgId) {
+  const markup = basePlaylistEditorMarkupWithSources(playlist, assets, orgId);
+  const contextualSources = Object.keys(playlistContextualSourceMeta);
+  const source = contextualSources.includes(state.playlistLibrarySource) ? state.playlistLibrarySource : 'files';
+  if (source === 'files') return markup;
+  const root = document.createElement('div');
+  root.innerHTML = markup;
+  const editor = root.querySelector('[data-playlist-editor]');
+  const column = editor?.querySelector('.playlist-library-column');
+  if (!editor || !column) return markup;
+  editor.dataset.playlistLibrarySource = source;
+  column.innerHTML = playlistContextualSourceMarkup(source);
+  return root.innerHTML;
+};
+
+const baseSetHeaderWithPlaylistSources = setHeader;
+setHeader = function setHeaderWithPlaylistEditorContext() {
+  baseSetHeaderWithPlaylistSources();
+  if (state.view === 'playlists' && state.playlistId) {
+    document.getElementById('pageTitle').textContent = 'Playlists';
+    document.getElementById('pageSubtitle').textContent = 'Conteúdo e programação dos terminais';
+  }
+};
+
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-playlist-section]');
+  const source = button?.dataset.playlistSection;
+  if (!button || !state.user || state.view !== 'playlists' || !state.playlistId || !programmingNavigationSections.some(([section]) => section === source && section !== 'playlists')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.programmingExpanded = true;
+  state.contentsExpanded = false;
+  state.playlistSection = source;
+  state.playlistLibrarySource = source === 'files' ? 'files' : source;
+  state.playlistLibrarySearch = '';
+  void renderView().then(() => syncProgrammingScroll(source));
+}, true);
+
+const playlistCardNavigationObserver = new MutationObserver(() => syncPlaylistCardNavigation(document.getElementById('content')));
+playlistCardNavigationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+syncPlaylistCardNavigation(document.getElementById('content'));
+document.getElementById('content').addEventListener('click', (event) => {
+  const card = event.target.closest('[data-playlist-card]');
+  if (!card || event.target.closest('[data-action]')) return;
+  openPlaylistCard(card);
+});
+document.getElementById('content').addEventListener('keydown', (event) => {
+  const card = event.target.closest('[data-playlist-card]');
+  if (!card || event.target.closest('[data-action]') || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  openPlaylistCard(card);
+});
+
+function syncPlaylistClearControl(scope = document) {
+  const editor = scope.querySelector?.('[data-playlist-editor]');
+  const heading = editor?.querySelector('.playlist-items-heading');
+  const toggle = heading?.querySelector('[data-action="playlist-toggle-mode"]');
+  if (!heading || !toggle) return;
+  let actions = heading.querySelector('.playlist-items-heading-actions');
+  if (!actions) {
+    actions = document.createElement('div');
+    actions.className = 'actions playlist-items-heading-actions';
+    toggle.replaceWith(actions);
+    actions.appendChild(toggle);
+  }
+  let clear = actions.querySelector('[data-action="playlist-clear"]');
+  if (!clear) {
+    clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn btn-danger playlist-mode-toggle';
+    clear.dataset.action = 'playlist-clear';
+    clear.title = 'Esvaziar playlist';
+    clear.setAttribute('aria-label', 'Esvaziar playlist');
+    clear.innerHTML = `${icon('trash')}<span>Esvaziar playlist</span>`;
+    actions.appendChild(clear);
+  }
+  clear.disabled = !editor.querySelector('[data-playlist-item]');
+}
+const playlistClearControlObserver = new MutationObserver(() => syncPlaylistClearControl(document.getElementById('content')));
+playlistClearControlObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+syncPlaylistClearControl(document.getElementById('content'));
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action="playlist-clear"]');
+  if (!target || target.disabled) return;
+  const editor = document.querySelector('[data-playlist-editor]');
+  const items = editor ? [...editor.querySelectorAll('[data-playlist-item]')] : [];
+  if (!editor || !items.length || !confirm(translateText('Esvaziar playlist? Todos os itens serão removidos.'))) return;
+  target.disabled = true;
+  items.forEach((item) => item.remove());
+  const list = editor.querySelector('[data-playlist-items]');
+  list?.insertAdjacentHTML('beforeend', '<div class="playlist-items-empty" aria-hidden="true"></div>');
+  renumberPlaylistItems();
+  try {
+    await savePlaylistEditor();
+    toast('Playlist esvaziada.');
+  } catch (error) {
+    toast(error.message, true);
+  }
+}, false);
+
+function normalizeTopRightBackButtons(scope = document) {
+  scope.querySelectorAll?.('.view-header .back-link').forEach((button) => {
+    const header = button.closest('.view-header');
+    if (!header) return;
+    button.classList.add('top-right-back-button');
+    if (button.parentElement !== header && !button.closest('.playlist-editor-actions')) header.append(button);
+  });
+}
+const topRightBackButtonObserver = new MutationObserver(() => normalizeTopRightBackButtons(document.getElementById('content')));
+topRightBackButtonObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+normalizeTopRightBackButtons(document.getElementById('content'));
+
+function canAccessTenantCustomApp() {
+  return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER';
+}
+function whiteLabelApiUrl(url) {
+  if (!canAccessTenantCustomApp()) return url;
+  return String(url)
+    .replace(/^\/api\/admin\/organizations\/[^/]+\/white-label/, '/api/studio/white-label')
+    .replace(/^\/api\/admin\/organizations\/[^/]+\/android-builds/, '/api/studio/android-builds')
+    .replace(/^\/api\/admin\/android-builds/, '/api/studio/android-builds');
+}
+const originalWhiteLabelJson = wlJson;
+wlJson = (url, options = {}) => originalWhiteLabelJson(whiteLabelApiUrl(url), options);
+
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const target = event.target.closest('[data-view="custom-app"]');
+  if (!target) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!canAccessTenantCustomApp()) return;
+  resetWhiteLabelLogoDraft();
+  whiteLabelBuildToken += 1;
+  state.view = 'custom-app';
+  state.organizationId = state.user.organizationId;
+  state.organizationName = state.user.organizationName || 'Aplicativo Personalizado';
+  state.organizationTab = 'white-label';
+  state.organizationReturnView = 'overview';
+  state.organizationListScrollY = 0;
+  state.playlistId = null;
+  state.playlistOrganizationId = null;
+  void renderView();
+}, true);
+
+// The White Label renderer is wrapped by the build/progress enhancements above.
+// Rewrite only the generated links for the tenant route; Super Admin markup is untouched.
+queueMicrotask(() => {
+const baseWhiteLabelRenderer = loadWhiteLabelView;
+  loadWhiteLabelView = async function tenantWhiteLabelRenderer() {
+    const html = await baseWhiteLabelRenderer();
+    if (!canAccessTenantCustomApp()) return html;
+    const organizationRoute = `/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`;
+    return html.split(organizationRoute).join('/api/studio/white-label').replace(/\/api\/admin\/organizations\/[^/]+\/android-builds/g, '/api/studio/android-builds').split('/api/admin/android-builds').join('/api/studio/android-builds');
+  };
+});
+
+function tenantNewsEnabled() { return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
+function newsViewShellMarkup() {
+  return '<div class="view-header"><div><h2>Notícias</h2><p>Escolha um template, personalize o conteúdo e adicione à playlist.</p></div><button class="btn btn-primary" data-action="news-create">' + icon('plus') + '<span>Adicionar notícia</span></button></div><div data-news-view class="news-view"><div class="panel"><div class="empty">Carregando templates…</div></div></div>';
+}
+function externalContentShellMarkup() {
+  return '<div class="view-header"><div><h2>Informações externas</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
+}
+const baseLoadProgrammingPlaceholderWithNews = loadProgrammingPlaceholder;
+loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section) {
+  if (section === 'news' && tenantNewsEnabled()) return newsViewShellMarkup();
+  if (section === 'external' && tenantNewsEnabled()) return externalContentShellMarkup();
+  return baseLoadProgrammingPlaceholderWithNews(section);
+};
+const basePlaylistContextualSourceMarkupWithNews = playlistContextualSourceMarkup;
+playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews(source) {
+  if (source !== 'news') return basePlaylistContextualSourceMarkupWithNews(source);
+  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Escolha uma notícia pronta ou crie uma nova sem sair da playlist.</small></div><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
+};
+const baseRenderNavWithExternalContent = renderNav;
+renderNav = function renderNavWithExternalContent() {
+  baseRenderNavWithExternalContent();
+  if (!tenantNewsEnabled()) return;
+  const subnav = document.getElementById('programmingSubnav');
+  if (!subnav || subnav.querySelector('[data-playlist-section="external"]')) return;
+  subnav.insertAdjacentHTML('beforeend', '<button class="nav-subnav-btn ' + (state.playlistSection === 'external' ? 'active' : '') + '" data-view="playlists" data-playlist-section="external">' + icon('rss') + '<span>Informações externas</span></button>');
+};
+const baseSetHeaderWithExternalContent = setHeader;
+setHeader = function setHeaderWithExternalContent() {
+  baseSetHeaderWithExternalContent();
+  if (state.view === 'playlists' && state.playlistSection === 'external') {
+    document.getElementById('pageTitle').textContent = 'Informações externas';
+    document.getElementById('pageSubtitle').textContent = 'Fontes RSS para alimentar as notícias';
+  }
+};
+
+function newsAssetById(assets, assetId) { return (assets || []).find((asset) => asset.id === assetId) || null; }
+function newsTemplatePreviewMarkup(template, compact = false) {
+  const className = compact ? 'news-template-preview compact' : 'news-template-preview';
+  const accent = template?.defaultAccent || ({ editorial: '#70B300', breaking: '#E05252', clean: '#3C9BDE', amber: '#E5A83B' }[template?.key] || '#70B300');
+  return '<div class="' + className + '" data-news-template-key="' + escapeHtml(template?.key || 'editorial') + '" style="--news-accent:' + escapeHtml(accent) + '"><div class="news-template-art"><span class="news-template-bar"></span><span class="news-template-rail"><span class="news-template-globe"><i></i><b></b></span><span class="news-template-date"><b>JAN</b><b>30</b></span><span class="news-template-qr"><em>SAIBA MAIS</em><i></i></span></span><span class="news-template-logo">LOGO</span><span class="news-template-source">FONTE</span><strong>Notícia em<br>destaque</strong><small>Imagem e título do RSS</small></div></div>';
+}
+function newsPreviewMarkup(config, assets, compact = false) {
+  const logo = newsAssetById(assets, config.logoAssetId || config.logo_asset_id);
+  const accent = /^#[0-9a-f]{6}$/i.test(String(config.accentColor || config.accent_color || '')) ? String(config.accentColor || config.accent_color) : '#70B300';
+  const textColor = /^#[0-9a-f]{6}$/i.test(String(config.textColor || config.text_color || '')) ? String(config.textColor || config.text_color) : '#FFFFFF';
+  const title = escapeHtml(config.title || config.rssTitle || config.rss_title || 'Título da notícia');
+  const subtitleValue = String(config.subtitle || '').trim();
+  const subtitle = subtitleValue ? '<small>' + escapeHtml(subtitleValue) + '</small>' : '';
+  const source = escapeHtml(config.sourceName || config.source_name || 'Fonte externa');
+  const rssImageUrl = config.rssImageUrl || config.rss_image_url || '';
+  const backgroundMarkup = rssImageUrl ? '<img src="' + escapeHtml(tabUrl(rssImageUrl)) + '" alt="" aria-hidden="true">' : '';
+  const logoMarkup = logo ? '<img src="' + escapeHtml(tabUrl(logo.url)) + '" alt="Logo selecionada">' : '<span>LOGO</span>';
+  const date = new Date(config.newsDate || config.news_date || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const dateMarkup = '<span class="news-preview-date-month">' + months[safeDate.getMonth()] + '</span><strong class="news-preview-date-day">' + String(safeDate.getDate()).padStart(2, '0') + '</strong>';
+  const qrCodeUrl = config.rssQrCodeDataUrl || config.rss_qr_code_data_url || '';
+  const qrMarkup = qrCodeUrl ? '<div class="news-preview-qr"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';
+  const globeMarkup = '<div class="news-preview-globe" aria-hidden="true"><span></span><i></i><b></b></div>';
+  const className = compact ? 'news-composer-preview compact' : 'news-composer-preview';
+  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + '"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-preview-accent"></div><div class="news-preview-rail">' + globeMarkup + '<div class="news-preview-date">' + dateMarkup + '</div>' + qrMarkup + '</div><div class="news-preview-logo">' + logoMarkup + '</div><div class="news-preview-copy"><span class="news-preview-source">Fonte: ' + source + '</span><strong>' + title + '</strong>' + subtitle + '</div></div>';
+}
+function newsTemplateCards(templates, addToPlaylist = false) {
+  return (templates || []).map((template) => '<article class="news-template-card"><div class="news-template-card-preview">' + newsTemplatePreviewMarkup(template) + '</div><div class="news-template-card-body"><div><h3>' + escapeHtml(template.name) + '</h3><p>' + escapeHtml(template.description) + '</p></div><button class="btn btn-primary" data-action="news-use-template" data-template-key="' + escapeHtml(template.key) + '" data-add-to-playlist="' + (addToPlaylist ? 'true' : 'false') + '">' + icon('edit') + '<span>Usar template</span></button></div></article>').join('');
+}
+function newsTemplatePickerMarkup(data, selectedKey = 'editorial') {
+  const templates = data.templates || [];
+  const selected = templates.some((template) => template.key === selectedKey) ? selectedKey : templates[0]?.key || 'editorial';
+  return '<div class="news-template-picker" data-news-template-picker><input type="hidden" name="wizardStep" value="template"><input type="hidden" name="templateKey" value="' + escapeHtml(selected) + '"><p class="news-wizard-intro">Selecione o modelo que será usado na sua notícia.</p><div class="news-template-picker-grid">' + templates.map((template) => '<button type="button" class="news-template-option ' + (template.key === selected ? 'is-selected' : '') + '" data-news-template-option data-template-key="' + escapeHtml(template.key) + '" aria-pressed="' + (template.key === selected ? 'true' : 'false') + '"><span class="news-template-option-preview">' + newsTemplatePreviewMarkup(template, true) + '</span><span class="news-template-option-copy"><strong>' + escapeHtml(template.name) + '</strong><small>' + escapeHtml(template.description) + '</small></span><span class="news-template-option-check">' + icon('check') + '</span></button>').join('') + '</div></div>';
+}
+function newsCardMarkup(item, context = false) {
+  const preview = item.preview_url ? '<img src="' + escapeHtml(tabUrl(item.preview_url)) + '" alt="Prévia de ' + escapeHtml(item.title) + '">' : newsPreviewMarkup(item, [], true);
+  const actions = context
+    ? '<button class="btn btn-primary" data-action="playlist-add-news" data-news-id="' + escapeHtml(item.id) + '" data-rendered-asset-id="' + escapeHtml(item.rendered_asset_id) + '" data-duration="' + escapeHtml(item.duration_seconds) + '">' + icon('plus') + '<span>Adicionar</span></button>'
+    : '<button class="btn btn-ghost icon-btn" title="Editar notícia" aria-label="Editar notícia" data-action="news-edit" data-news-id="' + escapeHtml(item.id) + '">' + icon('edit') + '</button><button class="btn btn-ghost icon-btn ' + (item.favorite ? 'active' : '') + '" title="Alternar favorito" aria-label="Alternar favorito" data-action="news-toggle-favorite" data-news-id="' + escapeHtml(item.id) + '">' + icon('star') + '</button><button class="btn btn-danger icon-btn" title="Excluir notícia" aria-label="Excluir notícia" data-action="news-delete" data-news-id="' + escapeHtml(item.id) + '">' + icon('trash') + '</button>';
+  const draggable = context && item.rendered_asset_id ? ' draggable="true" data-playlist-news data-news-id="' + escapeHtml(item.id) + '" data-rendered-asset-id="' + escapeHtml(item.rendered_asset_id) + '"' : '';
+  return '<article class="news-card"' + draggable + '><div class="news-card-preview">' + preview + '</div><div class="news-card-main"><div><h3>' + escapeHtml(item.title) + '</h3><p>' + escapeHtml(item.subtitle || 'Sem subtítulo') + '</p><small>' + escapeHtml(item.source_name || 'Fonte externa') + ' · ' + escapeHtml(String(item.duration_seconds)) + ' s</small></div><div class="actions news-card-actions">' + actions + '</div></div></article>';
+}
+function newsManagerMarkup(data) {
+  const news = data.news || [], assets = data.assets || [];
+  return '<section class="panel news-templates-panel"><div class="panel-header"><div><h3>Templates disponíveis</h3><small>Escolha um layout pronto para criar uma notícia</small></div></div><div class="news-template-grid">' + newsTemplateCards(data.templates || []) + '</div></section><section class="panel news-items-panel"><div class="panel-header"><div><h3>Minhas notícias</h3><small>Conteúdos criados para esta organização</small></div><small>' + news.length + ' ' + (news.length === 1 ? 'notícia' : 'notícias') + '</small></div><div class="news-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item)).join('') : '<div class="empty"><strong>Nenhuma notícia criada</strong>Use um template acima para começar.</div>') + '</div></section>';
+}
+function newsPlaylistSourceMarkup(data) {
+  const news = data.news || [];
+  return '<div class="news-card-list news-playlist-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item, true)).join('') : '<div class="empty"><strong>Nenhuma notícia criada</strong>Crie uma notícia para adicioná-la nesta playlist.</div>') + '</div>';
+}
+function externalReferenceCardMarkup(source) {
+  return '<article class="external-folder-card external-reference-card"><div class="external-folder-card-heading"><div><h3>' + icon('folder') + escapeHtml(source.name) + '</h3><small>RSS · referência externa</small></div><div class="actions"><button class="btn btn-ghost icon-btn" title="Editar fonte RSS" aria-label="Editar fonte RSS" data-action="external-source-edit" data-source-id="' + escapeHtml(source.id) + '">' + icon('edit') + '</button><button class="btn btn-danger icon-btn" title="Excluir fonte RSS" aria-label="Excluir fonte RSS" data-action="external-source-delete" data-source-id="' + escapeHtml(source.id) + '">' + icon('trash') + '</button></div></div><div class="external-reference-link"><span>Link</span><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(source.url) + '</a></div></article>';
+}
+function externalContentMarkup(data) {
+  const sources = data.sources || [];
+  return '<section class="panel"><div class="panel-header"><div><h3>Fontes e referências</h3><small>Canais RSS usados pelas notícias</small></div><small>' + sources.length + ' ' + (sources.length === 1 ? 'fonte' : 'fontes') + '</small></div><div class="external-folder-grid external-reference-grid">' + (sources.length ? sources.map(externalReferenceCardMarkup).join('') : '<div class="empty"><strong>Nenhuma fonte cadastrada</strong>Clique em “Adicionar fonte e referência” para começar.</div>') + '</div></section>';
+}
+async function hydrateNewsView(root) {
+  if (root.dataset.newsHydration) return;
+  root.dataset.newsHydration = 'loading';
+  if (!tenantNewsEnabled()) { root.innerHTML = '<div class="panel"><div class="empty">Esta área está disponível para administradores de clientes.</div></div>'; root.dataset.newsHydration = 'ready'; return; }
+  try { root.innerHTML = newsManagerMarkup(await request('/api/org/news')); root.dataset.newsHydration = 'ready'; } catch (error) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as notícias.</div></div>'; root.dataset.newsHydration = 'error'; }
+}
+async function hydratePlaylistNews(root) {
+  if (root.dataset.newsHydration) return;
+  root.dataset.newsHydration = 'loading';
+  try { const data = await request('/api/org/news'); const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = newsPlaylistSourceMarkup(data); root.dataset.newsHydration = 'ready'; } catch (_) { const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = '<div class="empty">Não foi possível carregar as notícias.</div>'; root.dataset.newsHydration = 'error'; }
+}
+async function hydrateExternalContent(root) {
+  if (root.dataset.externalHydration) return;
+  root.dataset.externalHydration = 'loading';
+  if (!tenantNewsEnabled()) { root.innerHTML = '<div class="panel"><div class="empty">Esta área está disponível para administradores de clientes.</div></div>'; root.dataset.externalHydration = 'ready'; return; }
+  try { root.innerHTML = externalContentMarkup(await request('/api/org/external-content')); root.dataset.externalHydration = 'ready'; } catch (_) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as informações externas.</div></div>'; root.dataset.externalHydration = 'error'; }
+}
+const newsHydrationObserver = new MutationObserver(() => {
+  document.querySelectorAll('[data-news-view]').forEach((root) => { if (!root.dataset.newsHydration) void hydrateNewsView(root); });
+  document.querySelectorAll('[data-news-playlist-source]').forEach((root) => { if (!root.dataset.newsHydration) void hydratePlaylistNews(root); });
+  document.querySelectorAll('[data-external-content-view]').forEach((root) => { if (!root.dataset.externalHydration) void hydrateExternalContent(root); });
+});
+newsHydrationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+
+document.getElementById('content').addEventListener('dragstart', (event) => {
+  const card = event.target.closest('[data-playlist-news]');
+  if (!card || !card.dataset.renderedAssetId) return;
+  const payload = { media_asset_id: card.dataset.renderedAssetId, media_type: 'IMAGE', duration_seconds: Number(card.dataset.duration || 10) };
+  event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload));
+  event.dataTransfer.setData('text/plain', JSON.stringify(payload));
+  event.dataTransfer.effectAllowed = 'copy';
+  card.classList.add('is-dragging');
+});
+document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-playlist-news]')?.classList.remove('is-dragging'); });
+
+function newsFormMarkup(data, item, templateKey, options = {}) {
+  const assets = data.assets || [], current = item || {}, sources = (data.externalSources || []).filter((source) => source.status === 'ACTIVE' || source.id === current.source_id), selectedTemplate = current.template_key || templateKey || data.templates?.[0]?.key || 'editorial';
+  const selectedLogo = newsAssetById(assets, current.logo_asset_id);
+  const rssTitle = current.rss_title || current.title || '';
+  const rssImageUrl = current.rss_image_url || '';
+  const sourceOptions = '<option value="">Selecione uma fonte</option>' + sources.map((source) => '<option value="' + escapeHtml(source.id) + '" data-source-name="' + escapeHtml(source.name) + '" ' + (source.id === current.source_id ? 'selected' : '') + '>' + escapeHtml(source.name) + (source.folder_name ? ' · ' + escapeHtml(source.folder_name) : '') + '</option>').join('');
+  const templateField = options.hideTemplate ? '<input type="hidden" name="templateKey" value="' + escapeHtml(selectedTemplate) + '"><input type="hidden" name="wizardStep" value="details">' : '<div class="field"><label>Template</label><select name="templateKey">' + (data.templates || []).map((template) => '<option value="' + escapeHtml(template.key) + '" ' + (selectedTemplate === template.key ? 'selected' : '') + '>' + escapeHtml(template.name) + '</option>').join('') + '</select></div>';
+  const logoPicker = '<div class="field"><label>Logo</label><input type="hidden" name="logoAssetId" value="' + escapeHtml(current.logo_asset_id || '') + '"><div class="news-logo-picker"><label class="btn btn-secondary news-logo-file-button"><span data-news-logo-label>' + (selectedLogo ? 'Trocar arquivo' : 'Escolher arquivo') + '</span><input type="file" data-news-logo-upload accept="image/png,image/jpeg,image/webp" hidden></label><span class="news-logo-file-name" data-news-logo-name>' + escapeHtml(selectedLogo?.original_filename || 'Nenhuma logo selecionada') + '</span><button type="button" class="btn btn-ghost news-logo-clear" data-news-logo-clear' + (selectedLogo ? '' : ' hidden') + '>Remover</button></div><small class="news-logo-upload-status muted-copy" data-news-logo-status aria-live="polite">PNG, JPG ou WEBP · escolha uma imagem do computador.</small></div>';
+  return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><div class="news-builder-fields">' + templateField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo pode ser escolhida diretamente do computador.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre os canais em Informações externas.</small></div>' + logoPicker + '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Duração (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div></div><div class="news-form-row"><div class="field"><label>Cor de destaque</label><input name="accentColor" type="color" value="' + escapeHtml(current.accent_color || '#70B300') + '"></div><div class="field"><label>Cor do texto</label><input name="textColor" type="color" value="' + escapeHtml(current.text_color || '#FFFFFF') + '"></div></div><label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label></div><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem exibida será a primeira imagem encontrada no RSS selecionado.</small></div></div>';
+}
+function syncNewsPreview(form) {
+  if (!form) return;
+  const fields = form.elements || form.closest('form')?.elements || {};
+  const source = fields.sourceId?.selectedOptions?.[0]?.dataset.sourceName || 'Canal de conteúdo';
+  const title = form.dataset.newsRssTitle || source;
+  const rssImageUrl = form.dataset.newsRssImageUrl || '';
+  const rssQrCodeDataUrl = form.dataset.newsRssQrCodeUrl || '';
+  const preview = form.querySelector('.news-live-preview');
+  if (!preview) return;
+  preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.textColor?.value, fontFamily: fields.fontFamily?.value }, form.newsAssets || []);
+}
+async function loadNewsSourcePreview(form) {
+  const sourceSelect = form?.querySelector('[name="sourceId"]');
+  if (!form || !sourceSelect) return;
+  const requestToken = String((Number(form.dataset.newsSourcePreviewToken || 0) + 1));
+  form.dataset.newsSourcePreviewToken = requestToken;
+  const sourceId = sourceSelect.value;
+  const sourceName = sourceSelect.selectedOptions?.[0]?.dataset.sourceName || 'Canal de conteúdo';
+  const status = form.querySelector('[data-news-rss-status]');
+  if (!sourceId) {
+    form.dataset.newsRssTitle = '';
+    form.dataset.newsRssImageUrl = '';
+    form.dataset.newsRssQrCodeUrl = '';
+    if (status) status.textContent = 'Selecione uma fonte RSS para carregar a notícia.';
+    syncNewsPreview(form);
+    return;
+  }
+  if (status) status.textContent = 'Consultando a primeira publicação do RSS…';
+  try {
+    const result = await request('/api/org/external-content/sources/' + encodeURIComponent(sourceId) + '/preview');
+    if (form.dataset.newsSourcePreviewToken !== requestToken) return;
+    form.dataset.newsRssTitle = result.content?.title || sourceName;
+    form.dataset.newsRssImageUrl = result.content?.imageUrl || '';
+    form.dataset.newsRssQrCodeUrl = result.content?.qrCodeDataUrl || '';
+    if (status) status.textContent = result.content?.imageUrl ? 'Título, imagem e QR Code carregados do RSS.' : 'Título e QR Code carregados; o RSS não informou uma imagem para esta publicação.';
+    syncNewsPreview(form);
+  } catch (_) {
+    if (form.dataset.newsSourcePreviewToken !== requestToken) return;
+    form.dataset.newsRssTitle = sourceName;
+    form.dataset.newsRssImageUrl = '';
+    form.dataset.newsRssQrCodeUrl = '';
+    if (status) status.textContent = 'Não foi possível ler o RSS agora; a notícia usará o canal selecionado.';
+    syncNewsPreview(form);
+  }
+}
+async function openNewsEditor(newsId = null, templateKey = 'editorial', addToPlaylist = false) {
+  const data = await request('/api/org/news');
+  const item = newsId ? (data.news || []).find((entry) => entry.id === newsId) : null;
+  const saveNews = async (formData) => {
+    const modal = document.getElementById('activeModal');
+    if (modal?.querySelector('[data-news-form]')?.dataset.newsLogoUploading === 'true') {
+      toast('Aguarde o upload da logo terminar.', true);
+      return false;
+    }
+    const payload = Object.fromEntries(formData.entries());
+    payload.favorite = modal?.querySelector('[name="favorite"]')?.checked === true;
+    const response = await request(item ? '/api/org/news/' + encodeURIComponent(item.id) : '/api/org/news', { method: item ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+    if (addToPlaylist && state.playlistId) await request('/api/org/news/' + encodeURIComponent(response.news.id) + '/add-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: state.playlistId, durationSeconds: response.news.duration_seconds }) });
+    toast(addToPlaylist && state.playlistId ? 'Notícia salva e adicionada à playlist.' : 'Notícia salva.');
+  };
+  if (item) {
+    openModal('Editar notícia', newsFormMarkup(data, item, templateKey), 'Salvar notícia', saveNews, 'btn-primary', 'news-wizard-modal');
+    const form = document.querySelector('[data-news-form]');
+    if (form) { form.newsAssets = data.assets || []; syncNewsPreview(form); void loadNewsSourcePreview(form); }
+    return;
+  }
+  openModal('Escolha um template', newsTemplatePickerMarkup(data, templateKey), 'Continuar', async (formData) => {
+    if (formData.get('wizardStep') === 'template') {
+      const modal = document.getElementById('activeModal'), chosen = formData.get('templateKey') || templateKey;
+      modal.querySelector('.modal-header h3').textContent = 'Personalizar notícia';
+      modal.querySelector('.modal-body').innerHTML = newsFormMarkup(data, null, chosen, { hideTemplate: true });
+      modal.querySelector('button[type="submit"]').innerHTML = `${icon('save')}<span>Salvar notícia</span>`;
+      const form = modal.querySelector('[data-news-form]');
+      if (form) { form.newsAssets = data.assets || []; syncNewsPreview(form); }
+      return false;
+    }
+    return await saveNews(formData);
+  }, 'btn-primary', 'news-wizard-modal');
+  const next = document.querySelector('#activeModal button[type="submit"]');
+  if (next) next.innerHTML = `${icon('arrowRight')}<span>Continuar</span>`;
+}
+async function openExternalSourceEditor(sourceId = null) {
+  const data = await request('/api/org/external-content'), source = sourceId ? (data.sources || []).find((entry) => entry.id === sourceId) : null;
+  const body = '<div class="field"><label>Nome da fonte</label><input name="name" required maxlength="140" value="' + escapeHtml(source?.name || '') + '" placeholder="G1"></div><div class="field"><label>Link da referência</label><input name="url" type="url" required value="' + escapeHtml(source?.url || '') + '" placeholder="https://exemplo.com/feed.xml"></div>';
+  openModal(source ? 'Editar fonte e referência' : 'Adicionar fonte e referência', body, 'Salvar', async (form) => { await request(source ? '/api/org/external-content/sources/' + encodeURIComponent(source.id) : '/api/org/external-content/sources', { method: source ? 'PATCH' : 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Fonte e referência salvas.'); });
+}
+document.getElementById('modalRoot').addEventListener('input', (event) => { const form = event.target.closest('[data-news-form]'); if (form) syncNewsPreview(form); });
+document.getElementById('modalRoot').addEventListener('change', (event) => { const form = event.target.closest('[data-news-form]'); if (form) syncNewsPreview(form); });
+document.getElementById('modalRoot').addEventListener('change', (event) => {
+  const sourceSelect = event.target.closest('[data-news-form] [name="sourceId"]');
+  if (sourceSelect) void loadNewsSourcePreview(sourceSelect.closest('[data-news-form]'));
+});
+document.getElementById('modalRoot').addEventListener('change', async (event) => {
+  const input = event.target.closest('[data-news-logo-upload]');
+  if (!input || !input.files?.length) return;
+  const form = input.closest('[data-news-form]');
+  const hidden = form?.querySelector('[name="logoAssetId"]');
+  const name = form?.querySelector('[data-news-logo-name]');
+  const label = form?.querySelector('[data-news-logo-label]');
+  const clear = form?.querySelector('[data-news-logo-clear]');
+  const status = form?.querySelector('[data-news-logo-status]');
+  if (!form || !hidden) return;
+  form.dataset.newsLogoUploading = 'true';
+  input.disabled = true;
+  if (status) status.textContent = 'Enviando logo…';
+  try {
+    const orgId = state.user?.organizationId;
+    if (!orgId) throw new Error('Não foi possível identificar a organização da notícia.');
+    const uploaded = await uploadNewsLogo(input.files[0]);
+    const asset = uploaded.find((entry) => entry.media_type === 'IMAGE');
+    if (!asset) throw new Error('Escolha uma imagem válida para a logo.');
+    hidden.value = asset.id;
+    form.newsAssets = [...(form.newsAssets || []).filter((entry) => entry.id !== asset.id), asset];
+    if (name) name.textContent = asset.original_filename || 'Logo selecionada';
+    if (label) label.textContent = 'Trocar arquivo';
+    if (clear) clear.hidden = false;
+    if (status) status.textContent = 'Logo carregada e vinculada à notícia.';
+    syncNewsPreview(form);
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    toast(error.message, true);
+  } finally {
+    input.disabled = false;
+    input.value = '';
+    form.dataset.newsLogoUploading = 'false';
+  }
+});
+document.getElementById('modalRoot').addEventListener('click', (event) => {
+  const clearLogo = event.target.closest('[data-news-logo-clear]');
+  if (clearLogo) {
+    const form = clearLogo.closest('[data-news-form]');
+    const hidden = form?.querySelector('[name="logoAssetId"]');
+    const input = form?.querySelector('[data-news-logo-upload]');
+    const name = form?.querySelector('[data-news-logo-name]');
+    const label = form?.querySelector('[data-news-logo-label]');
+    const status = form?.querySelector('[data-news-logo-status]');
+    if (hidden) hidden.value = '';
+    if (input) input.value = '';
+    if (name) name.textContent = 'Nenhuma logo selecionada';
+    if (label) label.textContent = 'Escolher arquivo';
+    clearLogo.hidden = true;
+    if (status) status.textContent = 'PNG, JPG ou WEBP · escolha uma imagem do computador.';
+    if (form) syncNewsPreview(form);
+    return;
+  }
+  const option = event.target.closest('[data-news-template-option]');
+  if (!option) return;
+  const picker = option.closest('[data-news-template-picker]');
+  picker?.querySelectorAll('[data-news-template-option]').forEach((node) => { const active = node === option; node.classList.toggle('is-selected', active); node.setAttribute('aria-pressed', String(active)); });
+  const input = picker?.querySelector('[name="templateKey"]');
+  if (input) input.value = option.dataset.templateKey || 'editorial';
+});
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action;
+  try {
+    if (action === 'news-create' || action === 'news-use-template') return await openNewsEditor(null, target.dataset.templateKey || 'editorial', target.dataset.addToPlaylist === 'true' || Boolean(state.playlistId && state.playlistLibrarySource === 'news'));
+    if (action === 'news-edit') return await openNewsEditor(target.dataset.newsId, 'editorial', false);
+    if (action === 'news-toggle-favorite') {
+      const data = await request('/api/org/news'), item = (data.news || []).find((entry) => entry.id === target.dataset.newsId);
+      if (!item) return;
+      await request('/api/org/news/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify({ favorite: !item.favorite }) });
+      return await renderView();
+    }
+    if (action === 'news-delete') {
+      if (!confirm('Excluir esta notícia? Se ela não estiver em uma playlist, a arte gerada também será removida.')) return;
+      await request('/api/org/news/' + encodeURIComponent(target.dataset.newsId), { method: 'DELETE' });
+      toast('Notícia excluída.');
+      return await renderView();
+    }
+    if (action === 'playlist-add-news') {
+      if (!state.playlistId) return;
+      await request('/api/org/news/' + encodeURIComponent(target.dataset.newsId) + '/add-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: state.playlistId, durationSeconds: Number(target.dataset.duration || 10) }) });
+      toast('Notícia adicionada à playlist.');
+      return await refreshPlaylistEditor();
+    }
+    if (action === 'external-source-new') return await openExternalSourceEditor();
+    if (action === 'external-source-edit') return await openExternalSourceEditor(target.dataset.sourceId);
+    if (action === 'external-source-delete') {
+      if (!confirm('Excluir esta fonte RSS? Notícias já criadas não serão removidas.')) return;
+      await request('/api/org/external-content/sources/' + encodeURIComponent(target.dataset.sourceId), { method: 'DELETE' });
+      toast('Fonte RSS excluída.');
+      return await renderView();
+    }
+  } catch (error) { toast(error.message, true); }
+});
+const baseLoadMediaLibraryWithFilters = loadMediaLibrary;
+loadMediaLibrary = async function loadMediaLibraryWithFilters() {
+  const markup = await baseLoadMediaLibraryWithFilters();
+  const root = document.createElement('div');
+  root.innerHTML = markup;
+  const panel = root.querySelector('[data-media-library-dropzone]');
+  if (!panel) return markup;
+  panel.dataset.mediaLibraryPanel = '';
+  const count = panel.querySelector('.panel-header small');
+  if (count) count.dataset.mediaLibraryCount = '';
+  const panelHeader = panel.querySelector('.panel-header');
+  let folderBar = panel.querySelector('.media-folder-bar');
+  folderBar?.querySelector('[data-folder-id=""]')?.remove();
+  if (folderBar && state.mediaFolderId) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'folder-chip media-folder-clear';
+    back.dataset.action = 'media-folder-select';
+    back.dataset.folderId = '';
+    back.innerHTML = `${icon('arrowLeft')}<span>Biblioteca</span>`;
+    folderBar.prepend(back);
+  }
+  if (folderBar && !folderBar.children.length) { folderBar.remove(); folderBar = null; }
+  const filterBar = document.createElement('div');
+  filterBar.className = 'media-library-filter-bar';
+  filterBar.innerHTML = '<label class="media-library-search"><span>Pesquisar arquivo</span><input type="search" data-media-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo" value="' + escapeHtml(state.mediaSearch) + '"></label><div class="media-library-type-filters" role="group" aria-label="Filtrar arquivos"><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="ALL" aria-pressed="false">Todos</button><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="IMAGE" aria-pressed="false">Imagens</button><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="VIDEO" aria-pressed="false">Vídeos</button></div>';
+  panelHeader?.after(filterBar);
+  if (folderBar) filterBar.after(folderBar);
+  const viewModes = panel.querySelector('.media-view-modes');
+  const panelTools = panelHeader?.querySelector('.media-library-panel-tools');
+  if (viewModes && panelTools) panelTools.appendChild(viewModes);
+  const grid = panel.querySelector('.media-library-grid');
+  if (grid) {
+    const empty = document.createElement('div');
+    empty.className = 'empty media-library-filter-empty';
+    empty.dataset.mediaLibraryFilterEmpty = '';
+    empty.hidden = true;
+    empty.textContent = 'Nenhum arquivo encontrado.';
+    grid.after(empty);
+  }
+  applyMediaLibraryFilters(panel);
+  return root.innerHTML;
+};
+
+document.getElementById('content').addEventListener('input', (event) => {
+  const input = event.target.closest('[data-media-library-search]');
+  if (!input) return;
+  state.mediaSearch = input.value;
+  applyMediaLibraryFilters();
+});
+document.getElementById('content').addEventListener('click', (event) => {
+  const target = event.target.closest('[data-action="media-type-filter"]');
+  if (!target) return;
+  state.mediaTypeFilter = target.dataset.mediaTypeFilter || 'ALL';
+  applyMediaLibraryFilters();
+});
+
+function tecRedesDriveFileMarkup(source, file) {
+  const name = file.original_filename || file.name || 'Arquivo';
+  const typeMeta = [file.media_type, mediaFileFormat(file)].filter(Boolean).join(' · ');
+  const detailMeta = [mediaFileSize(file), mediaFileResolution(file)].filter(Boolean).join(' · ');
+  const addedAt = file.added_at || file.created_at || file.createdTime || file.created_time || '';
+  const verifiedAt = file.verified_at || file.syncedAt || file.synced_at || source.last_sync_at || '';
+  const dateMeta = `<span class="google-drive-file-dates"><span class="google-drive-file-date"><b>Adicionado</b><time datetime="${escapeHtml(addedAt)}">${escapeHtml(addedAt ? date(addedAt) : '—')}</time></span><span class="google-drive-file-date"><b>Verificado</b><time datetime="${escapeHtml(verifiedAt)}">${escapeHtml(verifiedAt ? date(verifiedAt) : '—')}</time></span></span>`;
+  const meta = `<small class="google-drive-file-meta"><span>${escapeHtml(typeMeta)}</span><span>${escapeHtml(detailMeta)}</span>${dateMeta}</small>`;
+  return `<article class="google-drive-file" data-google-drive-file data-source-id="${escapeHtml(source.id)}" data-file-id="${escapeHtml(file.id)}" data-file-name="${escapeHtml(name)}" data-file-type="${escapeHtml(file.media_type)}" data-file-url="${escapeHtml(file.url)}"><div class="google-drive-file-preview">${mediaPreviewButton(file.url, file.media_type, name, file.thumbnail_url || file.url, { eager: true, drive: true })}</div><div class="google-drive-file-copy"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>${meta}</div></article>`;
+}
+function tecRedesDriveSourceMarkup(source, context = false) {
+  const files = source.files || [];
+  const status = source.status === 'ready' ? 'Sincronizada' : source.status === 'stale' ? 'Desatualizada' : 'Aguardando sincronização';
+  const isRandomOrder = source.order_mode === 'random';
+  const orderActionLabel = isRandomOrder ? 'Ativar modo loop' : 'Ativar modo aleatório';
+  const playlistPlaybackMode = source.playlist_playback_mode === 'ONE_PER_TURN' ? 'ONE_PER_TURN' : 'ALL';
+  const sourceLink = source.folder_url || source.public_url || '';
+  const sourceLinkLabel = source.folder_url ? 'Copiar link da pasta' : 'Copiar link público da fonte';
+  const copyLinkButton = sourceLink ? `<span class="google-drive-copy-action"><button type="button" class="btn btn-ghost icon-btn" title="${sourceLinkLabel}" aria-label="${sourceLinkLabel}" data-action="google-drive-copy-link" data-source-link="${escapeHtml(sourceLink)}">${icon('copy')}</button><span class="google-drive-copy-feedback" aria-live="polite">Copiado</span></span>` : '';
+  const orderButton = `<button type="button" class="btn btn-ghost icon-btn google-drive-order-icon" title="${orderActionLabel}" aria-label="${orderActionLabel}" data-action="google-drive-order" data-source-id="${escapeHtml(source.id)}" data-order-mode="${escapeHtml(source.order_mode || 'sequential')}">${icon(isRandomOrder ? 'shuffle' : 'loop')}</button>`;
+  const playlistPlaybackControl = context ? `<div class="google-drive-source-playback"><div><strong>Exibição na playlist</strong><small>${source.playlist_attached ? 'Defina como esta pasta ocupa a vez dela.' : 'Escolha agora; a configuração será aplicada ao associar.'}</small></div><select data-google-drive-playback-mode data-source-id="${escapeHtml(source.id)}" data-persisted="${playlistPlaybackMode}" aria-label="Modo de exibição da pasta na playlist"><option value="ALL" ${playlistPlaybackMode === 'ALL' ? 'selected' : ''}>Todos os arquivos</option><option value="ONE_PER_TURN" ${playlistPlaybackMode === 'ONE_PER_TURN' ? 'selected' : ''}>Um arquivo por vez</option></select></div>` : '';
+  return `<details class="google-drive-source" data-google-drive-source data-google-drive-source-id="${escapeHtml(source.id)}" data-playlist-attached="${source.playlist_attached ? 'true' : 'false'}"><summary draggable="true" data-google-drive-folder title="Arraste esta pasta para a playlist ao lado"><span class="google-drive-source-summary-icon">${icon('folder')}</span><span class="google-drive-source-summary-main"><strong>${escapeHtml(source.name)}</strong><small>${source.file_count || files.length} arquivo${(source.file_count || files.length) === 1 ? '' : 's'} · ${escapeHtml(status)}</small></span><span class="google-drive-source-summary-actions">${copyLinkButton}${orderButton}<button type="button" class="btn btn-ghost icon-btn" title="Sincronizar pasta" aria-label="Sincronizar pasta" data-action="google-drive-sync" data-source-id="${escapeHtml(source.id)}">${icon('refresh')}</button><button type="button" class="btn btn-ghost icon-btn" title="Editar nome" aria-label="Editar nome" data-action="google-drive-edit" data-source-id="${escapeHtml(source.id)}">${icon('edit')}</button><button type="button" class="btn btn-danger icon-btn" title="Excluir pasta" aria-label="Excluir pasta" data-action="google-drive-delete" data-source-id="${escapeHtml(source.id)}">${icon('trash')}</button></span><span class="google-drive-source-chevron">⌄</span></summary><div class="google-drive-source-body">${playlistPlaybackControl}<div class="google-drive-file-grid">${files.length ? files.map((file) => tecRedesDriveFileMarkup(source, file)).join('') : '<div class="empty">Nenhum arquivo encontrado nessa pasta pública.</div>'}</div></div></details>`;
+}
+function tecRedesDriveContentMarkup(data, context = false) {
+  const sources = data.sources || [];
+  const count = sources.reduce((total, source) => total + Number(source.file_count || source.files?.length || 0), 0);
+  return `<section class="panel google-drive-panel"><div class="panel-header"><div><h3>${context ? 'Pastas públicas do Google Drive' : 'Google Drive conectado'}</h3><small>Arquivos sincronizados pelo servidor do Tec Redes · ${sources.length} pasta${sources.length === 1 ? '' : 's'} · ${count} arquivo${count === 1 ? '' : 's'}</small></div>${context ? '' : '<span class="badge google-drive-server-badge">Servidor Tec Redes</span>'}</div><div class="google-drive-source-list">${sources.length ? sources.map((source) => tecRedesDriveSourceMarkup(source, context)).join('') : '<div class="empty"><strong>Nenhuma pasta pública cadastrada</strong>Adicione o link de uma pasta compartilhada como “qualquer pessoa com o link · leitor”.</div>'}</div></section>`;
+}
+function googleDriveOpenSourceIds() {
+  return [...document.querySelectorAll('[data-google-drive-source][open]')]
+    .map((source) => source.dataset.googleDriveSourceId)
+    .filter(Boolean);
+}
+function restoreGoogleDriveOpenSources(root) {
+  const sourceIds = new Set(state.googleDriveOpenSourceIds || []);
+  if (!sourceIds.size) return;
+  root.querySelectorAll('[data-google-drive-source]').forEach((source) => {
+    if (sourceIds.has(source.dataset.googleDriveSourceId)) source.open = true;
+  });
+  state.googleDriveOpenSourceIds = [];
+}
+function googleDriveStandaloneShellMarkup() {
+ return `<div class="google-drive-page"><div class="view-header"><div><h2>Google Drive</h2><p>Use pastas públicas para alimentar o Tech Player.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="google-drive-new">${icon('plus')}<span>Adicionar pasta pública</span></button></div></div><div data-google-drive-view><section class="panel"><div class="empty">Carregando pastas públicas…</div></section></div></div>`;
+}
+function googleDrivePlaylistShellMarkup() {
+  return `<div class="playlist-context-source google-drive-playlist-source" data-google-drive-playlist-source><div class="playlist-source-heading"><div><h3>Google Drive</h3><small>Arraste uma pasta pública para a playlist ao lado.</small></div><button class="btn btn-secondary" data-action="google-drive-new">${icon('plus')}<span>Adicionar pasta pública</span></button></div><div data-google-drive-context-body><div class="empty">Carregando pastas públicas…</div></div></div>`;
+}
+async function hydrateTecRedesDrive(root) {
+  if (!root || root.dataset.googleDriveHydration) return;
+  root.dataset.googleDriveHydration = 'loading';
+  const body = root.querySelector('[data-google-drive-view], [data-google-drive-context-body]');
+  if (!body) return;
+  try {
+    const playlistId = root.closest('[data-playlist-editor]')?.dataset.playlistId || '';
+    const data = await request(`/api/org/google-drive/public-sources${playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : ''}`);
+    preloadTecRedesDriveThumbnails(data.sources);
+    body.innerHTML = tecRedesDriveContentMarkup(data, Boolean(root.querySelector('[data-google-drive-context-body]')));
+    restoreGoogleDriveOpenSources(body);
+    root.dataset.googleDriveHydration = 'ready';
+    bindVideoThumbnails(root);
+  } catch (error) {
+    body.innerHTML = `<div class="panel"><div class="empty"><strong>Google Drive indisponível</strong>${escapeHtml(error.message || 'Não foi possível carregar as pastas públicas.')}</div></div>`;
+    root.dataset.googleDriveHydration = 'error';
+  }
+}
+const tecRedesDriveBasePlaceholder = loadProgrammingPlaceholder;
+loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithTecRedesDrive(section) {
+  if (section === 'drive') return state.view === 'playlists' && state.playlistId ? googleDrivePlaylistShellMarkup() : googleDriveStandaloneShellMarkup();
+  return tecRedesDriveBasePlaceholder(section);
+};
+const tecRedesDriveBaseContextMarkup = playlistContextualSourceMarkup;
+playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithTecRedesDrive(source) {
+  if (source === 'drive') return googleDrivePlaylistShellMarkup();
+  return tecRedesDriveBaseContextMarkup(source);
+};
+const tecRedesDriveObserver = new MutationObserver(() => {
+  document.querySelectorAll('[data-google-drive-view], [data-google-drive-playlist-source]').forEach((root) => {
+    const owner = root.matches('[data-google-drive-playlist-source]') ? root : root.closest('[data-google-drive-playlist-source]') || root.parentElement;
+    if (owner && !owner.dataset.googleDriveHydration) void hydrateTecRedesDrive(owner);
+  });
+});
+tecRedesDriveObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+
+function googleDriveSourceForm(source = null) {
+  return `<p class="muted-copy">A pasta precisa estar compartilhada como “qualquer pessoa com o link · leitor”. A autenticação fica no Tech Player e a sincronização pública continua no servidor do Tec Redes.</p><div class="field"><label>Nome da pasta</label><input name="name" maxlength="140" required value="${escapeHtml(source?.name || '')}" placeholder="Google Drive da empresa"></div>${source ? '' : '<div class="field"><label>Link da pasta pública</label><input name="folderUrl" type="url" maxlength="600" required placeholder="https://drive.google.com/drive/folders/..."></div>'}`;
+}
+async function openTecRedesDriveSourceEditor(sourceId = '') {
+  let source = null;
+  if (sourceId) source = (await request('/api/org/google-drive/public-sources')).sources?.find((item) => item.id === sourceId) || null;
+  openModal(source ? 'Editar pasta pública' : 'Adicionar pasta pública', googleDriveSourceForm(source), 'Salvar', async (form) => {
+    const body = Object.fromEntries(form.entries());
+    const endpoint = source ? `/api/org/google-drive/public-sources/${encodeURIComponent(source.id)}` : '/api/org/google-drive/public-sources';
+    await request(endpoint, { method: source ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    toast(source ? 'Pasta pública atualizada.' : 'Pasta pública adicionada.');
+  });
+}
+const tecRedesDriveBaseDropHandler = handleMediaDrop;
+handleMediaDrop = async function handleMediaDropWithTecRedesDrive(event) {
+  const driveFolderPayload = readDataTransferJson(event.dataTransfer, ['application/x-tecplay-google-drive-folder']);
+  const playlistZone = event.target.closest?.('[data-playlist-items]') || event.target.closest?.('[data-playlist-dropzone]');
+  if (!driveFolderPayload || !playlistZone) return tecRedesDriveBaseDropHandler(event);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  clearMediaDropIndicators();
+  try {
+    const editor = document.querySelector('[data-playlist-editor]');
+    if (!editor) return true;
+    const result = await request(`/api/org/google-drive/public-sources/${encodeURIComponent(driveFolderPayload.sourceId)}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, playbackMode: driveFolderPayload.playbackMode || 'ALL' }) });
+    await refreshPlaylistEditor();
+    const folderName = driveFolderPayload.sourceName || 'Pasta do Google Drive';
+    toast(result.added ? `${folderName} associada à playlist com ${result.added} arquivo${result.added === 1 ? '' : 's'}.` : `${folderName} já estava associada à playlist.`);
+  } catch (error) { toast(error.message, true); }
+  return true;
+};
+document.getElementById('content').addEventListener('dragstart', (event) => {
+  const driveFolder = event.target.closest('[data-google-drive-folder]');
+  if (driveFolder && !event.target.closest('[data-action]')) {
+    const source = driveFolder.closest('[data-google-drive-source]');
+    const payload = { sourceId: source?.dataset.googleDriveSourceId || '', sourceName: source?.querySelector('.google-drive-source-summary-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: source?.querySelector('[data-google-drive-playback-mode]')?.value || 'ALL' };
+    if (!payload.sourceId) return;
+    event.dataTransfer.setData('application/x-tecplay-google-drive-folder', JSON.stringify(payload));
+    event.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    event.dataTransfer.effectAllowed = 'copy';
+    source?.classList.add('is-dragging');
+    return;
+  }
+});
+document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-google-drive-folder]')?.closest('[data-google-drive-source]')?.classList.remove('is-dragging'); });
+document.getElementById('content').addEventListener('pointerover', (event) => {
+  const target = event.target.closest?.('[data-drive-preview-target]');
+  if (!target || (event.relatedTarget && target.contains(event.relatedTarget)) || target.dataset.mediaType !== 'IMAGE') return;
+  void preloadDriveImage(target.dataset.mediaUrl, 'high');
+});
+async function copyTextToClipboard(value) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  const input = document.createElement('textarea');
+  input.value = value;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.select();
+  const copied = document.execCommand('copy');
+  input.remove();
+  if (!copied) throw new Error('Não foi possível copiar o link.');
+}
+const googleDriveCopyFeedback = new WeakMap();
+function showGoogleDriveCopyFeedback(button) {
+  const previous = googleDriveCopyFeedback.get(button);
+  if (previous?.timer) window.clearTimeout(previous.timer);
+  const original = previous?.original || {
+    html: button.innerHTML,
+    title: button.title,
+    ariaLabel: button.getAttribute('aria-label') || ''
+  };
+  button.classList.add('is-copied');
+  const feedback = button.parentElement?.querySelector('.google-drive-copy-feedback');
+  if (feedback) feedback.classList.add('is-visible');
+  button.title = 'Link copiado';
+  const timer = window.setTimeout(() => {
+    if (document.body.contains(button)) {
+      button.classList.remove('is-copied');
+      feedback?.classList.remove('is-visible');
+      button.title = original.title;
+      if (original.ariaLabel) button.setAttribute('aria-label', original.ariaLabel); else button.removeAttribute('aria-label');
+    }
+    googleDriveCopyFeedback.delete(button);
+  }, 1000);
+  googleDriveCopyFeedback.set(button, { original, timer });
+}
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+  if (!target || !['google-drive-new', 'google-drive-edit', 'google-drive-sync', 'google-drive-delete', 'google-drive-order', 'google-drive-copy-link'].includes(action)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  try {
+    const sourceId = target.dataset.sourceId;
+    if (action === 'google-drive-new') return await openTecRedesDriveSourceEditor();
+    if (action === 'google-drive-edit') return await openTecRedesDriveSourceEditor(sourceId);
+    if (action === 'google-drive-copy-link') { await copyTextToClipboard(target.dataset.sourceLink || ''); showGoogleDriveCopyFeedback(target); return; }
+    if (action === 'google-drive-sync') { target.disabled = true; await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}/sync`, { method: 'POST' }); toast('Pasta pública sincronizada.'); return await renderView(); }
+    if (action === 'google-drive-order') { const next = target.dataset.orderMode === 'random' ? 'sequential' : 'random'; const openSources = googleDriveOpenSourceIds(); await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}`, { method: 'PATCH', body: JSON.stringify({ orderMode: next }) }); state.googleDriveOpenSourceIds = openSources; toast(next === 'random' ? 'Ordem aleatória ativada.' : 'Ordem sequencial ativada.'); return await renderView(); }
+    if (action === 'google-drive-delete') { if (!confirm('Excluir esta pasta pública do Tech Player? O vínculo com o servidor do Tec Redes será removido.')) return; await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' }); toast('Pasta pública excluída.'); return await renderView(); }
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('change', async (event) => {
+  const select = event.target.closest('[data-google-drive-playback-mode]');
+  if (!select) return;
+  const source = select.closest('[data-google-drive-source]');
+  const editor = document.querySelector('[data-playlist-editor]');
+  if (!source || !editor || source.dataset.playlistAttached !== 'true' || select.dataset.persisted === select.value) return;
+  try {
+    await request(`/api/org/google-drive/public-sources/${encodeURIComponent(source.dataset.googleDriveSourceId)}/playlist-mode`, { method: 'PATCH', body: JSON.stringify({ playlistId: editor.dataset.playlistId, playbackMode: select.value }) });
+    select.dataset.persisted = select.value;
+    toast(select.value === 'ONE_PER_TURN' ? 'A pasta exibirá um arquivo por vez.' : 'A pasta exibirá todos os arquivos em sequência.');
+  } catch (error) {
+    select.value = select.dataset.persisted || 'ALL';
+    toast(error.message, true);
+  }
+});
+
+// Módulos reaproveitados no TechPlay: a interface usa os mesmos conceitos do
+// produto de referência, mas lê e grava apenas recursos da organização atual.
+const baseTechPlayDriveContentMarkup = tecRedesDriveContentMarkup;
+tecRedesDriveContentMarkup = function techPlayDriveContentMarkup(data, context = false) {
+  return baseTechPlayDriveContentMarkup(data, context)
+    .replaceAll('servidor do Tec Redes', 'integração pública')
+    .replaceAll('Servidor Tec Redes', 'Google Drive público')
+    .replaceAll('Tech Play', 'Tech Player');
+};
+const baseTechPlayDriveSourceForm = googleDriveSourceForm;
+googleDriveSourceForm = function techPlayDriveSourceForm(source = null) {
+  return baseTechPlayDriveSourceForm(source)
+    .replace('O Tech Play mantém a autenticação local e reaproveita a sincronização do servidor do Tec Redes.', 'A autenticação fica no Tech Player e a sincronização pública continua no servidor do Tec Redes.')
+    .replace('Tech Play', 'Tech Player');
+};
+const TECHPLAY_MODULE_UI_CATALOG = Object.freeze({
+  youtube: { label: 'YouTube', icon: 'youtube', description: 'Canais, playlists e vídeos para exibição nos players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum conteúdo do YouTube configurado', emptyCopy: 'Adicione um canal, playlist ou vídeo para começar.', types: [['channel', 'Canal'], ['playlist', 'Playlist'], ['video', 'Vídeo']] },
+  instagram: { label: 'Instagram', icon: 'instagram', description: 'Fotos, Reels e Stories em um único módulo.', actionLabel: 'Adicionar fonte', emptyTitle: 'Nenhum conteúdo do Instagram configurado', emptyCopy: 'Conecte um perfil ou cadastre uma fonte para começar.', types: [['profile', 'Perfil'], ['photos', 'Fotos'], ['reels', 'Reels'], ['stories', 'Stories']] },
+  tiktok: { label: 'TikTok', icon: 'tiktok', description: 'Contas e playlists públicas do TikTok para os players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum recurso do TikTok configurado', emptyCopy: 'Use as áreas de contas ou playlists para começar.', types: [['account', 'Conta TikTok'], ['playlist', 'Playlist TikTok'], ['video', 'Vídeo'], ['profile', 'Perfil'], ['collection', 'Coleção']] },
+  music: { label: 'Música / Rádio', icon: 'music', description: 'Playlists musicais e rádios online para a programação.', actionLabel: 'Adicionar fonte', emptyTitle: 'Nenhuma música ou rádio configurada', emptyCopy: 'Cadastre uma playlist ou uma rádio para começar.', types: [['playlist', 'Playlist musical'], ['radio', 'Rádio online']] },
+  weather: { label: 'Previsão do tempo', icon: 'weather', description: 'Cidades e configurações de previsão do tempo.', actionLabel: 'Adicionar cidade', emptyTitle: 'Nenhuma previsão configurada', emptyCopy: 'Adicione uma cidade para começar.', types: [['city', 'Cidade']] },
+  flights: { label: 'Voos', icon: 'flights', description: 'Aeroportos para exibir chegadas e partidas.', actionLabel: 'Adicionar aeroporto', emptyTitle: 'Nenhum aeroporto configurado', emptyCopy: 'Adicione um aeroporto para começar.', types: [['airport', 'Aeroporto']] },
+  championships: { label: 'Campeonatos', icon: 'trophy', description: 'Competições esportivas para os terminais.', actionLabel: 'Adicionar campeonato', emptyTitle: 'Nenhum campeonato configurado', emptyCopy: 'Adicione um campeonato para começar.', types: [['competition', 'Campeonato']] },
+  clock: { label: 'Hora certa', icon: 'clock', description: 'Relógios e fusos horários para a programação.', actionLabel: 'Adicionar relógio', emptyTitle: 'Nenhuma hora certa configurada', emptyCopy: 'Adicione um relógio para começar.', types: [['timezone', 'Fuso horário']] }
+});
+const TECHPLAY_MODULE_UI_KEYS = Object.keys(TECHPLAY_MODULE_UI_CATALOG);
+function techPlayModuleUi(moduleKey) { return TECHPLAY_MODULE_UI_CATALOG[String(moduleKey || '').toLowerCase()] || null; }
+function techPlayModuleCanManage() { return ['ADMIN', 'EDITOR'].includes(state.user?.organizationRole || (state.user?.role === 'TENANT_ADMIN' ? 'ADMIN' : '')); }
+function techPlayModuleTypeLabel(module, type) { return module?.types?.find(([key]) => key === type)?.[1] || type || 'Fonte'; }
+const TECHPLAY_REFERENCE_ACTIONS = Object.freeze({
+  youtube: [
+    ['lives', 'Lives', 'video'],
+    ['devices', 'Dispositivos Ativos', 'simulator'],
+    ['shorts', 'Shorts', 'play'],
+    ['playlist', 'Playlist YouTube', 'playlists'],
+    ['download', 'Baixar mídia', 'download'],
+    ['subtitles', 'Adicionar legendas', 'news']
+  ],
+  instagram: [['photos', 'Fotos', 'folderOpen'], ['reels', 'Reels', 'play'], ['stories', 'Stories', 'play']],
+  music: [['radio', 'Gerenciar música', 'music']],
+  weather: [['city', 'Adicionar cidade', 'location']],
+  flights: [['airport', 'Adicionar aeroporto', 'flights']],
+  championships: [['competition', 'Adicionar campeonato', 'trophy']],
+  clock: [['timezone', 'Adicionar fuso horário', 'clock']]
+});
+function techPlayReferenceActionButton(moduleKey, action, label, iconName) {
+  return `<button class="btn btn-ghost icon-btn techplay-reference-action" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-action="techplay-reference-open" data-module-key="${escapeHtml(moduleKey)}" data-reference-action="${escapeHtml(action)}">${icon(iconName)}</button>`;
+}
+function techPlayReferenceQuickActions(moduleKey) {
+  return `<div class="techplay-reference-quick-actions" role="group" aria-label="Acessos rápidos de ${escapeHtml(techPlayModuleUi(moduleKey)?.label || moduleKey)}">${(TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).map(([action, label, iconName]) => techPlayReferenceActionButton(moduleKey, action, label, iconName)).join('')}</div>`;
+}
+function techPlayReferenceTypeForAction(moduleKey, action) {
+  const map = { lives: 'video', shorts: 'video', playlist: 'playlist', photos: 'photos', reels: 'reels', stories: 'stories', radio: 'radio', city: 'city', airport: 'airport', competition: 'competition', timezone: 'timezone' };
+  return map[action] || techPlayModuleUi(moduleKey)?.types?.[0]?.[0] || '';
+}
+function techPlayReferenceActionTitle(moduleKey, action) {
+  return (TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).find(([key]) => key === action)?.[1] || techPlayModuleUi(moduleKey)?.label || 'Configurar módulo';
+}
+function techPlayReferenceResourceRows(resources, moduleKey, action = '') {
+  const wantedType = action ? techPlayReferenceTypeForAction(moduleKey, action) : '';
+  const visible = wantedType ? resources.filter((resource) => String(resource.resource_type || '') === wantedType) : resources;
+  if (!visible.length) return `<div class="empty techplay-reference-empty"><div class="techplay-module-empty-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><strong>Nenhum recurso configurado</strong><span>Esta área começa vazia no Tech Player. Adicione uma referência para começar.</span></div>`;
+  return `<div class="techplay-reference-resource-list">${visible.map((resource) => {
+    const typeLabel = resource.resource_type_label || techPlayModuleTypeLabel(techPlayModuleUi(moduleKey), resource.resource_type);
+    const reference = resource.identifier || resource.url || 'Sem referência pública';
+    const management = techPlayModuleCanManage() ? `<button class="btn btn-ghost icon-btn" type="button" title="Editar" aria-label="Editar" data-action="techplay-reference-edit" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir" aria-label="Excluir" data-action="techplay-reference-delete" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
+    return `<article class="techplay-reference-resource" data-techplay-reference-resource data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-reference-resource-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><div class="techplay-reference-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(typeLabel)} · ${escapeHtml(reference)}</span><small>Adicionado ${escapeHtml(date(resource.created_at))} · Verificado ${escapeHtml(date(resource.updated_at))}</small></div><div class="actions"><button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-reference-preview" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('eye')}</button>${management}</div></article>`;
+  }).join('')}</div>`;
+}
+function techPlayReferenceCreateForm(moduleKey, action, resources) {
+  const type = techPlayReferenceTypeForAction(moduleKey, action);
+  const label = techPlayReferenceActionTitle(moduleKey, action);
+  const isYouTube = moduleKey === 'youtube';
+  const isInstagram = moduleKey === 'instagram';
+  const isMusic = moduleKey === 'music';
+  const placeholder = isYouTube ? 'Nome do canal, playlist ou vídeo' : isInstagram ? 'Nome do perfil ou fonte' : isMusic ? 'Nome da playlist' : `Nome para exibir em ${label}`;
+  const identifierPlaceholder = isInstagram ? '@perfil do Instagram' : isYouTube ? 'Canal, URL ou identificador' : moduleKey === 'weather' ? 'Cidade e estado' : moduleKey === 'flights' ? 'Código do aeroporto' : moduleKey === 'clock' ? 'America/Sao_Paulo' : 'Identificador opcional';
+  return `<form class="techplay-reference-create-form" data-techplay-reference-create-form data-module-key="${escapeHtml(moduleKey)}" data-resource-type="${escapeHtml(type)}"><div class="techplay-reference-form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="160" required placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>URL pública</label><input name="url" type="url" maxlength="600" placeholder="https://..."></div><div class="field"><label>Identificador</label><input name="identifier" maxlength="180" placeholder="${escapeHtml(identifierPlaceholder)}"></div></div><button class="btn btn-primary" type="submit">${icon('plus')}<span>Adicionar</span></button></form>`;
+}
+function techPlayReferenceYoutubePanel(action, resources) {
+  if (action === 'devices') return `<div class="techplay-reference-status-panel"><div class="techplay-reference-status-icon">${icon('simulator')}</div><strong>Nenhum dispositivo ativo</strong><span>Os dispositivos conectados ao Tech Player aparecerão aqui quando forem ativados.</span></div>`;
+  if (action === 'download') return `<div class="techplay-reference-tool-panel"><h4>Baixar mídia</h4><p>Informe um link público para preparar a mídia no ambiente do Tech Player.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do YouTube"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="download">Preparar</button></div><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
+  if (action === 'subtitles') return `<div class="techplay-reference-tool-panel"><h4>Adicionar legendas</h4><p>Associe uma legenda a uma mídia do YouTube antes de enviar para a programação.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do vídeo"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="subtitles">Analisar</button></div><label class="techplay-reference-file-field">${icon('upload')}<span>Selecionar arquivo .srt ou .vtt</span><input type="file" accept=".srt,.vtt" data-techplay-reference-file hidden></label><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
+  return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-search-row"><input type="search" data-techplay-reference-search placeholder="Pesquisar ${escapeHtml(action === 'playlist' ? 'playlists' : action === 'shorts' ? 'Shorts' : 'lives')}..." aria-label="Pesquisar"><button class="btn btn-secondary" type="button" data-action="techplay-reference-search-clear" title="Limpar pesquisa" aria-label="Limpar pesquisa">${icon('close')}</button></div><small class="techplay-reference-count">${resources.length} recurso(s) nesta área</small>${techPlayReferenceCreateForm('youtube', action, resources)}${techPlayReferenceResourceRows(resources, 'youtube', action)}</div>`;
+}
+function techPlayReferenceInstagramPanel(action, resources) {
+  const kind = action === 'photos' ? 'photos' : action === 'reels' ? 'reels' : 'stories';
+  const storyHint = action === 'stories' ? '<div class="techplay-reference-note">Stories exigem uma conta autorizada. O cadastro permanece local ao Tech Player.</div>' : '';
+  return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>${escapeHtml(techPlayReferenceActionTitle('instagram', action))}</h4><small>Fontes e metadados separados por organização.</small></div><span class="badge">0 ativos</span></div>${storyHint}${techPlayReferenceCreateForm('instagram', kind, resources)}${techPlayReferenceResourceRows(resources, 'instagram', kind)}</div>`;
+}
+function techPlayReferenceMusicPanel(panel, resources) {
+  if (panel === 'radio-search') return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Buscar rádio online</h4><small>Pesquisar sem armazenar áudio.</small></div></div><div class="techplay-reference-radio-search"><input type="search" data-techplay-reference-radio-name placeholder="Nome da rádio"><select data-techplay-reference-radio-country aria-label="País"><option>Brasil</option><option>Todos os países</option><option>Portugal</option><option>Estados Unidos</option></select><select data-techplay-reference-radio-genre aria-label="Gênero"><option>Todos os gêneros</option><option>Sertanejo</option><option>Pop</option><option>Rock</option><option>Notícias</option><option>Gospel</option></select><button class="btn btn-secondary" type="button" data-action="techplay-reference-radio-search">Pesquisar</button></div><div class="techplay-reference-radio-results" data-techplay-reference-radio-results><div class="empty">Pesquise para carregar as rádios disponíveis.</div></div></section>`;
+  return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Criar minha playlist</h4><small>Adicionar arquivos MP3 próprios.</small></div></div>${techPlayReferenceCreateForm('music', 'playlist', resources)}${techPlayReferenceResourceRows(resources, 'music', 'playlist')}</section>`;
+}
+function techPlayReferenceModalMarkup(moduleKey, action, resources, panel = '') {
+  const module = techPlayModuleUi(moduleKey);
+  const title = moduleKey === 'youtube' ? `YouTube · ${techPlayReferenceActionTitle(moduleKey, action)}` : moduleKey === 'instagram' ? `Instagram · ${techPlayReferenceActionTitle(moduleKey, action)}` : moduleKey === 'music' ? 'Música / Rádio' : `${module?.label || 'Módulo'} · ${techPlayReferenceActionTitle(moduleKey, action)}`;
+  const activePanel = panel || (moduleKey === 'music' ? 'radio-search' : action);
+  let body = '';
+  if (moduleKey === 'youtube') body = techPlayReferenceYoutubePanel(action, resources);
+  else if (moduleKey === 'instagram') body = techPlayReferenceInstagramPanel(action, resources);
+  else if (moduleKey === 'music') body = `<div class="techplay-reference-storage"><span>Armazenamento <strong>0 B / 6.00 GB</strong></span><span>Disponível <strong>6.00 GB</strong></span><span>Playlists <strong>${resources.filter((item) => item.resource_type === 'playlist').length}/10</strong></span></div><div class="techplay-reference-choice-grid"><button type="button" class="techplay-reference-choice ${activePanel === 'radio-search' ? 'is-active' : ''}" data-action="techplay-reference-panel" data-reference-panel="radio-search"><span>${icon('music')}</span><strong>Buscar Rádio Online</strong><small>Pesquisar sem armazenar áudio</small></button><button type="button" class="techplay-reference-choice ${activePanel === 'playlist-create' ? 'is-active' : ''}" data-action="techplay-reference-panel" data-reference-panel="playlist-create"><span>${icon('playlists')}</span><strong>Criar Minha Playlist</strong><small>Adicionar arquivos MP3 próprios</small></button></div>${techPlayReferenceMusicPanel(activePanel, resources)}`;
+  else body = `<div class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>${escapeHtml(techPlayReferenceActionTitle(moduleKey, action))}</h4><small>Dados separados por organização e sem importação do Tech Hits.</small></div></div>${techPlayReferenceCreateForm(moduleKey, action, resources)}${techPlayReferenceResourceRows(resources, moduleKey, action)}</div>`;
+  return `<div class="modal-backdrop techplay-reference-modal-backdrop" data-techplay-reference-backdrop><section class="modal techplay-reference-modal" role="dialog" aria-modal="true" aria-labelledby="techplayReferenceModalTitle" data-techplay-reference-modal data-module-key="${escapeHtml(moduleKey)}" data-reference-action="${escapeHtml(action)}" data-reference-panel="${escapeHtml(activePanel)}"><div class="modal-header"><div><h3 id="techplayReferenceModalTitle">${escapeHtml(title)}</h3><p>Estrutura reaproveitada do Tech Hits · dados locais do Tech Player</p></div><button class="btn btn-ghost icon-btn" type="button" title="Fechar" aria-label="Fechar" data-action="techplay-reference-close">${icon('close')}</button></div><div class="modal-body techplay-reference-modal-body">${body}<div class="techplay-reference-modal-message" role="status" aria-live="polite"></div></div></section></div>`;
+}
+function renderTechPlayReferenceModal(resources, moduleKey, action, panel = '') {
+  const root = document.getElementById('modalRoot');
+  if (!root) return;
+  root.techPlayReferenceResources = resources || [];
+  root.innerHTML = techPlayReferenceModalMarkup(moduleKey, action, resources || [], panel);
+}
+async function openTechPlayReferenceModal(moduleKey, action) {
+  const module = techPlayModuleUi(moduleKey);
+  if (!module) return;
+  try {
+    const data = await request(techPlayModulePath(moduleKey));
+    renderTechPlayReferenceModal(data.resources || [], moduleKey, action);
+  } catch (error) { toast(error.message, true); }
+}
+async function refreshTechPlayReferenceModal(root, panel = '') {
+  const modal = root.querySelector('[data-techplay-reference-modal]');
+  if (!modal) return;
+  const moduleKey = modal.dataset.moduleKey;
+  const action = modal.dataset.referenceAction;
+  const data = await request(techPlayModulePath(moduleKey));
+  renderTechPlayReferenceModal(data.resources || [], moduleKey, action, panel || modal.dataset.referencePanel || '');
+}
+function techPlayTikTokResourceKind(resource) {
+  const type = String(resource?.resource_type || '').toLowerCase();
+  if (['account', 'profile'].includes(type)) return 'accounts';
+  if (['playlist', 'collection'].includes(type)) return 'playlists';
+  return 'videos';
+}
+function techPlayTikTokActionButton(action, title, iconName, resourceId) {
+  return `<button class="btn btn-ghost icon-btn" type="button" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" data-action="${escapeHtml(action)}" data-tiktok-action="${escapeHtml(action)}" data-module-key="tiktok" data-resource-id="${escapeHtml(resourceId)}">${icon(iconName)}</button>`;
+}
+function techPlayTikTokPlaylistRssUrl(resource) {
+  const value = resource?.rss_url || resource?.rssUrl || (resource?.id ? `/api/techplay/public/tiktok/resources/${encodeURIComponent(resource.id)}/rss.xml` : '');
+  if (!value) return '';
+  try { return new URL(value, window.location.origin).toString(); } catch (_) { return ''; }
+}
+function techPlayTikTokResourceUrl(resource, kind = 'playlists') {
+  return kind === 'playlists' ? techPlayTikTokPlaylistRssUrl(resource) : (resource?.url || '');
+}
+function techPlayTikTokCopyAction(resource, kind = 'playlists') {
+  const value = kind === 'playlists' ? techPlayTikTokPlaylistRssUrl(resource) : (resource?.url || '');
+  if (!value) return '';
+  const label = kind === 'playlists' ? 'Copiar link XML' : 'Copiar link da conta';
+  return `<span class="techplay-tiktok-copy-action"><button class="btn btn-ghost icon-btn" type="button" title="${label}" aria-label="${label}" data-action="techplay-tiktok-copy" data-tiktok-action="copy" data-copy-value="${escapeHtml(value)}">${icon('copy')}</button><span class="techplay-tiktok-copy-feedback" role="status" aria-live="polite"></span></span>`;
+}
+function techPlayTikTokResourceActions(resource, kind) {
+  const copy = techPlayTikTokCopyAction(resource, kind);
+  if (kind === 'accounts') {
+    return `${copy}${techPlayTikTokActionButton('techplay-tiktok-refresh', 'Atualizar vídeos desta conta', 'refresh', resource.id)}${techPlayTikTokActionButton('techplay-tiktok-disconnect', 'Desconectar esta conta', 'close', resource.id)}`;
+  }
+  return `${copy}${techPlayTikTokActionButton('techplay-tiktok-open-playlist', 'Abrir playlist', 'arrowRight', resource.id)}${techPlayTikTokActionButton('techplay-module-edit', 'Renomear playlist', 'edit', resource.id)}${techPlayTikTokActionButton('techplay-module-delete', 'Excluir playlist', 'close', resource.id)}`;
+}
+function techPlayTikTokPublicPlaylistCard(resource) {
+  const videos = Number(resource.config?.videos || resource.config?.videoCount || 0);
+  const storage = resource.config?.storage || resource.config?.storageLabel || '—';
+  const rssUrl = techPlayTikTokPlaylistRssUrl(resource);
+  const link = rssUrl
+    ? `<a class="techplay-module-resource-link" href="${escapeHtml(rssUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(rssUrl)}</a>`
+    : '<small class="techplay-tiktok-resource-muted">Link público ainda não cadastrado</small>';
+  return `<article class="techplay-tiktok-public-card" data-techplay-module-resource data-tiktok-resource-kind="playlists" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-tiktok-public-card-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><div class="techplay-tiktok-resource-meta"><span><strong>${videos}</strong>/20 vídeos</span><span>Armazenamento <strong>${escapeHtml(storage)}</strong></span></div>${link}</div><div class="actions techplay-module-resource-actions">${techPlayTikTokResourceActions(resource, 'playlists')}</div></article>`;
+}
+function techPlayTikTokResourceCard(resource, module, context = false, kind = 'accounts') {
+  const attached = Boolean(resource.attached);
+  const targetButton = context
+    ? (attached
+      ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
+      : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
+    : '';
+  const management = !context && techPlayModuleCanManage() ? techPlayTikTokResourceActions(resource, kind) : '';
+  const videos = Number(resource.config?.videos || resource.config?.videoCount || 0);
+  const storage = resource.config?.storage || resource.config?.storageLabel || '—';
+  const metadata = kind === 'accounts'
+    ? `<span><strong>${videos}</strong>/20 vídeos</span>`
+    : `<span><strong>${videos}</strong>/20 vídeos</span><span>Armazenamento <strong>${escapeHtml(storage)}</strong></span>`;
+  const identifier = resource.identifier ? `<small class="techplay-tiktok-resource-identifier">${escapeHtml(resource.identifier)}</small>` : '';
+  const resourceUrl = techPlayTikTokResourceUrl(resource, kind);
+  const link = resourceUrl ? `<a class="techplay-module-resource-link" href="${escapeHtml(resourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(resourceUrl)}</a>` : '<small class="techplay-tiktok-resource-muted">Fonte pública ainda não cadastrada</small>';
+  return `<article class="techplay-module-resource-card techplay-tiktok-resource-card ${attached ? 'is-attached' : ''}" draggable="${context ? 'true' : 'false'}" data-techplay-module-resource data-tiktok-resource-kind="${escapeHtml(kind)}" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-module-resource-icon">${icon(module.icon)}</div><div class="techplay-module-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><div class="techplay-tiktok-resource-meta">${metadata}</div>${identifier}${link}</div><div class="actions techplay-module-resource-actions">${targetButton}${management}</div></article>`;
+}
+function techPlayTikTokPanelMarkup(resources, module, kind, context = false, activeMode = 'accounts') {
+  const isAccounts = kind === 'accounts';
+  const types = isAccounts ? ['account', 'profile'] : ['playlist', 'collection'];
+  const filtered = resources.filter((resource) => types.includes(String(resource.resource_type || '').toLowerCase()));
+  const title = isAccounts ? 'Minhas contas TikTok' : 'Playlists públicas';
+  const subtitle = isAccounts ? 'Conecte uma ou mais contas TikTok.' : 'Crie playlists e organize os vídeos públicos.';
+  const empty = isAccounts ? 'Nenhuma conta TikTok cadastrada.' : 'Nenhuma playlist criada.';
+  const actionLabel = isAccounts ? 'Adicionar conta TikTok' : 'Criar playlist TikTok';
+  const resourceType = isAccounts ? 'account' : 'playlist';
+  const resourcesMarkup = filtered.length ? filtered.map((resource) => techPlayTikTokResourceCard(resource, module, context, kind)).join('') : `<div class="empty techplay-tiktok-empty-state"><div class="techplay-module-empty-icon">${icon(isAccounts ? 'customers' : 'playlists')}</div><strong>${empty}</strong><span>${isAccounts ? 'Adicione uma conta para começar.' : 'Crie uma playlist para começar.'}</span></div>`;
+  return `<div class="techplay-tiktok-mode-panel" data-tiktok-mode-panel="${kind}" ${kind === activeMode ? '' : 'hidden'}><div class="panel-header"><div><h3>${title}</h3><small>${subtitle}</small></div><button class="btn btn-secondary icon-btn" type="button" title="${actionLabel}" aria-label="${actionLabel}" data-action="techplay-module-new" data-module-key="tiktok" data-resource-type="${resourceType}">${icon('plus')}</button></div><div class="techplay-module-resource-list">${resourcesMarkup}</div></div>`;
+}
+function techPlayTikTokBodyMarkup(data, context = false) {
+  const module = techPlayModuleUi(data?.module?.key || data?.moduleKey);
+  if (!module) return '<div class="panel"><div class="empty">Módulo indisponível.</div></div>';
+  const resources = data.resources || [];
+  const activeMode = context ? 'accounts' : (state.tiktokMode === 'playlists' ? 'playlists' : 'accounts');
+  return `<section class="panel techplay-module-panel techplay-tiktok-panel" data-techplay-module-panel data-module-key="tiktok"><div class="techplay-tiktok-mode-panels">${techPlayTikTokPanelMarkup(resources, module, 'accounts', context, activeMode)}${techPlayTikTokPanelMarkup(resources, module, 'playlists', context, activeMode)}</div></section>`;
+}
+function techPlayTikTokQuickActions() {
+  return `<div class="techplay-tiktok-quick-actions" role="group" aria-label="Acessos rápidos do TikTok"><button class="btn btn-ghost icon-btn techplay-tiktok-quick-button is-active" type="button" title="Contas TikTok" aria-label="Contas TikTok" aria-pressed="true" data-action="techplay-tiktok-open" data-tiktok-mode="accounts">${icon('customers')}</button><button class="btn btn-ghost icon-btn techplay-tiktok-quick-button" type="button" title="Playlists TikTok" aria-label="Playlists TikTok" aria-pressed="false" data-action="techplay-tiktok-open" data-tiktok-mode="playlists">${icon('playlists')}</button></div>`;
+}
+function techPlayTikTokModalPanelMarkup(resources, module, kind, activeMode = 'accounts') {
+  const isAccounts = kind === 'accounts';
+  const types = isAccounts ? ['account', 'profile'] : ['playlist', 'collection'];
+  const filtered = resources.filter((resource) => types.includes(String(resource.resource_type || '').toLowerCase()));
+  const title = isAccounts ? 'Minhas contas TikTok' : 'Playlists públicas';
+  const subtitle = isAccounts ? 'Conecte uma ou mais contas' : '';
+  const empty = isAccounts ? 'Nenhuma conta TikTok cadastrada.' : 'Nenhuma playlist criada.';
+  const actionLabel = isAccounts ? 'Adicionar nova conta TikTok' : 'Criar nova playlist';
+  const resourceType = isAccounts ? 'account' : 'playlist';
+  const search = isAccounts ? '' : `<div class="techplay-tiktok-modal-search"><input type="search" data-techplay-tiktok-search placeholder="Pesquisar playlist pelo nome..." autocomplete="off" aria-label="Pesquisar playlist pelo nome"><button class="btn btn-ghost icon-btn" type="button" title="Limpar pesquisa" aria-label="Limpar pesquisa" data-action="techplay-tiktok-search-clear">${icon('close')}</button></div><small class="techplay-tiktok-search-result" data-techplay-tiktok-search-result>Exibindo ${filtered.length} de ${filtered.length} playlists</small>`;
+  const resourcesMarkup = filtered.length ? filtered.map((resource) => isAccounts ? techPlayTikTokResourceCard(resource, module, false, kind) : techPlayTikTokPublicPlaylistCard(resource)).join('') : `<div class="empty techplay-tiktok-empty-state"><div class="techplay-module-empty-icon">${icon(isAccounts ? 'customers' : 'playlists')}</div><strong>${empty}</strong><span>${isAccounts ? 'Adicione uma conta para começar.' : 'Crie uma playlist para começar.'}</span></div>`;
+  const footer = isAccounts ? `<div class="techplay-tiktok-modal-footer-actions"><button type="button" class="btn btn-secondary" data-action="techplay-tiktok-refresh-all">Atualizar agora</button><button type="button" class="btn btn-danger" data-action="techplay-tiktok-disconnect-active">Desconectar</button></div>` : '';
+  return `<section class="techplay-tiktok-modal-panel" data-tiktok-modal-panel="${kind}" ${kind === activeMode ? '' : 'hidden'}><div class="techplay-tiktok-modal-section-header"><div><h4>${title}</h4>${subtitle ? `<p>${subtitle}</p>` : ''}</div><button class="btn btn-ghost icon-btn" type="button" title="${actionLabel}" aria-label="${actionLabel}" data-action="techplay-module-new" data-module-key="tiktok" data-resource-type="${resourceType}">${icon('plus')}</button></div>${search}<div class="techplay-tiktok-modal-list" data-techplay-tiktok-modal-list>${resourcesMarkup}</div>${footer}</section>`;
+}
+function techPlayTikTokVideoIdentifier(url) {
+  const match = String(url || '').match(/\/video\/(\d+)/i);
+  return match?.[1] || '—';
+}
+function techPlayTikTokPreviewMarkup(video) {
+  const videoId = video?.videoId || video?.video_id || techPlayTikTokVideoIdentifier(video?.url);
+  const embedUrl = /^\d+$/.test(String(videoId || ''))
+    ? `https://www.tiktok.com/player/v1/${encodeURIComponent(videoId)}?autoplay=1&muted=0&controls=1&volume_control=1&rel=0`
+    : '';
+  const player = embedUrl
+    ? `<div class="techplay-tiktok-preview-player"><iframe src="${escapeHtml(embedUrl)}" title="Prévia do vídeo TikTok" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>`
+    : '<div class="empty techplay-tiktok-preview-empty">Não foi possível preparar a prévia deste vídeo.</div>';
+  return `<div class="modal-backdrop techplay-tiktok-preview-backdrop" data-techplay-tiktok-preview-backdrop><section class="modal techplay-tiktok-preview-modal" role="dialog" aria-modal="true" aria-label="Visualizar vídeo TikTok"><div class="modal-header"><h3>Visualizar vídeo</h3><button class="btn btn-ghost icon-btn" type="button" title="Fechar" aria-label="Fechar" data-action="techplay-tiktok-close-preview">${icon('close')}</button></div>${player}</section></div>`;
+}
+function techPlayTikTokPlaylistEditorMarkup(resource) {
+  const videos = Array.isArray(resource?.config?.videoLinks) ? resource.config.videoLinks : [];
+  const activeVideos = videos.filter((video) => video?.active !== false).length;
+  const sourceUrl = techPlayTikTokPlaylistRssUrl(resource);
+  const videoMarkup = videos.length ? videos.map((video, index) => {
+    const active = video.active !== false;
+    const videoId = video.id || '';
+    const thumbnail = video.thumbnailUrl || video.thumbnail_url || '';
+    const authorValue = video.authorUsername || video.author_username || video.authorName || video.author_name || '';
+    const author = authorValue && !String(authorValue).startsWith('@') ? `@${authorValue}` : authorValue;
+    const title = video.caption || video.title || `Vídeo ${index + 1}`;
+    const identifier = video.videoId || video.video_id || techPlayTikTokVideoIdentifier(video.url);
+    const thumbnailMarkup = /^https:\/\//i.test(String(thumbnail)) ? `<img class="techplay-tiktok-video-thumbnail" src="${escapeHtml(thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="techplay-tiktok-video-thumbnail techplay-tiktok-video-thumbnail-placeholder" aria-hidden="true">${icon('tiktok')}</span>`;
+    return `<article class="techplay-tiktok-video-card ${active ? 'is-active' : 'is-inactive'}" data-techplay-tiktok-video-card data-video-id="${escapeHtml(videoId)}"><div class="techplay-tiktok-video-main"><span class="techplay-tiktok-video-index">${index + 1}</span><div class="techplay-tiktok-video-content">${thumbnailMarkup}<div class="techplay-tiktok-video-copy"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong>${author ? `<span class="techplay-tiktok-video-author">${escapeHtml(author)}</span>` : ''}<small class="techplay-tiktok-video-url">${escapeHtml(video.url || '')} · ID ${escapeHtml(identifier)}</small></div></div></div><div class="actions techplay-tiktok-video-actions"><button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-tiktok-preview-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}" data-video-url="${escapeHtml(video.url || '')}">${icon('eye')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar legenda PT-BR" aria-label="Editar legenda PT-BR" data-action="techplay-tiktok-edit-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para o topo" aria-label="Mover para o topo" data-action="techplay-tiktok-move-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}" data-direction="top" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para o fim" aria-label="Mover para o fim" data-action="techplay-tiktok-move-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}" data-direction="bottom" ${index === videos.length - 1 ? 'disabled' : ''}>${icon('arrowDown')}</button><button class="btn btn-ghost techplay-tiktok-video-toggle ${active ? 'is-active' : ''}" type="button" title="${active ? 'Ativado' : 'Desativado'}" aria-label="${active ? 'Ativado' : 'Desativado'}" data-action="techplay-tiktok-toggle-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}">${icon(active ? 'check' : 'close')}</button><button class="btn btn-danger icon-btn" type="button" title="Remover" aria-label="Remover" data-action="techplay-tiktok-delete-video" data-resource-id="${escapeHtml(resource.id)}" data-video-id="${escapeHtml(videoId)}">${icon('close')}</button></div></article>`;
+  }).join('') : `<div class="empty techplay-tiktok-video-empty"><div class="techplay-module-empty-icon">${icon('tiktok')}</div><strong>Nenhum vídeo cadastrado</strong><span>Adicione um link público do TikTok para começar.</span></div>`;
+  return `<div class="techplay-tiktok-playlist-editor" data-techplay-tiktok-playlist-editor><div class="techplay-tiktok-editor-heading"><div><h4>Playlist ${escapeHtml(resource?.name || 'pública')}</h4><p>Vídeos públicos e metadados do TikTok.</p></div></div><section class="techplay-tiktok-link-manager" aria-label="Link da playlist TikTok"><div class="techplay-tiktok-link-row"><input type="text" readonly value="${escapeHtml(sourceUrl)}" placeholder="Link ainda não disponível." aria-label="Link público da playlist"><span class="techplay-tiktok-copy-action"><button class="btn btn-ghost icon-btn" type="button" title="Copiar link XML" aria-label="Copiar link XML" data-action="techplay-tiktok-copy" data-copy-value="${escapeHtml(sourceUrl)}">${icon('copy')}</button><span class="techplay-tiktok-copy-feedback" role="status" aria-live="polite"></span></span></div></section><div class="techplay-tiktok-video-summary"><strong>Cadastrados: ${videos.length}/20</strong><span>Ativos: ${activeVideos}</span></div><div class="techplay-tiktok-video-form"><input type="url" data-techplay-tiktok-video-url placeholder="URL do vídeo, perfil TikTok ou @usuário" aria-label="URL do vídeo, perfil TikTok ou @usuário"><button class="btn btn-ghost icon-btn" type="button" title="Adicionar vídeo" aria-label="Adicionar vídeo" data-action="techplay-tiktok-add-video" data-resource-id="${escapeHtml(resource?.id || '')}">${icon('plus')}</button></div><div class="techplay-tiktok-modal-search"><input type="search" data-techplay-tiktok-video-search placeholder="Pesquisar por título, legenda, perfil, URL ou ID..." autocomplete="off" aria-label="Pesquisar por título, legenda, perfil, URL ou ID"><button class="btn btn-ghost icon-btn" type="button" title="Limpar pesquisa" aria-label="Limpar pesquisa" data-action="techplay-tiktok-video-search-clear">${icon('close')}</button></div><small class="techplay-tiktok-search-result" data-techplay-tiktok-video-search-result>Exibindo ${videos.length} de ${videos.length} vídeos</small><div class="techplay-tiktok-video-list" data-techplay-tiktok-video-list>${videoMarkup}</div><div class="techplay-tiktok-editor-footer"><button class="btn btn-ghost icon-btn" type="button" title="Atualizar metadados" aria-label="Atualizar metadados" data-action="techplay-tiktok-refresh-all">${icon('refresh')}</button></div></div>`;
+}
+function techPlayTikTokModalMarkup(resources, module, mode = 'accounts', resourceId = '') {
+  if (mode === 'playlist-editor') {
+    const resource = resources.find((item) => item.id === resourceId) || null;
+    return `<div class="modal-backdrop techplay-tiktok-modal-backdrop" data-techplay-tiktok-modal-backdrop><section class="modal techplay-tiktok-modal" role="dialog" aria-modal="true" aria-labelledby="techplayTikTokModalTitle"><div class="modal-header"><h3 id="techplayTikTokModalTitle">Configurar TikTok</h3><button class="btn btn-ghost icon-btn techplay-tiktok-modal-close" type="button" title="Fechar" aria-label="Fechar" data-action="techplay-tiktok-close">${icon('close')}</button></div><div class="modal-body techplay-tiktok-modal-body">${techPlayTikTokPlaylistEditorMarkup(resource)}<div class="techplay-tiktok-modal-message" role="status" aria-live="polite"></div></div></section></div>`;
+  }
+  const activeMode = mode === 'playlists' ? 'playlists' : 'accounts';
+  return `<div class="modal-backdrop techplay-tiktok-modal-backdrop" data-techplay-tiktok-modal-backdrop><section class="modal techplay-tiktok-modal" role="dialog" aria-modal="true" aria-labelledby="techplayTikTokModalTitle"><div class="modal-header"><h3 id="techplayTikTokModalTitle">Configurar TikTok</h3><button class="btn btn-ghost icon-btn techplay-tiktok-modal-close" type="button" title="Fechar" aria-label="Fechar" data-action="techplay-tiktok-close">${icon('close')}</button></div><div class="modal-body techplay-tiktok-modal-body">${techPlayTikTokModalPanelMarkup(resources, module, 'accounts', activeMode)}${techPlayTikTokModalPanelMarkup(resources, module, 'playlists', activeMode)}<div class="techplay-tiktok-modal-message" role="status" aria-live="polite"></div></div></section></div>`;
+}
+function renderTechPlayTikTokModal(resources, mode = 'accounts', resourceId = '') {
+  const root = document.getElementById('modalRoot');
+  const module = techPlayModuleUi('tiktok');
+  if (!root || !module) return;
+  root.dataset.techplayTikTokMode = ['playlists', 'playlist-editor'].includes(mode) ? mode : 'accounts';
+  root.dataset.techplayTikTokResourceId = resourceId || '';
+  root.techPlayTikTokResources = resources;
+  root.innerHTML = techPlayTikTokModalMarkup(resources, module, root.dataset.techplayTikTokMode, root.dataset.techplayTikTokResourceId);
+}
+async function openTechPlayTikTokModal(mode = 'accounts') {
+  try {
+    const data = await request(techPlayModulePath('tiktok'));
+    renderTechPlayTikTokModal(data.resources || [], mode);
+  } catch (error) { toast(error.message, true); }
+}
+async function refreshTechPlayTikTokModal() {
+  const root = document.getElementById('modalRoot');
+  if (!root?.querySelector('.techplay-tiktok-modal')) return;
+  const data = await request(techPlayModulePath('tiktok'));
+  renderTechPlayTikTokModal(data.resources || [], root.dataset.techplayTikTokMode || 'accounts', root.dataset.techplayTikTokResourceId || '');
+}
+function techPlayTikTokHeading(module, context = false) {
+  const title = context ? `<h3>${icon(module.icon)}${escapeHtml(module.label)}</h3>` : `<h2>${escapeHtml(module.label)}</h2>`;
+  const wrapper = context ? 'playlist-source-heading' : 'view-header';
+  return `<div class="${wrapper} techplay-tiktok-heading"><div><div class="techplay-tiktok-title">${title}</div><${context ? 'small' : 'p'}>${escapeHtml(module.description)}</${context ? 'small' : 'p'}></div>${context ? techPlayTikTokQuickActions() : ''}</div>`;
+}
+function techPlayTikTokMarkup(data, context = false) {
+  const module = techPlayModuleUi(data?.module?.key || data?.moduleKey || 'tiktok');
+  return `<div class="${context ? 'playlist-context-source techplay-module-context' : 'techplay-module-page'} techplay-tiktok-view" data-techplay-module-view data-module-key="tiktok" data-module-context="${context ? 'true' : 'false'}">${techPlayTikTokHeading(module, context)}<div data-techplay-module-body>${techPlayTikTokBodyMarkup(data, context)}</div></div>`;
+}
+function techPlayTikTokShellMarkup(context = false) {
+  const module = techPlayModuleUi('tiktok');
+  const loading = `<section class="panel techplay-module-panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando TikTok…</div></section>`;
+  return `<div class="${context ? 'playlist-context-source techplay-module-context' : 'techplay-module-page'} techplay-tiktok-view" data-techplay-module-view data-module-key="tiktok" data-module-context="${context ? 'true' : 'false'}">${techPlayTikTokHeading(module, context)}<div data-techplay-module-body>${loading}</div></div>`;
+}
+function techPlayModuleBasePath() {
+  const organizationId = state.user?.role === 'SUPER_ADMIN'
+    ? document.querySelector('[data-playlist-editor]')?.dataset.orgId || state.playlistOrganizationId || ''
+    : '';
+  return organizationId ? `/api/organizations/${encodeURIComponent(organizationId)}` : '/api/org';
+}
+function techPlayModulePath(moduleKey, suffix = '') { return `${techPlayModuleBasePath()}/techplay/modules/${encodeURIComponent(moduleKey)}${suffix}`; }
+function techPlayModuleResourceCard(resource, module, context = false) {
+  const canManage = techPlayModuleCanManage();
+  const attached = Boolean(resource.attached);
+  const targetButton = context
+    ? (attached
+      ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
+      : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
+    : '';
+  const management = canManage ? `<button class="btn btn-ghost icon-btn" title="Editar recurso" aria-label="Editar recurso" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir recurso" aria-label="Excluir recurso" data-action="techplay-module-delete" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
+  const link = resource.url ? `<a class="techplay-module-resource-link" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer">Abrir fonte</a>` : '';
+  const identifier = resource.identifier ? `<small>${escapeHtml(resource.identifier)}</small>` : '';
+  const typeLabel = resource.resource_type_label || techPlayModuleTypeLabel(module, resource.resource_type);
+  return `<article class="techplay-module-resource-card ${attached ? 'is-attached' : ''}" draggable="${context ? 'true' : 'false'}" data-techplay-module-resource data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-module-resource-icon">${icon(module.icon)}</div><div class="techplay-module-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span data-resource-type-label>${escapeHtml(typeLabel)}${attached ? ' · Na playlist' : ''}</span>${identifier}${link}</div><div class="actions techplay-module-resource-actions">${targetButton}${management}</div></article>`;
+}
+function techPlayModuleBodyMarkup(data, context = false) {
+  const module = techPlayModuleUi(data?.module?.key || data?.moduleKey);
+  if (!module) return '<div class="panel"><div class="empty">Módulo indisponível.</div></div>';
+  const moduleKey = moduleKeyFromUi(module);
+  const resources = data.resources || [];
+  const filter = module.types.length > 1 ? `<div class="techplay-module-filters" role="group" aria-label="Filtrar fontes do módulo"><button type="button" class="techplay-module-filter is-active" data-action="techplay-module-filter" data-module-filter="ALL">Todos</button>${module.types.map(([key, label]) => `<button type="button" class="techplay-module-filter" data-action="techplay-module-filter" data-module-filter="${escapeHtml(key)}">${escapeHtml(label)}</button>`).join('')}</div>` : '';
+  return `<section class="panel techplay-module-panel" data-techplay-module-panel data-module-key="${escapeHtml(moduleKey)}"><div class="panel-header"><div><h3>${escapeHtml(module.label)}</h3><small>${resources.length} ${resources.length === 1 ? 'recurso configurado' : 'recursos configurados'} · dados separados por organização</small></div>${context ? '<span class="badge">Biblioteca</span>' : ''}</div>${filter}<div class="techplay-module-resource-list">${resources.length ? resources.map((resource) => techPlayModuleResourceCard(resource, module, context)).join('') : `<div class="empty"><div class="techplay-module-empty-icon">${icon(module.icon)}</div><strong>${escapeHtml(module.emptyTitle)}</strong><span>${escapeHtml(module.emptyCopy)}</span></div>`}</div></section>`;
+}
+function techPlayModuleMarkup(data, context = false) {
+  const module = techPlayModuleUi(data?.module?.key || data?.moduleKey);
+  if (!module) return '<div class="panel"><div class="empty">Módulo indisponível.</div></div>';
+  const moduleKey = moduleKeyFromUi(module);
+  if (moduleKey === 'tiktok') return techPlayTikTokMarkup(data, context);
+  const heading = context ? `<div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey)}</div>` : `<div class="view-header techplay-reference-heading"><div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(module.description)}</p></div>${techPlayReferenceQuickActions(moduleKey)}</div>`;
+  const viewClass = context ? 'playlist-context-source techplay-module-context' : 'techplay-module-page';
+  return `<div class="${viewClass}" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="${context ? 'true' : 'false'}">${heading}<div data-techplay-module-body>${techPlayModuleBodyMarkup(data, context)}</div></div>`;
+}
+function moduleKeyFromUi(module) { return Object.entries(TECHPLAY_MODULE_UI_CATALOG).find(([, value]) => value === module)?.[0] || ''; }
+function techPlayModuleForm(module, resource = null, preferredType = '') {
+  const type = resource?.resource_type || preferredType || module.types[0]?.[0] || '';
+  const typeOptions = module.types.map(([key, label]) => `<option value="${escapeHtml(key)}" ${type === key ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  const moduleKey = moduleKeyFromUi(module);
+  const identifierLabel = ['weather', 'flights', 'clock', 'championships'].includes(moduleKey) ? 'Identificador ou configuração' : moduleKey === 'tiktok' ? 'Usuário ou identificador TikTok (opcional)' : 'Usuário, código ou identificador (opcional)';
+  const placeholder = moduleKey === 'tiktok' ? '@usuario ou identificador' : '@perfil, cidade, aeroporto ou fuso';
+  return `<p class="muted-copy">Este cadastro pertence somente ao Tech Player e começa sem contas, referências ou arquivos importados.</p><div class="field"><label>Nome</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Nome para exibir no módulo"></div><div class="field"><label>Tipo</label><select name="resourceType" required>${typeOptions}</select></div><div class="field"><label>URL pública (opcional)</label><input name="url" type="url" maxlength="600" value="${escapeHtml(resource?.url || '')}" placeholder="https://..."></div><div class="field"><label>${escapeHtml(identifierLabel)}</label><input name="identifier" maxlength="180" value="${escapeHtml(resource?.identifier || '')}" placeholder="${escapeHtml(placeholder)}"></div>`;
+}
+async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredType = '') {
+  const module = techPlayModuleUi(moduleKey);
+  if (!module || !techPlayModuleCanManage()) return;
+  let resource = null;
+  if (resourceId) resource = (await request(techPlayModulePath(moduleKey))).resources?.find((item) => item.id === resourceId) || null;
+  const title = resource ? `Editar ${module.label}` : moduleKey === 'tiktok' && preferredType === 'account' ? 'Adicionar conta TikTok' : moduleKey === 'tiktok' && preferredType === 'playlist' ? 'Criar playlist TikTok' : `Adicionar em ${module.label}`;
+  openModal(title, techPlayModuleForm(module, resource, preferredType), 'Salvar', async (form) => {
+    const body = Object.fromEntries(form.entries());
+    const endpoint = resource ? techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(resource.id)}`) : techPlayModulePath(moduleKey, '/resources');
+    await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    toast(resource ? 'Recurso atualizado.' : 'Recurso adicionado.');
+  });
+}
+function techPlayModuleShellMarkup(moduleKey) {
+  const module = techPlayModuleUi(moduleKey);
+  if (!module) return '';
+  if (moduleKey === 'tiktok') return techPlayTikTokShellMarkup(false);
+  return `<div class="techplay-module-page" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="false"><div class="view-header techplay-reference-heading"><div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(module.description)}</p></div>${techPlayReferenceQuickActions(moduleKey)}</div><div data-techplay-module-body><section class="panel techplay-module-panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando ${escapeHtml(module.label)}…</div></section></div></div>`;
+}
+function techPlayModuleContextShellMarkup(moduleKey) {
+  const module = techPlayModuleUi(moduleKey);
+  if (!module) return '';
+  if (moduleKey === 'tiktok') return techPlayTikTokShellMarkup(true);
+  return `<div class="playlist-context-source techplay-module-context" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="true"><div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey)}</div><div data-techplay-module-body><section class="panel techplay-module-panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando ${escapeHtml(module.label)}…</div></section></div></div>`;
+}
+async function hydrateTechPlayModule(root) {
+  if (!root || root.dataset.techplayHydration) return;
+  const moduleKey = root.dataset.moduleKey;
+  if (!techPlayModuleUi(moduleKey)) return;
+  root.dataset.techplayHydration = 'loading';
+  const body = root.querySelector('[data-techplay-module-body]');
+  try {
+    const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
+    const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
+    const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
+    if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
+    root.dataset.techplayHydration = 'ready';
+  } catch (error) {
+    const target = root.querySelector('[data-techplay-module-body]');
+    if (target) target.innerHTML = `<div class="panel"><div class="empty"><strong>${escapeHtml(moduleKey)}</strong>${escapeHtml(error.message || 'Não foi possível carregar o módulo.')}</div></div>`;
+    root.dataset.techplayHydration = 'error';
+  }
+}
+const techPlayBasePlaceholder = loadProgrammingPlaceholder;
+loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithTechPlayModules(section) {
+  if (techPlayModuleUi(section)) return techPlayModuleShellMarkup(section);
+  return techPlayBasePlaceholder(section);
+};
+const techPlayBaseContextMarkup = playlistContextualSourceMarkup;
+playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithTechPlayModules(source) {
+  if (techPlayModuleUi(source)) return techPlayModuleContextShellMarkup(source);
+  return techPlayBaseContextMarkup(source);
+};
+const techPlayModuleObserver = new MutationObserver(() => {
+  document.querySelectorAll('[data-techplay-module-view]').forEach((root) => { if (!root.dataset.techplayHydration) void hydrateTechPlayModule(root); });
+});
+techPlayModuleObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+  if (!target || !['techplay-module-new', 'techplay-module-edit', 'techplay-module-delete', 'techplay-module-attach', 'techplay-module-detach', 'techplay-module-filter', 'techplay-reference-open', 'techplay-tiktok-open', 'techplay-tiktok-mode', 'techplay-tiktok-copy', 'techplay-tiktok-refresh', 'techplay-tiktok-disconnect', 'techplay-tiktok-open-playlist'].includes(action)) return;
+  event.preventDefault();
+  try {
+    const moduleKey = target.dataset.moduleKey || target.closest('[data-module-key]')?.dataset.moduleKey;
+    if (action === 'techplay-reference-open') return await openTechPlayReferenceModal(moduleKey, target.dataset.referenceAction || '');
+    if (action === 'techplay-module-new') return await openTechPlayModuleEditor(moduleKey, '', target.dataset.resourceType || '');
+    if (action === 'techplay-module-edit') return await openTechPlayModuleEditor(moduleKey, target.dataset.resourceId);
+    if (action === 'techplay-tiktok-copy') {
+      const value = target.dataset.copyValue || '';
+      if (value) {
+        await copyTextToClipboard(value);
+        const feedback = target.closest('.techplay-tiktok-copy-action')?.querySelector('.techplay-tiktok-copy-feedback');
+        if (feedback) {
+          feedback.textContent = 'Copiado';
+          feedback.classList.add('is-visible');
+          window.setTimeout(() => feedback.classList.remove('is-visible'), 1000);
+        }
+      }
+      return;
+    }
+    if (action === 'techplay-tiktok-refresh') {
+      await renderView();
+      toast('Dados do TikTok atualizados.');
+      return;
+    }
+    if (action === 'techplay-tiktok-disconnect') {
+      if (!confirm('Desconectar esta conta TikTok?')) return;
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(target.dataset.resourceId)}`), { method: 'DELETE' });
+      toast('Conta TikTok desconectada.');
+      return await renderView();
+    }
+    if (action === 'techplay-tiktok-open-playlist') return await openTechPlayTikTokModal('playlists');
+    if (action === 'techplay-tiktok-open' || action === 'techplay-tiktok-mode') {
+      const mode = target.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+      const root = target.closest('[data-techplay-module-view]');
+      if (action === 'techplay-tiktok-open' && root?.dataset.moduleContext !== 'true') return await openTechPlayTikTokModal(mode);
+      root?.querySelectorAll('[data-action="techplay-tiktok-open"], [data-action="techplay-tiktok-mode"]').forEach((button) => {
+        const active = button.dataset.tiktokMode === mode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      root?.querySelectorAll('[data-tiktok-mode-panel]').forEach((panel) => { panel.hidden = panel.dataset.tiktokModePanel !== mode; });
+      return;
+    }
+    if (action === 'techplay-module-filter') {
+      const panel = target.closest('[data-techplay-module-panel]');
+      panel?.querySelectorAll('[data-action="techplay-module-filter"]').forEach((button) => button.classList.toggle('is-active', button === target));
+      panel?.querySelectorAll('[data-techplay-module-resource]').forEach((card) => { card.hidden = target.dataset.moduleFilter !== 'ALL' && card.querySelector('.techplay-module-resource-copy span')?.textContent?.toLowerCase() !== techPlayModuleTypeLabel(techPlayModuleUi(moduleKey), target.dataset.moduleFilter).toLowerCase(); });
+      return;
+    }
+    if (action === 'techplay-module-delete') {
+      if (!confirm('Excluir este recurso do Tech Player?')) return;
+      await request(techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(target.dataset.resourceId)}`), { method: 'DELETE' });
+      toast('Recurso excluído.');
+      return await renderView();
+    }
+    const editor = document.querySelector('[data-playlist-editor]');
+    if (!editor) return;
+    const path = techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(target.dataset.resourceId)}`);
+    if (action === 'techplay-module-attach') {
+      await request(`${path}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+      toast('Conteúdo associado à playlist.');
+    } else if (action === 'techplay-module-detach') {
+      await request(`${path}/from-playlist`, { method: 'DELETE', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+      toast('Conteúdo removido da playlist.');
+    }
+    await refreshPlaylistEditor();
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('modalRoot').addEventListener('click', async (event) => {
+  const root = document.getElementById('modalRoot');
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+  const closePreview = () => {
+    root.querySelector('[data-techplay-tiktok-preview-backdrop]')?.remove();
+    root.querySelector('[data-techplay-tiktok-modal-backdrop]')?.classList.remove('is-preview-hidden');
+  };
+  if (event.target.matches('[data-techplay-tiktok-preview-backdrop]')) { closePreview(); return; }
+  if (action === 'techplay-tiktok-close-preview') { closePreview(); return; }
+  if (event.target.matches('[data-techplay-tiktok-modal-backdrop]')) { root.innerHTML = ''; return; }
+  if (!target || !root.querySelector('.techplay-tiktok-modal')) return;
+  event.preventDefault();
+  try {
+    if (action === 'techplay-tiktok-close') { root.innerHTML = ''; return; }
+    if (action === 'techplay-tiktok-modal-tab') {
+      root.dataset.techplayTikTokMode = target.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+      renderTechPlayTikTokModal(root.techPlayTikTokResources || [], root.dataset.techplayTikTokMode);
+      return;
+    }
+    if (action === 'techplay-tiktok-search-clear') {
+      const search = root.querySelector('[data-techplay-tiktok-search]');
+      if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    if (action === 'techplay-module-new') {
+      root.innerHTML = '';
+      return await openTechPlayModuleEditor('tiktok', '', target.dataset.resourceType || '');
+    }
+    if (action === 'techplay-module-edit') {
+      root.innerHTML = '';
+      return await openTechPlayModuleEditor('tiktok', target.dataset.resourceId);
+    }
+    if (action === 'techplay-tiktok-add-video') {
+      const input = root.querySelector('[data-techplay-tiktok-video-url]');
+      const url = input?.value.trim() || '';
+      if (!url) return toast('Informe o link público do vídeo TikTok.', true);
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(target.dataset.resourceId)}/videos`), { method: 'POST', body: JSON.stringify({ url }) });
+      toast('Vídeo adicionado à playlist.');
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-preview-video') {
+      const resource = (root.techPlayTikTokResources || []).find((item) => item.id === target.dataset.resourceId);
+      const video = resource?.config?.videoLinks?.find((item) => item.id === target.dataset.videoId);
+      if (!video) return;
+      root.querySelector('[data-techplay-tiktok-modal-backdrop]')?.classList.add('is-preview-hidden');
+      root.insertAdjacentHTML('beforeend', techPlayTikTokPreviewMarkup(video));
+      return;
+    }
+    if (action === 'techplay-tiktok-edit-video') {
+      const resource = (root.techPlayTikTokResources || []).find((item) => item.id === target.dataset.resourceId);
+      const video = resource?.config?.videoLinks?.find((item) => item.id === target.dataset.videoId);
+      if (!resource || !video) return;
+      openModal('Editar legenda PT-BR', `<div class="field"><label>Legenda</label><input name="title" maxlength="180" value="${escapeHtml(video.title || '')}" placeholder="Legenda do vídeo"></div>`, 'Salvar', async (form) => {
+        await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(resource.id)}/videos/${encodeURIComponent(video.id)}`), { method: 'PATCH', body: JSON.stringify({ title: form.get('title') || '' }) });
+        toast('Legenda atualizada.');
+        await refreshTechPlayTikTokModal();
+      });
+      return;
+    }
+    if (action === 'techplay-tiktok-toggle-video') {
+      const resource = (root.techPlayTikTokResources || []).find((item) => item.id === target.dataset.resourceId);
+      const video = resource?.config?.videoLinks?.find((item) => item.id === target.dataset.videoId);
+      if (!resource || !video) return;
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(resource.id)}/videos/${encodeURIComponent(video.id)}`), { method: 'PATCH', body: JSON.stringify({ active: video.active === false }) });
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-move-video') {
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(target.dataset.resourceId)}/videos/${encodeURIComponent(target.dataset.videoId)}/reorder`), { method: 'POST', body: JSON.stringify({ direction: target.dataset.direction }) });
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-delete-video') {
+      if (!confirm('Excluir este vídeo da playlist TikTok?')) return;
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(target.dataset.resourceId)}/videos/${encodeURIComponent(target.dataset.videoId)}`), { method: 'DELETE' });
+      toast('Vídeo excluído da playlist.');
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-video-search-clear') {
+      const search = root.querySelector('[data-techplay-tiktok-video-search]');
+      if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    if (action === 'techplay-module-delete' || action === 'techplay-tiktok-disconnect') {
+      const label = action === 'techplay-tiktok-disconnect' ? 'Desconectar esta conta TikTok?' : 'Excluir esta playlist do Tech Player?';
+      if (!confirm(label)) return;
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(target.dataset.resourceId)}`), { method: 'DELETE' });
+      toast(action === 'techplay-tiktok-disconnect' ? 'Conta TikTok desconectada.' : 'Playlist excluída.');
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-copy') {
+      const value = target.dataset.copyValue || '';
+      if (!value) return;
+      await copyTextToClipboard(value);
+      const feedback = target.closest('.techplay-tiktok-copy-action')?.querySelector('.techplay-tiktok-copy-feedback');
+      if (feedback) { feedback.textContent = 'Copiado'; feedback.classList.add('is-visible'); window.setTimeout(() => feedback.classList.remove('is-visible'), 1000); }
+      return;
+    }
+    if (action === 'techplay-tiktok-refresh' || action === 'techplay-tiktok-refresh-all') {
+      const resourceId = root.dataset.techplayTikTokResourceId || '';
+      if (action === 'techplay-tiktok-refresh-all' && root.dataset.techplayTikTokMode === 'playlist-editor' && resourceId) {
+        await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(resourceId)}/metadata/refresh`), { method: 'POST', body: JSON.stringify({}) });
+      }
+      await refreshTechPlayTikTokModal();
+      const message = root.querySelector('.techplay-tiktok-modal-message');
+      if (message) { message.textContent = 'Dados do TikTok atualizados.'; window.setTimeout(() => { if (message.isConnected) message.textContent = ''; }, 1600); }
+      return;
+    }
+    if (action === 'techplay-tiktok-disconnect-active') {
+      const account = (root.techPlayTikTokResources || []).find((resource) => techPlayTikTokResourceKind(resource) === 'accounts');
+      if (!account) return;
+      if (!confirm('Desconectar esta conta TikTok?')) return;
+      await request(techPlayModulePath('tiktok', `/resources/${encodeURIComponent(account.id)}`), { method: 'DELETE' });
+      toast('Conta TikTok desconectada.');
+      return await refreshTechPlayTikTokModal();
+    }
+    if (action === 'techplay-tiktok-open-playlist') {
+      const resources = root.techPlayTikTokResources || [];
+      root.dataset.techplayTikTokMode = 'playlist-editor';
+      root.dataset.techplayTikTokResourceId = target.dataset.resourceId || '';
+      renderTechPlayTikTokModal(resources, 'playlist-editor', target.dataset.resourceId || '');
+    }
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('modalRoot').addEventListener('click', async (event) => {
+  const root = document.getElementById('modalRoot');
+  if (event.target.matches('[data-techplay-reference-backdrop]')) { root.innerHTML = ''; return; }
+  const modal = event.target.closest('[data-techplay-reference-modal]');
+  if (!modal) return;
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+  if (!target) return;
+  event.preventDefault();
+  try {
+    if (action === 'techplay-reference-close') { root.innerHTML = ''; return; }
+    if (action === 'techplay-reference-panel') return await refreshTechPlayReferenceModal(root, target.dataset.referencePanel || 'radio-search');
+    if (action === 'techplay-reference-search-clear') {
+      const input = modal.querySelector('[data-techplay-reference-search]');
+      if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    if (action === 'techplay-reference-radio-search') {
+      const results = modal.querySelector('[data-techplay-reference-radio-results]');
+      if (results) results.innerHTML = '<div class="techplay-reference-radio-result"><span class="techplay-reference-radio-logo">♫</span><div><strong>Nenhuma rádio salva</strong><small>As rádios encontradas ficam disponíveis somente nesta busca.</small></div><button class="btn btn-ghost icon-btn" type="button" title="Copiar link" aria-label="Copiar link" data-action="techplay-reference-copy" data-copy-value="">' + icon('copy') + '</button></div>';
+      const message = modal.querySelector('[data-techplay-reference-modal-message]');
+      if (message) message.textContent = 'Busca concluída. Nenhuma rádio foi importada para o Tech Player.';
+      return;
+    }
+    if (action === 'techplay-reference-tool') {
+      const message = modal.querySelector('[data-techplay-reference-message]');
+      if (message) message.textContent = target.dataset.tool === 'download' ? 'Mídia preparada para a etapa de download.' : 'Vídeo analisado. Selecione uma legenda para continuar.';
+      return;
+    }
+    if (action === 'techplay-reference-copy') {
+      if (target.dataset.copyValue) await copyTextToClipboard(target.dataset.copyValue);
+      const message = modal.querySelector('[data-techplay-reference-modal-message]');
+      if (message) { message.textContent = 'Copiado'; window.setTimeout(() => { if (message.isConnected) message.textContent = ''; }, 1000); }
+      return;
+    }
+    if (action === 'techplay-reference-preview') {
+      const moduleKey = target.dataset.moduleKey;
+      const resource = (root.techPlayReferenceResources || []).find((item) => item.id === target.dataset.resourceId);
+      if (!resource) return;
+      const preview = resource.url ? `<a class="techplay-reference-preview-link" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(resource.url)}</a>` : '<div class="empty">Este recurso ainda não possui uma URL pública.</div>';
+      openModal(`Visualizar ${techPlayModuleUi(moduleKey)?.label || 'recurso'}`, `<div class="techplay-reference-preview-card"><strong>${escapeHtml(resource.name)}</strong><span>${escapeHtml(resource.resource_type_label || techPlayModuleTypeLabel(techPlayModuleUi(moduleKey), resource.resource_type))}</span>${preview}</div>`, 'Fechar', async () => {});
+      return;
+    }
+    if (action === 'techplay-reference-edit') {
+      root.innerHTML = '';
+      return await openTechPlayModuleEditor(target.dataset.moduleKey, target.dataset.resourceId);
+    }
+    if (action === 'techplay-reference-delete') {
+      if (!confirm('Excluir este recurso do Tech Player?')) return;
+      await request(techPlayModulePath(target.dataset.moduleKey, `/resources/${encodeURIComponent(target.dataset.resourceId)}`), { method: 'DELETE' });
+      toast('Recurso excluído.');
+      return await refreshTechPlayReferenceModal(root);
+    }
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById('modalRoot').addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-techplay-reference-create-form]');
+  if (!form) return;
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    const moduleKey = form.dataset.moduleKey;
+    const body = Object.fromEntries(new FormData(form).entries());
+    body.resourceType = form.dataset.resourceType || '';
+    await request(techPlayModulePath(moduleKey, '/resources'), { method: 'POST', body: JSON.stringify(body) });
+    toast('Recurso adicionado ao Tech Player.');
+    const root = document.getElementById('modalRoot');
+    const modal = root.querySelector('[data-techplay-reference-modal]');
+    await refreshTechPlayReferenceModal(root, modal?.dataset.referencePanel || '');
+  } catch (error) { toast(error.message, true); if (button) button.disabled = false; }
+});
+document.getElementById('modalRoot').addEventListener('input', (event) => {
+  const referenceSearch = event.target.closest('[data-techplay-reference-search]');
+  if (referenceSearch) {
+    const query = referenceSearch.value.trim().toLocaleLowerCase();
+    referenceSearch.closest('[data-techplay-reference-modal]')?.querySelectorAll('[data-techplay-reference-resource]').forEach((card) => { card.hidden = Boolean(query) && !card.textContent.toLocaleLowerCase().includes(query); });
+    return;
+  }
+  const videoInput = event.target.closest('[data-techplay-tiktok-video-search]');
+  if (videoInput) {
+    const editor = videoInput.closest('[data-techplay-tiktok-playlist-editor]');
+    const cards = [...(editor?.querySelectorAll('.techplay-tiktok-video-card') || [])];
+    const query = videoInput.value.trim().toLocaleLowerCase();
+    const visible = cards.filter((card) => !query || card.textContent.toLocaleLowerCase().includes(query));
+    cards.forEach((card) => { card.hidden = !visible.includes(card); });
+    const result = editor?.querySelector('[data-techplay-tiktok-video-search-result]');
+    if (result) result.textContent = `Exibindo ${visible.length} de ${cards.length} vídeos`;
+    return;
+  }
+  const input = event.target.closest('[data-techplay-tiktok-search]');
+  if (!input) return;
+  const panel = input.closest('[data-tiktok-modal-panel="playlists"]');
+  const cards = [...(panel?.querySelectorAll('[data-techplay-module-resource]') || [])];
+  const query = input.value.trim().toLocaleLowerCase();
+  const visible = cards.filter((card) => !query || card.textContent.toLocaleLowerCase().includes(query));
+  cards.forEach((card) => { card.hidden = !visible.includes(card); });
+  const result = panel?.querySelector('[data-techplay-tiktok-search-result]');
+  if (result) result.textContent = `Exibindo ${visible.length} de ${cards.length} playlists`;
+});
+document.getElementById('content').addEventListener('dragstart', (event) => {
+  const resource = event.target.closest('[data-techplay-module-resource][draggable="true"]');
+  if (!resource) return;
+  const payload = { moduleKey: resource.dataset.moduleKey, resourceId: resource.dataset.resourceId, resourceName: resource.dataset.resourceName };
+  event.dataTransfer.setData('application/x-techplay-module-resource', JSON.stringify(payload));
+  event.dataTransfer.setData('text/plain', JSON.stringify(payload));
+  event.dataTransfer.effectAllowed = 'copy';
+  resource.classList.add('is-dragging');
+});
+document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-techplay-module-resource]')?.classList.remove('is-dragging'); });
+const techPlayBaseDropHandler = handleMediaDrop;
+handleMediaDrop = async function handleMediaDropWithTechPlayModule(event) {
+  const payload = readDataTransferJson(event.dataTransfer, ['application/x-techplay-module-resource']);
+  const zone = event.target.closest?.('[data-playlist-items]') || event.target.closest?.('[data-playlist-dropzone]');
+  if (!payload || !zone) return techPlayBaseDropHandler(event);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  try {
+    const editor = document.querySelector('[data-playlist-editor]');
+    if (!editor) return true;
+    await request(techPlayModulePath(payload.moduleKey, `/resources/${encodeURIComponent(payload.resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+    toast(`${payload.resourceName || 'Conteúdo'} associado à playlist.`);
+    await refreshPlaylistEditor();
+  } catch (error) { toast(error.message, true); }
+  return true;
+};
+
+
+
+
+
+
+
+
+

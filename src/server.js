@@ -1,0 +1,3249 @@
+require('dotenv').config({ path: process.env.DOTENV_CONFIG_PATH || '.env.local' });
+
+const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const session = require('express-session');
+const os = require('node:os');
+const { execFile } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { promisify } = require('node:util');
+const multer = require('multer');
+const sharp = require('sharp');
+const QRCode = require('qrcode');
+
+const { all, closeDatabase, get, nowIso, openDatabase, run, withTransaction } = require('./db');
+const { seedDatabase } = require('./seed');
+const { createBuildWorker } = require('./android-build-worker');
+const { createTecRedesClient } = require('./tecredes-client');
+const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
+const { createTikTokMetadataResolver } = require('./tiktok-metadata');
+
+const PORT = Number(process.env.PORT || 3100);
+const HOST = process.env.HOST || '127.0.0.1';
+const ACTIVATION_TTL_MS = 15 * 60 * 1000;
+const CONNECTION_WINDOW_MS = 60 * 1000;
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const MEDIA_ROOT = path.resolve(process.env.MEDIA_DATA_DIR || path.join(__dirname, '..', 'data', 'media'));
+const execFileAsync = promisify(execFile);
+const TAB_SESSION_HEADER = 'x-tecplay-tab';
+const resolveTikTokMetadata = createTikTokMetadataResolver();
+
+const STATUS = {
+  CUSTOMER: ['ACTIVE', 'SUSPENDED', 'CANCELLED'],
+  LICENSE: ['AVAILABLE', 'PENDING', 'ACTIVE', 'SUSPENDED', 'EXPIRED', 'REVOKED']
+};
+
+const NEWS_TEMPLATES = Object.freeze([
+  { key: 'editorial', name: 'Verde editorial', description: 'Faixa verde, fonte destacada e chamada principal.', aspectRatio: '16:9', defaultAccent: '#70B300' },
+  { key: 'breaking', name: 'Alerta urgente', description: 'Visual de alto contraste para notícias importantes.', aspectRatio: '16:9', defaultAccent: '#E05252' },
+  { key: 'clean', name: 'Notícia clean', description: 'Composição leve para textos informativos.', aspectRatio: '16:9', defaultAccent: '#3C9BDE' },
+  { key: 'amber', name: 'Radar', description: 'Destaque dourado para avisos e atualizações.', aspectRatio: '16:9', defaultAccent: '#E5A83B' }
+]);
+const NEWS_MONTHS = Object.freeze(['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']);
+
+const AUDIT_ACTION_GROUPS = Object.freeze({
+  insertions: ['CUSTOMER_CREATED', 'LICENSE_CREATED', 'LICENSE_ALLOCATED', 'MEMBERSHIP_CREATED', 'ORGANIZATION_CREATED', 'TERMINAL_CREATED', 'DEVICE_ACTIVATED', 'ACTIVATION_REQUEST_CREATED', 'MEDIA_ASSET_UPLOADED', 'PLAYLIST_CREATED', 'WHITE_LABEL_ASSET_UPLOADED', 'ANDROID_BUILD_QUEUED'],
+  updates: ['CUSTOMER_UPDATED', 'MEMBERSHIP_UPDATED', 'PLAYLIST_UPDATED', 'TERMINAL_LOCATION_UPDATED', 'TERMINAL_PLAYLIST_ASSIGNED', 'TERMINAL_PLAYLIST_UNASSIGNED', 'PERMISSION_CHANGED', 'ENTITLEMENT_ENABLED', 'DEVICE_REPLACED', 'WHITE_LABEL_UPDATED'],
+  deletions: ['LICENSE_UNALLOCATED', 'PLAYLIST_DELETED', 'MEDIA_ASSET_DELETED', 'ANDROID_BUILD_DELETED', 'DEVICE_REVOKED'],
+  disablements: ['CUSTOMER_SUSPENDED', 'LICENSE_SUSPENDED', 'LICENSE_BULK_SUSPENDED', 'ENTITLEMENT_DISABLED', 'LICENSE_EXPIRED', 'TERMINAL_DEACTIVATED'],
+  activations: ['CUSTOMER_REACTIVATED', 'LICENSE_REACTIVATED', 'LICENSE_BULK_REACTIVATED', 'DEVICE_ACTIVATED', 'DEVICE_REACTIVATED', 'TERMINAL_CREATED', 'TERMINAL_REACTIVATED'],
+  licenses: ['LICENSE_CREATED', 'LICENSE_ALLOCATED', 'LICENSE_UNALLOCATED', 'LICENSE_SUSPENDED', 'LICENSE_REACTIVATED', 'LICENSE_BULK_SUSPENDED', 'LICENSE_BULK_REACTIVATED', 'LICENSE_BULK_VALIDITY_UPDATED', 'LICENSE_EXPIRED'],
+  users: ['MEMBERSHIP_CREATED', 'MEMBERSHIP_UPDATED'],
+  content: ['MEDIA_ASSET_UPLOADED', 'MEDIA_ASSET_IMPORTED', 'MEDIA_ASSET_DELETED', 'PLAYLIST_CREATED', 'PLAYLIST_UPDATED', 'PLAYLIST_DELETED', 'TERMINAL_PLAYLIST_ASSIGNED', 'TERMINAL_PLAYLIST_UNASSIGNED'],
+  personalization: ['WHITE_LABEL_UPDATED', 'WHITE_LABEL_ASSET_UPLOADED', 'WHITE_LABEL_LOGO_BACKGROUND_REMOVED', 'WHITE_LABEL_LOGO_ORIGINAL_RESTORED', 'WHITE_LABEL_RESTORED_DEFAULT', 'WHITE_LABEL_ASSET_DERIVED', 'ANDROID_BUILD_QUEUED', 'ANDROID_BUILD_DELETED', 'ANDROID_APK_DOWNLOADED']
+});
+
+function requestTabId(req) {
+  const value = String(req.get(TAB_SESSION_HEADER) || req.query?.tab || '').trim();
+  return /^[A-Za-z0-9_-]{8,128}$/.test(value) ? value : '';
+}
+
+function bindTabSession(req, res, next) {
+  const tabId = requestTabId(req);
+  if (!tabId || !req.session) return next();
+
+  const sessionData = req.session;
+  const legacyUser = sessionData.user;
+  if (!sessionData.tabUsers || typeof sessionData.tabUsers !== 'object' || Array.isArray(sessionData.tabUsers)) {
+    sessionData.tabUsers = legacyUser ? { [tabId]: legacyUser } : {};
+  }
+  if (Object.prototype.hasOwnProperty.call(sessionData, 'user')) delete sessionData.user;
+
+  Object.defineProperty(sessionData, 'user', {
+    configurable: true,
+    enumerable: false,
+    get: () => sessionData.tabUsers?.[tabId] || null,
+    set: (user) => {
+      if (!sessionData.tabUsers || typeof sessionData.tabUsers !== 'object') sessionData.tabUsers = {};
+      if (user) sessionData.tabUsers[tabId] = user;
+      else delete sessionData.tabUsers[tabId];
+    }
+  });
+  next();
+}
+
+function clearTabSession(req, callback) {
+  const tabId = requestTabId(req);
+  if (!tabId || !req.session?.tabUsers || typeof req.session.tabUsers !== 'object') return req.session.destroy(callback);
+  delete req.session.tabUsers[tabId];
+  if (!Object.keys(req.session.tabUsers).length) return req.session.destroy(callback);
+  return req.session.save(callback);
+}
+
+function id() { return crypto.randomUUID(); }
+function clean(value, max = 160) { return String(value ?? '').trim().slice(0, max); }
+function email(value) { return clean(value, 160).toLowerCase(); }
+function normalizeDrivePlaylistPlaybackMode(value, fallback = 'ALL') {
+  const normalized = String(value ?? fallback).trim().toUpperCase();
+  return normalized === 'ONE_PER_TURN' ? 'ONE_PER_TURN' : 'ALL';
+}
+function slugify(value) {
+  return clean(value, 80).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `cliente-${Date.now()}`;
+}
+function publicUser(user) {
+  if (!user) return null;
+  return { id: user.id, customerId: user.customer_id, organizationId: user.organization_id || null, name: user.name, email: user.email, role: user.role, status: user.status };
+}
+function fail(res, status, code, message, extra = {}) { return res.status(status).json({ success: false, code, message, ...extra }); }
+function ok(res, payload = {}) { return res.json({ success: true, ...payload }); }
+function isActiveDate(row) {
+  const now = Date.now();
+  return (!row.valid_from || Date.parse(row.valid_from) <= now) && (!row.valid_until || Date.parse(row.valid_until) > now) && (!row.expires_at || Date.parse(row.expires_at) > now);
+}
+function parseOptionalDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+function connectionStatus(lastSeenAt, now = Date.now()) {
+  if (!lastSeenAt) return 'NEVER';
+  const seenAt = Date.parse(lastSeenAt);
+  return !Number.isNaN(seenAt) && now - seenAt <= CONNECTION_WINDOW_MS ? 'ONLINE' : 'OFFLINE';
+}
+function requestIpAddress(req) {
+  const value = clean(req.socket?.remoteAddress || req.ip || '', 64);
+  if (value === '::1') return '127.0.0.1';
+  return value.replace(/^::ffff:/, '');
+}
+function addConnectionStatus(rows) {
+  return rows.map((row) => ({ ...row, connection_status: connectionStatus(row.last_seen_at) }));
+}
+function terminalPreviewFields() {
+  const latestAsset = '(SELECT pe.media_asset_id FROM playback_events pe WHERE pe.terminal_id=t.id ORDER BY pe.played_at DESC, pe.created_at DESC LIMIT 1)';
+  const assignedAsset = '(SELECT pi.media_asset_id FROM playlist_items pi WHERE pi.playlist_id=p.id ORDER BY pi.sort_order, pi.created_at LIMIT 1)';
+  const assetExpression = 'COALESCE(' + latestAsset + ',' + assignedAsset + ')';
+  return assetExpression + ' AS preview_asset_id,'
+    + '(SELECT ma.media_type FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_type,'
+    + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name';
+}
+
+function mediaStoragePath(storageKey) {
+  const resolved = path.resolve(MEDIA_ROOT, storageKey || '');
+  return resolved.startsWith(`${MEDIA_ROOT}${path.sep}`) ? resolved : null;
+}
+
+function isRemoteMediaAsset(asset) {
+  return Boolean(asset?.remote_source_id && asset?.remote_file_id && asset?.remote_public_token);
+}
+
+function mediaExtension(mimeType) {
+  return ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'video/mp4': '.mp4' })[mimeType] || null;
+}
+
+function mediaTypeForMime(mimeType) {
+  return mimeType === 'video/mp4' ? 'VIDEO' : ['image/png', 'image/jpeg', 'image/webp'].includes(mimeType) ? 'IMAGE' : null;
+}
+
+function isWithinFullHd(width, height) {
+  const w = Number(width);
+  const h = Number(height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return false;
+  return (w <= 1920 && h <= 1080) || (w <= 1080 && h <= 1920);
+}
+
+async function readVideoMetadata(source) {
+  let temporaryFile = '';
+  try {
+    let input = source;
+    if (Buffer.isBuffer(source)) {
+      const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tecplay-video-'));
+      temporaryFile = path.join(directory, 'source.mp4');
+      await fs.promises.writeFile(temporaryFile, source);
+      input = temporaryFile;
+    }
+    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-of', 'json', input], { windowsHide: true, maxBuffer: 1024 * 1024 });
+    const stream = JSON.parse(stdout || '{}').streams?.[0] || {};
+    return {
+      width: Number.isFinite(Number(stream.width)) ? Number(stream.width) : null,
+      height: Number.isFinite(Number(stream.height)) ? Number(stream.height) : null,
+      duration: Number.isFinite(Number(stream.duration)) ? Number(stream.duration) : null
+    };
+  } catch (_) {
+    return {};
+  } finally {
+    if (temporaryFile) await fs.promises.rm(path.dirname(temporaryFile), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function audit(db, actorUserId, customerId, entityType, entityId, action, reason, metadata = {}) {
+  await run(db, `INSERT INTO audit_logs
+    (actor_user_id, customer_id, entity_type, entity_id, action, reason, metadata, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  [actorUserId || null, customerId || null, entityType, entityId, action, reason || null, JSON.stringify(metadata), nowIso()]);
+}
+
+function requireAuth(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  next();
+}
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (!roles.includes(req.session.user.role)) return fail(res, 403, 'FORBIDDEN', 'Você não tem permissão para esta ação.');
+    next();
+  };
+}
+function tenantId(req) { return req.session.user?.customerId || null; }
+function organizationId(req) { return req.session.user?.organizationId || (req.session.user?.customerId ? `customer-${req.session.user.customerId}` : null); }
+async function isSuspendedOrganizationAccess(db, orgId, customerId) {
+  if (orgId) {
+    const organization = await get(db, 'SELECT type, status FROM organizations WHERE id = ?', [orgId]);
+    if (organization?.type === 'LINKED' && organization.status !== 'ACTIVE') return true;
+  }
+  if (customerId) {
+    const customer = await get(db, 'SELECT status FROM customers WHERE id = ?', [customerId]);
+    if (customer && customer.status !== 'ACTIVE') return true;
+  }
+  return false;
+}
+function suspendedOrganizationResponse(res) {
+  return fail(res, 403, 'ORGANIZATION_SUSPENDED', 'O acesso desta empresa está suspenso.');
+}
+async function requireActiveOrganization(req, res) {
+  if (await isSuspendedOrganizationAccess(req.app.locals.db, req.session.user?.organizationId, req.session.user?.customerId)) {
+    suspendedOrganizationResponse(res);
+    return false;
+  }
+  return true;
+}
+async function requireTenant(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  if (req.session.user.role !== 'TENANT_ADMIN' || !tenantId(req)) return fail(res, 403, 'TENANT_REQUIRED', 'Esta área exige um administrador de cliente.');
+  if (!await requireActiveOrganization(req, res)) return;
+  next();
+}
+function requireOrganizationRole(...roles) {
+  return async (req, res, next) => {
+    if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (!await requireActiveOrganization(req, res)) return;
+    const role = req.session.user.organizationRole || (req.session.user.role === 'TENANT_ADMIN' ? 'ADMIN' : null);
+    if (!req.session.user.organizationId || (roles.length && !roles.includes(role))) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Você não tem acesso a esta organização.');
+    next();
+  };
+}
+async function requirePrimaryTenantAdmin(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  if (req.session.user.role !== 'TENANT_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Esta área é exclusiva do administrador do cliente.');
+  const role = req.session.user.organizationRole || 'ADMIN';
+  if (role !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o administrador principal pode acessar o aplicativo personalizado.');
+  if (!await requireActiveOrganization(req, res)) return;
+  const org = await get(req.app.locals.db, `SELECT * FROM organizations
+    WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL AND status='ACTIVE'`, [organizationId(req)]);
+  if (!org) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o cliente principal pode acessar o aplicativo personalizado.');
+  req.whiteLabelOrganization = org;
+  next();
+}
+function requirePermission(permission) { return async (req, res, next) => { if (req.session.user?.role === 'SUPER_ADMIN') return next(); const org = req.session.user?.organizationId; const row = org && await get(req.app.locals.db, 'SELECT enabled FROM organization_permissions WHERE organization_id = ? AND permission = ?', [org, permission]); if (!row?.enabled) return fail(res, 403, 'PERMISSION_DENIED', 'Permissão insuficiente.'); next(); }; }
+function requireManageableOrganization(db, parameter = 'orgId') { return async (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role === 'SUPER_ADMIN') return next(); const target = clean(req.params[parameter], 80); const root = organizationId(req); const row = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id FROM tree WHERE id=?`, [root, target]); if (!row || target === root) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Organização fora do escopo administrável.'); next(); }; }
+
+async function getCustomer(db, customerId) { return get(db, 'SELECT * FROM customers WHERE id = ?', [customerId]); }
+async function getLicense(db, licenseId) { return get(db, 'SELECT * FROM licenses WHERE id = ?', [licenseId]); }
+
+async function customerSummary(db, where = '', params = []) {
+  return all(db, `SELECT c.*, 
+    COUNT(DISTINCT l.id) AS total_licenses,
+    COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses,
+    COUNT(DISTINCT CASE WHEN l.status = 'AVAILABLE' THEN l.id END) AS available_licenses,
+    COUNT(DISTINCT CASE WHEN l.status = 'SUSPENDED' THEN l.id END) AS suspended_licenses,
+    COUNT(DISTINCT CASE WHEN l.status = 'EXPIRED' THEN l.id END) AS expired_licenses,
+    COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals,
+    COUNT(DISTINCT t.id) AS total_terminals,
+    COUNT(DISTINCT CASE WHEN d.status = 'AUTHORIZED' THEN d.id END) AS authorized_devices
+    FROM customers c
+    LEFT JOIN licenses l ON l.customer_id = c.id
+    LEFT JOIN terminals t ON t.customer_id = c.id
+    LEFT JOIN devices d ON d.terminal_id = t.id
+    ${where ? `WHERE ${where}` : ''}
+    GROUP BY c.id ORDER BY c.name COLLATE NOCASE`, params);
+}
+
+async function playerState(db, deviceUuid) {
+  const device = await get(db, `SELECT d.*, t.name AS terminal_name, t.status AS terminal_status,
+    l.id AS license_id, l.license_number, l.status AS license_status, l.valid_from, l.valid_until, l.expires_at,
+    c.id AS customer_id, c.name AS customer_name, c.status AS customer_status
+    FROM devices d
+    LEFT JOIN terminals t ON t.id = d.terminal_id
+    LEFT JOIN licenses l ON l.id = t.license_id
+    LEFT JOIN customers c ON c.id = d.customer_id
+    WHERE d.device_uuid = ?`, [deviceUuid]);
+  if (!device) return null;
+
+  const pending = await get(db, `SELECT activation_code, expires_at, status FROM activation_requests
+    WHERE device_uuid = ? AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1`, [deviceUuid]);
+  if (pending && Date.parse(pending.expires_at) <= Date.now()) {
+    await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ? AND status = 'PENDING'`, [pending.activation_code]);
+  }
+
+  if (device.license_id && device.expires_at && Date.parse(device.expires_at) <= Date.now() && device.license_status !== 'EXPIRED') { await run(db, `UPDATE licenses SET status='EXPIRED', updated_at=? WHERE id=? AND status IN ('AVAILABLE','ACTIVE')`, [nowIso(), device.license_id]); device.license_status = 'EXPIRED'; }
+  let status = device.status;
+  let reason = null;
+  if (device.status === 'REVOKED') { status = 'REVOKED'; reason = 'DEVICE_REVOKED'; }
+  else if (device.customer_status === 'SUSPENDED') { status = 'CUSTOMER_SUSPENDED'; reason = 'CUSTOMER_SUSPENDED'; }
+  else if (device.customer_status === 'CANCELLED') { status = 'CUSTOMER_SUSPENDED'; reason = 'CUSTOMER_CANCELLED'; }
+  else if (device.license_status === 'SUSPENDED') { status = 'LICENSE_SUSPENDED'; reason = 'LICENSE_SUSPENDED'; }
+  else if (device.license_status === 'EXPIRED' || (device.license_id && !isActiveDate(device))) { status = 'LICENSE_EXPIRED'; reason = 'LICENSE_EXPIRED'; }
+  else if (device.terminal_status !== 'ACTIVE' && device.terminal_id) { status = 'REVOKED'; reason = 'TERMINAL_INACTIVE'; }
+  else if (device.status === 'AUTHORIZED') { status = 'AUTHORIZED'; }
+  else { status = 'PENDING'; reason = 'AWAITING_ACTIVATION'; }
+
+  const activePending = pending && Date.parse(pending.expires_at) > Date.now() ? pending : null;
+  return {
+    deviceUuid: device.device_uuid, manufacturer: device.manufacturer, model: device.model,
+    androidVersion: device.android_version, appVersion: device.app_version, deviceStatus: device.status,
+    status, reason, activationCode: status === 'PENDING' ? activePending?.activation_code || null : null,
+    activationExpiresAt: status === 'PENDING' ? activePending?.expires_at || null : null,
+    customer: device.customer_id ? { id: device.customer_id, name: device.customer_name, status: device.customer_status } : null,
+    terminal: device.terminal_id ? { id: device.terminal_id, name: device.terminal_name, status: device.terminal_status } : null,
+    license: device.license_id ? { id: device.license_id, number: device.license_number, status: device.license_status } : null,
+    lastSeenAt: device.last_seen_at,
+    connectionStatus: connectionStatus(device.last_seen_at)
+  };
+}
+
+async function createActivation(db, device) {
+  const existing = await get(db, `SELECT activation_code, expires_at FROM activation_requests
+    WHERE device_uuid = ? AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1`, [device.device_uuid]);
+  if (existing && Date.parse(existing.expires_at) > Date.now()) return existing;
+  if (existing) await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ?`, [existing.activation_code]);
+  let activationCode;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = String(Math.floor(100000 + Math.random() * 900000));
+    if (!(await get(db, 'SELECT id FROM activation_requests WHERE activation_code = ?', [candidate]))) { activationCode = candidate; break; }
+  }
+  if (!activationCode) throw new Error('Não foi possível gerar um código de ativação.');
+  const createdAt = nowIso();
+  const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
+  await run(db, `INSERT INTO activation_requests
+    (id, device_uuid, activation_code, manufacturer, model, android_version, status, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+  [id(), device.device_uuid, activationCode, device.manufacturer, device.model, device.android_version, createdAt, expiresAt]);
+  return { activation_code: activationCode, expires_at: expiresAt };
+}
+
+async function getLicenseDetail(db, licenseId) {
+  const license = await get(db, `SELECT l.*, c.name AS customer_name, c.slug AS customer_slug, c.status AS customer_status,
+    t.id AS terminal_id, t.name AS terminal_name, t.status AS terminal_status,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version,
+    d.status AS device_status, d.last_seen_at
+    FROM licenses l JOIN customers c ON c.id = l.customer_id
+    LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
+    LEFT JOIN devices d ON d.terminal_id = t.id
+    WHERE l.id = ?`, [licenseId]);
+  if (!license) return null;
+  return { ...license, connection_status: connectionStatus(license.last_seen_at) };
+}
+
+async function getTerminalDetail(db, terminalId) {
+  const terminal = await get(db, `SELECT t.*, c.name AS customer_name, c.slug AS customer_slug, c.status AS customer_status,
+    l.license_number, l.status AS license_status, l.valid_from, l.valid_until,
+    d.id AS device_id, d.device_uuid, d.manufacturer, d.model, d.android_version,
+    d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, p.id AS playlist_id, p.name AS playlist_name
+    FROM terminals t JOIN customers c ON c.id = t.customer_id
+    JOIN licenses l ON l.id = t.license_id
+    LEFT JOIN devices d ON d.terminal_id = t.id
+    LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+    LEFT JOIN playlists p ON p.id=tpa.playlist_id
+    WHERE t.id = ?`, [terminalId]);
+  if (!terminal) return null;
+  return { ...terminal, connection_status: connectionStatus(terminal.last_seen_at) };
+}
+
+async function deactivateTerminalRecord(db, terminalId, actorUserId, reason = 'ADMINISTRATIVE') {
+  const terminal = await get(db, `SELECT t.*, l.valid_until, c.status AS customer_status
+    FROM terminals t JOIN licenses l ON l.id = t.license_id JOIN customers c ON c.id = t.customer_id
+    WHERE t.id = ?`, [terminalId]);
+  if (!terminal) return null;
+  await withTransaction(db, async () => {
+    const stamp = nowIso();
+    await run(db, `UPDATE terminals SET status = 'INACTIVE', updated_at = ? WHERE id = ?`, [stamp, terminal.id]);
+    await run(db, `UPDATE devices SET status = 'REVOKED', terminal_id = NULL, updated_at = ? WHERE terminal_id = ?`, [stamp, terminal.id]);
+    const nextLicense = terminal.customer_status === 'ACTIVE' && (!terminal.valid_until || Date.parse(terminal.valid_until) > Date.now()) ? 'AVAILABLE' : 'EXPIRED';
+    await run(db, `UPDATE licenses SET status = ?, updated_at = ? WHERE id = ? AND status = 'ACTIVE'`, [nextLicense, stamp, terminal.license_id]);
+    await audit(db, actorUserId, terminal.customer_id, 'TERMINAL', terminal.id, 'TERMINAL_DEACTIVATED', reason, { licenseId: terminal.license_id });
+  });
+  return getTerminalDetail(db, terminal.id);
+}
+
+async function reactivateTerminalRecord(db, terminalId, customerId, actorUserId, activationCode) {
+  return withTransaction(db, async () => {
+    const terminal = await get(db, `SELECT t.*, l.status AS license_status, l.valid_from, l.valid_until,
+        c.status AS customer_status
+      FROM terminals t JOIN licenses l ON l.id = t.license_id JOIN customers c ON c.id = t.customer_id
+      WHERE t.id = ? AND t.customer_id = ?`, [terminalId, customerId]);
+    if (!terminal) throw Object.assign(new Error('Terminal não encontrado.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
+    if (terminal.status !== 'INACTIVE') throw Object.assign(new Error('O terminal já está ativo.'), { statusCode: 409, code: 'TERMINAL_NOT_INACTIVE' });
+    if (terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('O cliente está suspenso e não pode reativar dispositivos.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
+    if (terminal.license_status !== 'AVAILABLE' || !isActiveDate(terminal)) throw Object.assign(new Error('A licença do terminal não está disponível.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+
+    const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id,
+        d.organization_id AS device_organization_id, d.terminal_id, d.status AS device_status
+      FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid
+      WHERE a.activation_code = ?`, [activationCode]);
+    if (!request) throw Object.assign(new Error('Código de ativação não encontrado.'), { statusCode: 404, code: 'ACTIVATION_NOT_FOUND' });
+    if (request.status !== 'PENDING') throw Object.assign(new Error('Este código já foi utilizado ou cancelado.'), { statusCode: 409, code: 'ACTIVATION_NOT_PENDING' });
+    if (Date.parse(request.expires_at) <= Date.now()) {
+      await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
+      throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
+    }
+    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+    if (request.device_organization_id && request.device_organization_id !== terminal.organization_id) throw Object.assign(new Error('Este dispositivo pertence a outra organização.'), { statusCode: 403, code: 'ORGANIZATION_MISMATCH' });
+    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O dispositivo já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
+
+    const stamp = nowIso();
+    await run(db, `UPDATE terminals SET status = 'ACTIVE', updated_at = ? WHERE id = ? AND status = 'INACTIVE'`, [stamp, terminal.id]);
+    await run(db, `UPDATE licenses SET status = 'ACTIVE', activated_at = COALESCE(activated_at, ?), updated_at = ? WHERE id = ? AND status = 'AVAILABLE'`, [stamp, stamp, terminal.license_id]);
+    await run(db, `UPDATE devices SET customer_id = ?, organization_id = ?, terminal_id = ?, status = 'AUTHORIZED', updated_at = ? WHERE id = ?`, [customerId, terminal.organization_id, terminal.id, stamp, request.device_id]);
+    await run(db, `UPDATE activation_requests SET status = 'ACTIVATED', activated_at = ? WHERE id = ?`, [stamp, request.id]);
+    await audit(db, actorUserId, customerId, 'DEVICE', request.device_id, 'DEVICE_REACTIVATED', 'TERMINAL_REACTIVATION', {
+      terminalId: terminal.id, licenseId: terminal.license_id, deviceUuid: request.device_uuid
+    });
+    await audit(db, actorUserId, customerId, 'TERMINAL', terminal.id, 'TERMINAL_REACTIVATED', 'TERMINAL_REACTIVATION', {
+      licenseId: terminal.license_id, deviceUuid: request.device_uuid
+    });
+    return { terminalId: terminal.id, licenseId: terminal.license_id, deviceUuid: request.device_uuid };
+  });
+}
+
+async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, activationCode) {
+  return withTransaction(db, async () => {
+    const terminal = await get(db, `SELECT t.*, l.status AS license_status, l.valid_until, c.status AS customer_status
+      FROM terminals t JOIN licenses l ON l.id = t.license_id JOIN customers c ON c.id = t.customer_id
+      WHERE t.id = ? AND t.customer_id = ?`, [terminalId, customerId]);
+    if (!terminal) throw Object.assign(new Error('Terminal não encontrado.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
+    if (terminal.status !== 'ACTIVE' || terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('O terminal ou cliente não está ativo.'), { statusCode: 409, code: 'TERMINAL_UNAVAILABLE' });
+    if (terminal.license_status !== 'ACTIVE' || (terminal.valid_until && Date.parse(terminal.valid_until) <= Date.now())) throw Object.assign(new Error('A licença do terminal não está ativa.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+
+    const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id, d.terminal_id, d.status AS device_status
+      FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid WHERE a.activation_code = ?`, [activationCode]);
+    if (!request) throw Object.assign(new Error('Código de ativação não encontrado.'), { statusCode: 404, code: 'ACTIVATION_NOT_FOUND' });
+    if (request.status !== 'PENDING') throw Object.assign(new Error('Este código já foi utilizado ou cancelado.'), { statusCode: 409, code: 'ACTIVATION_NOT_PENDING' });
+    if (Date.parse(request.expires_at) <= Date.now()) {
+      await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
+      throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
+    }
+    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O dispositivo já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
+
+    const stamp = nowIso();
+    await run(db, `UPDATE devices SET status = 'REVOKED', terminal_id = NULL, updated_at = ? WHERE terminal_id = ?`, [stamp, terminal.id]);
+    await run(db, `UPDATE devices SET customer_id = ?, terminal_id = ?, status = 'AUTHORIZED', updated_at = ? WHERE id = ?`, [customerId, terminal.id, stamp, request.device_id]);
+    await run(db, `UPDATE activation_requests SET status = 'ACTIVATED', activated_at = ? WHERE id = ?`, [stamp, request.id]);
+    await audit(db, actorUserId, customerId, 'DEVICE', request.device_id, 'DEVICE_REPLACED', 'SUBSTITUTION', {
+      terminalId: terminal.id, licenseId: terminal.license_id, deviceUuid: request.device_uuid
+    });
+    return { terminalId: terminal.id, licenseId: terminal.license_id, deviceUuid: request.device_uuid };
+  });
+}
+
+async function createApp(options = {}) {
+  const db = await openDatabase(options.dbPath || process.env.DATABASE_PATH || './data/techplay.db');
+  if (options.seed) await seedDatabase(db);
+  const tecredes = createTecRedesClient({
+    baseUrl: options.tecredesBaseUrl,
+    driveOwner: options.tecredesDriveOwner,
+    fetchImpl: options.tecredesFetch
+  });
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '100kb' }));
+  app.use(session({
+    secret: options.sessionSecret || process.env.TECHPLAY_SESSION_SECRET || 'techplay-local-only',
+    resave: false, saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 8 * 60 * 60 * 1000 }
+  }));
+  app.use(bindTabSession);
+  app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+  app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+  app.locals.db = db;
+  let buildCreationLock = Promise.resolve();
+  async function serializeBuildCreation(callback) {
+    const previous = buildCreationLock;
+    let release;
+    buildCreationLock = new Promise(resolve => { release = resolve; });
+    await previous;
+    try { return await callback(); } finally { release(); }
+  }
+
+  app.get('/player-simulator', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'player-simulator.html')));
+  app.get('/health', (req, res) => ok(res, { app: 'Tech Play', status: 'ok', database: 'local-sqlite', timestamp: nowIso() }));
+  app.get('/api/public/branding', async (req, res) => {
+    const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    return ok(res, { branding: publicStudioBranding(branding) });
+  });
+  app.get('/api/public/branding/assets/:kind', async (req, res) => {
+    const kind = clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    const resolved = studioBrandingActivePath(branding, kind);
+    if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try {
+      const stat = await fs.promises.stat(resolved);
+      if (!stat.isFile()) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.type(path.extname(resolved).slice(1));
+      return res.send(await fs.promises.readFile(resolved));
+    } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);
+      if (!user || user.status !== 'ACTIVE' || !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
+        return fail(res, 401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.');
+      }
+      const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
+      const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+      if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return suspendedOrganizationResponse(res);
+      const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
+      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+      return ok(res, { user: req.session.user });
+    } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
+  });
+  app.post('/api/auth/logout', (req, res) => clearTabSession(req, () => ok(res)));
+  app.get('/api/auth/me', async (req, res) => {
+    if (!req.session.user) return ok(res, { user: null });
+    const user = await get(db, 'SELECT * FROM users WHERE id = ?', [req.session.user.id]);
+    if (!user || user.status !== 'ACTIVE') return clearTabSession(req, () => ok(res, { user: null }));
+    const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
+    const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+    if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return clearTabSession(req, () => suspendedOrganizationResponse(res));
+    const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
+    req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    return ok(res, { user: req.session.user });
+  });
+
+  app.get('/api/admin/summary', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const row = await get(db, `SELECT
+      (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers,
+      (SELECT COUNT(*) FROM customers WHERE status = 'SUSPENDED') AS suspended_customers,
+      (SELECT COUNT(*) FROM licenses) AS total_licenses,
+      (SELECT COUNT(*) FROM licenses WHERE status = 'ACTIVE') AS used_licenses,
+      (SELECT COUNT(*) FROM licenses WHERE status = 'AVAILABLE') AS available_licenses,
+      (SELECT COUNT(*) FROM terminals WHERE status = 'ACTIVE') AS active_terminals,
+      (SELECT COUNT(*) FROM terminals WHERE status = 'SUSPENDED') AS suspended_terminals,
+      (SELECT COUNT(*) FROM activation_requests WHERE status = 'PENDING' AND expires_at > ?) AS pending_activations,
+      (SELECT COUNT(*) FROM devices WHERE status = 'AUTHORIZED' AND last_seen_at IS NOT NULL AND last_seen_at > ?) AS online_devices,
+      (SELECT COUNT(*) FROM devices WHERE status = 'AUTHORIZED' AND (last_seen_at IS NULL OR last_seen_at <= ?)) AS offline_devices`, [nowIso(), new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString()]);
+    const playlistCount = await get(db, 'SELECT COUNT(*) AS count FROM playlists');
+    return ok(res, { summary: { ...row, total_playlists: Number(playlistCount?.count || 0), total_terminals: Number(row.active_terminals || 0) + Number(row.suspended_terminals || 0) } });
+  });
+
+  function playlistViewer(req, res, next) {
+    if (req.session.user?.role === 'SUPER_ADMIN') return next();
+    return requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER')(req, res, () => requirePermission('playlists.view')(req, res, next));
+  }
+  function playlistManager(req, res, next) {
+    if (req.session.user?.role === 'SUPER_ADMIN') return next();
+    return requireOrganizationRole('ADMIN', 'EDITOR')(req, res, () => requirePermission('playlists.manage')(req, res, next));
+  }
+  async function organizationExists(orgId) { return get(db, 'SELECT * FROM organizations WHERE id=? AND status != \'CANCELLED\'', [orgId]); }
+  async function playlistRows(orgId) {
+    const params = orgId ? [orgId] : [];
+    const where = orgId ? 'WHERE p.organization_id=?' : '';
+    const rows = await all(db, `SELECT p.*,o.name AS organization_name,
+      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id=p.id) AS item_count,
+      (SELECT COALESCE(SUM(CASE WHEN pi.duration_seconds > 0 THEN pi.duration_seconds ELSE COALESCE(ma.duration, 0) END), 0)
+       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=p.id) AS duration_seconds,
+      (SELECT COUNT(*) FROM terminal_playlist_assignments tpa WHERE tpa.playlist_id=p.id AND tpa.active=1) AS terminal_count
+      FROM playlists p JOIN organizations o ON o.id=p.organization_id ${where} ORDER BY p.updated_at DESC, p.name COLLATE NOCASE`, params);
+    if (!rows.length) return rows;
+    const placeholders = rows.map(() => '?').join(',');
+    const previews = await all(db, `SELECT pi.playlist_id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height
+      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      WHERE pi.playlist_id IN (${placeholders}) ORDER BY pi.playlist_id,pi.sort_order,pi.created_at`, rows.map((row) => row.id));
+    const byPlaylist = new Map();
+    previews.forEach((item) => {
+      if (!byPlaylist.has(item.playlist_id)) byPlaylist.set(item.playlist_id, []);
+      const items = byPlaylist.get(item.playlist_id);
+      if (items.length < 8) items.push(item);
+    });
+    rows.forEach((row) => { row.preview_items = byPlaylist.get(row.id) || []; });
+    return rows;
+  }
+  async function playlistDetail(orgId, playlistId) {
+    const playlist = await get(db, `SELECT p.*,
+      (SELECT COUNT(*) FROM terminal_playlist_assignments tpa WHERE tpa.playlist_id=p.id AND tpa.active=1) AS terminal_count
+      FROM playlists p WHERE p.id=? AND p.organization_id=?`, [playlistId, orgId]);
+    if (!playlist) return null;
+    playlist.items = await all(db, `SELECT pi.*, ma.media_type, ma.original_filename, ma.mime_type, ma.size_bytes, ma.sha256, ma.width, ma.height, ma.duration AS natural_duration
+      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
+    playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
+      pmr.created_at, pmr.updated_at, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status
+      FROM playlist_techplay_module_resources pmr
+      JOIN techplay_module_resources r ON r.id=pmr.resource_id
+      WHERE pmr.playlist_id=? AND pmr.organization_id=?
+      ORDER BY pmr.sort_order, pmr.created_at`, [playlistId, orgId]);
+    return playlist;
+  }
+  async function mediaRows(orgId, folderId = null, includeFolders = false) {
+    const params = [];
+    const clauses = [];
+    if (orgId) { clauses.push('ma.organization_id=?'); params.push(orgId); }
+    if (folderId) { clauses.push('ma.folder_id=?'); params.push(folderId); }
+    else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
+    const assets = await all(db, `SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
+      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
+      FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
+      ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
+    for (const asset of assets) {
+      if (asset.media_type !== 'VIDEO' || (asset.width && asset.height)) continue;
+      const file = mediaStoragePath(asset.storage_key);
+      if (!file || !fs.existsSync(file)) continue;
+      const metadata = await readVideoMetadata(file);
+      if (!metadata.width || !metadata.height) continue;
+      asset.width = metadata.width;
+      asset.height = metadata.height;
+      if (metadata.duration) asset.duration = metadata.duration;
+      await run(db, 'UPDATE media_assets SET width=?,height=?,duration=?,updated_at=? WHERE id=?', [asset.width, asset.height, asset.duration || null, nowIso(), asset.id]);
+    }
+    return assets;
+  }
+  function driveFileMediaType(file) {
+    return mediaTypeForMime(String(file?.mimeType || file?.mime_type || '').toLowerCase());
+  }
+  function driveFileVersion(file) {
+    return file?.modifiedTime || file?.modified_time || file?.md5Checksum || file?.md5_checksum || file?.size || file?.size_bytes || '';
+  }
+  function driveFilePublic(source, file, prefix = '/api/org/google-drive/media') {
+    const mimeType = String(file?.mimeType || file?.mime_type || '').toLowerCase();
+    const mediaType = driveFileMediaType(file);
+    if (!source?.id || !file?.fileId || !mediaType || !['image/png', 'image/jpeg', 'image/webp', 'video/mp4'].includes(mimeType)) return null;
+    const fileBaseUrl = `${prefix}/${encodeURIComponent(source.id)}/${encodeURIComponent(file.fileId)}`;
+    const version = driveFileVersion(file);
+    const versionQuery = version ? `?v=${encodeURIComponent(String(version))}` : '';
+    const fileUrl = `${fileBaseUrl}${versionQuery}`;
+    const addedAt = file.createdTime || file.created_time || null;
+    const verifiedAt = file.syncedAt || file.synced_at || source?.lastSyncAt || source?.last_sync_at || null;
+    return {
+      id: String(file.fileId),
+      source_id: String(source.id),
+      original_filename: clean(file.name || file.fileId, 240),
+      media_type: mediaType,
+      mime_type: mimeType,
+      size_bytes: Number.isFinite(Number(file.size)) ? Number(file.size) : 0,
+      width: Number.isFinite(Number(file.width)) ? Number(file.width) : null,
+      height: Number.isFinite(Number(file.height)) ? Number(file.height) : null,
+      duration: Number.isFinite(Number(file.duration)) ? Number(file.duration) : null,
+      created_at: addedAt,
+      added_at: addedAt,
+      updated_at: file.modifiedTime || file.modified_time || file.syncedAt || null,
+      verified_at: verifiedAt,
+      url: fileUrl,
+      thumbnail_url: mediaType === 'IMAGE' ? `${fileBaseUrl}/thumbnail?width=320${version ? `&v=${encodeURIComponent(String(version))}` : ''}` : null
+    };
+  }
+  function driveSourcePublic(source, prefix = '/api/org/google-drive/media', options = {}) {
+    const folderId = clean(source.folderId || source.folder_id, 240);
+    const folderUrl = clean(source.folderUrl || source.folder_url, 600)
+      || (folderId ? `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}` : null);
+    return {
+      id: String(source.id),
+      name: clean(source.name || 'Pasta pública', 140),
+      access_mode: source.accessMode || 'public',
+      folder_url: folderUrl,
+      public_url: source.publicToken ? tecredes.publicFeedUrl(source.publicToken) : null,
+      file_count: Number(source.fileCount || source.files?.length || 0),
+      order_mode: source.orderMode === 'random' ? 'random' : 'sequential',
+      status: clean(source.status || 'idle', 40),
+      snapshot_at: source.snapshotAt || null,
+      last_sync_at: source.lastSyncAt || null,
+      last_sync_error: clean(source.lastSyncError || '', 300) || null,
+      last_sync_stats: source.lastSyncStats || null,
+      playlist_attached: Boolean(options.playlistAttached),
+      playlist_playback_mode: options.playlistPlaybackMode ? normalizeDrivePlaylistPlaybackMode(options.playlistPlaybackMode) : null,
+      files: (source.files || []).map((file) => driveFilePublic(source, file, prefix)).filter(Boolean)
+    };
+  }
+  async function drivePlaylistModes(orgId, playlistId) {
+    if (!playlistId) return new Map();
+    const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
+    if (!playlist) return new Map();
+    const rows = await all(db, 'SELECT source_id,playback_mode FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+    return new Map(rows.map((row) => [String(row.source_id), normalizeDrivePlaylistPlaybackMode(row.playback_mode)]));
+  }
+  async function loadTecRedesDriveSources() {
+    const data = await tecredes.listPublicSources();
+    return Array.isArray(data.sources) ? data.sources : [];
+  }
+  async function findTecRedesDriveFile(sourceId, fileId) {
+    const sources = await loadTecRedesDriveSources();
+    const source = sources.find((entry) => String(entry.id) === String(sourceId));
+    const file = source?.files?.find((entry) => String(entry.fileId) === String(fileId));
+    if (!source || !file) throw Object.assign(new Error('Arquivo do Google Drive não encontrado no servidor do Tec Redes.'), { statusCode: 404, code: 'GOOGLE_DRIVE_FILE_NOT_FOUND' });
+    const publicFile = driveFilePublic(source, file);
+    if (!publicFile) throw Object.assign(new Error('O arquivo do Google Drive não é um formato compatível.'), { statusCode: 400, code: 'GOOGLE_DRIVE_FILE_UNSUPPORTED' });
+    return { source, file, publicFile };
+  }
+  async function importTecRedesDriveFile(orgId, source, file, actorUserId = null, customerId = null) {
+    const publicFile = driveFilePublic(source, file);
+    if (!publicFile) throw Object.assign(new Error('O arquivo do Google Drive não é um formato compatível.'), { statusCode: 400, code: 'GOOGLE_DRIVE_FILE_UNSUPPORTED' });
+    const remoteSourceId = String(source.id), remoteFileId = String(file.fileId);
+    const digest = crypto.createHash('sha256').update(`${remoteSourceId}:${remoteFileId}:${publicFile.updated_at || ''}:${publicFile.size_bytes}`).digest('hex');
+    const current = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND source_type=? AND remote_source_id=? AND remote_file_id=?', [orgId, 'GOOGLE_DRIVE', remoteSourceId, remoteFileId]);
+    const stamp = nowIso();
+    if (current) {
+      await run(db, `UPDATE media_assets SET original_filename=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,remote_public_token=?,updated_at=? WHERE id=? AND organization_id=?`, [publicFile.original_filename, publicFile.mime_type, publicFile.size_bytes, digest, publicFile.width, publicFile.height, publicFile.duration, source.publicToken, stamp, current.id, orgId]);
+      return get(db, 'SELECT * FROM media_assets WHERE id=?', [current.id]);
+    }
+    const assetId = id();
+    const storageKey = `remote/${orgId}/${digest}`;
+    await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,created_at,updated_at) VALUES(?,?,NULL,'GOOGLE_DRIVE',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [assetId, orgId, publicFile.media_type, publicFile.original_filename, storageKey, publicFile.mime_type, publicFile.size_bytes, digest, publicFile.width, publicFile.height, publicFile.duration, remoteSourceId, remoteFileId, source.publicToken, stamp, stamp]);
+    if (actorUserId) await audit(db, actorUserId, customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_IMPORTED', null, { organizationId: orgId, sourceType: 'GOOGLE_DRIVE', sourceId: remoteSourceId, fileId: remoteFileId });
+    return get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]);
+  }
+  async function attachTecRedesDriveSourceToPlaylist(orgId, source, playlistId, playbackMode = 'ALL', actorUserId = null, customerId = null) {
+    const playlist = await get(db, 'SELECT id,name FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
+    if (!playlist) throw Object.assign(new Error('Playlist não encontrada.'), { statusCode: 404, code: 'PLAYLIST_NOT_FOUND' });
+    const sourceId = String(source.id);
+    playbackMode = normalizeDrivePlaylistPlaybackMode(playbackMode);
+    const supportedFiles = (source.files || []).map((file) => ({ file, publicFile: driveFilePublic(source, file) })).filter((entry) => entry.publicFile);
+    const stamp = nowIso();
+    let added = 0;
+    let linked = false;
+    await withTransaction(db, async () => {
+      const existingLink = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+      if (!existingLink) {
+        await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, playbackMode, stamp, stamp]);
+        linked = true;
+      } else {
+        await run(db, 'UPDATE playlist_google_drive_sources SET playback_mode=?,updated_at=? WHERE id=?', [playbackMode, stamp, existingLink.id]);
+      }
+      let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1) + 1;
+      for (const entry of supportedFiles) {
+        const asset = await importTecRedesDriveFile(orgId, source, entry.file, actorUserId, customerId);
+        if (await get(db, 'SELECT id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id])) continue;
+        const duration = asset.media_type === 'IMAGE' ? 10 : -1;
+        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, asset.id, nextOrder, duration, stamp, stamp]);
+        nextOrder += 1;
+        added += 1;
+      }
+      if (linked || added) await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      if (linked || added) await audit(db, actorUserId, customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_ATTACHED', null, { organizationId: orgId, sourceId, itemCount: added });
+    });
+    return { playlist, added, linked, sourceId, playbackMode };
+  }
+  async function reconcileTecRedesDriveSourcePlaylists(orgId, source, actorUserId = null, customerId = null) {
+    const sourceId = String(source.id);
+    const links = await all(db, `SELECT pgds.playlist_id
+      FROM playlist_google_drive_sources pgds JOIN playlists p ON p.id=pgds.playlist_id
+      WHERE pgds.organization_id=? AND pgds.source_id=? AND p.status='ACTIVE'`, [orgId, sourceId]);
+    if (!links.length) return { playlists: 0, added: 0, removed: 0 };
+    const supportedFiles = (source.files || []).map((file) => ({ file, publicFile: driveFilePublic(source, file) })).filter((entry) => entry.publicFile);
+    const remoteFileIds = new Set(supportedFiles.map((entry) => String(entry.file.fileId)));
+    const assetsByRemoteFile = new Map();
+    let totalAdded = 0;
+    let totalRemoved = 0;
+    await withTransaction(db, async () => {
+      for (const entry of supportedFiles) {
+        const asset = await importTecRedesDriveFile(orgId, source, entry.file, actorUserId, customerId);
+        assetsByRemoteFile.set(String(entry.file.fileId), asset);
+      }
+      for (const link of links) {
+        const currentItems = await all(db, `SELECT pi.id,pi.media_asset_id,pi.sort_order,ma.remote_file_id
+          FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+          WHERE pi.playlist_id=? AND ma.organization_id=? AND ma.source_type='GOOGLE_DRIVE' AND ma.remote_source_id=?`, [link.playlist_id, orgId, sourceId]);
+        const currentByRemoteFile = new Map(currentItems.map((item) => [String(item.remote_file_id), item]));
+        let added = 0;
+        let removed = 0;
+        let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [link.playlist_id]))?.value ?? -1) + 1;
+        for (const entry of supportedFiles) {
+          const remoteFileId = String(entry.file.fileId);
+          if (currentByRemoteFile.has(remoteFileId)) continue;
+          const asset = assetsByRemoteFile.get(remoteFileId);
+          if (!asset) continue;
+          await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), link.playlist_id, asset.id, nextOrder, asset.media_type === 'IMAGE' ? 10 : -1, nowIso(), nowIso()]);
+          nextOrder += 1;
+          added += 1;
+        }
+        for (const item of currentItems) {
+          if (remoteFileIds.has(String(item.remote_file_id))) continue;
+          await run(db, 'DELETE FROM playlist_items WHERE id=? AND playlist_id=?', [item.id, link.playlist_id]);
+          removed += 1;
+        }
+        if (added || removed) {
+          totalAdded += added;
+          totalRemoved += removed;
+          const stamp = nowIso();
+          await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, link.playlist_id, orgId]);
+          await audit(db, actorUserId, customerId, 'PLAYLIST', link.playlist_id, 'GOOGLE_DRIVE_SOURCE_SYNCED', null, { organizationId: orgId, sourceId, added, removed });
+        }
+      }
+    });
+    return { playlists: links.length, added: totalAdded, removed: totalRemoved };
+  }
+  const driveThumbnailCache = new Map();
+  const driveThumbnailPending = new Map();
+  async function proxyTecRedesDriveThumbnail(req, res, publicToken, fileId) {
+    const requestedWidth = Number.parseInt(req.query.width, 10);
+    const width = Number.isFinite(requestedWidth) ? Math.max(96, Math.min(640, requestedWidth)) : 320;
+    const version = String(req.query.v || '').slice(0, 240);
+    const cacheKey = `${publicToken}:${fileId}:${width}:${version}`;
+    const cached = driveThumbnailCache.get(cacheKey);
+    if (cached) {
+      res.status(200).set({ 'Content-Type': 'image/webp', 'Content-Length': String(cached.length), 'Cache-Control': 'private, max-age=900' });
+      return res.send(cached);
+    }
+    let thumbnailPromise = driveThumbnailPending.get(cacheKey);
+    if (!thumbnailPromise) {
+      thumbnailPromise = (async () => {
+        const remote = await tecredes.fetchPublicMedia(publicToken, fileId);
+        if (!remote.ok) {
+          const error = new Error(remote.status === 404 ? 'Mídia não encontrada no Google Drive.' : 'Não foi possível carregar a miniatura do Google Drive.');
+          error.statusCode = remote.status === 404 ? 404 : 502;
+          error.code = remote.status === 404 ? 'MEDIA_NOT_FOUND' : 'GOOGLE_DRIVE_MEDIA_UNAVAILABLE';
+          throw error;
+        }
+        const input = Buffer.from(await remote.arrayBuffer());
+        return sharp(input).rotate().resize({ width, height: Math.round(width * 0.75), fit: 'cover', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+      })().finally(() => driveThumbnailPending.delete(cacheKey));
+      driveThumbnailPending.set(cacheKey, thumbnailPromise);
+    }
+    const thumbnail = await thumbnailPromise;
+    driveThumbnailCache.set(cacheKey, thumbnail);
+    if (driveThumbnailCache.size > 128) driveThumbnailCache.delete(driveThumbnailCache.keys().next().value);
+    res.status(200).set({ 'Content-Type': 'image/webp', 'Content-Length': String(thumbnail.length), 'Cache-Control': 'private, max-age=900, stale-while-revalidate=3600' });
+    return res.send(thumbnail);
+  }
+  async function proxyTecRedesDriveMedia(req, res, publicToken, fileId) {
+    const headers = {};
+    if (req.headers.range) headers.Range = req.headers.range;
+    const remote = await tecredes.fetchPublicMedia(publicToken, fileId, headers);
+    if (!remote.ok) return fail(res, remote.status === 404 ? 404 : 502, remote.status === 404 ? 'MEDIA_NOT_FOUND' : 'GOOGLE_DRIVE_MEDIA_UNAVAILABLE', remote.status === 404 ? 'Mídia não encontrada no Google Drive.' : 'Não foi possível carregar a mídia do Google Drive.');
+    res.status(remote.status).set('Cache-Control', 'private, max-age=600, stale-while-revalidate=3600');
+    for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+      const value = remote.headers.get(header);
+      if (value) res.set(header, value);
+    }
+    if (req.method === 'HEAD' || !remote.body) return res.end();
+    try {
+      await pipeline(Readable.fromWeb(remote.body), res);
+    } catch (error) {
+      // Uma aba pode cancelar uma prévia ou o Tec Redes pode atingir o timeout.
+      // O erro deve encerrar somente esta resposta, nunca derrubar o servidor.
+      if (!['AbortError', 'TimeoutError'].includes(error?.name) && !['ECONNRESET', 'ERR_STREAM_PREMATURE_CLOSE'].includes(error?.code)) {
+        console.warn('[TechPlay][Drive media]', error?.message || error);
+      }
+      if (!res.destroyed) res.destroy();
+    }
+    return undefined;
+  }
+  async function mediaFolders(orgId) {
+    const params = [];
+    const where = orgId ? 'WHERE mf.organization_id=?' : '';
+    if (orgId) params.push(orgId);
+    return all(db, `SELECT mf.*, o.name AS organization_name,
+      (SELECT COUNT(*) FROM media_assets ma WHERE ma.folder_id=mf.id) AS asset_count
+      FROM media_folders mf JOIN organizations o ON o.id=mf.organization_id ${where} ORDER BY mf.name COLLATE NOCASE`, params);
+  }
+  function mediaPublic(asset, prefix = '/api/org/media') {
+    if (!asset) return null;
+    const { remote_public_token: _remoteToken, remote_source_id: _remoteSourceId, remote_file_id: _remoteFileId, ...safeAsset } = asset;
+    return { ...safeAsset, url: `${prefix}/${encodeURIComponent(asset.id)}/file`, storage_key: undefined };
+  }
+  function normalizePlaybackMode(value, fallback = 'LOOP') { return String(value || fallback).toUpperCase() === 'RANDOM' ? 'RANDOM' : 'LOOP'; }
+  function normalizePlaylistDuration(mediaType, requestedDuration, fallback) {
+    const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? fallback : Number(requestedDuration);
+    const valid = mediaType === 'VIDEO'
+      ? duration === -1 || (Number.isFinite(duration) && duration > 0 && duration <= 86400)
+      : Number.isFinite(duration) && duration > 0 && duration <= 86400;
+    if (!valid) throw Object.assign(new Error('Duração inválida.'), { statusCode: 400, code: 'INVALID_DURATION' });
+    return duration;
+  }
+  async function assertPlaylistItems(orgId, items) {
+    const normalized = Array.isArray(items) ? items : [];
+    const ids = normalized.map((item) => clean(item.mediaAssetId || item.media_asset_id, 100)).filter(Boolean);
+    if (ids.length !== normalized.length) throw Object.assign(new Error('Cada item precisa de um media asset válido.'), { statusCode: 400, code: 'MEDIA_REQUIRED' });
+    let assets = [];
+    if (ids.length) {
+      const uniqueIds = [...new Set(ids)];
+      assets = await all(db, `SELECT id, media_type, duration FROM media_assets WHERE organization_id=? AND id IN (${uniqueIds.map(() => '?').join(',')})`, [orgId, ...uniqueIds]);
+      if (assets.length !== uniqueIds.length) throw Object.assign(new Error('Mídia fora do escopo da organização.'), { statusCode: 403, code: 'MEDIA_SCOPE_FORBIDDEN' });
+    }
+    const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
+    return normalized.map((item, index) => {
+      const asset = assetsById.get(ids[index]);
+      const requestedDuration = item.durationSeconds ?? item.duration_seconds;
+      const duration = normalizePlaylistDuration(asset?.media_type, requestedDuration, asset?.media_type === 'VIDEO' ? -1 : 10);
+      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration };
+    });
+  }
+  async function createPlaylistForOrganization(req, res, orgId) {
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const name = clean(req.body.name, 160); if (!name) return fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
+    const stamp = nowIso(); const playlistId = id(); const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode);
+    try {
+      const items = await assertPlaylistItems(orgId, req.body.items);
+      await withTransaction(db, async () => {
+        await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, clean(req.body.description, 500) || null, playbackMode, req.session.user.id, stamp, stamp]);
+        for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, stamp, stamp]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CREATED', null, { organizationId: orgId, itemCount: items.length });
+      });
+      return ok(res, { playlist: await playlistDetail(orgId, playlistId) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'PLAYLIST_CREATE_FAILED', error.message || 'Não foi possível criar a playlist.'); }
+  }
+  async function updatePlaylistForOrganization(req, res, orgId, playlistId) {
+    const current = await playlistDetail(orgId, playlistId); if (!current) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const name = clean(req.body.name ?? current.name, 160); if (!name) return fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
+    try {
+      const items = await assertPlaylistItems(orgId, req.body.items ?? current.items);
+      const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, current.playback_mode);
+      const stamp = nowIso();
+      await withTransaction(db, async () => {
+        await run(db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, clean(req.body.description ?? current.description, 500) || null, playbackMode, stamp, playlistId, orgId]);
+        if (req.body.items !== undefined) {
+          await run(db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
+          for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, stamp, stamp]);
+          await run(db, `DELETE FROM playlist_google_drive_sources
+            WHERE playlist_id=? AND organization_id=?
+            AND NOT EXISTS (
+              SELECT 1 FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+              WHERE pi.playlist_id=playlist_google_drive_sources.playlist_id
+                AND ma.organization_id=playlist_google_drive_sources.organization_id
+                AND ma.source_type='GOOGLE_DRIVE'
+                AND ma.remote_source_id=playlist_google_drive_sources.source_id
+            )`, [playlistId, orgId]);
+        }
+        await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_UPDATED', null, { organizationId: orgId, itemCount: items.length });
+      });
+      return ok(res, { playlist: await playlistDetail(orgId, playlistId) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'PLAYLIST_UPDATE_FAILED', error.message || 'Não foi possível atualizar a playlist.'); }
+  }
+  async function duplicatePlaylistForOrganization(req, res, orgId, playlistId) {
+    const source = await playlistDetail(orgId, playlistId); if (!source) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const newId = id(); const stamp = nowIso(); const name = clean(req.body.name, 160) || `${source.name} (cópia)`; const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, source.playback_mode);
+    await withTransaction(db, async () => {
+      await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [newId, orgId, name, source.description || null, playbackMode, req.session.user.id, stamp, stamp]);
+      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, item.sort_order, item.duration_seconds, stamp, stamp]);
+      const driveSources = await all(db, 'SELECT source_id,playback_mode FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
+      for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', newId, 'PLAYLIST_CREATED', null, { organizationId: orgId, duplicatedFrom: source.id });
+    });
+    return ok(res, { playlist: await playlistDetail(orgId, newId) });
+  }
+  async function deletePlaylistForOrganization(req, res, orgId, playlistId) {
+    const playlist = await playlistDetail(orgId, playlistId); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+      await run(db, 'DELETE FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_DELETED', null, { organizationId: orgId });
+    });
+    return ok(res, { deleted: true, playlistId });
+  }
+  async function saveMediaUploads(req, res, orgId, mediaPrefix = '/api/org/media') {
+    const files = req.files || []; if (!files.length) return fail(res, 400, 'MEDIA_REQUIRED', 'Selecione ao menos um arquivo.');
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const folderId = clean(req.body.folderId, 100) || null;
+    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da organização.');
+    const saved = []; const written = [];
+    try {
+      await fs.promises.mkdir(path.join(MEDIA_ROOT, orgId), { recursive: true });
+      for (const file of files) {
+        const mediaType = mediaTypeForMime(file.mimetype); const extension = mediaExtension(file.mimetype);
+        if (!mediaType || !extension) throw Object.assign(new Error('Formato não suportado. Use PNG, JPG, WEBP ou MP4.'), { statusCode: 400, code: 'INVALID_MEDIA_TYPE' });
+        let metadata = {};
+        if (mediaType === 'IMAGE') metadata = await sharp(file.buffer).metadata();
+        if (mediaType === 'VIDEO') {
+          metadata = await readVideoMetadata(file.buffer);
+          if (metadata.width && metadata.height && !isWithinFullHd(metadata.width, metadata.height)) {
+            throw Object.assign(new Error('O vídeo precisa estar em Full HD ou menor.'), { statusCode: 400, code: 'VIDEO_RESOLUTION_UNSUPPORTED' });
+          }
+        }
+        const digest = crypto.createHash('sha256').update(file.buffer).digest('hex');
+        const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=?', [orgId, digest, mediaType]);
+        if (existing) { saved.push(existing); continue; }
+        const assetId = id(); const storageKey = `${orgId}/${assetId}${extension}`; const target = mediaStoragePath(storageKey); if (!target) throw new Error('Caminho de mídia inválido.');
+        await fs.promises.writeFile(target, file.buffer); written.push(target);
+        const stamp = nowIso();
+        await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES(?, ?, ?, 'UPLOAD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [assetId, orgId, folderId, mediaType, path.basename(clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, file.mimetype, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, stamp]);
+        const asset = await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]); saved.push(asset);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_UPLOADED', null, { organizationId: orgId, sha256: digest, mediaType });
+      }
+      return ok(res, { assets: saved.map((asset) => mediaPublic(asset, mediaPrefix)) });
+    } catch (error) { for (const file of written) await fs.promises.rm(file, { force: true }).catch(() => {}); return fail(res, error.statusCode || 500, error.code || 'MEDIA_UPLOAD_FAILED', error.message || 'Não foi possível salvar a mídia.'); }
+  }
+  async function createMediaFolder(req, res, orgId) {
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_MEDIA_FOLDER', 'Informe o nome da pasta.');
+    const parentId = clean(req.body.parentId, 100) || null;
+    if (parentId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [parentId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta pai fora do escopo da organização.');
+    const folderId = id(); const stamp = nowIso();
+    try {
+      await run(db, 'INSERT INTO media_folders(id,organization_id,parent_id,name,created_at,updated_at) VALUES(?,?,?,?,?,?)', [folderId, orgId, parentId, name, stamp, stamp]);
+    } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'MEDIA_FOLDER_EXISTS', 'Já existe uma pasta com esse nome neste local.'); throw error; }
+    await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_CREATED', null, { organizationId: orgId, name, parentId });
+    return ok(res, { folder: await get(db, 'SELECT * FROM media_folders WHERE id=?', [folderId]) });
+  }
+  async function updateMediaFolder(req, res, orgId, folderId) {
+    const folder = await get(db, 'SELECT * FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+    if (!folder) return fail(res, 404, 'MEDIA_FOLDER_NOT_FOUND', 'Pasta não encontrada.');
+    const name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_MEDIA_FOLDER', 'Informe o nome da pasta.');
+    try {
+      await run(db, 'UPDATE media_folders SET name=?,updated_at=? WHERE id=? AND organization_id=?', [name, nowIso(), folderId, orgId]);
+    } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'MEDIA_FOLDER_EXISTS', 'Já existe uma pasta com esse nome neste local.'); throw error; }
+    await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_UPDATED', folder.name, { organizationId: orgId, name, parentId: folder.parent_id });
+    return ok(res, { folder: await get(db, 'SELECT * FROM media_folders WHERE id=?', [folderId]) });
+  }
+  async function deleteMediaFolder(req, res, orgId, folderId) {
+    const folder = await get(db, 'SELECT * FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+    if (!folder) return fail(res, 404, 'MEDIA_FOLDER_NOT_FOUND', 'Pasta não encontrada.');
+    const assets = await get(db, 'SELECT COUNT(*) AS count FROM media_assets WHERE folder_id=? AND organization_id=?', [folderId, orgId]);
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE media_assets SET folder_id=NULL,updated_at=? WHERE folder_id=? AND organization_id=?', [nowIso(), folderId, orgId]);
+      await run(db, 'DELETE FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_DELETED', null, { organizationId: orgId, name: folder.name, releasedAssets: Number(assets?.count || 0) });
+    });
+    return ok(res, { deleted: true, folderId });
+  }
+  async function moveMediaAsset(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    const folderId = clean(req.body.folderId, 100) || null;
+    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da organização.');
+    await run(db, 'UPDATE media_assets SET folder_id=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, nowIso(), assetId, orgId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_MOVED', asset.folder_id, { organizationId: orgId, folderId });
+    return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+  }
+  async function deleteMediaAsset(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    const references = await all(db, 'SELECT DISTINCT playlist_id FROM playlist_items WHERE media_asset_id=?', [assetId]);
+    const confirmed = req.body?.confirm === true || String(req.body?.confirm || '').toLowerCase() === 'true';
+    if (references.length && !confirmed) return fail(res, 409, 'MEDIA_IN_USE', 'Este arquivo ainda está em uma playlist. Confirme a exclusão para removê-lo também das playlists.', { playlistCount: references.length });
+    const storagePath = mediaStoragePath(asset.storage_key);
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      if (references.length) {
+        await run(db, 'DELETE FROM playlist_items WHERE media_asset_id=?', [assetId]);
+        for (const reference of references) await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, reference.playlist_id, orgId]);
+      }
+      await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_DELETED', null, { organizationId: orgId, playlistCount: references.length });
+    });
+    if (storagePath) await fs.promises.rm(storagePath, { force: true }).catch(() => {});
+    return ok(res, { deleted: true, assetId });
+  }
+  async function importMediaAssetToOrganization(source, orgId, actor) {
+    const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=?', [orgId, source.sha256, source.media_type]);
+    if (existing) return existing;
+    const sourcePath = mediaStoragePath(source.storage_key);
+    if (!sourcePath || !fs.existsSync(sourcePath)) throw Object.assign(new Error('Arquivo de origem não encontrado.'), { statusCode: 404, code: 'MEDIA_NOT_FOUND' });
+    const assetId = id();
+    const extension = path.extname(source.original_filename || source.storage_key).toLowerCase() || mediaExtension(source.mime_type);
+    const storageKey = `${orgId}/${assetId}${extension}`;
+    const targetPath = mediaStoragePath(storageKey);
+    if (!targetPath) throw Object.assign(new Error('Caminho de mídia inválido.'), { statusCode: 500, code: 'MEDIA_IMPORT_FAILED' });
+    await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
+    try {
+      await fs.promises.copyFile(sourcePath, targetPath);
+      const stamp = nowIso();
+      await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES(?, ?, NULL, 'UPLOAD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [assetId, orgId, source.media_type, source.original_filename, storageKey, source.mime_type, source.size_bytes, source.sha256, source.width || null, source.height || null, source.duration || null, stamp, stamp]);
+      await audit(db, actor?.id, actor?.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_IMPORTED', null, { organizationId: orgId, sourceOrganizationId: source.organization_id, sourceAssetId: source.id });
+      return get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]);
+    } catch (error) {
+      await fs.promises.rm(targetPath, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+  async function addMediaAssetToPlaylist(req, res, orgId, assetId) {
+    let asset = await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (asset.organization_id !== orgId) {
+      if (req.session.user?.role !== 'SUPER_ADMIN') return fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Mídia fora do escopo da organização.');
+      try { asset = await importMediaAssetToOrganization(asset, orgId, req.session.user); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'MEDIA_IMPORT_FAILED', error.message || 'Não foi possível importar a mídia.'); }
+    }
+    const playlistId = clean(req.body.playlistId, 100); const playlist = await get(db, 'SELECT id, name FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    if (await get(db, 'SELECT id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id])) return fail(res, 409, 'MEDIA_ALREADY_IN_PLAYLIST', 'Este arquivo já está nesta playlist.');
+    const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
+    let duration;
+    try { duration = normalizePlaylistDuration(asset.media_type, requestedDuration, asset.media_type === 'VIDEO' ? -1 : 10); } catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_DURATION', error.message || 'Duração inválida.'); }
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE playlist_items SET sort_order=sort_order+1,updated_at=? WHERE playlist_id=?', [stamp, playlistId]);
+      await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, asset.id, 0, duration, stamp, stamp]);
+      await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=?', [stamp, playlistId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'MEDIA_ASSET_ADDED_TO_PLAYLIST', null, { organizationId: orgId, mediaAssetId: asset.id, sourceMediaAssetId: asset.id === assetId ? null : assetId });
+    });
+    return ok(res, { playlist: await playlistDetail(orgId, playlistId), importedAssetId: asset.id });
+  }
+  async function recordPlayback(req, res) {
+    const deviceUuid = clean(req.body.deviceUuid, 100);
+    const active = await get(db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id,t.status AS terminal_status,
+      tpa.playlist_id,p.status AS playlist_status
+      FROM devices d JOIN terminals t ON t.id=d.terminal_id
+      JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+      JOIN playlists p ON p.id=tpa.playlist_id
+      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE' AND p.status='ACTIVE'`, [deviceUuid]);
+    if (!active) return fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
+    const playlistItemId = clean(req.body.playlistItemId || req.body.playlist_item_id, 100);
+    const mediaAssetId = clean(req.body.mediaAssetId || req.body.media_asset_id, 100);
+    const item = await get(db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
+      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
+    if (!item || item.media_asset_id !== mediaAssetId) return fail(res, 400, 'PLAYBACK_ITEM_INVALID', 'Conteúdo fora da playlist ativa.');
+    const playedAt = req.body.playedAt || req.body.played_at || nowIso(); const parsed = new Date(playedAt);
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) return fail(res, 400, 'INVALID_PLAYED_AT', 'Horário de reprodução inválido.');
+    const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
+    const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? null : Number(requestedDuration);
+    if (duration !== null && (!Number.isFinite(duration) || (duration !== -1 && duration < 0) || duration > 86400)) return fail(res, 400, 'INVALID_DURATION', 'Duração inválida.');
+    const clientEventId = clean(req.body.eventId || req.body.clientEventId || req.body.client_event_id, 180) || null;
+    if (clientEventId) { const existing = await get(db, 'SELECT * FROM playback_events WHERE client_event_id=?', [clientEventId]); if (existing) return ok(res, { event: existing, duplicate: true }); }
+    const eventId = id();
+    try {
+      await run(db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, parsed.toISOString(), duration, nowIso()]);
+    } catch (error) { if (String(error.message || '').includes('UNIQUE') && clientEventId) return ok(res, { event: await get(db, 'SELECT * FROM playback_events WHERE client_event_id=?', [clientEventId]), duplicate: true }); throw error; }
+    return ok(res, { event: await get(db, 'SELECT * FROM playback_events WHERE id=?', [eventId]) });
+  }
+  function reportBoundary(value, end = false) {
+    if (!value) return null;
+    const parsed = String(value).length === 10 ? new Date(`${value}T${end ? '23:59:59.999' : '00:00:00.000'}Z`) : new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  async function playbackReport(orgId, query = {}) {
+    const clauses = ['1=1']; const params = [];
+    if (orgId) { clauses.push('pe.organization_id=?'); params.push(orgId); }
+    const from = reportBoundary(query.from); const to = reportBoundary(query.to, true);
+    if (from) { clauses.push('pe.played_at>=?'); params.push(from); }
+    if (to) { clauses.push('pe.played_at<=?'); params.push(to); }
+    const assetId = clean(query.assetId || query.mediaAssetId, 100); if (assetId) { clauses.push('pe.media_asset_id=?'); params.push(assetId); }
+    const terminalId = clean(query.terminalId, 100); if (terminalId) { clauses.push('pe.terminal_id=?'); params.push(terminalId); }
+    const playlistId = clean(query.playlistId, 100); if (playlistId) { clauses.push('pe.playlist_id=?'); params.push(playlistId); }
+    const where = clauses.join(' AND '); const limit = Math.min(Math.max(Number(query.limit || 200), 1), 1000);
+    const summary = await get(db, `SELECT COUNT(*) AS total_plays,COUNT(DISTINCT pe.media_asset_id) AS unique_assets,COUNT(DISTINCT pe.terminal_id) AS unique_terminals,MIN(pe.played_at) AS first_played_at,MAX(pe.played_at) AS last_played_at FROM playback_events pe WHERE ${where}`, params);
+    const content = await all(db, `SELECT pe.media_asset_id,ma.original_filename,ma.media_type,COUNT(*) AS play_count,COUNT(DISTINCT pe.terminal_id) AS terminal_count,MIN(pe.played_at) AS first_played_at,MAX(pe.played_at) AS last_played_at
+      FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
+      GROUP BY pe.media_asset_id,ma.original_filename,ma.media_type ORDER BY play_count DESC,last_played_at DESC`, params);
+    const events = await all(db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,ma.original_filename,ma.media_type,pe.playlist_id,p.name AS playlist_name,pe.terminal_id,t.name AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
+      FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id JOIN playlists p ON p.id=pe.playlist_id JOIN terminals t ON t.id=pe.terminal_id
+      WHERE ${where} ORDER BY pe.played_at DESC LIMIT ?`, [...params, limit]);
+    return { summary: { ...summary, total_plays: Number(summary?.total_plays || 0), unique_assets: Number(summary?.unique_assets || 0), unique_terminals: Number(summary?.unique_terminals || 0) }, content, events, filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null } };
+  }
+  async function terminalAssignment(req, res, orgId, terminalId) {
+    const terminal = await get(db, 'SELECT t.*, c.id AS customer_id FROM terminals t JOIN customers c ON c.id=t.customer_id WHERE t.id=? AND t.organization_id=?', [terminalId, orgId]);
+    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    const playlistId = clean(req.body.playlistId, 100) || null;
+    if (playlistId) {
+      const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
+      if (!playlist) return fail(res, 403, 'PLAYLIST_SCOPE_FORBIDDEN', 'Playlist fora do escopo do terminal.');
+    }
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND organization_id=? AND active=1', [terminalId, orgId]);
+      if (playlistId) await run(db, 'INSERT INTO terminal_playlist_assignments(id,organization_id,terminal_id,playlist_id,assigned_at,assigned_by,active) VALUES(?,?,?,?,?,?,1)', [id(), orgId, terminalId, playlistId, stamp, req.session.user.id]);
+      await audit(db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
+    });
+    return ok(res, { assignment: playlistId ? await get(db, `SELECT tpa.*, p.name AS playlist_name FROM terminal_playlist_assignments tpa JOIN playlists p ON p.id=tpa.playlist_id WHERE tpa.terminal_id=? AND tpa.active=1`, [terminalId]) : null });
+  }
+  async function saveTerminalLocation(req, res, orgId, terminalId) {
+    const terminal = await get(db, 'SELECT * FROM terminals WHERE id=? AND organization_id=?', [terminalId, orgId]); if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    const label = clean(req.body.locationLabel ?? req.body.location_label, 180) || null;
+    const latitude = req.body.latitude === null || req.body.latitude === '' || req.body.latitude === undefined ? null : Number(req.body.latitude);
+    const longitude = req.body.longitude === null || req.body.longitude === '' || req.body.longitude === undefined ? null : Number(req.body.longitude);
+    if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(res, 400, 'INVALID_LOCATION', 'Latitude e longitude inválidas.');
+    const normalizedLatitude = latitude === null ? null : Number(latitude.toFixed(6));
+    const normalizedLongitude = longitude === null ? null : Number(longitude.toFixed(6));
+    const stamp = nowIso(); await run(db, 'UPDATE terminals SET location_label=?,latitude=?,longitude=?,location_updated_at=?,location_source=?,updated_at=? WHERE id=? AND organization_id=?', [label, normalizedLatitude, normalizedLongitude, normalizedLatitude === null ? null : stamp, normalizedLatitude === null ? null : 'MANUAL', stamp, terminalId, orgId]);
+    await audit(db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, 'TERMINAL_LOCATION_UPDATED', null, { organizationId: orgId, latitude: normalizedLatitude, longitude: normalizedLongitude, label });
+    return ok(res, { terminal: await get(db, 'SELECT * FROM terminals WHERE id=?', [terminalId]) });
+  }
+  function organizationPathMiddleware(parameter = 'orgId') { return (req, res, next) => requireManageableOrganization(db, parameter)(req, res, () => req.session.user?.role === 'SUPER_ADMIN' ? next() : requireOrganizationRole('ADMIN', 'EDITOR')(req, res, next)); }
+
+  async function newsData(orgId) {
+    const [rows, media, external] = await Promise.all([
+      all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.organization_id=? ORDER BY n.favorite DESC, n.updated_at DESC', [orgId]),
+      mediaRows(orgId, null, true),
+      Promise.all([
+        all(db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
+        all(db, 'SELECT s.*, f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'), s.name COLLATE NOCASE', [orgId])
+      ])
+    ]);
+    return {
+      templates: NEWS_TEMPLATES,
+      news: rows.map(publicNews),
+      assets: media.filter((asset) => !rows.some((row) => row.rendered_asset_id === asset.id)).map((asset) => mediaPublic(asset)),
+      externalFolders: external[0],
+      externalSources: external[1]
+    };
+  }
+  function newsHex(value, fallback) {
+    return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toUpperCase() : fallback;
+  }
+  function newsXml(value) {
+    return String(value || '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]);
+  }
+  function newsLines(value, maxChars = 44, maxLines = 3) {
+    const words = String(value || '').trim().split(/\s+/).filter(Boolean), lines = [];
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? current + ' ' + word : word;
+      if (current && candidate.length > maxChars && lines.length < maxLines - 1) { lines.push(current); current = word; } else current = candidate;
+    }
+    if (current) lines.push(current);
+    if (lines.length > maxLines) lines.splice(maxLines - 1, 1, lines[maxLines - 1] + '…');
+    return lines.slice(0, maxLines);
+  }
+  function newsFont(value) {
+    const fonts = ['Arial', 'Roboto', 'Georgia', 'Trebuchet MS', 'Verdana'], candidate = clean(value, 40);
+    return fonts.includes(candidate) ? candidate : 'Arial';
+  }
+  function validExternalUrl(value) {
+    try { const parsed = new URL(String(value || '').trim()); return ['http:', 'https:'].includes(parsed.protocol) ? parsed.toString() : null; } catch (_) { return null; }
+  }
+  function newsDecodeXml(value) {
+    return String(value || '')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+      .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  }
+  function newsStripHtml(value) {
+    return newsDecodeXml(value).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function newsXmlTag(block, tags) {
+    for (const tag of tags) {
+      const escapedTag = String(tag).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = String(block || '').match(new RegExp('<' + escapedTag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + escapedTag + '>', 'i'));
+      const value = newsStripHtml(match?.[1]);
+      if (value) return value;
+    }
+    return '';
+  }
+  function newsXmlAttribute(block, tagPattern, attribute = 'url') {
+    const escapedAttribute = String(attribute).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = String(block || '').match(new RegExp(`<${tagPattern}\\b[^>]*\\b${escapedAttribute}\\s*=\\s*["']([^"']+)["'][^>]*>`, 'i'));
+    return newsDecodeXml(match?.[1] || '').trim();
+  }
+  function firstNewsFeedEntry(xml) {
+    const match = String(xml || '').match(/<item\b[^>]*>[\s\S]*?<\/item>/i) || String(xml || '').match(/<entry\b[^>]*>[\s\S]*?<\/entry>/i);
+    return match?.[0] || '';
+  }
+  function newsFeedLink(block, sourceUrl) {
+    const links = String(block || '').match(/<link\b[^>]*>[\s\S]*?<\/link\s*>/gi) || [];
+    for (const linkTag of links) {
+      const href = newsXmlAttribute(linkTag, 'link', 'href') || newsStripHtml(linkTag.replace(/^<link\b[^>]*>/i, '').replace(/<\/link\s*>$/i, ''));
+      const rel = (linkTag.match(/\brel\s*=\s*["']([^"']+)["']/i)?.[1] || '').toLowerCase();
+      if (rel === 'enclosure') continue;
+      const resolved = validExternalUrl(href) || (() => { try { return new URL(href, sourceUrl).toString(); } catch (_) { return null; } })();
+      if (resolved) return resolved;
+    }
+    const selfClosingLinks = String(block || '').match(/<link\b[^>]*\/\s*>/gi) || [];
+    for (const linkTag of selfClosingLinks) {
+      const rel = (linkTag.match(/\brel\s*=\s*["']([^"']+)["']/i)?.[1] || '').toLowerCase();
+      if (rel === 'enclosure') continue;
+      const href = newsXmlAttribute(linkTag, 'link', 'href');
+      const resolved = validExternalUrl(href) || (() => { try { return new URL(href, sourceUrl).toString(); } catch (_) { return null; } })();
+      if (resolved) return resolved;
+    }
+    return validExternalUrl(sourceUrl);
+  }
+  function parseNewsFeed(xml, sourceUrl, fallbackTitle) {
+    const entry = firstNewsFeedEntry(xml);
+    if (!entry) return { title: clean(fallbackTitle, 240) || 'Notícia do canal', subtitle: null, imageUrl: null, articleUrl: validExternalUrl(sourceUrl) };
+    const title = clean(newsXmlTag(entry, ['title']) || fallbackTitle || 'Notícia do canal', 240);
+    const imageCandidates = [
+      newsXmlAttribute(entry, 'media:(?:content|thumbnail)'),
+      newsXmlAttribute(entry, 'enclosure'),
+      newsXmlTag(entry, ['image:url', 'media:content', 'media:thumbnail']),
+      (entry.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/i)?.[1] || '')
+    ];
+    let imageUrl = null;
+    for (const candidate of imageCandidates) {
+      const resolved = validExternalUrl(candidate) || (() => { try { return new URL(candidate, sourceUrl).toString(); } catch (_) { return null; } })();
+      if (resolved) { imageUrl = resolved; break; }
+    }
+    return { title, subtitle: null, imageUrl, articleUrl: newsFeedLink(entry, sourceUrl) };
+  }
+  async function fetchExternalText(sourceUrl) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const response = await fetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
+      if (!response.ok) return '';
+      const contentLength = Number(response.headers.get('content-length') || 0);
+      if (contentLength > 2 * 1024 * 1024) return '';
+      return (await response.text()).slice(0, 2 * 1024 * 1024);
+    } catch (_) { return ''; } finally { clearTimeout(timeout); }
+  }
+  async function loadExternalSourceContent(source) {
+    const fallbackTitle = clean(source?.name, 240) || 'Notícia do canal';
+    if (!source?.url) return { title: fallbackTitle, subtitle: null, imageUrl: null, articleUrl: null };
+    const xml = await fetchExternalText(source.url);
+    return parseNewsFeed(xml, source.url, fallbackTitle);
+  }
+  async function downloadNewsImage(imageUrl) {
+    const sourceUrl = validExternalUrl(imageUrl);
+    if (!sourceUrl) return null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const response = await fetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
+      if (!response.ok) return null;
+      const contentLength = Number(response.headers.get('content-length') || 0);
+      if (contentLength > 8 * 1024 * 1024) return null;
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (buffer.length > 8 * 1024 * 1024) return null;
+      await sharp(buffer).metadata();
+      return buffer;
+    } catch (_) { return null; } finally { clearTimeout(timeout); }
+  }
+  async function createNewsQrCode(url, type = 'buffer') {
+    const targetUrl = validExternalUrl(url);
+    if (!targetUrl) return null;
+    try {
+      return type === 'dataUrl'
+        ? await QRCode.toDataURL(targetUrl, { errorCorrectionLevel: 'M', margin: 1, width: 240, color: { dark: '#111827', light: '#FFFFFF' } })
+        : await QRCode.toBuffer(targetUrl, { errorCorrectionLevel: 'M', margin: 1, width: 220, color: { dark: '#111827', light: '#FFFFFF' } });
+    } catch (_) { return null; }
+  }
+  function newsStoredConfig(row) {
+    try { const value = JSON.parse(row?.config_json || '{}'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; }
+  }
+  async function newsAssetForOrganization(orgId, assetId) {
+    if (!assetId) return null;
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset || asset.media_type !== 'IMAGE') throw Object.assign(new Error('Selecione uma imagem válida da biblioteca.'), { statusCode: 400, code: 'NEWS_IMAGE_REQUIRED' });
+    return asset;
+  }
+  async function renderNewsImage(fields) {
+    const width = 1280, height = 720, backgroundColor = '#0B1320', composites = [];
+    if (fields.rssImageBuffer) composites.push({ input: await sharp(fields.rssImageBuffer).resize(width, height, { fit: 'cover' }).toBuffer(), left: 0, top: 0 });
+    const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF');
+    const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
+    const titleMarkup = newsLines(fields.title, 38, 3).map((line, index) => '<text x="260" y="' + (574 + index * 42) + '" fill="' + textColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="38" font-weight="700">' + newsXml(line) + '</text>').join('');
+    const subtitle = String(fields.subtitle || '').trim();
+    const subtitleMarkup = subtitle ? '<text x="110" y="690" fill="' + textColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, 78, 1)[0]) + '</text>' : '';
+    const source = String(fields.sourceLabel || 'Fonte externa').trim();
+    const qrMarkup = fields.rssQrCodeBuffer ? '<rect x="114" y="539" width="142" height="25" rx="5" fill="' + accent + '" opacity=".94"/><text x="185" y="557" text-anchor="middle" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="14" font-weight="700">SAIBA MAIS</text><rect x="104" y="568" width="164" height="145" rx="5" fill="#FFFFFF" opacity=".98"/>' : '';
+    const overlay = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
+      '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".58" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".96"/></linearGradient></defs>',
+      '<rect width="' + width + '" height="' + height + '" fill="url(#shade)"/>',
+      '<rect x="0" y="0" width="82" height="' + height + '" fill="' + accent + '"/>',
+      '<rect x="82" y="0" width="5" height="' + height + '" fill="' + accent + '" opacity=".55"/>',
+      '<circle cx="41" cy="42" r="22" fill="none" stroke="#F6FFF7" stroke-width="4"/>',
+      '<path d="M19 42h44M41 20c-7 6-10 14-10 22s3 16 10 22M41 20c7 6 10 14 10 22s-3 16-10 22M24 30c10 4 24 4 34 0M24 54c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/>',
+      '<text x="41" y="640" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text>',
+      '<text x="41" y="682" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text>',
+      qrMarkup,
+      '<rect x="104" y="512" width="1070" height="3" rx="2" fill="' + accent + '" opacity=".9"/>',
+      titleMarkup, subtitleMarkup,
+      '<rect x="928" y="474" width="260" height="42" rx="21" fill="#F6FAFF" opacity=".94"/>',
+      '<text x="1058" y="501" text-anchor="middle" fill="#111827" font-family="' + newsXml(fields.fontFamily) + '" font-size="18" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>',
+      '<rect x="1090" y="474" width="98" height="42" rx="21" fill="' + accent + '"/>',
+      '<text x="1139" y="501" text-anchor="middle" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="16" font-weight="700">NOTÍCIA</text>',
+      '</svg>'
+    ].join('');
+    composites.push({ input: Buffer.from(overlay), left: 0, top: 0 });
+    if (fields.rssQrCodeBuffer) composites.push({ input: await sharp(fields.rssQrCodeBuffer).resize(140, 140, { fit: 'contain', background: '#FFFFFF' }).png().toBuffer(), left: 116, top: 570 });
+    if (fields.logoAsset) {
+      const logoPath = mediaStoragePath(fields.logoAsset.storage_key);
+      if (logoPath && fs.existsSync(logoPath)) composites.push({ input: await sharp(logoPath).resize({ width: 180, height: 92, fit: 'contain' }).png().toBuffer(), left: width - 222, top: 28 });
+    }
+    return sharp({ create: { width, height, channels: 4, background: backgroundColor } }).composite(composites).png().toBuffer();
+  }
+  async function normalizeNewsInput(req, orgId, current = null) {
+    const body = req.body || {}, templateKey = clean(body.templateKey ?? body.template_key ?? current?.template_key ?? 'editorial', 60);
+    if (!NEWS_TEMPLATES.some((template) => template.key === templateKey)) throw Object.assign(new Error('Template de notícia inválido.'), { statusCode: 400, code: 'NEWS_TEMPLATE_INVALID' });
+    const logoAssetId = clean(body.logoAssetId ?? body.logo_asset_id ?? current?.logo_asset_id, 100) || null;
+    const sourceId = clean(body.sourceId ?? body.source_id ?? current?.source_id, 100) || null;
+    const logoAsset = await newsAssetForOrganization(orgId, logoAssetId);
+    const source = sourceId ? await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']) : null;
+    if (sourceId && !source) throw Object.assign(new Error('Fonte externa fora do escopo da organização.'), { statusCode: 403, code: 'EXTERNAL_SOURCE_SCOPE_FORBIDDEN' });
+    const storedConfig = newsStoredConfig(current), feedContent = await loadExternalSourceContent(source);
+    const title = clean(feedContent.title || storedConfig.rssTitle || current?.title || source?.name || current?.source_name, 240) || 'Notícia do canal';
+    const subtitle = null;
+    const rssImageUrl = validExternalUrl(feedContent.imageUrl) || validExternalUrl(storedConfig.rssImageUrl) || null;
+    const rssArticleUrl = validExternalUrl(feedContent.articleUrl) || validExternalUrl(storedConfig.rssArticleUrl) || null;
+    const rssImageBuffer = await downloadNewsImage(rssImageUrl);
+    const rssQrCodeBuffer = await createNewsQrCode(rssArticleUrl);
+    const newsDate = storedConfig.newsDate || nowIso();
+    const durationSeconds = Number(body.durationSeconds ?? body.duration_seconds ?? current?.duration_seconds ?? 10);
+    if (!Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > 86400) throw Object.assign(new Error('A duração deve estar entre 1 e 86400 segundos.'), { statusCode: 400, code: 'NEWS_DURATION_INVALID' });
+    const favorite = body.favorite === undefined ? Boolean(current?.favorite) : body.favorite === true || body.favorite === 1 || body.favorite === 'true';
+    return {
+      templateKey, title, subtitle, logoAssetId, sourceId, logoAsset, source, rssImageUrl, rssArticleUrl, rssImageBuffer, rssQrCodeBuffer, newsDate,
+      sourceLabel: source?.name || current?.source_name || 'Fonte externa',
+      fontFamily: newsFont(body.fontFamily ?? body.font_family ?? current?.font_family),
+      accentColor: newsHex(body.accentColor ?? body.accent_color ?? current?.accent_color, NEWS_TEMPLATES.find((template) => template.key === templateKey)?.defaultAccent || '#70B300'),
+      textColor: newsHex(body.textColor ?? body.text_color ?? current?.text_color, '#FFFFFF'),
+      durationSeconds, favorite
+    };
+  }
+  function publicNews(row) {
+    const storedConfig = newsStoredConfig(row);
+    return {
+      id: row.id, template_key: row.template_key, title: row.title, subtitle: row.subtitle || '',
+      logo_asset_id: row.logo_asset_id || '', background_asset_id: row.background_asset_id || '',
+      rss_title: storedConfig.rssTitle || row.title || '', rss_image_url: storedConfig.rssImageUrl || '', rss_article_url: storedConfig.rssArticleUrl || '', news_date: storedConfig.newsDate || row.created_at || '',
+      source_id: row.source_id || '', source_name: row.source_name || '', font_family: row.font_family,
+      accent_color: row.accent_color, text_color: row.text_color, duration_seconds: Number(row.duration_seconds || 10),
+      favorite: Boolean(row.favorite), rendered_asset_id: row.rendered_asset_id || '',
+      preview_url: row.rendered_asset_id ? '/api/org/media/' + encodeURIComponent(row.rendered_asset_id) + '/file' : null,
+      created_at: row.created_at, updated_at: row.updated_at
+    };
+  }
+  async function createNews(req, res, orgId) {
+    const fields = await normalizeNewsInput(req, orgId), newsId = id(), stamp = nowIso(), storageKey = 'news/' + orgId + '/' + newsId + '.png', filePath = mediaStoragePath(storageKey);
+    try {
+      const buffer = await renderNewsImage(fields);
+      await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.promises.writeFile(filePath, buffer);
+      const assetId = id(), filename = 'noticia-' + slugify(fields.title) + '.png', digest = crypto.createHash('sha256').update(buffer).digest('hex');
+      await withTransaction(db, async () => {
+        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', filename, storageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+        await run(db, 'INSERT INTO news_items (id,organization_id,template_key,title,subtitle,logo_asset_id,background_asset_id,source_id,font_family,accent_color,text_color,duration_seconds,favorite,rendered_asset_id,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [newsId, orgId, fields.templateKey, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, assetId, JSON.stringify({ templateKey: fields.templateKey, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate }), stamp, stamp]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_CREATED', null, { organizationId: orgId, renderedAssetId: assetId, sourceId: fields.sourceId });
+      });
+      const row = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=?', [newsId]);
+      return ok(res, { news: publicNews(row) });
+    } catch (error) { if (filePath) await fs.promises.rm(filePath, { force: true }).catch(() => {}); throw error; }
+  }
+  async function updateNews(req, res, orgId, newsId) {
+    const current = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=? AND n.organization_id=?', [newsId, orgId]);
+    if (!current) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
+    const fields = await normalizeNewsInput(req, orgId, current), filePath = mediaStoragePath('news/' + orgId + '/' + newsId + '.png');
+    const buffer = await renderNewsImage(fields);
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.promises.writeFile(filePath, buffer);
+    const digest = crypto.createHash('sha256').update(buffer).digest('hex'), stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', fields.sourceId ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, current.rendered_asset_id, orgId]);
+      await run(db, 'UPDATE news_items SET template_key=?,title=?,subtitle=?,logo_asset_id=?,background_asset_id=?,source_id=?,font_family=?,accent_color=?,text_color=?,duration_seconds=?,favorite=?,config_json=?,updated_at=? WHERE id=? AND organization_id=?', [fields.templateKey, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, JSON.stringify({ templateKey: fields.templateKey, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate }), stamp, newsId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_UPDATED', null, { organizationId: orgId, sourceId: fields.sourceId });
+    });
+    const row = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=?', [newsId]);
+    return ok(res, { news: publicNews(row) });
+  }
+  const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { files: 30 }, fileFilter: (req, file, callback) => { const extension = path.extname(file.originalname || '').toLowerCase(); const valid = mediaTypeForMime(file.mimetype) && ((file.mimetype === 'image/jpeg' && ['.jpg', '.jpeg'].includes(extension)) || (file.mimetype === 'image/png' && extension === '.png') || (file.mimetype === 'image/webp' && extension === '.webp') || (file.mimetype === 'video/mp4' && extension === '.mp4')); callback(null, Boolean(valid)); } });
+  const newsLogoUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
+  app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
+    try { return ok(res, await newsData(organizationId(req))); } catch (error) { return fail(res, 500, 'NEWS_LIST_FAILED', 'Não foi possível carregar as notícias.'); }
+  });
+  app.post('/api/org/news/logo', requireOrganizationRole('ADMIN', 'EDITOR'), (req, res, next) => newsLogoUpload.array('file', 1)(req, res, (error) => error ? fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Escolha uma imagem PNG, JPG ou WEBP de até 5 MB.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), '/api/org/media'));
+  app.post('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+    try { return await createNews(req, res, organizationId(req)); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'NEWS_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar a notícia.'); }
+  });
+  app.put('/api/org/news/:newsId', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+    try { return await updateNews(req, res, organizationId(req), clean(req.params.newsId, 100)); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'NEWS_UPDATE_FAILED', error.statusCode ? error.message : 'Não foi possível atualizar a notícia.'); }
+  });
+  app.delete('/api/org/news/:newsId', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+    const orgId = organizationId(req), newsId = clean(req.params.newsId, 100);
+    const item = await get(db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
+    if (!item) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
+    const references = await all(db, 'SELECT DISTINCT playlist_id FROM playlist_items WHERE media_asset_id=?', [item.rendered_asset_id]);
+    await withTransaction(db, async () => {
+      await run(db, 'DELETE FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
+      if (!references.length) await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [item.rendered_asset_id, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_DELETED', null, { organizationId: orgId, playlistCount: references.length });
+    });
+    if (!references.length) await fs.promises.rm(mediaStoragePath(item.storage_key || ('news/' + orgId + '/' + newsId + '.png')), { force: true }).catch(() => {});
+    return ok(res, { deleted: true, newsId });
+  });
+  app.post('/api/org/news/:newsId/add-to-playlist', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+    const orgId = organizationId(req), newsId = clean(req.params.newsId, 100);
+    const item = await get(db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
+    if (!item || !item.rendered_asset_id) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
+    if (req.body?.durationSeconds === undefined) req.body.durationSeconds = item.duration_seconds;
+    return addMediaAssetToPlaylist(req, res, orgId, item.rendered_asset_id);
+  });
+  app.get('/api/org/external-content', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
+    const orgId = organizationId(req);
+    const [folders, sources] = await Promise.all([
+      all(db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
+      all(db, 'SELECT s.*, f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'), s.name COLLATE NOCASE', [orgId])
+    ]);
+    return ok(res, { folders, sources });
+  });
+  app.get('/api/org/external-content/sources/:sourceId/preview', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
+    const orgId = organizationId(req), sourceId = clean(req.params.sourceId, 100);
+    const source = await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']);
+    if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
+    const content = await loadExternalSourceContent(source);
+    content.qrCodeDataUrl = await createNewsQrCode(content.articleUrl, 'dataUrl');
+    return ok(res, { content });
+  });
+  app.post('/api/org/external-content/folders', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_EXTERNAL_FOLDER', 'Informe o nome da pasta.');
+    const folderId = id(), stamp = nowIso();
+    try {
+      await run(db, 'INSERT INTO external_content_folders(id,organization_id,name,content_type,created_at,updated_at) VALUES(?,?,?,\'RSS\',?,?)', [folderId, orgId, name, stamp, stamp]);
+    } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'EXTERNAL_FOLDER_EXISTS', 'Já existe uma pasta com esse nome.'); throw error; }
+    await audit(db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_FOLDER', folderId, 'EXTERNAL_CONTENT_FOLDER_CREATED', null, { organizationId: orgId, name });
+    return ok(res, { folder: await get(db, 'SELECT * FROM external_content_folders WHERE id=?', [folderId]) });
+  });
+  app.patch('/api/org/external-content/folders/:folderId', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), folderId = clean(req.params.folderId, 100), folder = await get(db, 'SELECT * FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+    if (!folder) return fail(res, 404, 'EXTERNAL_FOLDER_NOT_FOUND', 'Pasta RSS não encontrada.');
+    const name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_EXTERNAL_FOLDER', 'Informe o nome da pasta.');
+    try { await run(db, 'UPDATE external_content_folders SET name=?,updated_at=? WHERE id=? AND organization_id=?', [name, nowIso(), folderId, orgId]); } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'EXTERNAL_FOLDER_EXISTS', 'Já existe uma pasta com esse nome.'); throw error; }
+    return ok(res, { folder: await get(db, 'SELECT * FROM external_content_folders WHERE id=?', [folderId]) });
+  });
+  app.delete('/api/org/external-content/folders/:folderId', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), folderId = clean(req.params.folderId, 100), folder = await get(db, 'SELECT * FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+    if (!folder) return fail(res, 404, 'EXTERNAL_FOLDER_NOT_FOUND', 'Pasta RSS não encontrada.');
+    await run(db, 'DELETE FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_FOLDER', folderId, 'EXTERNAL_CONTENT_FOLDER_DELETED', null, { organizationId: orgId, name: folder.name });
+    return ok(res, { deleted: true, folderId });
+  });
+  app.post('/api/org/external-content/sources', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), name = clean(req.body.name, 140), sourceUrl = validExternalUrl(req.body.url), folderId = clean(req.body.folderId, 100) || null;
+    if (!name || !sourceUrl) return fail(res, 400, 'INVALID_EXTERNAL_SOURCE', 'Informe o nome e um endereço HTTP ou HTTPS válido.');
+    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da organização.');
+    const sourceId = id(), stamp = nowIso();
+    await run(db, 'INSERT INTO external_content_sources(id,organization_id,folder_id,name,url,content_type,status,created_at,updated_at) VALUES(?,?,?,?,?,\'RSS\',\'ACTIVE\',?,?)', [sourceId, orgId, folderId, name, sourceUrl, stamp, stamp]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_SOURCE', sourceId, 'EXTERNAL_CONTENT_SOURCE_CREATED', null, { organizationId: orgId, folderId, url: sourceUrl });
+    return ok(res, { source: await get(db, 'SELECT * FROM external_content_sources WHERE id=?', [sourceId]) });
+  });
+  app.patch('/api/org/external-content/sources/:sourceId', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), sourceId = clean(req.params.sourceId, 100), source = await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);
+    if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
+    const name = clean(req.body.name ?? source.name, 140), sourceUrl = validExternalUrl(req.body.url ?? source.url), folderId = clean(req.body.folderId ?? source.folder_id, 100) || null, status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : source.status;
+    if (!name || !sourceUrl) return fail(res, 400, 'INVALID_EXTERNAL_SOURCE', 'Informe o nome e um endereço HTTP ou HTTPS válido.');
+    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da organização.');
+    await run(db, 'UPDATE external_content_sources SET folder_id=?,name=?,url=?,status=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, name, sourceUrl, status, nowIso(), sourceId, orgId]);
+    return ok(res, { source: await get(db, 'SELECT * FROM external_content_sources WHERE id=?', [sourceId]) });
+  });
+  app.delete('/api/org/external-content/sources/:sourceId', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const orgId = organizationId(req), sourceId = clean(req.params.sourceId, 100), source = await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);
+    if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
+    await run(db, 'DELETE FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_SOURCE', sourceId, 'EXTERNAL_CONTENT_SOURCE_DELETED', null, { organizationId: orgId, name: source.name });
+    return ok(res, { deleted: true, sourceId });
+  });
+
+  function moduleResourceConfig(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const allowed = ['displayMode', 'timezone', 'city', 'country', 'language', 'limit', 'accountType'];
+    return Object.fromEntries(allowed
+      .filter((key) => value[key] !== undefined && value[key] !== null)
+      .map((key) => [key, clean(value[key], 120)]));
+  }
+  function moduleResourcePublic(resource) {
+    if (!resource) return null;
+    let config = {};
+    try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+    return {
+      id: resource.id,
+      organization_id: resource.organization_id,
+      module_key: resource.module_key,
+      resource_type: resource.resource_type,
+      resource_type_label: resource.resource_type_label || resource.resource_type,
+      name: resource.name,
+      url: resource.url || null,
+      rss_url: resource.module_key === 'tiktok' && ['playlist', 'collection'].includes(String(resource.resource_type || '').toLowerCase())
+        ? `/api/techplay/public/tiktok/resources/${encodeURIComponent(resource.id)}/rss.xml`
+        : null,
+      identifier: resource.identifier || null,
+      config,
+      status: resource.status,
+      attached: Boolean(Number(resource.attached || 0)),
+      playlist_count: Number(resource.playlist_count || 0),
+      created_at: resource.created_at,
+      updated_at: resource.updated_at
+    };
+  }
+  function moduleResourceType(module, value, fallback = '') {
+    const candidate = clean(value || fallback, 60).toLowerCase();
+    return module.resourceTypes.find((type) => type.key === candidate) || null;
+  }
+  async function moduleResourceRows(orgId, moduleKey, playlistId = '') {
+    const module = techPlayModule(moduleKey);
+    if (!module) return [];
+    const resources = await all(db, `SELECT r.*,
+      EXISTS (SELECT 1 FROM playlist_techplay_module_resources pmr WHERE pmr.resource_id=r.id AND pmr.playlist_id=?) AS attached,
+      (SELECT COUNT(*) FROM playlist_techplay_module_resources pmr2 WHERE pmr2.resource_id=r.id) AS playlist_count
+      FROM techplay_module_resources r
+      WHERE r.organization_id=? AND r.module_key=?
+      ORDER BY r.created_at DESC, r.name COLLATE NOCASE`, [playlistId || '', orgId, module.key]);
+    return resources.map((resource) => ({ ...resource, resource_type_label: moduleResourceType(module, resource.resource_type)?.label || resource.resource_type }));
+  }
+  const moduleViewer = [requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), requirePermission('content.view')];
+  const moduleManager = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('content.create')];
+  const modulePathViewer = [requireRole('SUPER_ADMIN')];
+  const modulePathManager = [requireRole('SUPER_ADMIN')];
+  function moduleRouteOrganizationId(req) { return req.params.orgId || organizationId(req); }
+  function registerTechPlayModuleRoutes(prefix, viewerMiddleware, managerMiddleware, attachExtraMiddleware = []) {
+    app.get(`${prefix}/techplay/modules`, ...viewerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req);
+      const counts = await all(db, 'SELECT module_key, COUNT(*) AS count FROM techplay_module_resources WHERE organization_id=? AND status=? GROUP BY module_key', [orgId, 'ACTIVE']);
+      const countByModule = new Map(counts.map((row) => [row.module_key, Number(row.count || 0)]));
+      return ok(res, { modules: TECHPLAY_MODULES.map((module) => ({ ...techPlayModulePublic(module), resource_count: countByModule.get(module.key) || 0 })) });
+    });
+    app.get(`${prefix}/techplay/modules/:moduleKey`, ...viewerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req);
+      const playlistId = clean(req.query.playlistId || req.query.playlist_id, 100);
+      if (playlistId && !(await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE']))) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+      const resources = await moduleResourceRows(orgId, module.key, playlistId);
+      return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic) });
+    });
+    app.post(`${prefix}/techplay/modules/:moduleKey/resources`, ...managerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const name = clean(req.body.name, 160);
+      const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, module.resourceTypes[0]?.key);
+      const resourceUrl = req.body.url ? validExternalUrl(req.body.url) : null;
+      const identifier = clean(req.body.identifier || req.body.handle || req.body.city || req.body.code, 180) || null;
+      if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe um nome, um tipo válido e uma URL HTTP ou HTTPS válida.');
+      const resourceId = id(), stamp = nowIso(), orgId = moduleRouteOrganizationId(req);
+      await run(db, `INSERT INTO techplay_module_resources
+        (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(moduleResourceConfig(req.body.config)), 'ACTIVE', stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_CREATED', null, { organizationId: orgId, moduleKey: module.key, resourceType: type.key });
+      const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
+      return ok(res, { resource: moduleResourcePublic(resource) });
+    });
+    app.patch(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId`, ...managerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const current = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
+      if (!current) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      const name = clean(req.body.name ?? current.name, 160);
+      const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, current.resource_type);
+      const resourceUrl = req.body.url === undefined ? current.url : (req.body.url ? validExternalUrl(req.body.url) : null);
+      const identifier = req.body.identifier === undefined && req.body.handle === undefined ? current.identifier : clean(req.body.identifier || req.body.handle, 180) || null;
+      const status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : current.status;
+      if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe uma alteração válida para o recurso.');
+      const config = req.body.config === undefined ? current.config_json : JSON.stringify(moduleResourceConfig(req.body.config));
+      await run(db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, nowIso(), resourceId, orgId, module.key]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_UPDATED', null, { organizationId: orgId, moduleKey: module.key });
+      const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
+      return ok(res, { resource: moduleResourcePublic(resource) });
+    });
+    app.delete(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId`, ...managerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
+      if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      await run(db, 'DELETE FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_DELETED', null, { organizationId: orgId, moduleKey: module.key });
+      return ok(res, { deleted: true, resourceId });
+    });
+    app.post(`${prefix}/techplay/modules/tiktok/resources/:resourceId/videos`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, 'tiktok', 'ACTIVE']);
+      if (!resource || !['playlist', 'collection'].includes(resource.resource_type)) return fail(res, 404, 'TIKTOK_PLAYLIST_NOT_FOUND', 'Playlist pública do TikTok não encontrada.');
+      const videoUrl = validExternalUrl(req.body.url);
+      if (!videoUrl || !/tiktok\.com/i.test(videoUrl)) return fail(res, 400, 'INVALID_TIKTOK_VIDEO_URL', 'Informe um link público válido do TikTok.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoLinks = Array.isArray(config.videoLinks) ? config.videoLinks.filter((item) => item && item.url) : [];
+      if (videoLinks.length >= 20) return fail(res, 400, 'TIKTOK_PLAYLIST_LIMIT', 'Cada playlist pública pode ter até 20 vídeos.');
+      const thumbnailUrl = validExternalUrl(req.body.thumbnailUrl || req.body.thumbnail_url) || null;
+      const authorName = clean(req.body.authorName || req.body.author_name, 180) || null;
+      const authorUsername = clean(req.body.authorUsername || req.body.author_username, 120) || null;
+      const caption = clean(req.body.caption, 500) || null;
+      const embeddedVideoId = clean(req.body.videoId || req.body.video_id || videoUrl.match(/\/video\/(\d+)/i)?.[1], 80) || null;
+      const normalizedUrl = clean(req.body.normalizedUrl || req.body.normalized_url || videoUrl, 500) || videoUrl;
+      const metadataStatus = clean(req.body.metadataStatus || req.body.metadata_status, 40) || (thumbnailUrl || authorName || authorUsername || caption ? 'ready' : 'pending');
+      const usernameFromUrl = videoUrl.match(/tiktok\.com\/@([^/]+)/i)?.[1] || null;
+      const videoAuthorUsername = authorUsername || usernameFromUrl;
+      const video = { id: id(), url: videoUrl, normalizedUrl, videoId: embeddedVideoId, title: clean(req.body.title, 180) || caption || videoUrl, caption, authorName: authorName || (videoAuthorUsername ? `@${videoAuthorUsername}` : null), authorUsername: videoAuthorUsername, thumbnailUrl, metadataStatus, active: true, createdAt: nowIso() };
+      if (!thumbnailUrl && !authorName && !authorUsername && !caption) {
+        try {
+          const metadata = await resolveTikTokMetadata(normalizedUrl, { force: true });
+          if (metadata) {
+            video.title = metadata.title || video.title;
+            video.authorName = metadata.authorName || null;
+            video.authorUsername = metadata.authorUsername || null;
+            video.thumbnailUrl = metadata.thumbnailUrl || null;
+            video.metadataStatus = metadata.metadataStatus || 'ready';
+          } else {
+            video.metadataStatus = 'unavailable';
+          }
+        } catch (_) {
+          video.metadataStatus = 'unavailable';
+        }
+      }
+      const nextLinks = [...videoLinks, video];
+      const nextConfig = { ...config, videoLinks: nextLinks, videos: nextLinks.length, activeVideos: nextLinks.length };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'tiktok']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_TIKTOK_VIDEO_CREATED', null, { organizationId: orgId, videoId: video.id });
+      resource.config_json = JSON.stringify(nextConfig);
+      return ok(res, { video, resource: moduleResourcePublic(resource) });
+    });
+    app.post(`${prefix}/techplay/modules/tiktok/resources/:resourceId/metadata/refresh`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, 'tiktok', 'ACTIVE']);
+      if (!resource || !['playlist', 'collection'].includes(resource.resource_type)) return fail(res, 404, 'TIKTOK_PLAYLIST_NOT_FOUND', 'Playlist pública do TikTok não encontrada.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoLinks = Array.isArray(config.videoLinks) ? config.videoLinks.map((item) => ({ ...item })) : [];
+      for (const video of videoLinks) {
+        const metadata = await resolveTikTokMetadata(video.normalizedUrl || video.url, { force: true });
+        if (metadata) {
+          video.title = metadata.title || video.title;
+          video.authorName = metadata.authorName || video.authorName || null;
+          video.authorUsername = metadata.authorUsername || video.authorUsername || null;
+          video.thumbnailUrl = metadata.thumbnailUrl || video.thumbnailUrl || null;
+          video.metadataStatus = metadata.metadataStatus || 'ready';
+        } else {
+          video.metadataStatus = 'unavailable';
+        }
+      }
+      const nextConfig = { ...config, videoLinks, videos: videoLinks.length, activeVideos: videoLinks.filter((item) => item.active !== false).length };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'tiktok']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_TIKTOK_METADATA_REFRESHED', null, { organizationId: orgId, videoCount: videoLinks.length });
+      return ok(res, { resource: moduleResourcePublic({ ...resource, config_json: JSON.stringify(nextConfig) }) });
+    });
+    app.delete(`${prefix}/techplay/modules/tiktok/resources/:resourceId/videos/:videoId`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100), videoId = clean(req.params.videoId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, 'tiktok', 'ACTIVE']);
+      if (!resource || !['playlist', 'collection'].includes(resource.resource_type)) return fail(res, 404, 'TIKTOK_PLAYLIST_NOT_FOUND', 'Playlist pública do TikTok não encontrada.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoLinks = Array.isArray(config.videoLinks) ? config.videoLinks.filter((item) => item && item.id !== videoId) : [];
+      if (videoLinks.length === (Array.isArray(config.videoLinks) ? config.videoLinks.length : 0)) return fail(res, 404, 'TIKTOK_VIDEO_NOT_FOUND', 'Vídeo não encontrado na playlist.');
+      const nextConfig = { ...config, videoLinks, videos: videoLinks.length, activeVideos: videoLinks.filter((item) => item.active !== false).length };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'tiktok']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_TIKTOK_VIDEO_DELETED', null, { organizationId: orgId, videoId });
+      return ok(res, { deleted: true, resourceId, videoId });
+    });
+    app.patch(`${prefix}/techplay/modules/tiktok/resources/:resourceId/videos/:videoId`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100), videoId = clean(req.params.videoId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, 'tiktok', 'ACTIVE']);
+      if (!resource || !['playlist', 'collection'].includes(resource.resource_type)) return fail(res, 404, 'TIKTOK_PLAYLIST_NOT_FOUND', 'Playlist pública do TikTok não encontrada.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoLinks = Array.isArray(config.videoLinks) ? config.videoLinks.map((item) => ({ ...item })) : [];
+      const video = videoLinks.find((item) => item.id === videoId);
+      if (!video) return fail(res, 404, 'TIKTOK_VIDEO_NOT_FOUND', 'Vídeo não encontrado na playlist.');
+      if (req.body.active !== undefined) video.active = Boolean(req.body.active);
+      if (req.body.title !== undefined) video.title = clean(req.body.title, 180) || video.title;
+      const nextConfig = { ...config, videoLinks, videos: videoLinks.length, activeVideos: videoLinks.filter((item) => item.active !== false).length };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'tiktok']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_TIKTOK_VIDEO_UPDATED', null, { organizationId: orgId, videoId });
+      return ok(res, { video, resource: moduleResourcePublic({ ...resource, config_json: JSON.stringify(nextConfig) }) });
+    });
+    app.post(`${prefix}/techplay/modules/tiktok/resources/:resourceId/videos/:videoId/reorder`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100), videoId = clean(req.params.videoId, 100), direction = clean(req.body.direction, 20).toLowerCase();
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, 'tiktok', 'ACTIVE']);
+      if (!resource || !['playlist', 'collection'].includes(resource.resource_type)) return fail(res, 404, 'TIKTOK_PLAYLIST_NOT_FOUND', 'Playlist pública do TikTok não encontrada.');
+      if (!['top', 'bottom'].includes(direction)) return fail(res, 400, 'INVALID_TIKTOK_VIDEO_ORDER', 'Ordem de vídeo inválida.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoLinks = Array.isArray(config.videoLinks) ? [...config.videoLinks] : [];
+      const currentIndex = videoLinks.findIndex((item) => item?.id === videoId);
+      if (currentIndex < 0) return fail(res, 404, 'TIKTOK_VIDEO_NOT_FOUND', 'Vídeo não encontrado na playlist.');
+      const [video] = videoLinks.splice(currentIndex, 1);
+      videoLinks.splice(direction === 'top' ? 0 : videoLinks.length, 0, video);
+      const nextConfig = { ...config, videoLinks, videos: videoLinks.length, activeVideos: videoLinks.filter((item) => item.active !== false).length };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'tiktok']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_TIKTOK_VIDEO_REORDERED', null, { organizationId: orgId, videoId, direction });
+      return ok(res, { resource: moduleResourcePublic({ ...resource, config_json: JSON.stringify(nextConfig) }) });
+    });
+    app.post(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/attach-to-playlist`, ...managerMiddleware, ...attachExtraMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
+      if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
+      const [resource, playlist] = await Promise.all([
+        get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, module.key, 'ACTIVE']),
+        get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE'])
+      ]);
+      if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+      const stamp = nowIso();
+      const existing = await get(db, 'SELECT id FROM playlist_techplay_module_resources WHERE playlist_id=? AND resource_id=?', [playlistId, resourceId]);
+      if (existing) return ok(res, { attached: false, alreadyAttached: true, playlistId, resourceId });
+      const order = await get(db, 'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [playlistId]);
+      await withTransaction(db, async () => {
+        await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, orgId, resourceId, Number(order?.next_order || 0), Number(req.body.durationSeconds || 10), stamp, stamp]);
+        await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'TECHPLAY_MODULE_RESOURCE_ATTACHED', null, { organizationId: orgId, resourceId, moduleKey: module.key });
+      });
+      return ok(res, { attached: true, alreadyAttached: false, playlistId, resourceId });
+    });
+    app.delete(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/from-playlist`, ...managerMiddleware, ...attachExtraMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
+      const link = await get(db, `SELECT pmr.id FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND pmr.resource_id=? AND r.module_key=?`, [playlistId, orgId, resourceId, module.key]);
+      if (!link) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_ATTACHED', 'Recurso não associado a esta playlist.');
+      await withTransaction(db, async () => {
+        await run(db, 'DELETE FROM playlist_techplay_module_resources WHERE id=?', [link.id]);
+        await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [nowIso(), playlistId, orgId]);
+      });
+      return ok(res, { detached: true, playlistId, resourceId });
+    });
+  }
+  registerTechPlayModuleRoutes('/api/org', moduleViewer, moduleManager, [playlistManager]);
+  registerTechPlayModuleRoutes('/api/organizations/:orgId', modulePathViewer, modulePathManager);
+  function techPlayTikTokXmlEscape(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+  app.get('/api/techplay/public/tiktok/resources/:resourceId/rss.xml', async (req, res) => {
+    const resourceId = clean(req.params.resourceId, 100);
+    const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND module_key=? AND resource_type IN (?,?) AND status=?', [resourceId, 'tiktok', 'playlist', 'collection', 'ACTIVE']);
+    if (!resource) return res.status(404).type('text/plain').send('TikTok playlist not found');
+    let config = {};
+    try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+    const videos = Array.isArray(config.videoLinks) ? config.videoLinks.filter((video) => video && video.url && video.active !== false) : [];
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const playlistUrl = `${baseUrl}/api/techplay/public/tiktok/resources/${encodeURIComponent(resource.id)}/rss.xml`;
+    const items = videos.map((video, index) => {
+      const title = video.caption || video.title || `Vídeo TikTok ${index + 1}`;
+      const author = video.authorName || video.authorUsername || '';
+      const description = [title, author ? `Autor: ${author}` : '', video.normalizedUrl || video.url].filter(Boolean).join(' · ');
+      const videoId = video.videoId || video.video_id || video.id || video.url;
+      const thumbnail = validExternalUrl(video.thumbnailUrl || video.thumbnail_url || '') || '';
+      const published = video.createdAt || video.created_at || resource.updated_at || resource.created_at;
+      return `<item><title>${techPlayTikTokXmlEscape(title)}</title><link>${techPlayTikTokXmlEscape(video.url)}</link><guid isPermaLink="false">${techPlayTikTokXmlEscape(videoId)}</guid><description>${techPlayTikTokXmlEscape(description)}</description>${published ? `<pubDate>${techPlayTikTokXmlEscape(new Date(published).toUTCString())}</pubDate>` : ''}${thumbnail ? `<media:thumbnail url="${techPlayTikTokXmlEscape(thumbnail)}"/>` : ''}<media:content url="${techPlayTikTokXmlEscape(video.url)}" medium="video" type="text/html"/></item>`;
+    }).join('');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${techPlayTikTokXmlEscape(resource.name)}</title><link>${techPlayTikTokXmlEscape(playlistUrl)}</link><description>${techPlayTikTokXmlEscape(`Playlist pública do TikTok ${resource.name}`)}</description><generator>TechPlay</generator><lastBuildDate>${techPlayTikTokXmlEscape(new Date().toUTCString())}</lastBuildDate>${items}</channel></rss>`;
+    return res.type('application/rss+xml').set('Cache-Control', 'no-store, max-age=0').send(xml);
+  });
+  const driveViewer = [requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), requirePermission('drive.view')];
+  const driveManager = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('drive.create')];
+  function driveError(res, error, fallback = 'Não foi possível concluir a operação no Google Drive.') {
+    const status = Number(error?.statusCode) >= 400 && Number(error?.statusCode) < 500 ? Number(error.statusCode) : 502;
+    const code = String(error?.code || '').startsWith('GOOGLE_DRIVE_') ? error.code : 'GOOGLE_DRIVE_INTEGRATION_FAILED';
+    return fail(res, status, code, fallback);
+  }
+  app.get('/api/org/google-drive/public-sources', ...driveViewer, async (req, res) => {
+    try {
+      const playlistId = clean(req.query.playlistId || req.query.playlist_id, 100);
+      const modes = await drivePlaylistModes(organizationId(req), playlistId);
+      const sources = await loadTecRedesDriveSources();
+      return ok(res, { configured: true, playlistId: playlistId || null, sources: sources.map((source) => driveSourcePublic(source, '/api/org/google-drive/media', { playlistAttached: modes.has(String(source.id)), playlistPlaybackMode: modes.get(String(source.id)) })) });
+    } catch (error) { return driveError(res, error, 'Não foi possível carregar as pastas públicas do Google Drive.'); }
+  });
+  app.post('/api/org/google-drive/public-sources', ...driveManager, async (req, res) => {
+    const folderUrl = clean(req.body.folderUrl || req.body.folder_url, 600);
+    const name = clean(req.body.name, 140);
+    let valid = false;
+    try { const parsed = new URL(folderUrl); valid = ['http:', 'https:'].includes(parsed.protocol) && ['drive.google.com', 'www.google.com'].includes(parsed.hostname.toLowerCase()); } catch (_) { valid = false; }
+    if (!name || !valid) return fail(res, 400, 'INVALID_GOOGLE_DRIVE_SOURCE', 'Informe um nome e o link completo de uma pasta pública do Google Drive.');
+    try {
+      const result = await tecredes.createPublicSource({ folderUrl, name });
+      await audit(db, req.session.user.id, req.session.user.customerId, 'GOOGLE_DRIVE_SOURCE', result.source?.id || id(), 'GOOGLE_DRIVE_SOURCE_CREATED', null, { organizationId: organizationId(req), name });
+      return ok(res, { source: result.source ? driveSourcePublic(result.source) : null });
+    } catch (error) { return driveError(res, error, 'Não foi possível cadastrar essa pasta pública. Confirme se o link está compartilhado como leitor.'); }
+  });
+  app.post('/api/org/google-drive/public-sources/:sourceId/attach-to-playlist', ...driveManager, playlistManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100), playbackMode = normalizeDrivePlaylistPlaybackMode(req.body.playbackMode || req.body.playback_mode);
+    if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
+    try {
+      const source = (await loadTecRedesDriveSources()).find((entry) => String(entry.id) === sourceId);
+      if (!source) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_FOUND', 'Pasta pública não encontrada no servidor do Tec Redes.');
+      const result = await attachTecRedesDriveSourceToPlaylist(organizationId(req), source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId);
+      return ok(res, { source: driveSourcePublic(source, '/api/org/google-drive/media', { playlistAttached: true, playlistPlaybackMode: result.playbackMode }), playlistId, added: result.added, linked: result.linked, playbackMode: result.playbackMode });
+    } catch (error) { return driveError(res, error, 'Não foi possível associar essa pasta à playlist.'); }
+  });
+  app.patch('/api/org/google-drive/public-sources/:sourceId/playlist-mode', ...driveManager, playlistManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100), playbackMode = normalizeDrivePlaylistPlaybackMode(req.body.playbackMode || req.body.playback_mode);
+    if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
+    const orgId = organizationId(req);
+    const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
+    if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const link = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+    if (!link) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_ATTACHED', 'Associe a pasta à playlist antes de configurar o modo de exibição.');
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE playlist_google_drive_sources SET playback_mode=?,updated_at=? WHERE id=?', [playbackMode, stamp, link.id]);
+      await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED', null, { organizationId: orgId, sourceId, playbackMode });
+    });
+    return ok(res, { playlistId, sourceId, playbackMode });
+  });
+  app.post('/api/org/google-drive/public-sources/:sourceId/sync', ...driveManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120);
+    try {
+      const result = await tecredes.syncPublicSource(sourceId);
+      const source = result.source || (await loadTecRedesDriveSources()).find((entry) => String(entry.id) === sourceId);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'GOOGLE_DRIVE_SOURCE', sourceId, 'GOOGLE_DRIVE_SOURCE_SYNCED', null, { organizationId: organizationId(req) });
+      const playlistSync = source ? await reconcileTecRedesDriveSourcePlaylists(organizationId(req), source, req.session.user.id, req.session.user.customerId) : { playlists: 0, added: 0, removed: 0 };
+      return ok(res, { source: source ? driveSourcePublic(source) : null, changed: Boolean(result.changed), playlistSync });
+    } catch (error) { return driveError(res, error, 'Não foi possível sincronizar essa pasta pública.'); }
+  });
+  app.patch('/api/org/google-drive/public-sources/:sourceId', ...driveManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120), body = {};
+    if (req.body.name !== undefined) body.name = clean(req.body.name, 140);
+    if (req.body.orderMode !== undefined) body.orderMode = req.body.orderMode === 'random' ? 'random' : 'sequential';
+    if ((!body.name && req.body.name !== undefined) || (!Object.keys(body).length)) return fail(res, 400, 'INVALID_GOOGLE_DRIVE_SOURCE', 'Informe uma alteração válida para a pasta.');
+    try {
+      const result = await tecredes.updatePublicSource(sourceId, body);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'GOOGLE_DRIVE_SOURCE', sourceId, 'GOOGLE_DRIVE_SOURCE_UPDATED', null, { organizationId: organizationId(req), ...body });
+      return ok(res, { source: result.source ? driveSourcePublic(result.source) : null });
+    } catch (error) { return driveError(res, error, 'Não foi possível atualizar essa pasta pública.'); }
+  });
+  app.delete('/api/org/google-drive/public-sources/:sourceId', ...driveManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120);
+    try {
+      await tecredes.deletePublicSource(sourceId);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'GOOGLE_DRIVE_SOURCE', sourceId, 'GOOGLE_DRIVE_SOURCE_DELETED', null, { organizationId: organizationId(req) });
+      return ok(res, { deleted: true, sourceId });
+    } catch (error) { return driveError(res, error, 'Não foi possível excluir essa pasta pública.'); }
+  });
+  app.get('/api/org/google-drive/media/:sourceId/:fileId/thumbnail', ...driveViewer, async (req, res) => {
+    try {
+      const { source, publicFile } = await findTecRedesDriveFile(clean(req.params.sourceId, 120), clean(req.params.fileId, 240));
+      if (publicFile.media_type !== 'IMAGE') return fail(res, 400, 'GOOGLE_DRIVE_THUMBNAIL_UNSUPPORTED', 'Miniaturas estão disponíveis somente para imagens.');
+      return proxyTecRedesDriveThumbnail(req, res, source.publicToken, req.params.fileId);
+    } catch (error) { return driveError(res, error, 'Não foi possível carregar a miniatura do Google Drive.'); }
+  });
+  app.get('/api/org/google-drive/media/:sourceId/:fileId', ...driveViewer, async (req, res) => {
+    try {
+      const { source } = await findTecRedesDriveFile(clean(req.params.sourceId, 120), clean(req.params.fileId, 240));
+      return proxyTecRedesDriveMedia(req, res, source.publicToken, req.params.fileId);
+    } catch (error) { return driveError(res, error, 'Não foi possível carregar o arquivo do Google Drive.'); }
+  });
+  app.post('/api/org/google-drive/assets/import', ...driveManager, async (req, res) => {
+    try {
+      const sourceId = clean(req.body.sourceId || req.body.source_id, 120), fileId = clean(req.body.fileId || req.body.file_id, 240);
+      if (!sourceId || !fileId) return fail(res, 400, 'INVALID_GOOGLE_DRIVE_FILE', 'Selecione um arquivo do Google Drive.');
+      const { source, file } = await findTecRedesDriveFile(sourceId, fileId);
+      const asset = await importTecRedesDriveFile(organizationId(req), source, file, req.session.user.id, req.session.user.customerId);
+      return ok(res, { asset: mediaPublic(asset) });
+    } catch (error) { return driveError(res, error, 'Não foi possível adicionar o arquivo do Google Drive à biblioteca.'); }
+  });
+  const currentPlaylistPrefix = '/api/org';
+  app.get(`${currentPlaylistPrefix}/playlists`, playlistViewer, async (req, res) => ok(res, { playlists: await playlistRows(organizationId(req)) }));
+  app.post(`${currentPlaylistPrefix}/playlists`, playlistManager, async (req, res) => createPlaylistForOrganization(req, res, organizationId(req)));
+  app.get(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistViewer, async (req, res) => { const playlist = await playlistDetail(organizationId(req), req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
+  app.put(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => updatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
+  app.post(`${currentPlaylistPrefix}/playlists/:playlistId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
+  app.delete(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => deletePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
+  app.get(`${currentPlaylistPrefix}/media/folders`, playlistViewer, async (req, res) => ok(res, { folders: await mediaFolders(organizationId(req)) }));
+  app.post(`${currentPlaylistPrefix}/media/folders`, playlistManager, async (req, res) => createMediaFolder(req, res, organizationId(req)));
+  app.patch(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => updateMediaFolder(req, res, organizationId(req), req.params.folderId));
+  app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
+  app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
+  app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
+  app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
+  app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
+  app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
+  app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, max-age=60'); return res.type(asset.mime_type).sendFile(file); });
+  app.put(`${currentPlaylistPrefix}/terminals/:terminalId/playlist`, playlistManager, async (req, res) => terminalAssignment(req, res, organizationId(req), req.params.terminalId));
+  app.put(`${currentPlaylistPrefix}/terminals/:terminalId/location`, playlistManager, async (req, res) => saveTerminalLocation(req, res, organizationId(req), req.params.terminalId));
+
+  app.get('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { playlists: await playlistRows(target || null) }); });
+  app.post('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.body.organizationId, 100); if (!(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return createPlaylistForOrganization(req, res, target); });
+  app.get('/api/admin/media/folders', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { folders: await mediaFolders(target && target !== 'all' ? target : null) }); });
+  app.get('/api/admin/media', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); const folderId = clean(req.query.folderId, 100) || null; if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); const assets = await mediaRows(target && target !== 'all' ? target : null, folderId, req.query.includeFolders === '1'); return ok(res, { assets: assets.map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(asset.organization_id)}/media`)) }); });
+  app.get('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => ok(res, { playlists: await playlistRows(req.params.orgId) }));
+  app.post('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => createPlaylistForOrganization(req, res, req.params.orgId));
+  app.get('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => { const playlist = await playlistDetail(req.params.orgId, req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
+  app.put('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => updatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
+  app.post('/api/organizations/:orgId/playlists/:playlistId/duplicate', organizationPathMiddleware(), async (req, res) => duplicatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
+  app.delete('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => deletePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
+  app.get('/api/organizations/:orgId/media/folders', organizationPathMiddleware(), async (req, res) => ok(res, { folders: await mediaFolders(req.params.orgId) }));
+  app.post('/api/organizations/:orgId/media/folders', organizationPathMiddleware(), async (req, res) => createMediaFolder(req, res, req.params.orgId));
+  app.patch('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => updateMediaFolder(req, res, req.params.orgId, req.params.folderId));
+  app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
+  app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
+  app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
+  app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
+  app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
+  app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', organizationPathMiddleware(), async (req, res) => addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));
+  app.get('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(file); });
+  app.put('/api/organizations/:orgId/terminals/:terminalId/playlist', organizationPathMiddleware(), async (req, res) => terminalAssignment(req, res, req.params.orgId, req.params.terminalId));
+  app.put('/api/organizations/:orgId/terminals/:terminalId/location', organizationPathMiddleware(), async (req, res) => saveTerminalLocation(req, res, req.params.orgId, req.params.terminalId));
+
+  async function analyticsForOrganization(orgId = null) {
+    const scopeOrganization = orgId ? await get(db, 'SELECT parent_organization_id FROM organizations WHERE id=?', [orgId]) : null;
+    const licenseScopeColumn = scopeOrganization?.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
+    const terminalWhere = orgId ? 'WHERE t.organization_id=?' : 'WHERE 1=1'; const licenseWhere = orgId ? `WHERE l.${licenseScopeColumn}=?` : 'WHERE 1=1';
+    const summary = await get(db, `SELECT
+      (SELECT COUNT(*) FROM playlists p ${orgId ? 'WHERE p.organization_id=?' : ''}) AS playlists,
+      (SELECT COUNT(*) FROM terminals t ${terminalWhere}) AS terminals,
+      (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.status='ACTIVE') AS active_terminals,
+      (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL) AS located_terminals,
+      (SELECT COUNT(*) FROM licenses l ${licenseWhere}) AS licenses,
+      (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='ACTIVE') AS used_licenses,
+      (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='AVAILABLE') AS available_licenses`, orgId ? [orgId, orgId, orgId, orgId, orgId, orgId, orgId] : []);
+    const organizations = await all(db, `SELECT o.id,o.name,
+      COUNT(DISTINCT CASE WHEN l.owner_organization_id=o.id OR l.allocated_organization_id=o.id THEN l.id END) AS licenses,
+      COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,
+      COUNT(DISTINCT CASE WHEN t.status='ACTIVE' THEN t.id END) AS active_terminals,
+      COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.last_seen_at > ? THEN t.id END) AS online_terminals
+      FROM organizations o LEFT JOIN licenses l ON (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id)
+      LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id
+      WHERE o.type IN ('CUSTOMER','LINKED') ${orgId ? 'AND o.id=?' : ''} GROUP BY o.id ORDER BY o.name COLLATE NOCASE`, orgId ? [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), orgId] : [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString()]);
+    return { summary, organizations };
+  }
+  async function terminalMapForOrganization(orgId = null) {
+    const condition = orgId ? 'AND t.organization_id=?' : ''; const params = orgId ? [orgId] : [];
+    return all(db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,d.last_seen_at,l.license_number,
+      o.id AS organization_id,o.name AS organization_name,p.name AS playlist_name
+      FROM terminals t JOIN licenses l ON l.id=t.license_id JOIN organizations o ON o.id=t.organization_id
+      LEFT JOIN devices d ON d.terminal_id=t.id
+      LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+      LEFT JOIN playlists p ON p.id=tpa.playlist_id
+      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL ${condition} ORDER BY t.name COLLATE NOCASE`, params);
+  }
+  app.get('/api/admin/analytics', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, await analyticsForOrganization(target)); });
+  app.get('/api/admin/terminal-map', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { terminals: await terminalMapForOrganization(target) }); });
+  app.get('/api/studio/analytics', requireTenant, async (req, res) => ok(res, await analyticsForOrganization(organizationId(req))));
+  app.get('/api/studio/terminal-map', requireTenant, async (req, res) => ok(res, { terminals: await terminalMapForOrganization(organizationId(req)) }));
+  app.get('/api/admin/reports/playback', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, await playbackReport(target, req.query)); });
+  app.get('/api/studio/reports/playback', requireTenant, requirePermission('reports.view'), async (req, res) => ok(res, await playbackReport(organizationId(req), req.query)));
+  app.get('/api/organizations/:orgId/reports/playback', organizationPathMiddleware(), async (req, res) => ok(res, await playbackReport(req.params.orgId, req.query)));
+  app.get('/api/player/manifest/:deviceUuid', async (req, res) => {
+    const deviceUuid = clean(req.params.deviceUuid, 100);
+    const row = await get(db, `SELECT d.id AS device_id,d.status AS device_status,t.id AS terminal_id,t.organization_id,
+      p.id AS playlist_id,p.name AS playlist_name,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
+      FROM devices d LEFT JOIN terminals t ON t.id=d.terminal_id
+      LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+      LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
+    if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,COALESCE(pgds.playback_mode,'ALL') AS source_playback_mode
+      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
+    const manifestItems = items.map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
+    const playbackSlots = [];
+    const driveSourceSlots = new Map();
+    for (const item of manifestItems) {
+      if (item.source_id && item.source_playback_mode === 'ONE_PER_TURN') {
+        let slot = driveSourceSlots.get(String(item.source_id));
+        if (!slot) {
+          slot = { slot_id: `google-drive:${item.source_id}`, type: 'GOOGLE_DRIVE_SOURCE', source_id: String(item.source_id), playback_mode: 'ONE_PER_TURN', items: [] };
+          driveSourceSlots.set(String(item.source_id), slot);
+          playbackSlots.push(slot);
+        }
+        slot.items.push(item);
+      } else {
+        playbackSlots.push({ slot_id: item.playlist_item_id, type: 'ITEM', playback_mode: 'ALL', items: [item] });
+      }
+    }
+    return ok(res, { manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots } : null });
+  });
+  app.post('/api/player/playback', async (req, res) => {
+    try { return await recordPlayback(req, res); } catch (error) { return fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.', { detail: error.message }); }
+  });
+  app.get('/api/player/media/:deviceUuid/:assetId', async (req, res) => { const asset = await get(db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(file); });
+
+  function validApplicationId(value) { return /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(String(value || '')) && !String(value).includes('..'); }
+  function publicBuildErrorSummary(value) {
+    const message = clean(value, 300);
+    if (/duplicate resources?|duplicate android resource/i.test(message)) return 'Falha ao gerar o APK por conflito em um recurso Android.';
+    if (/path|[A-Za-z]:\\|node_modules|gradlew/i.test(message)) return 'Falha ao compilar o APK. Consulte o log técnico.';
+    return message || null;
+  }
+  const buildSnapshotKeys = [
+    'organization_id', 'white_label_profile_id', 'display_name', 'slug', 'application_id',
+    'version_name', 'version_code', 'primary_color', 'background_color',
+    'logo_path', 'logo_source', 'icon_path', 'icon_source',
+    'tv_banner_path', 'tv_banner_source', 'splash_path', 'splash_source', 'core_version'
+  ];
+  function whiteLabelBuildSnapshot(org, profile, userId) {
+    return {
+      organization_id: org.id,
+      white_label_profile_id: profile.id,
+      display_name: profile.display_name,
+      slug: profile.slug,
+      application_id: profile.application_id,
+      version_name: profile.version_name,
+      version_code: Number(profile.version_code),
+      primary_color: profile.primary_color,
+      background_color: profile.background_color,
+      logo_path: profile.logo_path,
+      logo_source: profile.logo_kind,
+      icon_path: profile.icon_path,
+      icon_source: profile.icon_kind,
+      tv_banner_path: profile.tv_banner_path,
+      tv_banner_source: profile.tv_banner_kind,
+      splash_path: profile.splash_path,
+      splash_source: profile.splash_kind,
+      core_version: '0.1.0',
+      created_by_user_id: userId
+    };
+  }
+  function buildMatchesProfile(job, org, profile) {
+    if (job.organization_id !== org.id || job.status !== 'SUCCESS') return false;
+    let snapshot;
+    try { snapshot = JSON.parse(job.snapshot_json || '{}'); } catch (_) { return false; }
+    const current = whiteLabelBuildSnapshot(org, profile, null);
+    return buildSnapshotKeys.every(key => String(snapshot[key] ?? '') === String(current[key] ?? ''));
+  }
+  async function whiteLabelOrganization(req, res) {
+    if (req.whiteLabelOrganization) {
+      await ensureWhiteLabelProfile(req.whiteLabelOrganization);
+      return req.whiteLabelOrganization;
+    }
+    if (!req.session.user || req.session.user.role !== 'SUPER_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Somente Super Admin pode administrar White Label.');
+    const requestedId = clean(req.params.orgId, 100);
+    const org = await get(db, 'SELECT * FROM organizations WHERE id=? OR id=?', [requestedId, requestedId.startsWith('customer-') ? requestedId : `customer-${requestedId}`]);
+    if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    await ensureWhiteLabelProfile(org);
+    return org;
+  }
+  function whiteLabelAssetRoot(orgId) { return path.resolve(process.env.WHITE_LABEL_DATA_DIR||path.join(__dirname,'..','data','white-label'),orgId,'assets'); }
+  function whiteLabelAssetPath(stored, orgId) { if(!stored)return null; const root=whiteLabelAssetRoot(orgId); const resolved=path.resolve(stored); return resolved.startsWith(`${root}${path.sep}`)?resolved:null; }
+  function studioBrandingRoot() { return path.resolve(process.env.STUDIO_BRANDING_DATA_DIR || path.join(__dirname, '..', 'data', 'studio-branding')); }
+  function studioBrandingAssetPath(stored) { if (!stored) return null; const root = studioBrandingRoot(); const resolved = path.resolve(stored); return resolved.startsWith(`${root}${path.sep}`) ? resolved : null; }
+  function studioBrandingActivePath(row, kind) {
+    if (!row) return null;
+    if (kind === 'login-background') return studioBrandingAssetPath(row.login_background_image_path);
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const variant = row[`${prefix}_logo_active_variant`];
+    if (variant === 'TRANSPARENT') return studioBrandingAssetPath(row[`${prefix}_logo_processed_path`]);
+    if (variant === 'ORIGINAL') return studioBrandingAssetPath(row[`${prefix}_logo_original_path`]);
+    return null;
+  }
+  function studioBrandingUrl(row, kind) {
+    return studioBrandingActivePath(row, kind)
+      ? `/api/public/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
+      : null;
+  }
+  function safeStudioColor(value, fallback) {
+    const candidate = String(value || '').trim().toUpperCase();
+    return /^#[0-9A-F]{6}$/.test(candidate) ? candidate : fallback;
+  }
+  function studioBackgroundConfig(row) {
+    const mode = ['SOLID', 'IMAGE', 'IMAGE_GRADIENT'].includes(row?.login_background_mode) ? row.login_background_mode : 'SOLID';
+    const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(row?.login_background_direction) ? row.login_background_direction : 'to right';
+    const rawOpacity = Number(row?.login_background_overlay_opacity);
+    return {
+      mode,
+      color: safeStudioColor(row?.login_background_color, '#0A111E'),
+      color2: safeStudioColor(row?.login_background_color2, '#101114'),
+      direction,
+      overlay_opacity: Number.isFinite(rawOpacity) ? Math.max(0, Math.min(1, rawOpacity)) : 0.35,
+      image_url: studioBrandingUrl(row, 'login-background')
+    };
+  }
+  function publicStudioBranding(row) {
+    return {
+      version: row?.updated_at || null,
+      login_logo_url: studioBrandingUrl(row, 'login'),
+      studio_logo_url: studioBrandingUrl(row, 'studio'),
+      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      login_background: studioBackgroundConfig(row)
+    };
+  }
+  function adminStudioBranding(row) {
+    return {
+      ...publicStudioBranding(row),
+      login_logo_active_variant: row?.login_logo_active_variant || 'DEFAULT',
+      login_logo_transparency_status: row?.login_logo_transparency_status || 'UNKNOWN',
+      login_logo_transparency_confidence: row?.login_logo_transparency_confidence ?? null,
+      login_logo_has_original: Boolean(row?.login_logo_original_path),
+      login_logo_has_processed: Boolean(row?.login_logo_processed_path),
+      studio_logo_active_variant: row?.studio_logo_active_variant || 'DEFAULT',
+      studio_logo_transparency_status: row?.studio_logo_transparency_status || 'UNKNOWN',
+      studio_logo_transparency_confidence: row?.studio_logo_transparency_confidence ?? null,
+      studio_logo_has_original: Boolean(row?.studio_logo_original_path),
+      studio_logo_has_processed: Boolean(row?.studio_logo_processed_path),
+      login_background_mode: studioBackgroundConfig(row).mode,
+      login_background_color: studioBackgroundConfig(row).color,
+      login_background_color2: studioBackgroundConfig(row).color2,
+      login_background_direction: studioBackgroundConfig(row).direction,
+      login_background_overlay_opacity: studioBackgroundConfig(row).overlay_opacity,
+      login_background_has_image: Boolean(studioBrandingAssetPath(row?.login_background_image_path)),
+      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576')
+    };
+  }
+  async function ensureWhiteLabelProfile(org) {
+    const existing = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+    if (existing) return existing;
+    const slug = slugify(org.name);
+    const rawSegment = slug.replace(/-/g, '') || 'cliente';
+    const segment = /^[a-z]/.test(rawSegment) ? rawSegment : `client${rawSegment}`;
+    const baseApplicationId = `br.com.tecplay.${segment}`;
+    const stamp = nowIso();
+    for (let suffix = 0; suffix < 1000; suffix += 1) {
+      const applicationId = suffix ? `${baseApplicationId}.v${suffix + 1}` : baseApplicationId;
+      if (await get(db, 'SELECT id FROM white_label_profiles WHERE application_id=?', [applicationId])) continue;
+      try {
+        await run(db, `INSERT INTO white_label_profiles
+          (id,organization_id,display_name,slug,application_id,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?)`, [id(), org.id, org.name, slug, applicationId, stamp, stamp]);
+        return await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+      } catch (error) {
+        const concurrent = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+        if (concurrent) return concurrent;
+        if (!/UNIQUE|constraint/i.test(error.message || '')) throw error;
+      }
+    }
+    throw new Error('Não foi possível reservar um Application ID único para a organização.');
+  }
+  async function transparentCandidate(buffer) {
+    const metadata = await sharp(buffer).metadata();
+    if (metadata.hasAlpha || metadata.channels === 4) {
+      const alpha = await sharp(buffer).ensureAlpha().extractChannel(3).raw().toBuffer();
+      if (alpha.some(value => value < 255)) return { status: 'NATIVE', confidence: 1, buffer: null };
+    }
+    const small = await sharp(buffer).resize(64, 64, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const width = small.info.width;
+    const height = small.info.height;
+    const channels = small.info.channels;
+    const pixel = (x, y) => {
+      const i = (y * width + x) * channels;
+      return [small.data[i], small.data[i + 1], small.data[i + 2]];
+    };
+    const samples = [];
+    for (let x = 0; x < width; x++) samples.push(pixel(x, 0));
+    for (let y = 1; y < height; y++) samples.push(pixel(width - 1, y));
+    for (let x = width - 2; x >= 0; x--) samples.push(pixel(x, height - 1));
+    for (let y = height - 2; y > 0; y--) samples.push(pixel(0, y));
+    const mean = samples.reduce((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]).map(v => v / samples.length);
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const distances = samples.map(value => distance(value, mean));
+    const maxDistance = Math.max(...distances);
+    const average = distances.reduce((a, value) => a + value, 0) / distances.length;
+    const corners = [pixel(0, 0), pixel(width - 1, 0), pixel(0, height - 1), pixel(width - 1, height - 1)];
+    const cornerSpread = Math.max(...corners.flatMap(a => corners.map(b => distance(a, b))));
+    const edgeStep = samples.reduce((sum, value, index) => sum + distance(value, samples[(index + 1) % samples.length]), 0) / samples.length;
+    const coherentBackground = maxDistance <= 72 && average <= 30 && cornerSpread <= 140 && edgeStep <= 18;
+    if (!coherentBackground) return { status: 'ORIGINAL', confidence: Math.max(0, 1 - (Math.max(maxDistance, cornerSpread) / 180)), buffer: null };
+
+    const full = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const fw = full.info.width;
+    const fh = full.info.height;
+    const fc = full.info.channels;
+    const fullPixel = (x, y) => {
+      const i = (y * fw + x) * fc;
+      return [full.data[i], full.data[i + 1], full.data[i + 2]];
+    };
+    const fullCorners = [fullPixel(0, 0), fullPixel(fw - 1, 0), fullPixel(0, fh - 1), fullPixel(fw - 1, fh - 1)];
+    const backgroundAt = (x, y) => {
+      const tx = fw > 1 ? x / (fw - 1) : 0;
+      const ty = fh > 1 ? y / (fh - 1) : 0;
+      return [0, 1, 2].map(channel => (
+        fullCorners[0][channel] * (1 - tx) * (1 - ty) +
+        fullCorners[1][channel] * tx * (1 - ty) +
+        fullCorners[2][channel] * (1 - tx) * ty +
+        fullCorners[3][channel] * tx * ty
+      ));
+    };
+    const total = fw * fh;
+    const backgroundMask = new Uint8Array(total);
+    const componentSeen = new Uint8Array(total);
+    const removeMask = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    const darkBackground = Math.max(...mean) < 80;
+    const hardTolerance = darkBackground
+      ? Math.max(48, Math.min(88, maxDistance + 64))
+      : Math.max(24, Math.min(42, maxDistance + 8));
+    const softTolerance = darkBackground
+      ? Math.max(hardTolerance + 16, Math.min(128, hardTolerance + 40))
+      : Math.max(hardTolerance + 18, Math.min(82, hardTolerance + 34));
+    const pixelDistanceFromBackground = p => {
+      const x = p % fw;
+      const y = Math.floor(p / fw);
+      const i = p * fc;
+      return distance([full.data[i], full.data[i + 1], full.data[i + 2]], backgroundAt(x, y));
+    };
+    for (let p = 0; p < total; p++) if (pixelDistanceFromBackground(p) <= hardTolerance) backgroundMask[p] = 1;
+
+    let externalPixels = 0;
+    for (let start = 0; start < total; start++) {
+      if (!backgroundMask[start] || componentSeen[start]) continue;
+      let head = 0;
+      let tail = 0;
+      let touchesEdge = false;
+      queue[tail++] = start;
+      componentSeen[start] = 1;
+      while (head < tail) {
+        const p = queue[head++];
+        const x = p % fw;
+        const y = Math.floor(p / fw);
+        if (x === 0 || y === 0 || x === fw - 1 || y === fh - 1) touchesEdge = true;
+        if (x > 0) { const n = p - 1; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
+        if (x + 1 < fw) { const n = p + 1; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
+        if (y > 0) { const n = p - fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
+        if (y + 1 < fh) { const n = p + fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
+      }
+      if (touchesEdge || tail <= total * 0.25) for (let i = 0; i < tail; i++) removeMask[queue[i]] = 1;
+      if (touchesEdge) externalPixels += tail;
+    }
+    if (externalPixels / total < 0.15) return { status: 'ORIGINAL', confidence: Math.max(0, 1 - (Math.max(maxDistance, cornerSpread) / 180)), buffer: null };
+
+    for (let p = 0; p < total; p++) {
+      const i = p * fc;
+      const x = p % fw;
+      const y = Math.floor(p / fw);
+      const background = backgroundAt(x, y);
+      const color = [full.data[i], full.data[i + 1], full.data[i + 2]];
+      const colorDistance = distance(color, background);
+      let alpha = full.data[i + 3] / 255;
+      if (removeMask[p]) alpha = 0;
+      else if (colorDistance < softTolerance) alpha *= Math.max(0, Math.min(1, (colorDistance - hardTolerance) / (softTolerance - hardTolerance)));
+      if (alpha > 0.02 && alpha < 0.96 && colorDistance < softTolerance) {
+        for (let channel = 0; channel < 3; channel++) full.data[i + channel] = Math.max(0, Math.min(255, Math.round((color[channel] - background[channel] * (1 - alpha)) / alpha)));
+      }
+      full.data[i + 3] = Math.round(alpha * 255);
+    }
+    const foregroundDistance = new Uint16Array(total);
+    foregroundDistance.fill(255);
+    for (let p = 0; p < total; p++) {
+      const i = p * fc;
+      const strongest = Math.max(full.data[i], full.data[i + 1], full.data[i + 2]);
+      if (full.data[i + 3] >= 96 && strongest >= 155) foregroundDistance[p] = 0;
+    }
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const p = y * fw + x;
+      let best = foregroundDistance[p];
+      if (x > 0) best = Math.min(best, foregroundDistance[p - 1] + 1);
+      if (y > 0) {
+        best = Math.min(best, foregroundDistance[p - fw] + 1);
+        if (x > 0) best = Math.min(best, foregroundDistance[p - fw - 1] + 1);
+        if (x + 1 < fw) best = Math.min(best, foregroundDistance[p - fw + 1] + 1);
+      }
+      foregroundDistance[p] = best;
+    }
+    for (let y = fh - 1; y >= 0; y--) for (let x = fw - 1; x >= 0; x--) {
+      const p = y * fw + x;
+      let best = foregroundDistance[p];
+      if (x + 1 < fw) best = Math.min(best, foregroundDistance[p + 1] + 1);
+      if (y + 1 < fh) {
+        best = Math.min(best, foregroundDistance[p + fw] + 1);
+        if (x > 0) best = Math.min(best, foregroundDistance[p + fw - 1] + 1);
+        if (x + 1 < fw) best = Math.min(best, foregroundDistance[p + fw + 1] + 1);
+      }
+      foregroundDistance[p] = best;
+    }
+    for (let p = 0; p < total; p++) {
+      const i = p * fc;
+      const darkest = Math.max(full.data[i], full.data[i + 1], full.data[i + 2]);
+      if (darkBackground && darkest < 155) {
+        full.data[i + 3] = 0;
+        continue;
+      }
+      if (full.data[i + 3] === 0) continue;
+      const distanceToForeground = foregroundDistance[p];
+      if (darkBackground && (distanceToForeground > 1 || full.data[i + 3] <= 70)) full.data[i + 3] = 0;
+      else if (darkBackground && distanceToForeground === 1) full.data[i + 3] = Math.min(full.data[i + 3], 70);
+      else if (distanceToForeground > 4) full.data[i + 3] = 0;
+      else if (distanceToForeground === 4) full.data[i + 3] = Math.min(full.data[i + 3], 40);
+      else if (distanceToForeground === 3) full.data[i + 3] = Math.min(full.data[i + 3], 80);
+      else if (distanceToForeground === 2) full.data[i + 3] = Math.min(full.data[i + 3], 150);
+    }
+    const output = await sharp(full.data, { raw: { width: fw, height: fh, channels: fc } }).png().toBuffer();
+    return { status: 'REMOVABLE', confidence: Math.max(0, Math.min(1, 1 - (Math.max(maxDistance, average * 2) / 120))), buffer: output };
+  }
+  const studioBrandingUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => cb(null, ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype))
+  });
+  const studioBrandingBackgroundUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 12 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => cb(null, ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype))
+  });
+  async function saveStudioBrandingAsset(req, res, kind) {
+    if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
+    let metadata;
+    try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format) || !metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || metadata.width * metadata.height > 40000000) {
+      return fail(res, 400, 'INVALID_IMAGE', 'Formato ou dimensões de imagem inválidos.');
+    }
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const dir = path.join(studioBrandingRoot(), kind);
+    const stamp = `${Date.now()}-${crypto.randomUUID()}`;
+    const extension = metadata.format === 'jpeg' ? 'jpg' : metadata.format;
+    const originalPath = path.join(dir, `${stamp}-original.${extension}`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      await fs.promises.writeFile(originalPath, req.file.buffer);
+      const analysis = await transparentCandidate(req.file.buffer);
+      let processedPath = null;
+      if (analysis.status === 'REMOVABLE' && analysis.buffer) {
+        processedPath = path.join(dir, `${stamp}-transparent.png`);
+        await fs.promises.writeFile(processedPath, analysis.buffer);
+      }
+      const updatedAt = nowIso();
+      await run(db, `INSERT INTO studio_branding_settings
+        (id,${prefix}_logo_original_path,${prefix}_logo_processed_path,${prefix}_logo_active_variant,${prefix}_logo_transparency_status,${prefix}_logo_transparency_confidence,updated_at,updated_by_user_id)
+        VALUES(1,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          ${prefix}_logo_original_path=excluded.${prefix}_logo_original_path,
+          ${prefix}_logo_processed_path=excluded.${prefix}_logo_processed_path,
+          ${prefix}_logo_active_variant='ORIGINAL',
+          ${prefix}_logo_transparency_status=excluded.${prefix}_logo_transparency_status,
+          ${prefix}_logo_transparency_confidence=excluded.${prefix}_logo_transparency_confidence,
+          updated_at=excluded.updated_at,
+          updated_by_user_id=excluded.updated_by_user_id`,
+      [originalPath, processedPath, 'ORIGINAL', analysis.status, analysis.confidence, updatedAt, req.session.user.id]);
+      return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+    } catch (error) {
+      await fs.promises.rm(originalPath, { force: true }).catch(() => {});
+      return fail(res, 500, 'BRANDING_ASSET_PROCESSING_FAILED', 'Não foi possível processar a imagem.');
+    }
+  }
+  async function setStudioBrandingVariant(req, res, kind, variant) {
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    if (!branding) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Logo não encontrada.');
+    if (variant === 'TRANSPARENT' && !studioBrandingAssetPath(branding[`${prefix}_logo_processed_path`])) return fail(res, 409, 'BRANDING_PROCESSED_NOT_FOUND', 'Não existe uma versão processada para esta logo.');
+    if (variant === 'ORIGINAL' && !studioBrandingAssetPath(branding[`${prefix}_logo_original_path`])) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Logo original não encontrada.');
+    await run(db, `UPDATE studio_branding_settings SET ${prefix}_logo_active_variant=?,updated_at=?,updated_by_user_id=? WHERE id=1`, [variant, nowIso(), req.session.user.id]);
+    return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+  }
+  async function saveStudioLoginBackground(req, res) {
+    if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
+    let metadata;
+    try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format) || !metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || metadata.width * metadata.height > 40000000) {
+      return fail(res, 400, 'INVALID_IMAGE', 'Formato ou dimensões de imagem inválidos.');
+    }
+    const dir = path.join(studioBrandingRoot(), 'login-background');
+    const stamp = `${Date.now()}-${crypto.randomUUID()}`;
+    const extension = metadata.format === 'jpeg' ? 'jpg' : metadata.format;
+    const originalPath = path.join(dir, `${stamp}-original.${extension}`);
+    const processedPath = path.join(dir, `${stamp}-processed.webp`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      await fs.promises.writeFile(originalPath, req.file.buffer);
+      await sharp(req.file.buffer).rotate().resize({ width: 4096, height: 4096, fit: 'inside', withoutEnlargement: true }).webp({ quality: 88 }).toFile(processedPath);
+      const current = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+      const requestedMode = String(req.body?.mode || '').toUpperCase();
+      const mode = requestedMode === 'IMAGE_GRADIENT' ? 'IMAGE_GRADIENT' : requestedMode === 'IMAGE' ? 'IMAGE' : current?.login_background_mode === 'IMAGE_GRADIENT' ? 'IMAGE_GRADIENT' : 'IMAGE';
+      const updatedAt = nowIso();
+      await run(db, `INSERT INTO studio_branding_settings
+        (id,login_background_mode,login_background_image_original_path,login_background_image_path,updated_at,updated_by_user_id)
+        VALUES(1,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          login_background_mode=excluded.login_background_mode,
+          login_background_image_original_path=excluded.login_background_image_original_path,
+          login_background_image_path=excluded.login_background_image_path,
+          updated_at=excluded.updated_at,
+          updated_by_user_id=excluded.updated_by_user_id`,
+      [mode, originalPath, processedPath, updatedAt, req.session.user.id]);
+      return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+    } catch (error) {
+      await fs.promises.rm(originalPath, { force: true }).catch(() => {});
+      await fs.promises.rm(processedPath, { force: true }).catch(() => {});
+      return fail(res, 500, 'BRANDING_BACKGROUND_PROCESSING_FAILED', 'Não foi possível processar o fundo da tela de login.');
+    }
+  }
+  async function saveStudioLoginBackgroundConfig(req, res) {
+    const current = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    const mode = String(req.body?.mode || current?.login_background_mode || 'SOLID').toUpperCase();
+    if (!['SOLID', 'IMAGE', 'IMAGE_GRADIENT'].includes(mode)) return fail(res, 400, 'INVALID_BACKGROUND_MODE', 'Modo de fundo inválido.');
+    const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(req.body?.direction) ? req.body.direction : (current?.login_background_direction || 'to right');
+    const rawOpacity = req.body?.overlay_opacity ?? req.body?.overlayOpacity ?? current?.login_background_overlay_opacity ?? 0.35;
+    const overlayOpacity = Number(rawOpacity);
+    if (!Number.isFinite(overlayOpacity) || overlayOpacity < 0 || overlayOpacity > 1) return fail(res, 400, 'INVALID_BACKGROUND_OPACITY', 'A intensidade do degradê deve estar entre 0 e 1.');
+    if (mode !== 'SOLID' && !studioBrandingAssetPath(current?.login_background_image_path)) return fail(res, 409, 'BACKGROUND_IMAGE_REQUIRED', 'Envie uma imagem antes de escolher este modo.');
+    const color = safeStudioColor(req.body?.color || req.body?.background_color, current?.login_background_color || '#0A111E');
+    const color2 = safeStudioColor(req.body?.color2 || req.body?.background_color2, current?.login_background_color2 || '#101114');
+    const studioPrimaryColor = safeStudioColor(req.body?.studio_primary_color || req.body?.studioPrimaryColor, current?.studio_primary_color || '#2BD576');
+    await run(db, `INSERT INTO studio_branding_settings
+      (id,login_background_mode,login_background_color,login_background_color2,login_background_direction,login_background_overlay_opacity,studio_primary_color,updated_at,updated_by_user_id)
+      VALUES(1,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        login_background_mode=excluded.login_background_mode,
+        login_background_color=excluded.login_background_color,
+        login_background_color2=excluded.login_background_color2,
+        login_background_direction=excluded.login_background_direction,
+        login_background_overlay_opacity=excluded.login_background_overlay_opacity,
+        studio_primary_color=excluded.studio_primary_color,
+        updated_at=excluded.updated_at,
+        updated_by_user_id=excluded.updated_by_user_id`,
+    [mode, color, color2, direction, overlayOpacity, studioPrimaryColor, nowIso(), req.session.user.id]);
+    return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+  }
+  app.get('/api/admin/studio-branding', requireRole('SUPER_ADMIN'), async (req, res) => {
+    return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+  });
+  for (const kind of ['login', 'studio']) {
+    app.post(`/api/admin/studio-branding/${kind}`, requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioBrandingAsset(req, res, kind));
+    app.post(`/api/admin/studio-branding/${kind}/save`, requireRole('SUPER_ADMIN'), async (req, res) => setStudioBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL'));
+    app.post(`/api/admin/studio-branding/${kind}/use-original`, requireRole('SUPER_ADMIN'), async (req, res) => setStudioBrandingVariant(req, res, kind, 'ORIGINAL'));
+    app.post(`/api/admin/studio-branding/${kind}/remove-background`, requireRole('SUPER_ADMIN'), async (req, res) => setStudioBrandingVariant(req, res, kind, 'TRANSPARENT'));
+    app.post(`/api/admin/studio-branding/${kind}/restore-default`, requireRole('SUPER_ADMIN'), async (req, res) => {
+      const prefix = kind === 'login' ? 'login' : 'studio';
+      await run(db, `UPDATE studio_branding_settings SET ${prefix}_logo_original_path=NULL,${prefix}_logo_processed_path=NULL,${prefix}_logo_active_variant='DEFAULT',${prefix}_logo_transparency_status='UNKNOWN',${prefix}_logo_transparency_confidence=NULL,updated_at=?,updated_by_user_id=? WHERE id=1`, [nowIso(), req.session.user.id]);
+      return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+    });
+  }
+  app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
+  app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
+  async function composeDerivedIcon(source, backgroundColor) {
+    const fill = backgroundColor || '#101114';
+    const logo = await sharp(source).resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+    return sharp({ create: { width: 512, height: 512, channels: 4, background: backgroundColor || '#101114' } })
+      .composite([{ input: logo, gravity: 'center' }])
+      .flatten({ background: fill })
+      .png().toBuffer();
+  }
+  async function writeDerivedFromLogo(base, dir, current, stamp) { const paths={}; if(current.icon_kind!=='CUSTOM'){paths.icon=path.join(dir,`${stamp}-icon.png`);await fs.promises.writeFile(paths.icon,await composeDerivedIcon(base,current.background_color));} if(current.tv_banner_kind!=='CUSTOM'){paths.banner=path.join(dir,`${stamp}-banner.png`);await sharp({create:{width:320,height:180,channels:4,background:current.background_color||'#101114'}}).composite([{input:await sharp(base).resize(260,140,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.banner);} if(current.splash_kind!=='CUSTOM'){paths.splash=path.join(dir,`${stamp}-splash.png`);await sharp({create:{width:1080,height:1920,channels:4,background:current.background_color||'#101114'}}).composite([{input:await sharp(base).resize(700,700,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.splash);} return paths; }
+  async function regenerateColorDependentDerived(profile, organizationId, backgroundColor) {
+    const base = whiteLabelAssetPath(profile?.logo_path, organizationId);
+    if (!base || !fs.existsSync(base)) return {};
+    const dir = path.dirname(base), stamp = `${Date.now()}-${crypto.randomUUID()}`, updates = {};
+    if (profile.tv_banner_kind !== 'CUSTOM') {
+      const output = path.join(dir, `${stamp}-banner.png`);
+      await sharp({ create: { width: 320, height: 180, channels: 4, background: backgroundColor || '#101114' } })
+        .composite([{ input: await sharp(base).resize(260, 140, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
+        .png().toFile(output);
+      updates.tv_banner_path = output;
+    }
+    if (profile.icon_kind !== 'CUSTOM') {
+      const output = path.join(dir, `${stamp}-icon.png`);
+      await fs.promises.writeFile(output, await composeDerivedIcon(base, backgroundColor));
+      updates.icon_path = output;
+    }
+    if (profile.splash_kind !== 'CUSTOM') {
+      const output = path.join(dir, `${stamp}-splash.png`);
+      await sharp({ create: { width: 1080, height: 1920, channels: 4, background: backgroundColor || '#101114' } })
+        .composite([{ input: await sharp(base).resize(700, 700, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
+        .png().toFile(output);
+      updates.splash_path = output;
+    }
+    return updates;
+  }
+  app.get('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; return ok(res,{organization:org,profile:await ensureWhiteLabelProfile(org)}); });
+  app.put('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const body=req.body||{}, current=await ensureWhiteLabelProfile(org); const profile={displayName:clean(body.display_name||body.displayName||current.display_name||org.name,120),slug:slugify(body.slug||current.slug||org.name),applicationId:clean(body.application_id||body.applicationId||current.application_id,160),primaryColor:clean(body.primary_color||current.primary_color||'#E31B23',20),backgroundColor:clean(body.background_color||current.background_color||'#101114',20),versionName:clean(body.version_name||current.version_name||'1.0.0',30),versionCode:Number(body.version_code||current.version_code||1)}; if(!validApplicationId(profile.applicationId))return fail(res,400,'INVALID_APPLICATION_ID','Application ID inválido.'); if(current.application_id_locked_at&&current.application_id!==profile.applicationId)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); if(!Number.isInteger(profile.versionCode)||profile.versionCode<1)return fail(res,400,'INVALID_VERSION_CODE','Version code inválido.'); const duplicate=await get(db,'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?',[profile.applicationId,org.id]); if(duplicate)return fail(res,409,'APPLICATION_ID_TAKEN','Application ID já está em uso por outra organização.'); try{const stamp=nowIso(),colorsChanged=current.primary_color!==profile.primaryColor||current.background_color!==profile.backgroundColor; await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,application_id=?,primary_color=?,background_color=?,version_name=?,version_code=?,updated_at=? WHERE organization_id=?`,[profile.displayName,profile.slug,profile.applicationId,profile.primaryColor,profile.backgroundColor,profile.versionName,profile.versionCode,stamp,org.id]); let saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); if(colorsChanged){const derived=await regenerateColorDependentDerived(saved,org.id,profile.backgroundColor); const updates=[]; const params=[]; if(derived.icon_path){updates.push('icon_path=?');params.push(derived.icon_path);} if(derived.tv_banner_path){updates.push('tv_banner_path=?');params.push(derived.tv_banner_path);} if(derived.splash_path){updates.push('splash_path=?');params.push(derived.splash_path);} if(updates.length){updates.push('updated_at=?');params.push(nowIso(),org.id);await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params);saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);}} await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_UPDATED',null,{organizationId:org.id,colorsChanged}); return ok(res,{profile:saved});}catch(e){return fail(res,409,'WHITE_LABEL_SAVE_FAILED','Não foi possível salvar o perfil White Label.');}});
+  app.post('/api/admin/organizations/:orgId/white-label/restore-default', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const current=await ensureWhiteLabelProfile(org); if(current.application_id_locked_at)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); const stamp=nowIso(); await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`,['Tec Play','tec-play','#E31B23','#101114','1.0.0',1,stamp,org.id]); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_RESTORED_DEFAULT',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
+  app.get('/api/admin/organizations/:orgId/android-builds', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const builds=await all(db,'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC',[org.id]); return ok(res,{builds:builds.map(job=>({...job,is_current:buildMatchesProfile(job,org,profile),error_summary:publicBuildErrorSummary(job.error_summary)}))}); });
+  const uploadAsset = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req,file,cb) => cb(null, ['image/png','image/jpeg','image/webp'].includes(file.mimetype)) });
+  app.get('/api/admin/organizations/:orgId/white-label/assets/:kind', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const column={logo:'logo_path',icon:'icon_path',banner:'tv_banner_path',splash:'splash_path','logo-transparent':'logo_transparent_path'}[req.params.kind]; if(!column)return fail(res,400,'INVALID_ASSET','Asset inválido.'); const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const resolved=whiteLabelAssetPath(profile?.[column],org.id); if(!resolved)return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); try{const stat=await fs.promises.stat(resolved); if(!stat.isFile())return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); res.set('Cache-Control','private, no-cache, no-store, must-revalidate'); res.type('png'); return res.send(await fs.promises.readFile(resolved));}catch(e){return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.');} });
+  app.post('/api/admin/organizations/:orgId/white-label/logo/analyze-background', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const currentLogo=whiteLabelAssetPath(profile?.logo_path,org.id); const previousTransparent=profile?.logo_source==='TRANSPARENT'&&profile.logo_path===profile.logo_transparent_path; const original=whiteLabelAssetPath(previousTransparent?profile.logo_original_path:profile?.logo_path,org.id); if(!original||!currentLogo)return fail(res,404,'LOGO_NOT_FOUND','Logo não encontrada.'); const result=await transparentCandidate(await fs.promises.readFile(original)); const dir=path.dirname(original); if(result.status==='REMOVABLE'&&result.buffer){const candidate=path.join(dir,`${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);await fs.promises.writeFile(candidate,result.buffer);await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=?,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,candidate,result.status,result.confidence,nowIso(),org.id]);}else await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=NULL,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,result.status,result.confidence,nowIso(),org.id]); return ok(res,{available:result.status==='REMOVABLE',nativeAlpha:result.status==='NATIVE',status:result.status,confidence:result.confidence,profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
+  async function applyLogoSource(req,res,source){ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const base=source==='TRANSPARENT'?whiteLabelAssetPath(profile?.logo_transparent_path,org.id):whiteLabelAssetPath(profile?.logo_original_path||profile?.logo_path,org.id); if(!base)return fail(res,404,'LOGO_SOURCE_NOT_FOUND','Fonte da logo não encontrada.'); const dir=path.dirname(base),paths=await writeDerivedFromLogo(base,dir,profile,`${Date.now()}-${crypto.randomUUID()}`); const updates=['logo_path=?','logo_source=?','logo_original_path=COALESCE(logo_original_path,?)']; const params=[base,source,profile.logo_original_path||profile.logo_path]; if(paths.icon){updates.push('icon_path=?','icon_kind=CASE WHEN icon_kind=\'CUSTOM\' THEN icon_kind ELSE \'DERIVED\' END');params.push(paths.icon);} if(paths.banner){updates.push('tv_banner_path=?','tv_banner_kind=CASE WHEN tv_banner_kind=\'CUSTOM\' THEN tv_banner_kind ELSE \'DERIVED\' END');params.push(paths.banner);} if(paths.splash){updates.push('splash_path=?','splash_kind=CASE WHEN splash_kind=\'CUSTOM\' THEN splash_kind ELSE \'DERIVED\' END');params.push(paths.splash);} updates.push('updated_at=?');params.push(nowIso(),org.id); await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,source==='TRANSPARENT'?'WHITE_LABEL_LOGO_BACKGROUND_REMOVED':'WHITE_LABEL_LOGO_ORIGINAL_RESTORED',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); }
+  app.post('/api/admin/organizations/:orgId/white-label/logo/apply-transparent', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'TRANSPARENT'));
+  app.post('/api/admin/organizations/:orgId/white-label/logo/use-original', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'ORIGINAL'));
+  async function saveWhiteLabelAsset(req,res,kind){ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; if(!req.file)return fail(res,400,'IMAGE_REQUIRED','Envie uma imagem PNG, JPEG ou WEBP.'); let metadata; try{metadata=await sharp(req.file.buffer).metadata();}catch(e){return fail(res,400,'INVALID_IMAGE','Imagem inválida ou corrompida.');} if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||metadata.width>4096||metadata.height>4096)return fail(res,400,'INVALID_IMAGE','Formato ou dimensões de imagem inválidos.'); const dir=path.resolve(process.env.WHITE_LABEL_DATA_DIR||path.join(__dirname,'..','data','white-label'),org.id,'assets'); fs.mkdirSync(dir,{recursive:true}); const stamp=`${Date.now()}-${crypto.randomUUID()}`; const current=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const stampIso=nowIso(); try{let output, col, kcol; if(kind==='logo'){output=path.join(dir,`${stamp}-logo.png`);await sharp(req.file.buffer).png().toFile(output);const ip=path.join(dir,`${stamp}-icon.png`),bp=path.join(dir,`${stamp}-banner.png`),sp=path.join(dir,`${stamp}-splash.png`);if(!current||current.icon_kind!=='CUSTOM')await fs.promises.writeFile(ip,await composeDerivedIcon(req.file.buffer,current?.background_color));if(!current||current.tv_banner_kind!=='CUSTOM')await sharp({create:{width:320,height:180,channels:4,background:current?.background_color||'#101114'}}).composite([{input:await sharp(req.file.buffer).resize(260,140,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(bp);if(!current||current.splash_kind!=='CUSTOM')await sharp({create:{width:1080,height:1920,channels:4,background:current?.background_color||'#101114'}}).composite([{input:await sharp(req.file.buffer).resize(700,700,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(sp);await run(db,`INSERT INTO white_label_profiles(id,organization_id,display_name,slug,application_id,primary_color,background_color,version_name,version_code,logo_path,icon_path,tv_banner_path,splash_path,logo_kind,icon_kind,tv_banner_kind,splash_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(organization_id) DO UPDATE SET logo_path=excluded.logo_path,icon_path=excluded.icon_path,tv_banner_path=excluded.tv_banner_path,splash_path=excluded.splash_path,logo_kind='CUSTOM',icon_kind=excluded.icon_kind,tv_banner_kind=excluded.tv_banner_kind,splash_kind=excluded.splash_kind,updated_at=excluded.updated_at`,[current?.id||id(),org.id,current?.display_name||org.name,current?.slug||slugify(org.name),current?.application_id||'br.com.tecplay.player',current?.primary_color||'#E31B23',current?.background_color||'#101114',current?.version_name||'1.0.0',current?.version_code||1,output,current?.icon_kind==='CUSTOM'?current.icon_path:ip,current?.tv_banner_kind==='CUSTOM'?current.tv_banner_path:bp,current?.splash_kind==='CUSTOM'?current.splash_path:sp,'CUSTOM',current?.icon_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.tv_banner_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.splash_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.created_at||stampIso,stampIso]);}else{col=kind==='icon'?'icon_path':kind==='banner'?'tv_banner_path':'splash_path';kcol=kind==='icon'?'icon_kind':kind==='banner'?'tv_banner_kind':'splash_kind';output=path.join(dir,`${stamp}-${kind}.png`);if(kind==='icon')await fs.promises.writeFile(output,await composeDerivedIcon(req.file.buffer,current?.background_color));else{let image=sharp(req.file.buffer);if(kind==='banner')image=image.resize(320,180,{fit:'contain',background:current?.background_color||'#101114'});else image=image.resize(1080,1920,{fit:'contain',background:current?.background_color||'#101114'});await image.png().toFile(output);}await run(db,`INSERT INTO white_label_profiles(id,organization_id,display_name,slug,application_id,primary_color,background_color,version_name,version_code,${col},${kcol},created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(organization_id) DO UPDATE SET ${col}=excluded.${col},${kcol}='CUSTOM',updated_at=excluded.updated_at`,[current?.id||id(),org.id,current?.display_name||org.name,current?.slug||slugify(org.name),current?.application_id||'br.com.tecplay.player',current?.primary_color||'#E31B23',current?.background_color||'#101114',current?.version_name||'1.0.0',current?.version_code||1,output,'CUSTOM',current?.created_at||stampIso,stampIso]);}await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_ASSET_UPLOADED',null,{organizationId:org.id,asset:kind});return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])});}catch(e){return fail(res,500,'ASSET_PROCESSING_FAILED','Não foi possível processar a imagem.');} }
+  for (const kind of ['logo','icon','banner','splash']) app.post(`/api/admin/organizations/:orgId/white-label/assets/${kind}`, requireRole('SUPER_ADMIN'), (req,res,next)=>uploadAsset.single('file')(req,res,(err)=>err?fail(res,400,'INVALID_UPLOAD','Upload inválido ou acima do limite.'):next()), async(req,res)=>saveWhiteLabelAsset(req,res,kind));
+  for (const kind of ['icon','banner','splash']) app.post(`/api/admin/organizations/:orgId/white-label/assets/${kind}/derived`, requireRole('SUPER_ADMIN'), async(req,res)=>{const org=await whiteLabelOrganization(req,res);if(!org||res.headersSent)return;const p=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);if(!p?.logo_path||!fs.existsSync(p.logo_path))return fail(res,409,'LOGO_REQUIRED','Faça upload da logo primeiro.');const dir=path.dirname(p.logo_path),out=path.join(dir,`${Date.now()}-${kind}-derived.png`);try{if(kind==='icon')await fs.promises.writeFile(out,await composeDerivedIcon(p.logo_path,p.background_color));else{let image=sharp(p.logo_path);if(kind==='banner')image=image.resize(320,180,{fit:'contain',background:p.background_color||'#101114'});else image=image.resize(1080,1920,{fit:'contain',background:p.background_color||'#101114'});await image.png().toFile(out);}const col=kind==='icon'?'icon':kind==='banner'?'tv_banner':'splash';const kindCol=kind==='icon'?'icon_kind':kind==='banner'?'tv_banner_kind':'splash_kind';await run(db,`UPDATE white_label_profiles SET ${col}_path=?,${kindCol}='DERIVED',updated_at=? WHERE organization_id=?`,[out,nowIso(),org.id]);await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_ASSET_DERIVED',null,{organizationId:org.id,asset:kind});return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])});}catch(e){return fail(res,400,'DERIVATION_FAILED','Não foi possível gerar o asset.');}});
+   async function updateTenantWhiteLabel(req, res) {
+     const org = await whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+     const body = req.body || {}, current = await ensureWhiteLabelProfile(org);
+     const profile = {
+       displayName: clean(body.display_name || body.displayName || current.display_name || org.name, 120),
+       slug: slugify(body.slug || current.slug || org.name),
+       applicationId: clean(body.application_id || body.applicationId || current.application_id, 160),
+       primaryColor: clean(body.primary_color || current.primary_color || '#E31B23', 20),
+       backgroundColor: clean(body.background_color || current.background_color || '#101114', 20),
+       versionName: clean(body.version_name || current.version_name || '1.0.0', 30),
+       versionCode: Number(body.version_code || current.version_code || 1)
+     };
+     if (!validApplicationId(profile.applicationId)) return fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
+     if (current.application_id_locked_at && current.application_id !== profile.applicationId) return fail(res, 409, 'APPLICATION_ID_LOCKED', 'Application ID já está bloqueado.');
+     if (!Number.isInteger(profile.versionCode) || profile.versionCode < 1) return fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
+     const duplicate = await get(db, 'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?', [profile.applicationId, org.id]);
+     if (duplicate) return fail(res, 409, 'APPLICATION_ID_TAKEN', 'Application ID já está em uso por outra organização.');
+     try {
+       const stamp = nowIso();
+       const colorsChanged = current.primary_color !== profile.primaryColor || current.background_color !== profile.backgroundColor;
+       await run(db, `UPDATE white_label_profiles SET display_name=?,slug=?,application_id=?,primary_color=?,background_color=?,version_name=?,version_code=?,updated_at=? WHERE organization_id=?`, [profile.displayName, profile.slug, profile.applicationId, profile.primaryColor, profile.backgroundColor, profile.versionName, profile.versionCode, stamp, org.id]);
+       let saved = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+       if (colorsChanged) {
+         const derived = await regenerateColorDependentDerived(saved, org.id, profile.backgroundColor);
+         const updates = [], params = [];
+         if (derived.icon_path) { updates.push('icon_path=?'); params.push(derived.icon_path); }
+         if (derived.tv_banner_path) { updates.push('tv_banner_path=?'); params.push(derived.tv_banner_path); }
+         if (derived.splash_path) { updates.push('splash_path=?'); params.push(derived.splash_path); }
+         if (updates.length) { updates.push('updated_at=?'); params.push(nowIso(), org.id); await run(db, `UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`, params); saved = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]); }
+       }
+       await audit(db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', org.id, 'WHITE_LABEL_UPDATED', null, { organizationId: org.id, colorsChanged });
+       return ok(res, { profile: saved });
+     } catch (_) { return fail(res, 409, 'WHITE_LABEL_SAVE_FAILED', 'Não foi possível salvar o perfil White Label.'); }
+   }
+   async function restoreTenantWhiteLabel(req, res) {
+     const org = await whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+     const current = await ensureWhiteLabelProfile(org);
+     if (current.application_id_locked_at) return fail(res, 409, 'APPLICATION_ID_LOCKED', 'Application ID já está bloqueado.');
+     const stamp = nowIso();
+     await run(db, `UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`, ['Tec Play', 'tec-play', '#E31B23', '#101114', '1.0.0', 1, stamp, org.id]);
+     await audit(db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', org.id, 'WHITE_LABEL_RESTORED_DEFAULT', null, { organizationId: org.id });
+     return ok(res, { profile: await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
+   }
+   async function analyzeTenantLogo(req, res) {
+     const org = await whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+     const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+     const currentLogo = whiteLabelAssetPath(profile?.logo_path, org.id);
+     const previousTransparent = profile?.logo_source === 'TRANSPARENT' && profile.logo_path === profile.logo_transparent_path;
+     const original = whiteLabelAssetPath(previousTransparent ? profile.logo_original_path : profile?.logo_path, org.id);
+     if (!original || !currentLogo) return fail(res, 404, 'LOGO_NOT_FOUND', 'Logo não encontrada.');
+     const result = await transparentCandidate(await fs.promises.readFile(original));
+     const dir = path.dirname(original);
+     if (result.status === 'REMOVABLE' && result.buffer) {
+       const candidate = path.join(dir, `${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);
+       await fs.promises.writeFile(candidate, result.buffer);
+       await run(db, `UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=?,logo_source='ORIGINAL',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?`, [original, candidate, result.status, result.confidence, nowIso(), org.id]);
+     } else await run(db, `UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=NULL,logo_source='ORIGINAL',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?`, [original, result.status, result.confidence, nowIso(), org.id]);
+     return ok(res, { available: result.status === 'REMOVABLE', nativeAlpha: result.status === 'NATIVE', status: result.status, confidence: result.confidence, profile: await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
+   }
+   const tenantWhiteLabelPath = '/api/studio/white-label';
+   app.get(tenantWhiteLabelPath, requirePrimaryTenantAdmin, async (req, res) => ok(res, { organization: req.whiteLabelOrganization, profile: await ensureWhiteLabelProfile(req.whiteLabelOrganization) }));
+   app.put(tenantWhiteLabelPath, requirePrimaryTenantAdmin, updateTenantWhiteLabel);
+   app.post(`${tenantWhiteLabelPath}/restore-default`, requirePrimaryTenantAdmin, restoreTenantWhiteLabel);
+   app.get(`${tenantWhiteLabelPath}/assets/:kind`, requirePrimaryTenantAdmin, async (req, res) => {
+     const org = req.whiteLabelOrganization;
+     const column = { logo: 'logo_path', icon: 'icon_path', banner: 'tv_banner_path', splash: 'splash_path', 'logo-transparent': 'logo_transparent_path' }[req.params.kind];
+     if (!column) return fail(res, 400, 'INVALID_ASSET', 'Asset inválido.');
+     const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+     const resolved = whiteLabelAssetPath(profile?.[column], org.id);
+     if (!resolved) return fail(res, 404, 'ASSET_NOT_FOUND', 'Prévia não encontrada.');
+     try {
+       const stat = await fs.promises.stat(resolved);
+       if (!stat.isFile()) return fail(res, 404, 'ASSET_NOT_FOUND', 'Prévia não encontrada.');
+       res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); res.type('png');
+       return res.send(await fs.promises.readFile(resolved));
+     } catch (_) { return fail(res, 404, 'ASSET_NOT_FOUND', 'Prévia não encontrada.'); }
+   });
+   app.post(`${tenantWhiteLabelPath}/logo/analyze-background`, requirePrimaryTenantAdmin, analyzeTenantLogo);
+   app.post(`${tenantWhiteLabelPath}/logo/apply-transparent`, requirePrimaryTenantAdmin, (req, res) => applyLogoSource(req, res, 'TRANSPARENT'));
+   app.post(`${tenantWhiteLabelPath}/logo/use-original`, requirePrimaryTenantAdmin, (req, res) => applyLogoSource(req, res, 'ORIGINAL'));
+   for (const kind of ['logo', 'icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}`, requirePrimaryTenantAdmin, (req, res, next) => uploadAsset.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveWhiteLabelAsset(req, res, kind));
+   for (const kind of ['icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}/derived`, requirePrimaryTenantAdmin, async (req, res) => {
+     const org = req.whiteLabelOrganization;
+     const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+     if (!profile?.logo_path || !fs.existsSync(profile.logo_path)) return fail(res, 409, 'LOGO_REQUIRED', 'Faça upload da logo primeiro.');
+     const dir = path.dirname(profile.logo_path), output = path.join(dir, `${Date.now()}-${kind}-derived.png`);
+     try {
+       if (kind === 'icon') await fs.promises.writeFile(output, await composeDerivedIcon(profile.logo_path, profile.background_color));
+       else { let image = sharp(profile.logo_path); image = kind === 'banner' ? image.resize(320, 180, { fit: 'contain', background: profile.background_color || '#101114' }) : image.resize(1080, 1920, { fit: 'contain', background: profile.background_color || '#101114' }); await image.png().toFile(output); }
+       const column = kind === 'icon' ? 'icon_path' : kind === 'banner' ? 'tv_banner_path' : 'splash_path';
+       const kindColumn = kind === 'icon' ? 'icon_kind' : kind === 'banner' ? 'tv_banner_kind' : 'splash_kind';
+       await run(db, `UPDATE white_label_profiles SET ${column}=?,${kindColumn}='DERIVED',updated_at=? WHERE organization_id=?`, [output, nowIso(), org.id]);
+       await audit(db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', org.id, 'WHITE_LABEL_ASSET_DERIVED', null, { organizationId: org.id, asset: kind });
+       return ok(res, { profile: await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
+     } catch (_) { return fail(res, 400, 'DERIVATION_FAILED', 'Não foi possível gerar o asset.'); }
+   });
+
+   app.get('/api/admin/customers', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { customers: await customerSummary(db) }));
+  app.post('/api/admin/customers', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome do cliente.');
+    const customerId = id(); const createdAt = nowIso();
+    try {
+      await withTransaction(db, async () => {
+        let slug = slugify(name); let suffix = 1;
+        while (await get(db, 'SELECT id FROM customers WHERE slug = ?', [slug])) slug = `${slugify(name)}-${suffix++}`;
+        await run(db, `INSERT INTO customers (id, name, slug, status, created_at, updated_at) VALUES (?, ?, ?, 'ACTIVE', ?, ?)`, [customerId, name, slug, createdAt, createdAt]);
+        const organizationId = `customer-${customerId}`;
+        await run(db, `INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?, ?, NULL, 'CUSTOMER','ACTIVE',?,?)`, [organizationId, name, createdAt, createdAt]);
+        for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
+        for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
+        await audit(db, req.session.user.id, customerId, 'CUSTOMER', customerId, 'CUSTOMER_CREATED', null, { name });
+        const adminEmail = email(req.body.adminEmail);
+        if (adminEmail) {
+          const password = String(req.body.adminPassword || '');
+          if (password.length < 8) throw Object.assign(new Error('A senha do administrador precisa ter ao menos 8 caracteres.'), { statusCode: 400, code: 'INVALID_PASSWORD' });
+          const adminId = id();
+          await run(db, `INSERT INTO users (id, customer_id, name, email, password_hash, role, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'TENANT_ADMIN', 'ACTIVE', ?, ?)`, [adminId, customerId, clean(req.body.adminName || `Administrador ${name}`), adminEmail, await bcrypt.hash(password, 10), createdAt, createdAt]);
+        }
+      });
+      return ok(res, { customer: await getCustomer(db, customerId) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar o cliente.', { detail: error.statusCode ? undefined : error.message }); }
+  });
+  app.get('/api/admin/customers/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    const [summary, users, licenses, terminals, auditLogs] = await Promise.all([
+      customerSummary(db, 'c.id = ?', [customer.id]),
+      all(db, 'SELECT id, name, email, role, status, created_at FROM users WHERE customer_id = ? ORDER BY name', [customer.id]),
+      all(db, 'SELECT * FROM licenses WHERE customer_id = ? ORDER BY license_number', [customer.id]),
+      all(db, `SELECT t.*, l.license_number, d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address
+        FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
+        WHERE t.customer_id = ? ORDER BY t.created_at DESC`, [customer.id]),
+      all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+        WHERE a.customer_id = ? ORDER BY a.created_at DESC LIMIT 100`, [customer.id])
+    ]);
+    return ok(res, { customer, summary: summary[0], users, licenses, terminals: addConnectionStatus(terminals), audit: auditLogs });
+  });
+  app.patch('/api/admin/customers/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    const name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome do cliente.');
+    const adminName = clean(req.body.adminName, 120);
+    const adminEmail = email(req.body.adminEmail);
+    const adminPassword = String(req.body.adminPassword || '');
+    if (adminPassword && adminPassword.length < 8) return fail(res, 400, 'INVALID_PASSWORD', 'A senha do administrador precisa ter ao menos 8 caracteres.');
+    const adminUsers = await all(db, `SELECT id, name, email FROM users WHERE customer_id = ? AND role = 'TENANT_ADMIN' ORDER BY created_at, id`, [customer.id]);
+    const currentAdmin = adminUsers[0] || null;
+    const hasAdminChanges = Boolean(adminName || adminEmail || adminPassword);
+    if (hasAdminChanges && (!adminName || !adminEmail)) return fail(res, 400, 'INVALID_ADMIN', 'Informe nome e e-mail do administrador.');
+    if (adminEmail) {
+      const emailOwner = await get(db, 'SELECT id FROM users WHERE email = ? AND id != ?', [adminEmail, currentAdmin?.id || '']);
+      if (emailOwner) return fail(res, 409, 'EMAIL_IN_USE', 'E-mail já utilizado.');
+    }
+    try {
+      await withTransaction(db, async () => {
+        const stamp = nowIso();
+        await run(db, 'UPDATE customers SET name = ?, updated_at = ? WHERE id = ?', [name, stamp, customer.id]);
+        await run(db, 'UPDATE organizations SET name = ?, updated_at = ? WHERE id = ? AND parent_organization_id IS NULL', [name, stamp, `customer-${customer.id}`]);
+        if (hasAdminChanges && currentAdmin) {
+          const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, 10) : null;
+          await run(db, `UPDATE users SET name = ?, email = ?, password_hash = COALESCE(?, password_hash), updated_at = ? WHERE id = ?`, [adminName, adminEmail, passwordHash, stamp, currentAdmin.id]);
+        } else if (hasAdminChanges) {
+          const adminId = id();
+          await run(db, `INSERT INTO users (id, customer_id, name, email, password_hash, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'TENANT_ADMIN', 'ACTIVE', ?, ?)`, [adminId, customer.id, adminName, adminEmail, await bcrypt.hash(adminPassword, 10), stamp, stamp]);
+        }
+        await audit(db, req.session.user.id, customer.id, 'CUSTOMER', customer.id, 'CUSTOMER_UPDATED', null, { name, adminUpdated: hasAdminChanges, adminEmail: hasAdminChanges ? adminEmail : undefined });
+      });
+      return ok(res, { customer: await getCustomer(db, customer.id) });
+    } catch (error) {
+      return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_UPDATE_FAILED', error.statusCode ? error.message : 'Não foi possível atualizar o cliente.');
+    }
+  });
+  app.post('/api/admin/customers/:id/suspend', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    const reason = clean(req.body.reason || 'OTHER', 60); const note = clean(req.body.note, 300);
+    await withTransaction(db, async () => {
+      await run(db, `UPDATE customers SET status = 'SUSPENDED', updated_at = ? WHERE id = ?`, [nowIso(), customer.id]);
+      await run(db, `UPDATE terminals SET status = 'SUSPENDED', updated_at = ? WHERE customer_id = ? AND status = 'ACTIVE'`, [nowIso(), customer.id]);
+      await audit(db, req.session.user.id, customer.id, 'CUSTOMER', customer.id, 'CUSTOMER_SUSPENDED', reason, { note });
+    });
+    return ok(res, { customer: await getCustomer(db, customer.id) });
+  });
+  app.post('/api/admin/customers/:id/reactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    await withTransaction(db, async () => {
+      await run(db, `UPDATE customers SET status = 'ACTIVE', updated_at = ? WHERE id = ?`, [nowIso(), customer.id]);
+      await run(db, `UPDATE terminals SET status = 'ACTIVE', updated_at = ? WHERE customer_id = ? AND status = 'SUSPENDED'`, [nowIso(), customer.id]);
+      await audit(db, req.session.user.id, customer.id, 'CUSTOMER', customer.id, 'CUSTOMER_REACTIVATED', null);
+    });
+    return ok(res, { customer: await getCustomer(db, customer.id) });
+  });
+  app.post('/api/admin/customers/:id/licenses', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    const quantity = Math.floor(Number(req.body.quantity));
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) return fail(res, 400, 'INVALID_QUANTITY', 'A quantidade deve estar entre 1 e 500.');
+    const licenseType = String(req.body.type || req.body.licenseType || 'STANDARD').toUpperCase();
+    if (!['STANDARD', 'TRIAL'].includes(licenseType)) return fail(res, 400, 'INVALID_LICENSE_TYPE', 'Tipo de licença inválido.');
+    const validFrom = parseOptionalDate(req.body.validFrom) || nowIso();
+    const validUntil = parseOptionalDate(req.body.validUntil);
+    const expiresAt = licenseType === 'TRIAL' ? (parseOptionalDate(req.body.expiresAt) || validUntil) : null;
+    if (licenseType === 'TRIAL' && !expiresAt) return fail(res, 400, 'TRIAL_EXPIRY_REQUIRED', 'Licença TRIAL exige validade.');
+    if (validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) return fail(res, 400, 'INVALID_VALIDITY', 'A validade final deve ser posterior à data inicial.');
+    await withTransaction(db, async () => {
+      const last = await get(db, `SELECT MAX(CAST(SUBSTR(license_number, INSTR(license_number, '-') + 1) AS INTEGER)) AS last_number
+        FROM licenses WHERE customer_id = ?`, [customer.id]);
+      let next = Number(last?.last_number || 0) + 1;
+      for (let i = 0; i < quantity; i += 1) {
+        const licenseId = id(); const number = `${customer.slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LIC'}-${String(next++).padStart(6, '0')}`;
+        await run(db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at)
+          VALUES (?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?)`, [licenseId, customer.id, number, validFrom, validUntil, licenseType, expiresAt, nowIso(), nowIso()]);
+        await run(db, 'UPDATE licenses SET owner_organization_id = ?, allocated_organization_id = ? WHERE id = ?', [`customer-${customer.id}`, `customer-${customer.id}`, licenseId]);
+        await audit(db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number });
+      }
+    });
+    return ok(res, { customer: (await customerSummary(db, 'c.id = ?', [customer.id]))[0] });
+  });
+
+  app.get('/api/admin/licenses', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, c.name AS customer_name, t.name AS terminal_name
+    FROM licenses l JOIN customers c ON c.id = l.customer_id LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
+    ORDER BY c.name COLLATE NOCASE, l.license_number`) }));
+  app.get('/api/admin/licenses/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const license = await getLicenseDetail(db, req.params.id);
+    if (!license) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
+    const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+      WHERE a.entity_type = 'LICENSE' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [license.id]);
+    return ok(res, { license, audit: auditLogs });
+  });
+  app.post('/api/admin/licenses/:id/suspend', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const license = await getLicense(db, req.params.id);
+    if (!license) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
+    await run(db, `UPDATE licenses SET status = 'SUSPENDED', updated_at = ? WHERE id = ? AND status IN ('AVAILABLE','ACTIVE')`, [nowIso(), license.id]);
+    await audit(db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_SUSPENDED', clean(req.body.reason || 'ADMINISTRATIVE', 60));
+    return ok(res, { license: await getLicense(db, license.id) });
+  });
+  app.post('/api/admin/licenses/:id/reactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const license = await getLicense(db, req.params.id);
+    if (!license) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
+    const terminal = await get(db, `SELECT id FROM terminals WHERE license_id = ? AND status != 'INACTIVE' LIMIT 1`, [license.id]);
+    const nextStatus = terminal ? 'ACTIVE' : 'AVAILABLE';
+    await run(db, 'UPDATE licenses SET status = ?, updated_at = ? WHERE id = ? AND status = \'SUSPENDED\'', [nextStatus, nowIso(), license.id]);
+    await audit(db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_REACTIVATED', null);
+    return ok(res, { license: await getLicense(db, license.id) });
+  });
+  app.post('/api/admin/licenses/bulk', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const ids = Array.isArray(req.body.licenseIds) ? req.body.licenseIds.map((v) => clean(v, 80)).filter(Boolean) : [];
+    const action = clean(req.body.action, 30).toLowerCase();
+    if (!ids.length || !['suspend', 'reactivate', 'validity'].includes(action)) return fail(res, 400, 'INVALID_BULK_ACTION', 'Informe licenças e ação válida.');
+    const licenses = await all(db, `SELECT l.*, (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id WHERE t.license_id=l.id AND d.status='AUTHORIZED') AS players_affected, (SELECT COUNT(*) FROM terminals t WHERE t.license_id=l.id AND t.status!='INACTIVE') AS terminals_affected FROM licenses l WHERE l.id IN (${ids.map(() => '?').join(',')})`, ids);
+    if (licenses.length !== ids.length) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Uma ou mais licenças não foram encontradas.');
+    const impact = { players: licenses.reduce((n, l) => n + Number(l.players_affected || 0), 0), terminals: licenses.reduce((n, l) => n + Number(l.terminals_affected || 0), 0) };
+    if (req.body.preview === true) return ok(res, { preview: true, licenses: licenses.map((l) => l.id), impact });
+    try { await withTransaction(db, async () => { for (const license of licenses) { if (action === 'suspend') { await run(db, "UPDATE licenses SET status='SUSPENDED', updated_at=? WHERE id=? AND status IN ('AVAILABLE','ACTIVE')", [nowIso(), license.id]); await audit(db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_SUSPENDED', null, { impact }); } else if (action === 'reactivate') { const terminal = await get(db, "SELECT id FROM terminals WHERE license_id=? AND status!='INACTIVE' LIMIT 1", [license.id]); await run(db, "UPDATE licenses SET status=?, updated_at=? WHERE id=? AND status='SUSPENDED'", [terminal ? 'ACTIVE' : 'AVAILABLE', nowIso(), license.id]); await audit(db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_REACTIVATED', null, { impact }); } else { const expiresAt = parseOptionalDate(req.body.expiresAt); if (license.license_type === 'TRIAL' && !expiresAt) throw Object.assign(new Error('TRIAL exige expiresAt.'), { statusCode: 400, code: 'EXPIRY_REQUIRED' }); await run(db, 'UPDATE licenses SET expires_at=?, updated_at=? WHERE id=?', [expiresAt || null, nowIso(), license.id]); await audit(db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_VALIDITY_UPDATED', null, { expiresAt: expiresAt || null }); } } }); return ok(res, { updated: ids.length, impact }); } catch (e) { return fail(res, e.statusCode || 500, e.code || 'BULK_FAILED', e.message); }
+  });
+  app.get('/api/admin/terminals', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { terminals: addConnectionStatus(await all(db, `SELECT t.*, COALESCE(t.organization_id, 'customer-' || t.customer_id) AS organization_id, c.name AS customer_name, l.license_number,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    p.id AS playlist_id, p.name AS playlist_name, ${terminalPreviewFields()}
+    FROM terminals t JOIN customers c ON c.id = t.customer_id JOIN licenses l ON l.id = t.license_id
+    LEFT JOIN devices d ON d.terminal_id = t.id
+    LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+    LEFT JOIN playlists p ON p.id=tpa.playlist_id ORDER BY c.name COLLATE NOCASE, t.name COLLATE NOCASE`)) }));
+  app.get('/api/admin/terminals/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const terminal = await getTerminalDetail(db, req.params.id);
+    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+      WHERE a.entity_type = 'TERMINAL' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [terminal.id]);
+    return ok(res, { terminal, audit: auditLogs });
+  });
+  app.get('/api/organizations/:orgId/users', requireManageableOrganization(db), async (req,res)=>ok(res,{users:await all(db,'SELECT u.id,u.name,u.email,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name',[req.params.orgId])}));
+  app.post('/api/organizations/:orgId/users', requireManageableOrganization(db), async (req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR','VIEWER'].includes(req.body.role)?req.body.role:'VIEWER',password=String(req.body.password||'');if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Dados de usuário inválidos.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,req.params.orgId,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.params.orgId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.params.orgId});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId])});});
+  app.patch('/api/organizations/:orgId/users/:userId', requireManageableOrganization(db), async (req, res) => {
+    const member = await get(db, 'SELECT * FROM memberships WHERE user_id=? AND organization_id=?', [req.params.userId, req.params.orgId]);
+    if (!member) return fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    if (req.body.role !== undefined && !['ADMIN', 'EDITOR', 'VIEWER'].includes(req.body.role)) return fail(res, 400, 'INVALID_ROLE', 'Role inválida.');
+    if (req.body.status !== undefined && !['ACTIVE', 'SUSPENDED'].includes(req.body.status)) return fail(res, 400, 'INVALID_STATUS', 'Status inválido.');
+    const name = req.body.name !== undefined ? clean(req.body.name, 120) : undefined;
+    const userEmail = req.body.email !== undefined ? email(req.body.email) : undefined;
+    const password = req.body.password !== undefined ? String(req.body.password || '') : undefined;
+    if (name !== undefined && !name) return fail(res, 400, 'INVALID_USER', 'Informe o nome do usuário.');
+    if (userEmail !== undefined && !userEmail) return fail(res, 400, 'INVALID_USER', 'Informe um e-mail válido.');
+    if (password !== undefined && password !== '' && password.length < 8) return fail(res, 400, 'INVALID_PASSWORD', 'A senha deve ter ao menos 8 caracteres.');
+    if (userEmail !== undefined) {
+      const duplicate = await get(db, 'SELECT id FROM users WHERE email=? AND id<>?', [userEmail, req.params.userId]);
+      if (duplicate) return fail(res, 409, 'EMAIL_IN_USE', 'E-mail já utilizado.');
+    }
+    await withTransaction(db, async () => {
+      if (req.body.role !== undefined) await run(db, 'UPDATE memberships SET role=? WHERE user_id=? AND organization_id=?', [req.body.role, req.params.userId, req.params.orgId]);
+      if (req.body.status !== undefined) await run(db, 'UPDATE users SET status=?,updated_at=? WHERE id=?', [req.body.status, nowIso(), req.params.userId]);
+      const updates = []; const params = [];
+      if (name !== undefined) { updates.push('name=?'); params.push(name); }
+      if (userEmail !== undefined) { updates.push('email=?'); params.push(userEmail); }
+      if (password) { updates.push('password_hash=?'); params.push(await bcrypt.hash(password, 10)); }
+      if (updates.length) { updates.push('updated_at=?'); params.push(nowIso(), req.params.userId); await run(db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params); }
+    });
+    return ok(res, { user: await get(db, 'SELECT id,name,email,status,organization_id FROM users WHERE id=?', [req.params.userId]) });
+  });
+  app.get('/api/organizations/:orgId/licenses', requireManageableOrganization(db), async(req,res)=>ok(res,{licenses:await all(db,'SELECT * FROM licenses WHERE allocated_organization_id=? ORDER BY license_number',[req.params.orgId])}));
+  app.get('/api/organizations/:orgId/entitlements', requireManageableOrganization(db), async(req,res)=>ok(res,{entitlements:await all(db,'SELECT feature,enabled FROM organization_entitlements WHERE organization_id=? ORDER BY feature',[req.params.orgId])}));
+  app.get('/api/organizations/:orgId/permissions', requireManageableOrganization(db), async(req,res)=>ok(res,{permissions:await all(db,'SELECT permission,enabled FROM organization_permissions WHERE organization_id=? ORDER BY permission',[req.params.orgId])}));
+  app.get('/api/organizations/:orgId/terminals', requireManageableOrganization(db), async(req,res)=>ok(res,{terminals:addConnectionStatus(await all(db,`SELECT t.*,l.license_number,d.device_uuid,d.manufacturer,d.model,d.status AS device_status,d.last_seen_at,d.last_ip_address,p.id AS playlist_id,p.name AS playlist_name FROM terminals t JOIN licenses l ON l.id=t.license_id LEFT JOIN devices d ON d.terminal_id=t.id LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1 LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE t.organization_id=? ORDER BY t.name`,[req.params.orgId]))}));
+  app.get('/api/organizations/:orgId/audit', requireManageableOrganization(db), async(req,res)=>ok(res,{audit:await all(db,'SELECT * FROM audit_logs WHERE customer_id=? AND metadata LIKE ? ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${req.params.orgId}%`])}));
+  async function targetBulk(req,res,action){const ids=Array.isArray(req.body.licenseIds)?req.body.licenseIds.map(v=>clean(v,80)).filter(Boolean):[];if(!ids.length)return fail(res,400,'LICENSES_REQUIRED','Informe licenças.');const licenses=await all(db,`SELECT * FROM licenses WHERE allocated_organization_id=? AND id IN (${ids.map(()=>'?').join(',')})`,[req.params.orgId,...ids]);if(licenses.length!==ids.length)return fail(res,403,'LICENSE_SCOPE_FORBIDDEN','Licença fora do escopo.');try{await withTransaction(db,async()=>{for(const l of licenses){if(action==='suspend')await run(db,"UPDATE licenses SET status='SUSPENDED',updated_at=? WHERE id=? AND status IN ('AVAILABLE','ACTIVE')",[nowIso(),l.id]);else if(action==='reactivate'){const t=await get(db,"SELECT id FROM terminals WHERE license_id=? AND status!='INACTIVE' LIMIT 1",[l.id]);await run(db,"UPDATE licenses SET status=?,updated_at=? WHERE id=? AND status='SUSPENDED'",[t?'ACTIVE':'AVAILABLE',nowIso(),l.id]);}else{const expiresAt=parseOptionalDate(req.body.expiresAt);if(!expiresAt)return fail(res,400,'EXPIRY_REQUIRED','Informe expiresAt.');await run(db,'UPDATE licenses SET expires_at=?,updated_at=? WHERE id=?',[expiresAt,nowIso(),l.id]);}await audit(db,req.session.user.id,req.session.user.customerId,'LICENSE',l.id,`LICENSE_BULK_${action.toUpperCase()}`,null,{organizationId:req.params.orgId,licenseIds:ids});}});return ok(res,{updated:licenses.length});}catch(e){return fail(res,e.statusCode||500,e.code||'BULK_FAILED',e.message);}}
+  app.post('/api/organizations/:orgId/licenses/bulk-suspend',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'suspend'));
+  app.post('/api/organizations/:orgId/licenses/bulk-reactivate',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'reactivate'));
+  app.post('/api/organizations/:orgId/licenses/bulk-validity',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'validity'));
+  app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [req.session.user.organizationId]) }));
+  app.post('/api/org/children', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da organização.');
+    const childId=id(), stamp=nowIso(); await withTransaction(db, async()=>{ await run(db, `INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?, ?, ?, 'LINKED','ACTIVE',?,?)`, [childId,name,req.session.user.organizationId,stamp,stamp]); for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db,'INSERT OR IGNORE INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)',[childId,feature]); for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db,'INSERT OR IGNORE INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)',[childId,permission]); await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',childId,'ORGANIZATION_CREATED',null,{name,parentOrganizationId:req.session.user.organizationId}); }); return ok(res,{organization:await get(db,'SELECT * FROM organizations WHERE id=?',[childId])});
+  });
+  app.patch('/api/org/children/:id', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=? AND type=\'LINKED\'', [req.params.id, req.session.user.organizationId]);
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const name = clean(req.body.name, 120);
+    if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da empresa.');
+    const duplicate = await get(db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?) AND id<>?', [req.session.user.organizationId, name, child.id]);
+    if (duplicate) return fail(res, 409, 'ORGANIZATION_NAME_IN_USE', 'Já existe uma empresa com esse nome.');
+    const stamp = nowIso();
+    await run(db, 'UPDATE organizations SET name=?, updated_at=? WHERE id=? AND parent_organization_id=?', [name, stamp, child.id, req.session.user.organizationId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', child.id, 'ORGANIZATION_UPDATED', null, { name, previousName: child.name });
+    return ok(res, { organization: await get(db, 'SELECT * FROM organizations WHERE id=?', [child.id]) });
+  });
+  async function updateChildOrganizationStatus(req, res, status, action) {
+    const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=? AND type=\'LINKED\'', [req.params.id, req.session.user.organizationId]);
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    if (child.status === 'CANCELLED') return fail(res, 409, 'ORGANIZATION_CANCELLED', 'Esta empresa não está disponível.');
+    if (child.status !== status) {
+      const stamp = nowIso();
+      await run(db, 'UPDATE organizations SET status=?, updated_at=? WHERE id=? AND parent_organization_id=?', [status, stamp, child.id, req.session.user.organizationId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', child.id, action, null, { name: child.name, parentOrganizationId: req.session.user.organizationId });
+    }
+    return ok(res, { organization: await get(db, 'SELECT * FROM organizations WHERE id=?', [child.id]) });
+  }
+  app.post('/api/org/children/:id/suspend', requireOrganizationRole('ADMIN'), async (req, res) => updateChildOrganizationStatus(req, res, 'SUSPENDED', 'ORGANIZATION_SUSPENDED'));
+  app.post('/api/org/children/:id/reactivate', requireOrganizationRole('ADMIN'), async (req, res) => updateChildOrganizationStatus(req, res, 'ACTIVE', 'ORGANIZATION_REACTIVATED'));
+  app.delete('/api/org/children/:id', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=? AND type=\'LINKED\'', [req.params.id, req.session.user.organizationId]);
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    if (req.body?.confirm !== true) return fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão da empresa.');
+    const [descendants, licenses, terminals, users, assets, playlists, builds] = await Promise.all([
+      get(db, 'SELECT COUNT(*) AS count FROM organizations WHERE parent_organization_id=?', [child.id]),
+      get(db, 'SELECT COUNT(*) AS count FROM licenses WHERE owner_organization_id=? OR allocated_organization_id=?', [child.id, child.id]),
+      get(db, 'SELECT COUNT(*) AS count FROM terminals WHERE organization_id=?', [child.id]),
+      get(db, 'SELECT COUNT(DISTINCT u.id) AS count FROM users u LEFT JOIN memberships m ON m.user_id=u.id WHERE u.organization_id=? OR m.organization_id=?', [child.id, child.id]),
+      get(db, 'SELECT COUNT(*) AS count FROM media_assets WHERE organization_id=?', [child.id]),
+      get(db, 'SELECT COUNT(*) AS count FROM playlists WHERE organization_id=?', [child.id]),
+      get(db, 'SELECT COUNT(*) AS count FROM android_build_jobs WHERE organization_id=?', [child.id])
+    ]);
+    if ([descendants, licenses, terminals, users, assets, playlists, builds].some((row) => Number(row?.count || 0) > 0)) return fail(res, 409, 'ORGANIZATION_NOT_EMPTY', 'Não é possível excluir uma empresa com usuários, licenças, players ou conteúdos vinculados.');
+    await withTransaction(db, async () => {
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', child.id, 'ORGANIZATION_DELETED', null, { name: child.name, parentOrganizationId: req.session.user.organizationId });
+      await run(db, 'DELETE FROM memberships WHERE organization_id=?', [child.id]);
+      await run(db, 'DELETE FROM organization_entitlements WHERE organization_id=?', [child.id]);
+      await run(db, 'DELETE FROM organization_permissions WHERE organization_id=?', [child.id]);
+      await run(db, 'DELETE FROM organizations WHERE id=? AND parent_organization_id=?', [child.id, req.session.user.organizationId]);
+    });
+    return ok(res, { deleted: true, organizationId: child.id });
+  });
+  app.post('/api/org/children/:id/allocate', requireOrganizationRole('ADMIN'), async (req,res)=>{ const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]); if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.'); const ids=Array.isArray(req.body.licenseIds)?req.body.licenseIds.map((v)=>clean(v,80)):[]; if(!ids.length)return fail(res,400,'LICENSES_REQUIRED','Informe licenças.'); try{await withTransaction(db,async()=>{for(const licenseId of ids){const license=await get(db,'SELECT * FROM licenses WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status=\'AVAILABLE\'',[licenseId,req.session.user.organizationId,req.session.user.organizationId]);if(!license)throw Object.assign(new Error('Licença indisponível para alocação.'),{statusCode:409,code:'LICENSE_UNAVAILABLE'});await run(db,'UPDATE licenses SET allocated_organization_id=?, updated_at=? WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status=\'AVAILABLE\'',[child.id,nowIso(),licenseId,req.session.user.organizationId,req.session.user.organizationId]);await audit(db,req.session.user.id,req.session.user.customerId,'LICENSE',licenseId,'LICENSE_ALLOCATED',null,{organizationId:child.id});}});return ok(res,{organization:child,licenseIds:ids});}catch(e){return fail(res,e.statusCode||500,e.code||'ALLOCATION_FAILED',e.message);}});
+  app.post('/api/org/children/:id/reclaim', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?', [req.params.id, req.session.user.organizationId]);
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const quantity = Math.max(0, Math.floor(Number(req.body.quantity || 0)));
+    if (!quantity) return fail(res, 400, 'INVALID_QUANTITY', 'Informe a quantidade.');
+    const candidates = await all(db, "SELECT l.id,l.status,t.id AS terminal_id,d.device_uuid FROM licenses l LEFT JOIN terminals t ON t.license_id=l.id AND t.status!='INACTIVE' LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED' WHERE l.allocated_organization_id=? ORDER BY CASE WHEN l.status='AVAILABLE' THEN 0 ELSE 1 END,l.license_number LIMIT ?", [child.id, quantity]);
+    const impact = { licenses: candidates.map((l) => l.id), players: candidates.filter((l) => l.device_uuid).length, terminals: candidates.filter((l) => l.terminal_id).length };
+    if (candidates.some((l) => l.status === 'ACTIVE') && req.body.confirm !== true) return ok(res, { preview: true, requiresConfirmation: true, impact });
+    if (candidates.length < quantity) return fail(res, 409, 'INSUFFICIENT_LICENSES', 'Licenças insuficientes.');
+    await withTransaction(db, async () => { for (const license of candidates) { if (license.status === 'ACTIVE') { await run(db, "UPDATE devices SET status='REVOKED',terminal_id=NULL,updated_at=? WHERE terminal_id IN (SELECT id FROM terminals WHERE license_id=?)", [nowIso(), license.id]); await run(db, "UPDATE terminals SET status='INACTIVE',updated_at=? WHERE license_id=?", [nowIso(), license.id]); } await run(db, "UPDATE licenses SET allocated_organization_id=owner_organization_id,status='AVAILABLE',updated_at=? WHERE id=? AND allocated_organization_id=?", [nowIso(), license.id, child.id]); await audit(db, req.session.user.id, req.session.user.customerId, 'LICENSE', license.id, 'LICENSE_UNALLOCATED', null, { organizationId: child.id, impact }); } });
+    return ok(res, { reclaimed: candidates.length, impact });
+  });
+  app.get('/api/org/licenses', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async(req,res)=>ok(res,{licenses:await all(db,'SELECT * FROM licenses WHERE allocated_organization_id=? ORDER BY license_number',[req.session.user.organizationId])}));
+  app.get('/api/org/entitlements', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async(req,res)=>ok(res,{entitlements:await all(db,'SELECT feature,enabled FROM organization_entitlements WHERE organization_id=? ORDER BY feature',[req.session.user.organizationId])}));
+  app.get('/api/org/permissions', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async(req,res)=>ok(res,{permissions:await all(db,'SELECT permission,enabled FROM organization_permissions WHERE organization_id=? ORDER BY permission',[req.session.user.organizationId])}));
+  app.get('/api/org/audit', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async(req,res)=>ok(res,{audit:await all(db,'SELECT * FROM audit_logs WHERE customer_id=? AND (metadata LIKE ? OR customer_id=?) ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${organizationId(req)}%`,req.session.user.customerId])}));
+  app.get('/api/org/users', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async(req,res)=>ok(res,{users:await all(db,`SELECT u.id,u.name,u.email,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name`,[req.session.user.organizationId])}));
+  app.patch('/api/org/users/:id', requireOrganizationRole('ADMIN'), async(req,res)=>{const member=await get(db,'SELECT m.*,u.customer_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?',[req.params.id,organizationId(req)]);if(!member)return fail(res,404,'USER_NOT_FOUND','Usuário não encontrado.');const role=req.body.role;if(role!==undefined&&!['ADMIN','EDITOR','VIEWER'].includes(role))return fail(res,400,'INVALID_ROLE','Role inválida.');const status=req.body.status;if(status!==undefined&&!['ACTIVE','SUSPENDED'].includes(status))return fail(res,400,'INVALID_STATUS','Status inválido.');await withTransaction(db,async()=>{if(role!==undefined)await run(db,'UPDATE memberships SET role=? WHERE user_id=? AND organization_id=?',[role,req.params.id,organizationId(req)]);if(status!==undefined)await run(db,'UPDATE users SET status=?,updated_at=? WHERE id=?',[status,nowIso(),req.params.id]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',req.params.id,'MEMBERSHIP_UPDATED',null,{organizationId:organizationId(req),role,status});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[req.params.id])});});
+  app.post('/api/org/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR','VIEWER'].includes(req.body.role)?req.body.role:'VIEWER',password=String(req.body.password||'');if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');const existing=await get(db,'SELECT id FROM users WHERE email=?',[userEmail]);if(existing)return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const org=await get(db,'SELECT * FROM organizations WHERE id=?',[req.session.user.organizationId]);const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,org?.parent_organization_id?req.session.user.customerId:req.session.user.customerId,req.session.user.organizationId,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.session.user.organizationId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.session.user.organizationId,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId])});});
+  app.post('/api/org/children/:id/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR','VIEWER'].includes(req.body.role)?req.body.role:'VIEWER',password=String(req.body.password||'');if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,child.id,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,child.id,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:child.id,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId])});});
+  app.put('/api/org/children/:id/entitlements', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const feature=clean(req.body.feature,60);const enabled=req.body.enabled===true||req.body.enabled===1;if(!feature)return fail(res,400,'INVALID_FEATURE','Feature inválida.');const parent=await get(db,'SELECT enabled FROM organization_entitlements WHERE organization_id=? AND feature=?',[req.session.user.organizationId,feature]);if(enabled&&!parent?.enabled)return fail(res,403,'ENTITLEMENT_EXCEEDS_PARENT','A organização filha não pode exceder os módulos do pai.');await run(db,'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,feature) DO UPDATE SET enabled=excluded.enabled',[child.id,feature,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,enabled?'ENTITLEMENT_ENABLED':'ENTITLEMENT_DISABLED',null,{feature});return ok(res,{feature,enabled});});
+  app.put('/api/org/children/:id/permissions', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const permission=clean(req.body.permission,100);const enabled=req.body.enabled===true||req.body.enabled===1;if(!permission)return fail(res,400,'INVALID_PERMISSION','Permissão inválida.');const parent=await get(db,'SELECT enabled FROM organization_permissions WHERE organization_id=? AND permission=?',[req.session.user.organizationId,permission]);if(enabled&&!parent?.enabled)return fail(res,403,'PERMISSION_EXCEEDS_PARENT','A organização filha não pode exceder as permissões do pai.');await run(db,'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,permission) DO UPDATE SET enabled=excluded.enabled',[child.id,permission,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,'PERMISSION_CHANGED',null,{permission,enabled});return ok(res,{permission,enabled});});
+  app.post('/api/admin/terminals/:id/deactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
+    try {
+      const terminal = await deactivateTerminalRecord(db, req.params.id, req.session.user.id, clean(req.body.reason || 'ADMINISTRATIVE', 60));
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      return ok(res, { terminal });
+    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar o terminal.', { detail: error.message }); }
+  });
+  app.post('/api/admin/terminals/:id/reactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const activationCode = clean(req.body.activationCode, 6);
+    if (!/^\d{6}$/.test(activationCode)) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe um código de ativação válido.');
+    try {
+      const customerId = (await get(db, 'SELECT customer_id FROM terminals WHERE id = ?', [req.params.id]))?.customer_id;
+      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      const activation = await reactivateTerminalRecord(db, req.params.id, customerId, req.session.user.id, activationCode);
+      return ok(res, { activation, terminal: await getTerminalDetail(db, req.params.id) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar o terminal.', { detail: error.statusCode ? undefined : error.message }); }
+  });
+  app.get('/api/admin/activations', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { activations: await all(db, `SELECT a.*, d.status AS device_status, d.customer_id, c.name AS customer_name
+    FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid LEFT JOIN customers c ON c.id = d.customer_id
+    ORDER BY a.created_at DESC LIMIT 200`) }));
+  app.get('/api/admin/audit', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const conditions = []; const params = [];
+    const customerId = clean(req.query.customerId, 80); const action = clean(req.query.action, 80); const actionGroup = clean(req.query.actionGroup, 40);
+    if (customerId) { conditions.push('a.customer_id = ?'); params.push(customerId); }
+    if (action) { conditions.push('a.action = ?'); params.push(action); }
+    if (actionGroup) {
+      const groupActions = AUDIT_ACTION_GROUPS[actionGroup];
+      if (!groupActions) return fail(res, 400, 'INVALID_AUDIT_GROUP', 'Categoria de auditoria inválida.');
+      conditions.push(`a.action IN (${groupActions.map(() => '?').join(',')})`); params.push(...groupActions);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    return ok(res, { audit: await all(db, `SELECT a.*, u.name AS actor_name, c.name AS customer_name
+      FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id LEFT JOIN customers c ON c.id = a.customer_id
+      ${where} ORDER BY a.created_at DESC LIMIT 300`, params) });
+  });
+
+  app.get('/api/studio/summary', requireTenant, async (req, res) => {
+    const customer = await getCustomer(db, tenantId(req));
+    const scopeOrganization = await get(db, 'SELECT * FROM organizations WHERE id = ?', [organizationId(req)]);
+    const licenseScopeColumn = scopeOrganization?.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
+    const counts = await get(db, `SELECT COUNT(*) AS total_licenses,
+      SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS used_licenses,
+      SUM(CASE WHEN status = 'AVAILABLE' THEN 1 ELSE 0 END) AS available_licenses,
+      SUM(CASE WHEN status = 'SUSPENDED' THEN 1 ELSE 0 END) AS suspended_licenses,
+      SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_licenses,
+      (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals
+      FROM licenses WHERE customer_id = ? AND ${licenseScopeColumn} = ?`, [organizationId(req), customer.id, organizationId(req)]);
+    return ok(res, { customer: scopeOrganization || customer, summary: counts });
+  });
+  app.get('/api/studio/licenses', requireTenant, async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, t.name AS terminal_name
+    FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
+    WHERE l.customer_id = ? AND l.allocated_organization_id = ? ORDER BY l.license_number`, [tenantId(req), organizationId(req)]) }));
+  app.get('/api/studio/licenses/:id', requireTenant, async (req, res) => {
+    const license = await getLicenseDetail(db, req.params.id);
+    if (!license || license.customer_id !== tenantId(req)) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
+    if (license.allocated_organization_id !== organizationId(req)) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
+    const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+      WHERE a.entity_type = 'LICENSE' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [license.id]);
+    return ok(res, { license, audit: auditLogs });
+  });
+  app.get('/api/studio/terminals', requireTenant, async (req, res) => ok(res, { terminals: addConnectionStatus(await all(db, `SELECT t.*, l.license_number,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    p.id AS playlist_id, p.name AS playlist_name, ${terminalPreviewFields()}
+    FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
+    LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+    LEFT JOIN playlists p ON p.id=tpa.playlist_id
+    WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [tenantId(req), organizationId(req)])) }));
+  app.get('/api/studio/terminals/:id', requireTenant, async (req, res) => {
+    const terminal = await getTerminalDetail(db, req.params.id);
+    if (!terminal || terminal.customer_id !== tenantId(req) || terminal.organization_id !== organizationId(req)) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+      WHERE a.entity_type = 'TERMINAL' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [terminal.id]);
+    return ok(res, { terminal, audit: auditLogs });
+  });
+  app.get('/api/studio/activations', requireTenant, async (req, res) => ok(res, { activations: await all(db, `SELECT a.*, d.status AS device_status
+    FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid
+    WHERE d.customer_id = ? ORDER BY a.created_at DESC LIMIT 100`, [tenantId(req)]) }));
+  app.post('/api/studio/activate', requireTenant, async (req, res) => {
+    const activationCode = clean(req.body.activationCode, 6);
+    const terminalName = clean(req.body.terminalName, 120);
+    const licenseId = clean(req.body.licenseId, 80);
+    if (!/^\d{6}$/.test(activationCode) || !terminalName || !licenseId) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe o código, o terminal e a licença.');
+    try {
+      const result = await withTransaction(db, async () => {
+        const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id, d.organization_id AS device_organization_id, d.status AS device_status
+          FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid WHERE a.activation_code = ?`, [activationCode]);
+        if (!request) throw Object.assign(new Error('Código de ativação não encontrado.'), { statusCode: 404, code: 'ACTIVATION_NOT_FOUND' });
+        if (request.status !== 'PENDING') throw Object.assign(new Error('Este código já foi utilizado ou cancelado.'), { statusCode: 409, code: 'ACTIVATION_NOT_PENDING' });
+        if (Date.parse(request.expires_at) <= Date.now()) {
+          await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
+          throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
+        }
+        if (request.device_customer_id && request.device_customer_id !== tenantId(req)) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+        const customer = await getCustomer(db, tenantId(req));
+        if (!customer || customer.status !== 'ACTIVE') throw Object.assign(new Error('O cliente está suspenso e não pode ativar dispositivos.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
+        const license = await get(db, `SELECT * FROM licenses WHERE id = ? AND customer_id = ? AND allocated_organization_id = ?`, [licenseId, customer.id, organizationId(req)]);
+        if (!license || license.status !== 'AVAILABLE' || !isActiveDate(license)) {
+          const available = await get(db, `SELECT COUNT(*) AS count FROM licenses WHERE customer_id = ? AND status = 'AVAILABLE' AND (valid_from IS NULL OR valid_from <= ?) AND (valid_until IS NULL OR valid_until > ?)`, [customer.id, nowIso(), nowIso()]);
+          if (!Number(available.count)) throw Object.assign(new Error('Limite de licenças atingido: todas as licenças do cliente já estão em uso.'), { statusCode: 409, code: 'LICENSE_CAPACITY' });
+          throw Object.assign(new Error('A licença escolhida não está disponível.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+        }
+        const terminalId = id(); const stamp = nowIso();
+        await run(db, `INSERT INTO terminals (id, customer_id, organization_id, license_id, name, description, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`, [terminalId, customer.id, request.device_organization_id || license.allocated_organization_id, license.id, terminalName, clean(req.body.description, 300), stamp, stamp]);
+        await run(db, `UPDATE licenses SET status = 'ACTIVE', activated_at = ?, updated_at = ? WHERE id = ? AND status = 'AVAILABLE'`, [stamp, stamp, license.id]);
+        await run(db, `UPDATE devices SET customer_id = ?, organization_id = ?, terminal_id = ?, status = 'AUTHORIZED', updated_at = ? WHERE id = ?`, [customer.id, license.allocated_organization_id, terminalId, stamp, request.device_id]);
+        await run(db, `UPDATE activation_requests SET status = 'ACTIVATED', activated_at = ? WHERE id = ?`, [stamp, request.id]);
+        await audit(db, req.session.user.id, customer.id, 'DEVICE', request.device_id, 'DEVICE_ACTIVATED', null, { licenseId: license.id, terminalId });
+        await audit(db, req.session.user.id, customer.id, 'TERMINAL', terminalId, 'TERMINAL_CREATED', null, { licenseId: license.id });
+        return { terminalId, licenseId: license.id, deviceUuid: request.device_uuid };
+      });
+      return ok(res, { activation: result, device: await playerState(db, result.deviceUuid) });
+    } catch (error) {
+      if (error.code === 'ACTIVATION_EXPIRED') await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ? AND status = 'PENDING'`, [activationCode]);
+      return fail(res, error.statusCode || 500, error.code || 'ACTIVATION_FAILED', error.statusCode ? error.message : 'Não foi possível ativar o dispositivo.', { detail: error.statusCode ? undefined : error.message });
+    }
+  });
+  app.post('/api/studio/terminals/:id/deactivate', requireTenant, async (req, res) => {
+    try {
+      const terminal = await get(db, `SELECT id FROM terminals WHERE id = ? AND customer_id = ? AND organization_id = ?`, [req.params.id, tenantId(req), organizationId(req)]);
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      return ok(res, { terminal: await deactivateTerminalRecord(db, terminal.id, req.session.user.id, clean(req.body.reason || 'ADMINISTRATIVE', 60)) });
+    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar o terminal.', { detail: error.message }); }
+  });
+  app.post('/api/studio/terminals/:id/reactivate', requireTenant, async (req, res) => {
+    const activationCode = clean(req.body.activationCode, 6);
+    if (!/^\d{6}$/.test(activationCode)) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe um código de ativação válido.');
+    try {
+      const terminal = await get(db, `SELECT id FROM terminals WHERE id = ? AND customer_id = ? AND organization_id = ?`, [req.params.id, tenantId(req), organizationId(req)]);
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      const activation = await reactivateTerminalRecord(db, terminal.id, tenantId(req), req.session.user.id, activationCode);
+      return ok(res, { activation, terminal: await getTerminalDetail(db, terminal.id) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar o terminal.', { detail: error.statusCode ? undefined : error.message }); }
+  });
+  const replaceDeviceHandler = async (req, res) => {
+    const activationCode = clean(req.body.activationCode, 6);
+    if (!/^\d{6}$/.test(activationCode)) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe um código de ativação válido.');
+    try {
+      const customerId = req.session.user.role === 'SUPER_ADMIN'
+        ? (await get(db, 'SELECT customer_id FROM terminals WHERE id = ?', [req.params.id]))?.customer_id
+        : tenantId(req);
+      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (req.session.user.role !== 'SUPER_ADMIN' && !(await get(db, 'SELECT id FROM terminals WHERE id=? AND organization_id=?', [req.params.id, organizationId(req)]))) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      const activation = await replaceTerminalDevice(db, req.params.id, customerId, req.session.user.id, activationCode);
+      return ok(res, { activation, terminal: await getTerminalDetail(db, req.params.id) });
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'DEVICE_REPLACEMENT_FAILED', error.statusCode ? error.message : 'Não foi possível substituir o dispositivo.', { detail: error.statusCode ? undefined : error.message }); }
+  };
+  app.post('/api/studio/terminals/:id/replace-device', requireTenant, replaceDeviceHandler);
+  app.post('/api/admin/terminals/:id/replace-device', requireRole('SUPER_ADMIN'), replaceDeviceHandler);
+
+  app.post('/api/player/register', async (req, res) => {
+    const manufacturer = clean(req.body.manufacturer || 'Genérico', 80);
+    const model = clean(req.body.model || 'Dispositivo local', 100);
+    const androidVersion = clean(req.body.androidVersion || '14', 30);
+    const appVersion = clean(req.body.appVersion || '0.1.0-simulator', 40);
+    const requestedUuid = clean(req.body.deviceUuid, 80);
+    try {
+      const result = await withTransaction(db, async () => {
+        let device = requestedUuid ? await get(db, 'SELECT * FROM devices WHERE device_uuid = ?', [requestedUuid]) : null;
+        if (!device) {
+          device = { id: id(), device_uuid: requestedUuid || crypto.randomUUID(), manufacturer, model, android_version: androidVersion, app_version: appVersion };
+          await run(db, `INSERT INTO devices (id, device_uuid, manufacturer, model, android_version, app_version, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`, [device.id, device.device_uuid, manufacturer, model, androidVersion, appVersion, nowIso(), nowIso()]);
+        } else {
+          await run(db, `UPDATE devices SET manufacturer = ?, model = ?, android_version = ?, app_version = ?, updated_at = ? WHERE id = ?`, [manufacturer, model, androidVersion, appVersion, nowIso(), device.id]);
+        }
+        if (device.status === 'AUTHORIZED') return { deviceUuid: device.device_uuid, activation: null };
+        const activation = await createActivation(db, device);
+        await audit(db, null, device.customer_id, 'ACTIVATION_REQUEST', device.id, 'ACTIVATION_REQUEST_CREATED', null, { deviceUuid: device.device_uuid });
+        return { deviceUuid: device.device_uuid, activation };
+      });
+      return ok(res, { ...result, state: await playerState(db, result.deviceUuid) });
+    } catch (error) { return fail(res, 500, 'PLAYER_REGISTER_FAILED', 'Não foi possível registrar o dispositivo.', { detail: error.message }); }
+  });
+  app.get('/api/player/activation/:deviceUuid', async (req, res) => {
+    const state = await playerState(db, clean(req.params.deviceUuid, 80));
+    if (!state) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    return ok(res, { state });
+  });
+  app.post('/api/player/heartbeat', async (req, res) => {
+    const deviceUuid = clean(req.body.deviceUuid, 80);
+    const device = await get(db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
+    if (!device) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    await run(db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
+      [clean(req.body.appVersion || device.app_version, 40), clean(req.body.manufacturer || device.manufacturer, 80), clean(req.body.model || device.model, 100), clean(req.body.androidVersion || device.android_version, 30), nowIso(), requestIpAddress(req), nowIso(), deviceUuid]);
+    const state = await playerState(db, deviceUuid);
+    return ok(res, { authorization: state.status, reason: state.reason, state });
+  });
+
+  app.post('/api/admin/organizations/:orgId/android-builds', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
+    if (!profile) return fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
+    const versionCode = Number(profile.version_code);
+    if (!Number.isInteger(versionCode) || versionCode < 1) return fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
+    const applicationId = clean(profile.application_id, 160);
+    if (!validApplicationId(applicationId)) return fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
+    try {
+      const job = await serializeBuildCreation(() => withTransaction(db, async () => {
+        const regenerate = req.body?.regenerate === true;
+        const active = await get(db, "SELECT id FROM android_build_jobs WHERE application_id=? AND version_code=? AND status IN ('QUEUED','BUILDING')", [applicationId, versionCode]);
+        if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
+        const completed = await all(db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
+        if (!regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
+        const snapshot = whiteLabelBuildSnapshot(org, profile, req.session.user.id);
+        const jobId = id(), createdAt = nowIso();
+        await run(db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });
+        return get(db, 'SELECT * FROM android_build_jobs WHERE id=?', [jobId]);
+      }));
+      if (app.locals.buildWorker) app.locals.buildWorker.pump();
+      return ok(res, { job });
+    } catch (error) {
+      if (error.statusCode) return fail(res, error.statusCode, error.code, error.message);
+      return fail(res, 500, 'BUILD_CREATE_FAILED', 'Não foi possível criar a versão do aplicativo.');
+    }
+  });
+  app.delete('/api/admin/organizations/:orgId/android-builds/:buildId', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    const buildId = clean(req.params.buildId, 100);
+    const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [buildId, org.id]);
+    if (!job) return fail(res, 404, 'BUILD_NOT_FOUND', 'Tentativa de build não encontrada.');
+    if (!['FAILED', 'SUCCESS'].includes(job.status)) return fail(res, 409, 'BUILD_DELETE_FORBIDDEN', 'Versões em andamento não podem ser excluídas.');
+    const artifactsRoot = path.resolve(path.join(__dirname, '..', 'artifacts', 'android'));
+    const logsRoot = path.join(artifactsRoot, 'logs');
+    const artifactPath = job.artifact_path ? path.resolve(job.artifact_path) : null;
+    const logPath = job.build_log_path ? path.resolve(job.build_log_path) : null;
+    const workPath = path.join(artifactsRoot, '.work', job.id);
+    const safeArtifactPath = artifactPath && artifactPath.startsWith(`${artifactsRoot}${path.sep}`) ? artifactPath : null;
+    const safeLogPath = logPath && logPath.startsWith(`${logsRoot}${path.sep}`) ? logPath : null;
+    await withTransaction(db, async () => {
+      await run(db, "DELETE FROM android_build_jobs WHERE id=? AND organization_id=? AND status IN ('FAILED','SUCCESS')", [job.id, org.id]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_DELETED', null, { jobId: job.id, status: job.status });
+    });
+    if (safeArtifactPath) await fs.promises.rm(safeArtifactPath, { force: true }).catch(() => {});
+    if (safeLogPath) await fs.promises.rm(safeLogPath, { force: true }).catch(() => {});
+    if (workPath.startsWith(`${artifactsRoot}${path.sep}`)) await fs.promises.rm(workPath, { recursive: true, force: true }).catch(() => {});
+    return ok(res, { deleted: true, jobId: job.id });
+  });
+  async function queueTenantAndroidBuild(req, res) {
+    const org = req.whiteLabelOrganization;
+    const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
+    if (!profile) return fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
+    const versionCode = Number(profile.version_code), applicationId = clean(profile.application_id, 160);
+    if (!Number.isInteger(versionCode) || versionCode < 1) return fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
+    if (!validApplicationId(applicationId)) return fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
+    try {
+      const job = await serializeBuildCreation(() => withTransaction(db, async () => {
+        const regenerate = req.body?.regenerate === true;
+        const active = await get(db, "SELECT id FROM android_build_jobs WHERE application_id=? AND version_code=? AND status IN ('QUEUED','BUILDING')", [applicationId, versionCode]);
+        if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
+        const completed = await all(db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
+        if (!regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
+        const snapshot = whiteLabelBuildSnapshot(org, profile, req.session.user.id), jobId = id(), createdAt = nowIso();
+        await run(db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });
+        return get(db, 'SELECT * FROM android_build_jobs WHERE id=?', [jobId]);
+      }));
+      if (app.locals.buildWorker) app.locals.buildWorker.pump();
+      return ok(res, { job });
+    } catch (error) {
+      if (error.statusCode) return fail(res, error.statusCode, error.code, error.message);
+      return fail(res, 500, 'BUILD_CREATE_FAILED', 'Não foi possível criar a versão do aplicativo.');
+    }
+  }
+  app.get('/api/studio/android-builds', requirePrimaryTenantAdmin, async (req, res) => {
+    const org = req.whiteLabelOrganization, profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+    const builds = await all(db, 'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC', [org.id]);
+    return ok(res, { builds: builds.map(job => ({ ...job, is_current: buildMatchesProfile(job, org, profile), error_summary: publicBuildErrorSummary(job.error_summary) })) });
+  });
+  app.post('/api/studio/android-builds', requirePrimaryTenantAdmin, queueTenantAndroidBuild);
+  app.delete('/api/studio/android-builds/:buildId', requirePrimaryTenantAdmin, async (req, res) => {
+    const org = req.whiteLabelOrganization;
+    const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.buildId, 100), org.id]);
+    if (!job) return fail(res, 404, 'BUILD_NOT_FOUND', 'Tentativa de build não encontrada.');
+    if (!['FAILED', 'SUCCESS'].includes(job.status)) return fail(res, 409, 'BUILD_DELETE_FORBIDDEN', 'Versões em andamento não podem ser excluídas.');
+    const artifactsRoot = path.resolve(path.join(__dirname, '..', 'artifacts', 'android'));
+    const logsRoot = path.join(artifactsRoot, 'logs');
+    const artifactPath = job.artifact_path ? path.resolve(job.artifact_path) : null;
+    const logPath = job.build_log_path ? path.resolve(job.build_log_path) : null;
+    const workPath = path.join(artifactsRoot, '.work', job.id);
+    const safeArtifactPath = artifactPath && artifactPath.startsWith(`${artifactsRoot}${path.sep}`) ? artifactPath : null;
+    const safeLogPath = logPath && logPath.startsWith(`${logsRoot}${path.sep}`) ? logPath : null;
+    await withTransaction(db, async () => {
+      await run(db, "DELETE FROM android_build_jobs WHERE id=? AND organization_id=? AND status IN ('FAILED','SUCCESS')", [job.id, org.id]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_DELETED', null, { jobId: job.id, status: job.status });
+    });
+    if (safeArtifactPath) await fs.promises.rm(safeArtifactPath, { force: true }).catch(() => {});
+    if (safeLogPath) await fs.promises.rm(safeLogPath, { force: true }).catch(() => {});
+    if (workPath.startsWith(`${artifactsRoot}${path.sep}`)) await fs.promises.rm(workPath, { recursive: true, force: true }).catch(() => {});
+    return ok(res, { deleted: true, jobId: job.id });
+  });
+  app.get('/api/studio/android-builds/:id', requirePrimaryTenantAdmin, async (req, res) => {
+    const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.id, 100), req.whiteLabelOrganization.id]);
+    if (!job) return fail(res, 404, 'BUILD_NOT_FOUND', 'Build não encontrado.');
+    return ok(res, { job: { ...job, error_summary: publicBuildErrorSummary(job.error_summary) } });
+  });
+  app.get('/api/studio/android-builds/:id/download', requirePrimaryTenantAdmin, async (req, res) => {
+    const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.id, 100), req.whiteLabelOrganization.id]);
+    if (!job || job.status !== 'SUCCESS' || !job.artifact_path) return fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+    const base = path.resolve(path.join(__dirname, '..', 'artifacts', 'android')), artifact = path.resolve(job.artifact_path);
+    if (!artifact.startsWith(base + path.sep) || !fs.existsSync(artifact)) return fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+    await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', job.organization_id, 'ANDROID_APK_DOWNLOADED', null, { jobId: job.id });
+    return res.download(artifact, job.artifact_filename);
+  });
+  app.get('/api/admin/android-builds/:id', requireRole('SUPER_ADMIN'), async (req,res)=>{const job=await get(db,'SELECT * FROM android_build_jobs WHERE id=?',[clean(req.params.id,100)]);if(!job)return fail(res,404,'BUILD_NOT_FOUND','Build não encontrado.');return ok(res,{job:{...job,error_summary:publicBuildErrorSummary(job.error_summary)}});});
+  app.get('/api/admin/android-builds/:id/download', requireRole('SUPER_ADMIN'), async(req,res)=>{const job=await get(db,'SELECT * FROM android_build_jobs WHERE id=?',[clean(req.params.id,100)]);if(!job||job.status!=='SUCCESS'||!job.artifact_path)return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');const base=path.resolve(path.join(__dirname,'..','artifacts','android'));const artifact=path.resolve(job.artifact_path);if(!artifact.startsWith(base+path.sep)||!fs.existsSync(artifact))return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');await audit(db,req.session.user.id,req.session.user.customerId,'ANDROID_BUILD',job.organization_id,'ANDROID_APK_DOWNLOADED',null,{jobId:job.id});return res.download(artifact,job.artifact_filename);});
+
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    console.error('[TechPlay][HTTP]', error);
+    return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
+  });
+  const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  return { app, db, close: () => closeDatabase(db) };
+}
+
+async function start() {
+  const { app } = await createApp({ seed: false });
+  app.listen(PORT, HOST, () => console.log(`[TechPlay] http://${HOST}:${PORT}`));
+}
+
+if (require.main === module) start().catch((error) => { console.error('[TechPlay][Startup]', error); process.exitCode = 1; });
+
+module.exports = { ACTIVATION_TTL_MS, createApp, playerState };
