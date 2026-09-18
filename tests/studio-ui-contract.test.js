@@ -7,6 +7,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js')
 const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 const stylesSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 const serverSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
+const dbSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'db.js'), 'utf8');
 
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
@@ -255,7 +256,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v103/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v105/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -288,8 +289,8 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260918-tiktok-sidebar-v75/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v103/);
+  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v76/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v105/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -414,4 +415,17 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(stylesSource, /\.techplay-reference-quick-actions/);
   assert.match(stylesSource, /\.techplay-reference-modal/);
   assert.match(indexSource, /Tech Player Studio/);
+});
+
+test('Editor de playlist permite editar arquivos e trata pasta do Google Drive como item', () => {
+  assert.match(appSource, /data-action="playlist-edit-item"/);
+  assert.match(appSource, /media-edit-modal/);
+  assert.match(appSource, /name="replacementFile"/);
+  assert.match(appSource, /data-playlist-folder-item/);
+  assert.match(appSource, /playlist-edit-folder/);
+  assert.match(appSource, /ONE_PER_TURN/);
+  assert.match(appSource, /detach-from-playlist/);
+  assert.match(serverSource, /media\/:assetId\/file/);
+  assert.match(serverSource, /REMOTE_MEDIA_READ_ONLY/);
+  assert.match(dbSource, /source_name TEXT/);
 });

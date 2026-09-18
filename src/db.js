@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
   playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   source_id TEXT NOT NULL,
+  source_name TEXT,
   playback_mode TEXT NOT NULL DEFAULT 'ALL' CHECK (playback_mode IN ('ALL','ONE_PER_TURN')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -504,12 +505,14 @@ async function migrateLegacy(db) {
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     source_id TEXT NOT NULL,
+    source_name TEXT,
     playback_mode TEXT NOT NULL DEFAULT 'ALL',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (playlist_id, source_id)
   )`);
   await addColumn('playlist_google_drive_sources', 'playback_mode', "TEXT NOT NULL DEFAULT 'ALL'");
+  await addColumn('playlist_google_drive_sources', 'source_name', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS techplay_module_resources (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

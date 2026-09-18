@@ -590,9 +590,12 @@ async function createApp(options = {}) {
       (SELECT COUNT(*) FROM terminal_playlist_assignments tpa WHERE tpa.playlist_id=p.id AND tpa.active=1) AS terminal_count
       FROM playlists p WHERE p.id=? AND p.organization_id=?`, [playlistId, orgId]);
     if (!playlist) return null;
-    playlist.items = await all(db, `SELECT pi.*, ma.media_type, ma.original_filename, ma.mime_type, ma.size_bytes, ma.sha256, ma.width, ma.height, ma.duration AS natural_duration
+    playlist.items = await all(db, `SELECT pi.*, ma.media_type, ma.original_filename, ma.mime_type, ma.size_bytes, ma.sha256, ma.width, ma.height, ma.duration AS natural_duration,
+      ma.source_type, ma.remote_source_id, ma.remote_file_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
+    playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at
+      FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
       pmr.created_at, pmr.updated_at, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status
       FROM playlist_techplay_module_resources pmr
@@ -729,10 +732,10 @@ async function createApp(options = {}) {
     await withTransaction(db, async () => {
       const existingLink = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
       if (!existingLink) {
-        await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, playbackMode, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, clean(source.name || 'Pasta do Google Drive', 140), playbackMode, stamp, stamp]);
         linked = true;
       } else {
-        await run(db, 'UPDATE playlist_google_drive_sources SET playback_mode=?,updated_at=? WHERE id=?', [playbackMode, stamp, existingLink.id]);
+        await run(db, 'UPDATE playlist_google_drive_sources SET source_name=?,playback_mode=?,updated_at=? WHERE id=?', [clean(source.name || 'Pasta do Google Drive', 140), playbackMode, stamp, existingLink.id]);
       }
       let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1) + 1;
       for (const entry of supportedFiles) {
@@ -966,11 +969,27 @@ async function createApp(options = {}) {
     await withTransaction(db, async () => {
       await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [newId, orgId, name, source.description || null, playbackMode, req.session.user.id, stamp, stamp]);
       for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, item.sort_order, item.duration_seconds, stamp, stamp]);
-      const driveSources = await all(db, 'SELECT source_id,playback_mode FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
-      for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), stamp, stamp]);
+      const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
+      for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', newId, 'PLAYLIST_CREATED', null, { organizationId: orgId, duplicatedFrom: source.id });
     });
     return ok(res, { playlist: await playlistDetail(orgId, newId) });
+  }
+  async function detachTecRedesDriveSourceFromPlaylist(req, res, orgId, sourceId, playlistId) {
+    const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
+    if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const link = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+    if (!link) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_ATTACHED', 'Esta pasta não está associada à playlist.');
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, `DELETE FROM playlist_items WHERE playlist_id=? AND media_asset_id IN (
+        SELECT id FROM media_assets WHERE organization_id=? AND source_type='GOOGLE_DRIVE' AND remote_source_id=?
+      )`, [playlistId, orgId, sourceId]);
+      await run(db, 'DELETE FROM playlist_google_drive_sources WHERE id=?', [link.id]);
+      await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_DETACHED', null, { organizationId: orgId, sourceId });
+    });
+    return ok(res, { detached: true, playlistId, sourceId });
   }
   async function deletePlaylistForOrganization(req, res, orgId, playlistId) {
     const playlist = await playlistDetail(orgId, playlistId); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
@@ -1054,6 +1073,49 @@ async function createApp(options = {}) {
     await run(db, 'UPDATE media_assets SET folder_id=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, nowIso(), assetId, orgId]);
     await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_MOVED', asset.folder_id, { organizationId: orgId, folderId });
     return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+  }
+  async function updateMediaAsset(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    const name = clean(req.body?.name, 240);
+    if (!name) return fail(res, 400, 'INVALID_MEDIA_NAME', 'Informe um nome para o arquivo.');
+    const stamp = nowIso();
+    await run(db, 'UPDATE media_assets SET original_filename=?,updated_at=? WHERE id=? AND organization_id=?', [name, stamp, assetId, orgId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_RENAMED', asset.original_filename, { organizationId: orgId, name });
+    return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+  }
+  async function replaceMediaAssetFile(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (isRemoteMediaAsset(asset)) return fail(res, 409, 'REMOTE_MEDIA_READ_ONLY', 'Arquivos do Google Drive são atualizados pela sincronização da pasta.');
+    const file = req.file;
+    if (!file) return fail(res, 400, 'MEDIA_REQUIRED', 'Selecione um arquivo para substituir.');
+    const mediaType = mediaTypeForMime(file.mimetype);
+    const extension = mediaExtension(file.mimetype);
+    if (!mediaType || !extension) return fail(res, 400, 'INVALID_MEDIA_TYPE', 'Formato não suportado. Use PNG, JPG, WEBP ou MP4.');
+    let metadata = {};
+    if (mediaType === 'IMAGE') metadata = await sharp(file.buffer).metadata();
+    if (mediaType === 'VIDEO') {
+      metadata = await readVideoMetadata(file.buffer);
+      if (metadata.width && metadata.height && !isWithinFullHd(metadata.width, metadata.height)) return fail(res, 400, 'VIDEO_RESOLUTION_UNSUPPORTED', 'O vídeo precisa estar em Full HD ou menor.');
+    }
+    const digest = crypto.createHash('sha256').update(file.buffer).digest('hex');
+    const storageKey = `${orgId}/${assetId}${extension}`;
+    const targetPath = mediaStoragePath(storageKey);
+    if (!targetPath) return fail(res, 500, 'MEDIA_REPLACE_FAILED', 'Caminho de mídia inválido.');
+    const previousPath = mediaStoragePath(asset.storage_key);
+    await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
+    try {
+      await fs.promises.writeFile(targetPath, file.buffer);
+      const stamp = nowIso();
+      await run(db, `UPDATE media_assets SET media_type=?,original_filename=?,storage_key=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,updated_at=? WHERE id=? AND organization_id=?`, [mediaType, path.basename(clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, file.mimetype, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, assetId, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_REPLACED', asset.original_filename, { organizationId: orgId, sha256: digest, mediaType });
+      if (previousPath && previousPath !== targetPath) await fs.promises.rm(previousPath, { force: true }).catch(() => {});
+      return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+    } catch (error) {
+      if (previousPath !== targetPath) await fs.promises.rm(targetPath, { force: true }).catch(() => {});
+      return fail(res, error.statusCode || 500, error.code || 'MEDIA_REPLACE_FAILED', error.message || 'Não foi possível substituir a mídia.');
+    }
   }
   async function deleteMediaAsset(req, res, orgId, assetId) {
     const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
@@ -1892,6 +1954,11 @@ async function createApp(options = {}) {
       return ok(res, { source: driveSourcePublic(source, '/api/org/google-drive/media', { playlistAttached: true, playlistPlaybackMode: result.playbackMode }), playlistId, added: result.added, linked: result.linked, playbackMode: result.playbackMode });
     } catch (error) { return driveError(res, error, 'Não foi possível associar essa pasta à playlist.'); }
   });
+  app.delete('/api/org/google-drive/public-sources/:sourceId/detach-from-playlist', ...driveManager, playlistManager, async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
+    if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
+    return detachTecRedesDriveSourceFromPlaylist(req, res, organizationId(req), sourceId, playlistId);
+  });
   app.patch('/api/org/google-drive/public-sources/:sourceId/playlist-mode', ...driveManager, playlistManager, async (req, res) => {
     const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100), playbackMode = normalizeDrivePlaylistPlaybackMode(req.body.playbackMode || req.body.playback_mode);
     if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
@@ -1972,6 +2039,8 @@ async function createApp(options = {}) {
   app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
   app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
+  app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
+  app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
   app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
@@ -1995,6 +2064,8 @@ async function createApp(options = {}) {
   app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
   app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
+  app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));
+  app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
   app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', organizationPathMiddleware(), async (req, res) => addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));
