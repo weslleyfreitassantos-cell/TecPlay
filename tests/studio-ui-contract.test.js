@@ -289,7 +289,7 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v76/);
+  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v77/);
   assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v108/);
 });
 
@@ -407,6 +407,11 @@ test('Filhos do YouTube e TikTok têm ícones e estados independentes', () => {
 test('Trocas rápidas no menu enfileiram a renderização para evitar telas fora de ordem', () => {
   assert.match(appSource, /function renderViewQueued\(\) \{ const run = renderViewQueue\.then\(\(\) => renderView\(\)\)/);
   assert.match(appSource, /void renderViewQueued\(\);/);
+});
+
+test('Menu lateral mantém a rolagem do mouse sem exibir barra visual', () => {
+  assert.match(stylesSource, /\.section-menu-panel \{[^}]*scrollbar-width: none/);
+  assert.match(stylesSource, /\.section-menu-panel::\-webkit-scrollbar \{[^}]*display: none/);
 });
 
 test('Tech Player reaproveita ações e telas específicas dos módulos do Tech Hits', () => {
