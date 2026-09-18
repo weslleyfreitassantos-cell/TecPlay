@@ -15,7 +15,7 @@ function tabUrl(url) { if (!url || !url.startsWith('/')) return url; return `${u
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 const THEME_STORAGE_KEY = 'tecplay-theme';
 function readThemePreference() { try { return localStorage.getItem(THEME_STORAGE_KEY); } catch (_) { return null; } }
 function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
@@ -672,19 +672,39 @@ function toast(message, isError = false) { if (!isError && state.organizationId 
 function setLoading(message = 'Carregando...') { document.getElementById('content').innerHTML = `<div class="panel"><div class="empty">${escapeHtml(message)}</div></div>`; }
 function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
-function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
+function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
 function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['customers', 'Clientes'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios']]; const items = [['overview', 'Visão Geral'], ['organizations', 'Empresas vinculadas'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado']); return items; }
 const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
 const contentNavigationSections = programmingNavigationSections.filter(([section]) => section !== 'playlists');
+const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function programmingSubnavMarkup() { const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection; return `<div id="programmingSubnav" class="nav-subnav" aria-label="Seções de programação">${programmingNavigationSections.map(([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${activeSection === section ? 'active' : ''}" data-view="playlists" data-playlist-section="${section}">${icon(sectionIcon)}<span>${sectionLabel}</span></button>`).join('')}</div>`; }
 function contentsSubnavMarkup() {
+  const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
   const tiktokIndex = contentNavigationSections.findIndex(([section]) => section === 'tiktok');
-  const renderSection = ([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${state.contentSection === section ? 'active' : ''}" data-view="contents" data-content-section="${section}" ${section === 'tiktok' ? `data-tiktok-parent aria-expanded="${state.tiktokSubnavExpanded ? 'true' : 'false'}"` : ''}>${icon(sectionIcon)}<span>${sectionLabel}</span>${section === 'tiktok' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.tiktokSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}</button>`;
+  const renderSection = ([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${state.contentSection === section ? 'active' : ''}" data-view="contents" data-content-section="${section}" ${section === 'youtube' ? `data-youtube-parent aria-expanded="${state.youtubeSubnavExpanded ? 'true' : 'false'}"` : ''}${section === 'tiktok' ? `data-tiktok-parent aria-expanded="${state.tiktokSubnavExpanded ? 'true' : 'false'}"` : ''}>${icon(sectionIcon)}<span>${sectionLabel}</span>${section === 'youtube' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.youtubeSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}${section === 'tiktok' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.tiktokSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}</button>`;
+  const youtubeChildrenClass = state.youtubeSubnavExpanded ? '' : ' is-collapsed';
   const childrenClass = state.tiktokSubnavExpanded ? '' : ' is-collapsed';
-  const beforeTikTok = contentNavigationSections.slice(0, tiktokIndex).map(renderSection).join('');
+  const beforeYouTube = contentNavigationSections.slice(0, youtubeIndex).map(renderSection).join('');
+  const betweenYouTubeTikTok = contentNavigationSections.slice(youtubeIndex + 1, tiktokIndex).map(renderSection).join('');
   const afterTikTok = contentNavigationSections.slice(tiktokIndex + 1).map(renderSection).join('');
+  const youtubeChildren = `<div class="nav-subnav-children${youtubeChildrenClass}" data-youtube-children role="group" aria-label="Opções do YouTube" aria-hidden="${state.youtubeSubnavExpanded ? 'false' : 'true'}">${youtubeSubnavigationSections.map(([action, label, actionIcon]) => `<button class="nav-subnav-btn nav-subnav-child ${state.youtubeMode === action ? 'active' : ''}" type="button" data-view="contents" data-content-section="youtube" data-youtube-child data-youtube-mode="${action}">${icon(actionIcon)}<span>${label}</span></button>`).join('')}</div>`;
   const children = `<div class="nav-subnav-children${childrenClass}" role="group" aria-label="Opções do TikTok" aria-hidden="${state.tiktokSubnavExpanded ? 'false' : 'true'}"><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'accounts' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="accounts">${icon('customers')}<span>Conta TikTok</span></button><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'playlists' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="playlists">${icon('playlists')}<span>Playlists públicas</span></button></div>`;
-  return `<div id="contentsSubnav" class="nav-subnav ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Tipos de conteúdo">${beforeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
+  return `<div id="contentsSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Tipos de conteúdo">${beforeYouTube}${renderSection(contentNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
+}
+
+function syncContentsYoutubeSubnav() {
+  const subnav = document.getElementById('contentsSubnav');
+  if (!subnav) return;
+  const expanded = Boolean(state.youtubeSubnavExpanded);
+  const parent = subnav.querySelector('[data-youtube-parent]');
+  const children = subnav.querySelector('[data-youtube-children]');
+  subnav.classList.toggle('nav-subnav-youtube-expanded', expanded);
+  parent?.setAttribute('aria-expanded', String(expanded));
+  const chevron = parent?.querySelector('.nav-subnav-parent-chevron');
+  if (chevron) chevron.textContent = expanded ? '⌃' : '⌄';
+  children?.classList.toggle('is-collapsed', !expanded);
+  children?.setAttribute('aria-hidden', String(!expanded));
+  subnav.querySelectorAll('[data-youtube-child]').forEach((button) => button.classList.toggle('active', button.dataset.youtubeMode === state.youtubeMode));
 }
 
 function syncContentsTikTokSubnav() {
@@ -1350,8 +1370,8 @@ document.getElementById('themeToggle').addEventListener('click', () => applyThem
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
 document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const error = document.getElementById('loginError'); error.textContent = ''; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; showApp(); } catch (err) { error.textContent = translateText(CLIENT_ERROR_MESSAGE); } });
-document.getElementById('logoutBtn').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
-document.getElementById('mainNav').addEventListener('click', (event) => { const button = event.target.closest('[data-view]'); if (button) { const programmingSource = button.dataset.playlistSection; if (button.dataset.view === 'playlists' && programmingSource && programmingSource !== 'playlists' && programmingSource !== 'external' && !state.playlistId) { event.preventDefault(); state.programmingExpanded = true; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; void openProgrammingContentSource(programmingSource); return; } if (button.dataset.programmingToggle !== undefined) { if (state.view === 'playlists') { state.programmingExpanded = !state.programmingExpanded; state.contentsExpanded = false; renderNav(); return; } state.programmingExpanded = true; state.contentsExpanded = false; } else if (button.dataset.contentsToggle !== undefined) { if (state.view === 'contents') { state.contentsExpanded = !state.contentsExpanded; state.programmingExpanded = false; renderNav(); return; } state.contentsExpanded = true; state.programmingExpanded = false; } else { state.programmingExpanded = false; state.contentsExpanded = false; state.tiktokSubnavExpanded = false; } resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (button.dataset.view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; state.contentsExpanded = false; } if (button.dataset.view === 'contents') { state.contentSection = button.dataset.contentSection || 'files'; state.contentsExpanded = true; state.programmingExpanded = false; } state.view = button.dataset.view; void renderView().then(() => { if (button.dataset.view === 'playlists') syncProgrammingScroll(button.dataset.playlistSection || 'playlists'); }); } });
+document.getElementById('logoutBtn').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
+document.getElementById('mainNav').addEventListener('click', (event) => { const button = event.target.closest('[data-view]'); if (button) { const programmingSource = button.dataset.playlistSection; if (button.dataset.view === 'playlists' && programmingSource && programmingSource !== 'playlists' && programmingSource !== 'external' && !state.playlistId) { event.preventDefault(); state.programmingExpanded = true; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.tiktokSubnavExpanded = false; void openProgrammingContentSource(programmingSource); return; } if (button.dataset.programmingToggle !== undefined) { if (state.view === 'playlists') { state.programmingExpanded = !state.programmingExpanded; state.contentsExpanded = false; renderNav(); return; } state.programmingExpanded = true; state.contentsExpanded = false; } else if (button.dataset.contentsToggle !== undefined) { if (state.view === 'contents') { state.contentsExpanded = !state.contentsExpanded; state.programmingExpanded = false; renderNav(); return; } state.contentsExpanded = true; state.programmingExpanded = false; } else { state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.tiktokSubnavExpanded = false; } resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (button.dataset.view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; state.contentsExpanded = false; } if (button.dataset.view === 'contents') { state.contentSection = button.dataset.contentSection || 'files'; state.contentsExpanded = true; state.programmingExpanded = false; } state.view = button.dataset.view; void renderView().then(() => { if (button.dataset.view === 'playlists') syncProgrammingScroll(button.dataset.playlistSection || 'playlists'); }); } });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'image' ? 'image' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('mainNav').addEventListener('click', (event) => {
@@ -1374,6 +1394,7 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   state.contentsExpanded = false;
+  state.youtubeSubnavExpanded = false;
   state.tiktokSubnavExpanded = false;
   renderNav();
 }, true);
@@ -1390,6 +1411,20 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 
+  if (button.dataset.youtubeParent !== undefined) {
+    const wasYouTube = state.view === 'contents' && state.contentSection === 'youtube';
+    const shouldExpand = !state.youtubeSubnavExpanded || !wasYouTube;
+    state.contentsExpanded = true;
+    state.programmingExpanded = false;
+    state.contentSection = 'youtube';
+    state.view = 'contents';
+    state.youtubeSubnavExpanded = shouldExpand;
+    state.tiktokSubnavExpanded = false;
+    if (wasYouTube) syncContentsYoutubeSubnav();
+    else void renderView();
+    return;
+  }
+
   if (button.dataset.tiktokParent !== undefined) {
     const wasTikTok = state.view === 'contents' && state.contentSection === 'tiktok';
     const shouldExpand = !state.tiktokSubnavExpanded || !wasTikTok;
@@ -1398,6 +1433,7 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
     state.contentSection = 'tiktok';
     state.view = 'contents';
     state.tiktokSubnavExpanded = shouldExpand;
+    state.youtubeSubnavExpanded = false;
     if (wasTikTok) syncContentsTikTokSubnav();
     else void renderView();
     return;
@@ -1406,7 +1442,12 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
   state.contentsExpanded = true;
   state.programmingExpanded = false;
   state.contentSection = section;
+  state.youtubeSubnavExpanded = false;
   state.tiktokSubnavExpanded = false;
+  if (button.dataset.youtubeChild !== undefined) {
+    state.youtubeSubnavExpanded = true;
+    state.youtubeMode = youtubeSubnavigationSections.some(([action]) => action === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
+  }
   if (button.dataset.tiktokChild !== undefined) {
     state.tiktokSubnavExpanded = true;
     state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
@@ -3007,6 +3048,12 @@ function techPlayReferenceYoutubePanel(action, resources) {
   if (action === 'subtitles') return `<div class="techplay-reference-tool-panel"><h4>Adicionar legendas</h4><p>Associe uma legenda a uma mídia do YouTube antes de enviar para a programação.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do vídeo"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="subtitles">Analisar</button></div><label class="techplay-reference-file-field">${icon('upload')}<span>Selecionar arquivo .srt ou .vtt</span><input type="file" accept=".srt,.vtt" data-techplay-reference-file hidden></label><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
   return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-search-row"><input type="search" data-techplay-reference-search placeholder="Pesquisar ${escapeHtml(action === 'playlist' ? 'playlists' : action === 'shorts' ? 'Shorts' : 'lives')}..." aria-label="Pesquisar"><button class="btn btn-secondary" type="button" data-action="techplay-reference-search-clear" title="Limpar pesquisa" aria-label="Limpar pesquisa">${icon('close')}</button></div><small class="techplay-reference-count">${resources.length} recurso(s) nesta área</small>${techPlayReferenceCreateForm('youtube', action, resources)}${techPlayReferenceResourceRows(resources, 'youtube', action)}</div>`;
 }
+function techPlayYouTubeBodyMarkup(data, context = false) {
+  if (context) return techPlayModuleBodyMarkup(data, true);
+  const resources = data.resources || [];
+  const action = youtubeSubnavigationSections.some(([key]) => key === state.youtubeMode) ? state.youtubeMode : 'lives';
+  return `<section class="panel techplay-module-panel techplay-youtube-panel" data-techplay-module-panel data-module-key="youtube" data-youtube-mode-panel="${escapeHtml(action)}">${techPlayReferenceYoutubePanel(action, resources)}</section>`;
+}
 function techPlayReferenceInstagramPanel(action, resources) {
   const kind = action === 'photos' ? 'photos' : action === 'reels' ? 'reels' : 'stories';
   const storyHint = action === 'stories' ? '<div class="techplay-reference-note">Stories exigem uma conta autorizada. O cadastro permanece local ao Tech Player.</div>' : '';
@@ -3298,7 +3345,7 @@ async function hydrateTechPlayModule(root) {
     const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
     const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
     const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
-    if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
+    if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : moduleKey === 'youtube' ? techPlayYouTubeBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
     root.dataset.techplayHydration = 'ready';
   } catch (error) {
     const target = root.querySelector('[data-techplay-module-body]');

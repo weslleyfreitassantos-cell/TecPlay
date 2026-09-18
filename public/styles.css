@@ -138,6 +138,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .section-menu-panel .nav-subnav-parent-chevron { margin-left: auto; color: var(--muted); font-size: 13px; line-height: 1; }
 .section-menu-panel .nav-subnav-children { display: grid; gap: 4px; overflow: hidden; transition: max-height .28s cubic-bezier(.2,.8,.2,1), opacity .2s ease, transform .28s cubic-bezier(.2,.8,.2,1), margin .28s ease; }
 .section-menu-panel .nav-subnav-children { max-height: 120px; margin: 0 0 4px 18px; padding-left: 12px; border-left: 1px solid color-mix(in srgb, var(--brand-primary) 34%, transparent); animation: section-menu-children-in .2s cubic-bezier(.2,.8,.2,1) both; }
+.section-menu-panel .nav-subnav-children[data-youtube-children] { max-height: 300px; }
 .section-menu-panel .nav-subnav-children.is-collapsed { max-height: 0; margin-top: -4px; margin-bottom: 0; opacity: 0; transform: translateX(-18px); pointer-events: none; }
 .section-menu-panel .nav-subnav-child { min-height: 38px; padding-block: 8px; font-size: 13px; }
 .section-menu-panel .nav-subnav-child .icon { width: 14px; height: 14px; }

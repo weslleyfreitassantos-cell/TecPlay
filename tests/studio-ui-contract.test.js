@@ -255,7 +255,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v102/);
+  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v103/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -288,8 +288,8 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260918-tiktok-sidebar-v74/);
-  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v102/);
+  assert.match(indexSource, /styles\.css\?v=20260918-tiktok-sidebar-v75/);
+  assert.match(indexSource, /app\.js\?v=20260918-tiktok-sidebar-v103/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -375,6 +375,22 @@ test('TikTok abre diretamente o painel escolhido sem misturar contas e playlists
   assert.match(appSource, /data-tiktok-modal-panel="\$\{kind\}" \$\{kind === activeMode \? '' : 'hidden'\}/);
   assert.doesNotMatch(appSource, /techplay-tiktok-modal-tabs/);
   assert.match(appSource, /techPlayTikTokModalPanelMarkup\(resources, module, 'playlists', activeMode\)/);
+});
+
+test('YouTube usa seis opções-filhas no menu lateral e abre o painel escolhido', () => {
+  assert.match(appSource, /youtubeSubnavExpanded: false/);
+  assert.match(appSource, /youtubeMode: 'lives'/);
+  assert.match(appSource, /data-youtube-parent/);
+  assert.match(appSource, /data-youtube-child/);
+  assert.match(appSource, /Lives/);
+  assert.match(appSource, /Dispositivos Ativos/);
+  assert.match(appSource, /Shorts/);
+  assert.match(appSource, /Playlist YouTube/);
+  assert.match(appSource, /Baixar mídia/);
+  assert.match(appSource, /Adicionar legendas/);
+  assert.match(appSource, /function syncContentsYoutubeSubnav\(\)/);
+  assert.match(appSource, /function techPlayYouTubeBodyMarkup\(/);
+  assert.match(appSource, /moduleKey === 'youtube' \? techPlayYouTubeBodyMarkup/);
 });
 
 test('Tech Player reaproveita ações e telas específicas dos módulos do Tech Hits', () => {
