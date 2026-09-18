@@ -256,7 +256,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v108/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v109/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -289,8 +289,8 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v77/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v108/);
+  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v78/);
+  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v109/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -448,4 +448,19 @@ test('Editor de playlist permite editar arquivos e trata pasta do Google Drive c
   assert.match(serverSource, /media\/:assetId\/file/);
   assert.match(serverSource, /REMOTE_MEDIA_READ_ONLY/);
   assert.match(dbSource, /source_name TEXT/);
+});
+
+test('Editor da pasta do Drive mostra os arquivos e persiste regras herdadas', () => {
+  assert.match(appSource, /playlist-folder-edit-modal/);
+  assert.match(appSource, /playlist-folder-file-list/);
+  assert.match(appSource, /name="itemsPerTurn"/);
+  assert.match(appSource, /name="muted"/);
+  assert.match(appSource, /itemsPerTurn, muted/);
+  assert.match(appSource, /application\/x-tecplay-playlist-folder/);
+  assert.match(appSource, /playlist-folder-item\]\.is-dragging/);
+  assert.match(serverSource, /items_per_turn/);
+  assert.match(serverSource, /UPDATE playlist_items SET muted/);
+  assert.match(serverSource, /COALESCE\(pgds\.muted,0\)=1/);
+  assert.match(dbSource, /muted INTEGER NOT NULL DEFAULT 0/);
+  assert.match(dbSource, /items_per_turn INTEGER NOT NULL DEFAULT 0/);
 });

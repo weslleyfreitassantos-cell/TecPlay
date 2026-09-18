@@ -100,6 +100,15 @@ function normalizeDrivePlaylistPlaybackMode(value, fallback = 'ALL') {
   const normalized = String(value ?? fallback).trim().toUpperCase();
   return normalized === 'ONE_PER_TURN' ? 'ONE_PER_TURN' : 'ALL';
 }
+function normalizeDriveItemsPerTurn(value, fallback = 0) {
+  if (value === undefined || value === null || value === '') return Math.max(0, Number.parseInt(fallback, 10) || 0);
+  const normalized = Number.parseInt(value, 10);
+  return Number.isFinite(normalized) ? Math.max(0, Math.min(100, normalized)) : Math.max(0, Number.parseInt(fallback, 10) || 0);
+}
+function normalizeBooleanFlag(value, fallback = false) {
+  if (value === undefined || value === null || value === '') return Boolean(fallback);
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'on';
+}
 function slugify(value) {
   return clean(value, 80).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `cliente-${Date.now()}`;
@@ -594,7 +603,7 @@ async function createApp(options = {}) {
       ma.source_type, ma.remote_source_id, ma.remote_file_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
-    playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at
+    playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
       pmr.created_at, pmr.updated_at, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status
@@ -730,30 +739,32 @@ async function createApp(options = {}) {
     let added = 0;
     let linked = false;
     await withTransaction(db, async () => {
-      const existingLink = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+      const existingLink = await get(db, 'SELECT id,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+      const itemsPerTurn = normalizeDriveItemsPerTurn(existingLink?.items_per_turn, playbackMode === 'ONE_PER_TURN' ? 1 : 0);
+      const muted = existingLink ? Number(existingLink.muted) === 1 : false;
       if (!existingLink) {
-        await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, clean(source.name || 'Pasta do Google Drive', 140), playbackMode, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, clean(source.name || 'Pasta do Google Drive', 140), playbackMode, itemsPerTurn, muted ? 1 : 0, stamp, stamp]);
         linked = true;
       } else {
-        await run(db, 'UPDATE playlist_google_drive_sources SET source_name=?,playback_mode=?,updated_at=? WHERE id=?', [clean(source.name || 'Pasta do Google Drive', 140), playbackMode, stamp, existingLink.id]);
+        await run(db, 'UPDATE playlist_google_drive_sources SET source_name=?,playback_mode=?,items_per_turn=?,updated_at=? WHERE id=?', [clean(source.name || 'Pasta do Google Drive', 140), playbackMode, itemsPerTurn, stamp, existingLink.id]);
       }
       let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1) + 1;
       for (const entry of supportedFiles) {
         const asset = await importTecRedesDriveFile(orgId, source, entry.file, actorUserId, customerId);
         if (await get(db, 'SELECT id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id])) continue;
         const duration = asset.media_type === 'IMAGE' ? 10 : -1;
-        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, asset.id, nextOrder, duration, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), playlistId, asset.id, nextOrder, duration, muted ? 1 : 0, stamp, stamp]);
         nextOrder += 1;
         added += 1;
       }
       if (linked || added) await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
       if (linked || added) await audit(db, actorUserId, customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_ATTACHED', null, { organizationId: orgId, sourceId, itemCount: added });
     });
-    return { playlist, added, linked, sourceId, playbackMode };
+    return { playlist, added, linked, sourceId, playbackMode, itemsPerTurn };
   }
   async function reconcileTecRedesDriveSourcePlaylists(orgId, source, actorUserId = null, customerId = null) {
     const sourceId = String(source.id);
-    const links = await all(db, `SELECT pgds.playlist_id
+    const links = await all(db, `SELECT pgds.playlist_id,pgds.muted,pgds.items_per_turn
       FROM playlist_google_drive_sources pgds JOIN playlists p ON p.id=pgds.playlist_id
       WHERE pgds.organization_id=? AND pgds.source_id=? AND p.status='ACTIVE'`, [orgId, sourceId]);
     if (!links.length) return { playlists: 0, added: 0, removed: 0 };
@@ -780,7 +791,7 @@ async function createApp(options = {}) {
           if (currentByRemoteFile.has(remoteFileId)) continue;
           const asset = assetsByRemoteFile.get(remoteFileId);
           if (!asset) continue;
-          await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), link.playlist_id, asset.id, nextOrder, asset.media_type === 'IMAGE' ? 10 : -1, nowIso(), nowIso()]);
+          await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), link.playlist_id, asset.id, nextOrder, asset.media_type === 'IMAGE' ? 10 : -1, Number(link.muted) === 1 ? 1 : 0, nowIso(), nowIso()]);
           nextOrder += 1;
           added += 1;
         }
@@ -919,7 +930,7 @@ async function createApp(options = {}) {
       const asset = assetsById.get(ids[index]);
       const requestedDuration = item.durationSeconds ?? item.duration_seconds;
       const duration = normalizePlaylistDuration(asset?.media_type, requestedDuration, asset?.media_type === 'VIDEO' ? -1 : 10);
-      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration };
+      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
     });
   }
   async function createPlaylistForOrganization(req, res, orgId) {
@@ -930,7 +941,7 @@ async function createApp(options = {}) {
       const items = await assertPlaylistItems(orgId, req.body.items);
       await withTransaction(db, async () => {
         await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, clean(req.body.description, 500) || null, playbackMode, req.session.user.id, stamp, stamp]);
-        for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, stamp, stamp]);
+        for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, item.muted, stamp, stamp]);
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CREATED', null, { organizationId: orgId, itemCount: items.length });
       });
       return ok(res, { playlist: await playlistDetail(orgId, playlistId) });
@@ -947,7 +958,7 @@ async function createApp(options = {}) {
         await run(db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, clean(req.body.description ?? current.description, 500) || null, playbackMode, stamp, playlistId, orgId]);
         if (req.body.items !== undefined) {
           await run(db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
-          for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, stamp, stamp]);
+          for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.sortOrder, item.duration, item.muted, stamp, stamp]);
           await run(db, `DELETE FROM playlist_google_drive_sources
             WHERE playlist_id=? AND organization_id=?
             AND NOT EXISTS (
@@ -968,9 +979,9 @@ async function createApp(options = {}) {
     const newId = id(); const stamp = nowIso(); const name = clean(req.body.name, 160) || `${source.name} (cópia)`; const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, source.playback_mode);
     await withTransaction(db, async () => {
       await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [newId, orgId, name, source.description || null, playbackMode, req.session.user.id, stamp, stamp]);
-      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, item.sort_order, item.duration_seconds, stamp, stamp]);
-      const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
-      for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), stamp, stamp]);
+      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, stamp, stamp]);
+      const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
+      for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), normalizeDriveItemsPerTurn(driveSource.items_per_turn), normalizeBooleanFlag(driveSource.muted) ? 1 : 0, stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', newId, 'PLAYLIST_CREATED', null, { organizationId: orgId, duplicatedFrom: source.id });
     });
     return ok(res, { playlist: await playlistDetail(orgId, newId) });
@@ -1960,20 +1971,35 @@ async function createApp(options = {}) {
     return detachTecRedesDriveSourceFromPlaylist(req, res, organizationId(req), sourceId, playlistId);
   });
   app.patch('/api/org/google-drive/public-sources/:sourceId/playlist-mode', ...driveManager, playlistManager, async (req, res) => {
-    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100), playbackMode = normalizeDrivePlaylistPlaybackMode(req.body.playbackMode || req.body.playback_mode);
+    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
     if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
     const orgId = organizationId(req);
     const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
     if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
-    const link = await get(db, 'SELECT id FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
+    const link = await get(db, 'SELECT id,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? AND source_id=?', [playlistId, orgId, sourceId]);
     if (!link) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_ATTACHED', 'Associe a pasta à playlist antes de configurar o modo de exibição.');
+    const requestedPlaybackMode = req.body.playbackMode ?? req.body.playback_mode;
+    const playbackMode = normalizeDrivePlaylistPlaybackMode(requestedPlaybackMode, link.playback_mode || 'ALL');
+    const hasItemsPerTurn = Object.prototype.hasOwnProperty.call(req.body || {}, 'itemsPerTurn') || Object.prototype.hasOwnProperty.call(req.body || {}, 'items_per_turn');
+    const requestedItemsPerTurn = req.body.itemsPerTurn ?? req.body.items_per_turn;
+    const legacyItemsFallback = requestedPlaybackMode !== undefined
+      ? (playbackMode === 'ONE_PER_TURN' ? (Number(link.items_per_turn) || 1) : 0)
+      : Number(link.items_per_turn || 0);
+    const itemsPerTurn = normalizeDriveItemsPerTurn(hasItemsPerTurn ? requestedItemsPerTurn : undefined, legacyItemsFallback);
+    const hasMuted = Object.prototype.hasOwnProperty.call(req.body || {}, 'muted') || Object.prototype.hasOwnProperty.call(req.body || {}, 'muteFiles');
+    const muted = normalizeBooleanFlag(hasMuted ? (req.body.muted ?? req.body.muteFiles) : undefined, Number(link.muted) === 1);
     const stamp = nowIso();
     await withTransaction(db, async () => {
-      await run(db, 'UPDATE playlist_google_drive_sources SET playback_mode=?,updated_at=? WHERE id=?', [playbackMode, stamp, link.id]);
+      await run(db, 'UPDATE playlist_google_drive_sources SET playback_mode=?,items_per_turn=?,muted=?,updated_at=? WHERE id=?', [playbackMode, itemsPerTurn, muted ? 1 : 0, stamp, link.id]);
+      if (hasMuted) {
+        await run(db, `UPDATE playlist_items SET muted=? WHERE playlist_id=? AND media_asset_id IN (
+          SELECT id FROM media_assets WHERE organization_id=? AND source_type='GOOGLE_DRIVE' AND remote_source_id=?
+        )`, [muted ? 1 : 0, playlistId, orgId, sourceId]);
+      }
       await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
-      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED', null, { organizationId: orgId, sourceId, playbackMode });
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED', null, { organizationId: orgId, sourceId, playbackMode, itemsPerTurn, muted });
     });
-    return ok(res, { playlistId, sourceId, playbackMode });
+    return ok(res, { playlistId, sourceId, playbackMode, itemsPerTurn, muted });
   });
   app.post('/api/org/google-drive/public-sources/:sourceId/sync', ...driveManager, async (req, res) => {
     const sourceId = clean(req.params.sourceId, 120);
@@ -2120,16 +2146,17 @@ async function createApp(options = {}) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
     if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
-    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,COALESCE(pgds.playback_mode,'ALL') AS source_playback_mode
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,COALESCE(pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgds.muted,0) AS source_muted
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
     const manifestItems = items.map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
     const playbackSlots = [];
     const driveSourceSlots = new Map();
     for (const item of manifestItems) {
-      if (item.source_id && item.source_playback_mode === 'ONE_PER_TURN') {
+      const sourceItemsPerTurn = normalizeDriveItemsPerTurn(item.source_items_per_turn, item.source_playback_mode === 'ONE_PER_TURN' ? 1 : 0);
+      if (item.source_id && sourceItemsPerTurn > 0) {
         let slot = driveSourceSlots.get(String(item.source_id));
         if (!slot) {
-          slot = { slot_id: `google-drive:${item.source_id}`, type: 'GOOGLE_DRIVE_SOURCE', source_id: String(item.source_id), playback_mode: 'ONE_PER_TURN', items: [] };
+          slot = { slot_id: `google-drive:${item.source_id}`, type: 'GOOGLE_DRIVE_SOURCE', source_id: String(item.source_id), playback_mode: 'ONE_PER_TURN', items_per_turn: sourceItemsPerTurn, muted: Number(item.source_muted) === 1, items: [] };
           driveSourceSlots.set(String(item.source_id), slot);
           playbackSlots.push(slot);
         }

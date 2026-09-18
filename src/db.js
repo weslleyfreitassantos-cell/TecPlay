@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
   media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   duration_seconds REAL,
+  muted INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -188,6 +189,8 @@ CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
   source_id TEXT NOT NULL,
   source_name TEXT,
   playback_mode TEXT NOT NULL DEFAULT 'ALL' CHECK (playback_mode IN ('ALL','ONE_PER_TURN')),
+  items_per_turn INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE (playlist_id, source_id)
@@ -497,9 +500,11 @@ async function migrateLegacy(db) {
     media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
     sort_order INTEGER NOT NULL DEFAULT 0,
     duration_seconds REAL,
+    muted INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`);
+  await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -507,12 +512,16 @@ async function migrateLegacy(db) {
     source_id TEXT NOT NULL,
     source_name TEXT,
     playback_mode TEXT NOT NULL DEFAULT 'ALL',
+    items_per_turn INTEGER NOT NULL DEFAULT 0,
+    muted INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (playlist_id, source_id)
   )`);
   await addColumn('playlist_google_drive_sources', 'playback_mode', "TEXT NOT NULL DEFAULT 'ALL'");
   await addColumn('playlist_google_drive_sources', 'source_name', 'TEXT');
+  await addColumn('playlist_google_drive_sources', 'items_per_turn', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_google_drive_sources', 'muted', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, `CREATE TABLE IF NOT EXISTS techplay_module_resources (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
