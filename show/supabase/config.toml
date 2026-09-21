@@ -1,0 +1,11 @@
+[functions.device-register]
+verify_jwt = false
+
+[functions.player-manifest]
+verify_jwt = false
+
+[functions.heartbeat]
+verify_jwt = false
+
+[functions.playback-events]
+verify_jwt = false

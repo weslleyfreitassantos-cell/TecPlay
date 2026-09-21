@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://show.local/contracts/manifest/v1.schema.json",
+  "title": "Show Player Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "revision", "screenId", "generatedAt", "playlist"],
+  "properties": {
+    "schema": { "const": "show.manifest/v1" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "screenId": { "type": "string", "minLength": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "playlist": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/item" }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "url", "sha256"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["image", "video"] },
+        "url": { "type": "string", "format": "uri" },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "durationSeconds": { "type": ["integer", "null"], "minimum": 1 },
+        "mimeType": { "type": ["string", "null"] },
+        "sizeBytes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    }
+  }
+}

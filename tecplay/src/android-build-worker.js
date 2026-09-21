@@ -1,0 +1,233 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { get, nowIso, run } = require('./db');
+
+const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
+
+function safeArtifactPart(value, fallback = 'build') {
+  const normalized = String(value ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '')
+    .slice(0, 100);
+  return normalized || fallback;
+}
+const sha = file => new Promise((resolve, reject) => {
+  const hash = crypto.createHash('sha256');
+  fs.createReadStream(file).on('data', data => hash.update(data)).on('error', reject).on('end', () => resolve(hash.digest('hex').toUpperCase()));
+});
+
+function command(cmd, args, cwd, env, onChild = () => {}) {
+  return new Promise((resolve, reject) => {
+    const windowsBatch = process.platform === 'win32' && /\.bat$/i.test(cmd);
+    const executable = windowsBatch ? 'cmd.exe' : cmd;
+    const finalArgs = windowsBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
+    const child = spawn(executable, finalArgs, { cwd, env, shell: false });
+    onChild(child);
+    let out = '', err = '';
+    child.stdout.on('data', data => { out += data; });
+    child.stderr.on('data', data => { err += data; });
+    child.on('error', reject);
+    child.on('close', code => code === 0
+      ? resolve(out + err)
+      : reject(new Error(`${cmd} terminou com código ${code}: ${(err || out).slice(-500)}`)));
+  });
+}
+
+function resourceFiles(resourceRoot) {
+  const files = [];
+  const visit = directory => {
+    if (!fs.existsSync(directory)) return;
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const fullPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(fullPath);
+      else files.push(fullPath);
+    }
+  };
+  visit(resourceRoot);
+  return files;
+}
+
+function validateAndroidResourceNames(work) {
+  const resourceRoot = path.join(work, 'app', 'src', 'main', 'res');
+  const grouped = new Map();
+  const supported = new Set(['.xml', '.png', '.webp', '.jpg', '.jpeg', '.gif']);
+  for (const file of resourceFiles(resourceRoot)) {
+    const extension = path.extname(file).toLowerCase();
+    if (!supported.has(extension)) continue;
+    const relativeDirectory = path.relative(resourceRoot, path.dirname(file)).toLowerCase();
+    const key = `${relativeDirectory}/${path.basename(file, extension).toLowerCase()}`;
+    const matches = grouped.get(key) || [];
+    matches.push(file);
+    grouped.set(key, matches);
+  }
+  const collisions = [...grouped.entries()].filter(([, files]) => files.length > 1);
+  if (collisions.length) {
+    const details = collisions.map(([name, files]) => `${name}: ${files.join(', ')}`).join('; ');
+    throw new Error(`Duplicate Android resource names: ${details}`);
+  }
+  return true;
+}
+
+async function copyAsset(snapshot, key, work, organizationId) {
+  const source = snapshot[`${key}_path`];
+  if (!source) return;
+  const allowed = path.resolve(process.env.WHITE_LABEL_DATA_DIR || path.join(path.dirname(work), '..', '..', '..', 'data', 'white-label'), organizationId);
+  const resolved = path.resolve(source);
+  if (!resolved.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(resolved)) throw new Error(`Invalid snapshot asset: ${key}`);
+  const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
+  fs.mkdirSync(drawable, { recursive: true });
+  if (key === 'icon') {
+    // The manifest points to mipmap/ic_launcher. The adaptive icon uses
+    // drawable/ic_launcher as its foreground, so replacing icon.png alone
+    // would leave the stock purple-bars launcher icon active.
+    fs.rmSync(path.join(drawable, 'ic_launcher.xml'), { force: true });
+    const mipmap = path.join(work, 'app', 'src', 'main', 'res', 'mipmap');
+    fs.mkdirSync(mipmap, { recursive: true });
+    fs.rmSync(path.join(mipmap, 'ic_launcher.xml'), { force: true });
+    fs.copyFileSync(resolved, path.join(drawable, 'ic_launcher.png'));
+    fs.copyFileSync(resolved, path.join(mipmap, 'ic_launcher.png'));
+    return;
+  }
+  // The core contains drawable/tv_banner.xml as the default fallback. A real
+  // banner replaces that resource; it must never coexist with tv_banner.png.
+  if (key === 'tv_banner') fs.rmSync(path.join(drawable, 'tv_banner.xml'), { force: true });
+  fs.copyFileSync(resolved, path.join(drawable, `${key}.png`));
+}
+
+async function prepareWorkspaceResources(work, snapshot, organizationId) {
+  for (const key of ['logo', 'icon', 'tv_banner', 'splash']) await copyAsset(snapshot, key, work, organizationId);
+  validateAndroidResourceNames(work);
+}
+
+function publicBuildError(error) {
+  const message = String(error?.message || error || '');
+  if (/duplicate resources?|duplicate android resource/i.test(message)) return 'Falha ao gerar o APK por conflito em um recurso Android.';
+  if (/unexpected signing certificate|signing/i.test(message)) return 'Falha ao assinar o APK com a identidade oficial.';
+  if (/metadata mismatch/i.test(message)) return 'Falha ao validar os metadados do APK gerado.';
+  if (/apk release not found/i.test(message)) return 'O Gradle terminou sem gerar o APK release.';
+  if (/gradle|gradlew|c[oó]digo \d+/i.test(message)) return 'Falha ao compilar o APK. Consulte o log técnico.';
+  return 'Falha ao gerar o APK. Consulte o log técnico.';
+}
+
+function sanitizedLog(value) {
+  return String(value || '').replace(/(password|storepass|keypass)=?[^\s\r\n]*/gi, '$1=<redacted>');
+}
+
+function createBuildWorker(db) {
+  let busy = false;
+  let stopping = false;
+  let activeChild = null;
+  let activeJobPromise = null;
+  const root = path.resolve(process.env.TECPLAY_ROOT || path.join(__dirname, '..'));
+  const core = path.join(root, 'TecPlayer');
+  const artifacts = path.join(root, 'artifacts', 'android');
+  const signing = process.env.TECPLAY_SIGNING_PROPERTIES || path.join(root, '.secrets', 'android-signing.properties');
+  const defaultAndroidHome = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk') : '';
+
+  async function updateProgress(jobId, percent, phase) {
+    const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    await run(db, 'UPDATE android_build_jobs SET progress_percent=?,progress_phase=? WHERE id=?', [value, phase, jobId]);
+  }
+
+  async function fail(job, error, logPath) {
+    if (stopping) return;
+    await run(db, "UPDATE android_build_jobs SET status='FAILED',finished_at=?,error_summary=?,build_log_path=?,progress_phase=? WHERE id=?", [nowIso(), publicBuildError(error), logPath, 'Falha ao gerar a versão', job.id]);
+  }
+
+  async function processJob(job) {
+    busy = true;
+    const work = path.join(artifacts, '.work', job.id);
+    const logs = path.join(artifacts, 'logs');
+    const logPath = path.join(logs, `${job.id}.log`);
+    let log = '';
+    fs.mkdirSync(work, { recursive: true });
+    fs.mkdirSync(logs, { recursive: true });
+    try {
+      const snapshot = JSON.parse(job.snapshot_json || '{}');
+      if (!snapshot.application_id || !snapshot.display_name) throw new Error('Invalid build snapshot');
+      fs.cpSync(core, work, { recursive: true, filter: source => !['build', '.gradle', '.idea', 'artifacts'].includes(path.basename(source)) });
+      await run(db, "UPDATE android_build_jobs SET status='BUILDING',started_at=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), 10, 'Preparando o projeto', job.id]);
+      await prepareWorkspaceResources(work, snapshot, job.organization_id);
+      await updateProgress(job.id, 22, 'Preparando os recursos da marca');
+      const env = {
+        ...process.env,
+        TECPLAY_SIGNING_PROPERTIES: signing,
+        JAVA_HOME: process.env.JAVA_HOME || 'C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot',
+        ANDROID_HOME: process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultAndroidHome,
+        ANDROID_SDK_ROOT: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || defaultAndroidHome
+      };
+      const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+      await updateProgress(job.id, 28, 'Compilando o aplicativo');
+      log += await command(gradle, ['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`], work, env, child => { activeChild = child; });
+      await updateProgress(job.id, 72, 'Compilação concluída');
+      const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+      if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');
+      const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '36.0.0');
+      const signer = path.join(buildTools, process.platform === 'win32' ? 'apksigner.bat' : 'apksigner');
+      const aapt = path.join(buildTools, 'aapt2.exe');
+      await updateProgress(job.id, 80, 'Validando a assinatura');
+      const verify = await command(signer, ['verify', '--verbose', '--print-certs', apk], work, env);
+      log += verify;
+      const fingerprint = verify.match(/certificate SHA-256 digest:\s*([0-9a-f:]+)/i)?.[1]?.replace(/:/g, '').toLowerCase();
+      if (fingerprint !== '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c') throw new Error('Unexpected signing certificate');
+      await updateProgress(job.id, 88, 'Validando os metadados');
+      const metadata = await command(aapt, ['dump', 'badging', apk], work, env);
+      log += metadata;
+      if (!metadata.includes(`package: name='${snapshot.application_id}'`) || !metadata.includes(`application-label:'${snapshot.display_name}'`) || !metadata.includes(`versionCode='${snapshot.version_code}'`) || !metadata.includes(`versionName='${snapshot.version_name}'`) || !metadata.includes('leanback-launchable-activity')) throw new Error('APK metadata mismatch');
+      // Keep every successful generation downloadable, even when the admin
+      // regenerates the same app/version after changing its white-label assets.
+      const outputDirectory = path.join(artifacts, safe(snapshot.slug), safe(snapshot.version_name), job.id);
+      fs.mkdirSync(outputDirectory, { recursive: true });
+      const filename = `${safeArtifactPart(snapshot.display_name, 'Tec-Play')}-v${safeArtifactPart(snapshot.version_name, '1.0.0')}.apk`;
+      const output = path.join(outputDirectory, filename);
+      if (fs.existsSync(output)) throw new Error('Artifact filename collision');
+      fs.copyFileSync(apk, output);
+      const hash = await sha(output);
+      await updateProgress(job.id, 97, 'Finalizando a versão');
+      fs.writeFileSync(logPath, sanitizedLog(log));
+      await run(db, "UPDATE white_label_profiles SET application_id_locked_at=COALESCE(application_id_locked_at,?),updated_at=? WHERE id=?", [nowIso(), nowIso(), snapshot.white_label_profile_id]);
+      await run(db, "UPDATE android_build_jobs SET status='SUCCESS',finished_at=?,artifact_path=?,artifact_filename=?,artifact_size=?,artifact_sha256=?,build_log_path=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), output, filename, fs.statSync(output).size, hash, logPath, 100, 'Versão criada', job.id]);
+    } catch (error) {
+      log += `\n${error?.stack || error?.message || error}`;
+      fs.writeFileSync(logPath, sanitizedLog(log));
+      try { await fail(job, error, logPath); } catch (_) { /* preserve the original build state */ }
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+      busy = false;
+      activeChild = null;
+      if (!stopping) setImmediate(pump);
+    }
+  }
+
+  async function pump() {
+    if (busy || stopping) return;
+    try {
+      const job = await get(db, "SELECT * FROM android_build_jobs WHERE status='QUEUED' ORDER BY created_at LIMIT 1");
+      if (job) {
+        activeJobPromise = processJob(job).catch(() => {}).finally(() => { activeJobPromise = null; });
+      }
+    } catch (_) { /* database closed during shutdown */ }
+  }
+
+  async function start() {
+    stopping = false;
+    await run(db, "UPDATE android_build_jobs SET status='FAILED',finished_at=?,error_summary=?,progress_phase=? WHERE status='BUILDING'", [nowIso(), 'Build interrompido por reinício do Studio.', 'Build interrompido']);
+    pump();
+  }
+
+  async function stop() {
+    stopping = true;
+    if (activeChild && !activeChild.killed) activeChild.kill();
+    if (activeJobPromise) await activeJobPromise;
+  }
+
+  return { start, pump, stop };
+}
+
+module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames };

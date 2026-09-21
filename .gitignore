@@ -1,0 +1,15 @@
+# Dependencies and generated state from either component
+show/apps/web/node_modules/
+show/services/stream-gateway/node_modules/
+tecplay/node_modules/
+tecplay/data/
+tecplay/artifacts/
+show/**/build/
+show/**/.gradle/
+tecplay/**/build/
+tecplay/**/.gradle/
+tecplay/**/.kotlin/
+
+# Local environment files
+show/apps/web/.env
+tecplay/.env

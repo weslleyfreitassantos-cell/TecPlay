@@ -1,0 +1,96 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const test = require('node:test');
+const sharp = require('sharp');
+const { createApp } = require('../src/server');
+const { get } = require('../src/db');
+
+const source = {
+  id: 'source-1',
+  name: 'Pasta pública do cliente',
+  accessMode: 'public',
+  folderId: 'folder-1',
+  publicToken: 'private-token-for-server-only',
+  files: [{ fileId: 'file-1', name: 'logo.jpg', mimeType: 'image/jpeg', size: 4, width: 10, height: 20, modifiedTime: '2026-01-02T00:00:00Z' }],
+  fileCount: 1,
+  orderMode: 'sequential',
+  status: 'ready'
+};
+
+async function setup() {
+  const imageBuffer = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#70b300' } }).png().toBuffer();
+  const tecredesFetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/drive/public-sources' && options.method === 'GET') return new Response(JSON.stringify({ success: true, sources: [source] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (parsed.pathname.endsWith('/media/file-1')) return new Response(imageBuffer, { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(imageBuffer.length) } });
+    return new Response(JSON.stringify({ success: true, source }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const runtime = await createApp({ dbPath: ':memory:', seed: true, sessionSecret: crypto.randomUUID(), tecredesBaseUrl: 'https://tecredes.test', tecredesDriveOwner: 'test-owner', tecredesFetch });
+  const server = await new Promise((resolve) => { const instance = runtime.app.listen(0, '127.0.0.1', () => resolve(instance)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const jar = {};
+  async function api(path, options = {}) {
+    const response = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...(jar.cookie ? { Cookie: jar.cookie } : {}), ...(options.headers || {}) } });
+    const cookie = response.headers.get('set-cookie');
+    if (cookie) jar.cookie = cookie.split(';')[0];
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  }
+  return { runtime, server, base, api, jar, close: () => new Promise((resolve) => server.close(async () => { await runtime.close(); resolve(); })) };
+}
+
+test('Google Drive público reaproveita o servidor Tec Redes com sessão do Tech Play', async () => {
+  const fixture = await setup();
+  try {
+    assert.equal((await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const listed = await fixture.api('/api/org/google-drive/public-sources');
+    assert.equal(listed.status, 200);
+    assert.match(listed.body.sources[0].files[0].url, /\/api\/org\/google-drive\/media\/source-1\/file-1\?v=/);
+    assert.equal(listed.body.sources[0].folder_url, 'https://drive.google.com/drive/folders/folder-1');
+    assert.match(listed.body.sources[0].public_url, /\/api\/drive\/public\/private-token-for-server-only\/rss\.xml$/);
+    assert.equal(Object.hasOwn(listed.body.sources[0], 'publicToken'), false);
+    const imported = await fixture.api('/api/org/google-drive/assets/import', { method: 'POST', body: JSON.stringify({ sourceId: 'source-1', fileId: 'file-1' }) });
+    assert.equal(imported.status, 200);
+    assert.equal(imported.body.asset.source_type, 'GOOGLE_DRIVE');
+    const media = await fetch(fixture.base + imported.body.asset.url, { headers: { Cookie: fixture.jar.cookie } });
+    assert.equal(media.status, 200);
+    assert.equal(media.headers.get('content-type'), 'image/png');
+    const thumbnail = await fetch(fixture.base + '/api/org/google-drive/media/source-1/file-1/thumbnail?width=160', { headers: { Cookie: fixture.jar.cookie } });
+    assert.equal(thumbnail.status, 200);
+    assert.equal(thumbnail.headers.get('content-type'), 'image/webp');
+    const createdPlaylist = await fixture.api('/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Playlist Drive' }) });
+    assert.equal(createdPlaylist.status, 200);
+    const attached = await fixture.api('/api/org/google-drive/public-sources/source-1/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id, playbackMode: 'ONE_PER_TURN' }) });
+    assert.equal(attached.status, 200, JSON.stringify(attached));
+    assert.equal(attached.body.added, 1);
+    assert.equal(attached.body.playbackMode, 'ONE_PER_TURN');
+    const contextualSources = await fixture.api(`/api/org/google-drive/public-sources?playlistId=${createdPlaylist.body.playlist.id}`);
+    assert.equal(contextualSources.body.sources[0].playlist_attached, true);
+    assert.equal(contextualSources.body.sources[0].playlist_playback_mode, 'ONE_PER_TURN');
+    const firstDetail = await fixture.api(`/api/org/playlists/${createdPlaylist.body.playlist.id}`);
+    assert.equal(firstDetail.body.playlist.items.length, 1);
+    source.files.push({ fileId: 'file-2', name: 'video.mp4', mimeType: 'video/mp4', size: 8, width: 1920, height: 1080, modifiedTime: '2026-01-03T00:00:00Z' });
+    source.fileCount = 2;
+    const synced = await fixture.api('/api/org/google-drive/public-sources/source-1/sync', { method: 'POST' });
+    assert.equal(synced.status, 200);
+    assert.equal(synced.body.playlistSync.added, 1);
+    const syncedDetail = await fixture.api(`/api/org/playlists/${createdPlaylist.body.playlist.id}`);
+    assert.equal(syncedDetail.body.playlist.items.length, 2);
+    const modeChanged = await fixture.api('/api/org/google-drive/public-sources/source-1/playlist-mode', { method: 'PATCH', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id, playbackMode: 'ALL' }) });
+    assert.equal(modeChanged.status, 200);
+    assert.equal(modeChanged.body.playbackMode, 'ALL');
+    const modeRestored = await fixture.api('/api/org/google-drive/public-sources/source-1/playlist-mode', { method: 'PATCH', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id, playbackMode: 'ONE_PER_TURN' }) });
+    assert.equal(modeRestored.status, 200);
+    const license = await get(fixture.runtime.db, "SELECT id FROM licenses WHERE license_number='CC-000010'");
+    const registered = await fixture.api('/api/player/register', { method: 'POST', body: JSON.stringify({ deviceUuid: 'drive-mode-device', manufacturer: 'Test', model: 'Stick', androidVersion: '14' }) });
+    const activated = await fixture.api('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: registered.body.state.activationCode, terminalName: 'Drive mode terminal', licenseId: license.id }) });
+    await fixture.api(`/api/org/terminals/${activated.body.activation.terminalId}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id }) });
+    const manifest = await fixture.api('/api/player/manifest/drive-mode-device');
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.body.manifest.playback_slots.length, 1);
+    assert.equal(manifest.body.manifest.playback_slots[0].playback_mode, 'ONE_PER_TURN');
+    assert.equal(manifest.body.manifest.playback_slots[0].items.length, 2);
+    const repeatedSync = await fixture.api('/api/org/google-drive/public-sources/source-1/sync', { method: 'POST' });
+    assert.equal(repeatedSync.status, 200);
+    assert.equal(repeatedSync.body.playlistSync.added, 0);
+  } finally { await fixture.close(); }
+});

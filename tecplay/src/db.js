@@ -1,0 +1,725 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const sqlite3 = require('sqlite3').verbose();
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CANCELLED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN','TENANT_ADMIN')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS licenses (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+  license_number TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','PENDING','ACTIVE','SUSPENDED','EXPIRED','REVOKED')),
+  valid_from TEXT,
+  valid_until TEXT,
+  activated_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS terminals (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+  license_id TEXT NOT NULL REFERENCES licenses(id) ON DELETE RESTRICT,
+  name TEXT NOT NULL,
+  description TEXT,
+  location_label TEXT,
+  latitude REAL,
+  longitude REAL,
+  location_updated_at TEXT,
+  location_source TEXT CHECK (location_source IS NULL OR location_source IN ('MANUAL')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','INACTIVE')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
+  terminal_id TEXT REFERENCES terminals(id) ON DELETE SET NULL,
+  device_uuid TEXT NOT NULL UNIQUE,
+  manufacturer TEXT NOT NULL,
+  model TEXT NOT NULL,
+  android_version TEXT NOT NULL,
+  app_version TEXT,
+  device_secret_hash TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','AUTHORIZED','REVOKED','OFFLINE')),
+  last_seen_at TEXT,
+  last_ip_address TEXT,
+  current_revision INTEGER,
+  desired_revision INTEGER,
+  sync_state TEXT,
+  player_state TEXT,
+  storage_free_bytes INTEGER,
+  storage_total_bytes INTEGER,
+  last_error_code TEXT,
+  last_error_asset_id TEXT,
+  last_error_message TEXT,
+  last_sync_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS activation_requests (
+  id TEXT PRIMARY KEY,
+  device_uuid TEXT NOT NULL REFERENCES devices(device_uuid) ON DELETE CASCADE,
+  activation_code TEXT NOT NULL UNIQUE,
+  manufacturer TEXT NOT NULL,
+  model TEXT NOT NULL,
+  android_version TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACTIVATED','EXPIRED','CANCELLED')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  activated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT,
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  parent_organization_id TEXT REFERENCES organizations(id) ON DELETE RESTRICT,
+  type TEXT NOT NULL DEFAULT 'CUSTOMER' CHECK (type IN ('PLATFORM','CUSTOMER','LINKED')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CANCELLED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('ADMIN','EDITOR','VIEWER')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, organization_id)
+);
+
+CREATE TABLE IF NOT EXISTS organization_entitlements (
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  feature TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+  PRIMARY KEY (organization_id, feature)
+);
+
+CREATE TABLE IF NOT EXISTS organization_permissions (
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  permission TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+  PRIMARY KEY (organization_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS media_folders (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  parent_id TEXT REFERENCES media_folders(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (organization_id, parent_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS media_assets (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  folder_id TEXT REFERENCES media_folders(id) ON DELETE SET NULL,
+  source_type TEXT NOT NULL DEFAULT 'UPLOAD' CHECK (source_type IN ('UPLOAD','TECH_REDES','GOOGLE_DRIVE','YOUTUBE','RSS','INSTAGRAM','OTHER')),
+  media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO')),
+  original_filename TEXT NOT NULL,
+  storage_key TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  duration REAL,
+  remote_source_id TEXT,
+  remote_file_id TEXT,
+  remote_public_token TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlists (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  playback_mode TEXT NOT NULL DEFAULT 'LOOP' CHECK (playback_mode IN ('LOOP','RANDOM')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','ARCHIVED')),
+  version INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_items (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  duration_seconds REAL,
+  muted INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL,
+  source_name TEXT,
+  playback_mode TEXT NOT NULL DEFAULT 'ALL' CHECK (playback_mode IN ('ALL','ONE_PER_TURN')),
+  items_per_turn INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (playlist_id, source_id)
+);
+
+CREATE TABLE IF NOT EXISTS playback_events (
+  id TEXT PRIMARY KEY,
+  client_event_id TEXT UNIQUE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  device_uuid TEXT NOT NULL,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
+  media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL DEFAULT 'PLAY_COMPLETED',
+  revision INTEGER,
+  player_version TEXT,
+  error_code TEXT,
+  error_message TEXT,
+  played_at TEXT NOT NULL,
+  duration_seconds REAL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE RESTRICT,
+  assigned_at TEXT NOT NULL,
+  assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS terminal_template_assignments (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  template_id TEXT NOT NULL REFERENCES design_templates(id) ON DELETE RESTRICT,
+  assigned_at TEXT NOT NULL,
+  assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS white_label_profiles (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+  display_name TEXT NOT NULL DEFAULT 'Tec Play',
+  slug TEXT NOT NULL,
+  application_id TEXT NOT NULL UNIQUE,
+  application_id_locked_at TEXT,
+  primary_color TEXT NOT NULL DEFAULT '#E31B23',
+  background_color TEXT NOT NULL DEFAULT '#101114',
+  version_name TEXT NOT NULL DEFAULT '1.0.0',
+  version_code INTEGER NOT NULL DEFAULT 1,
+  logo_path TEXT,
+  logo_original_path TEXT,
+  logo_transparent_path TEXT,
+  logo_source TEXT NOT NULL DEFAULT 'ORIGINAL',
+  logo_transparency_confidence REAL,
+  logo_transparency_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  icon_path TEXT,
+  tv_banner_path TEXT,
+  splash_path TEXT,
+  logo_kind TEXT NOT NULL DEFAULT 'DEFAULT',
+  icon_kind TEXT NOT NULL DEFAULT 'DEFAULT',
+  tv_banner_kind TEXT NOT NULL DEFAULT 'DEFAULT',
+  splash_kind TEXT NOT NULL DEFAULT 'DEFAULT',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS studio_branding_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  login_logo_original_path TEXT,
+  login_logo_processed_path TEXT,
+  login_logo_active_variant TEXT NOT NULL DEFAULT 'DEFAULT' CHECK (login_logo_active_variant IN ('DEFAULT','ORIGINAL','TRANSPARENT')),
+  login_logo_transparency_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  login_logo_transparency_confidence REAL,
+  studio_logo_original_path TEXT,
+  studio_logo_processed_path TEXT,
+  studio_logo_active_variant TEXT NOT NULL DEFAULT 'DEFAULT' CHECK (studio_logo_active_variant IN ('DEFAULT','ORIGINAL','TRANSPARENT')),
+  studio_logo_transparency_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  studio_logo_transparency_confidence REAL,
+  login_background_mode TEXT NOT NULL DEFAULT 'SOLID' CHECK (login_background_mode IN ('SOLID','IMAGE','IMAGE_GRADIENT')),
+  login_background_color TEXT NOT NULL DEFAULT '#0A111E',
+  login_background_color2 TEXT NOT NULL DEFAULT '#101114',
+  login_background_direction TEXT NOT NULL DEFAULT 'to right',
+  login_background_overlay_opacity REAL NOT NULL DEFAULT 0.35,
+  login_background_image_original_path TEXT,
+  login_background_image_path TEXT,
+  studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  updated_at TEXT,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS android_build_jobs (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  white_label_profile_id TEXT NOT NULL REFERENCES white_label_profiles(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL CHECK (status IN ('QUEUED','BUILDING','SUCCESS','FAILED')),
+  application_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  version_name TEXT NOT NULL,
+  version_code INTEGER NOT NULL,
+  core_version TEXT NOT NULL DEFAULT '0.1.0',
+  progress_percent INTEGER NOT NULL DEFAULT 0,
+  progress_phase TEXT NOT NULL DEFAULT 'Aguardando início',
+  started_at TEXT,
+  finished_at TEXT,
+  artifact_path TEXT,
+  artifact_filename TEXT,
+  artifact_size INTEGER,
+  artifact_sha256 TEXT,
+  build_log_path TEXT,
+  error_summary TEXT,
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS external_content_folders (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'RSS' CHECK (content_type IN ('RSS')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (organization_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS external_content_sources (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  folder_id TEXT REFERENCES external_content_folders(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'RSS' CHECK (content_type IN ('RSS')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Recursos dos módulos nativos do TechPlay. A tabela guarda somente a
+-- configuração criada pela organização; arquivos e credenciais de serviços
+-- externos continuam fora deste banco e não são compartilhados com o TecRedes.
+CREATE TABLE IF NOT EXISTS techplay_module_resources (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  module_key TEXT NOT NULL,
+  resource_type TEXT NOT NULL,
+  name TEXT NOT NULL,
+  url TEXT,
+  identifier TEXT,
+  config_json TEXT,
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_techplay_module_resources (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  duration_seconds REAL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (playlist_id, resource_id)
+);
+
+CREATE TABLE IF NOT EXISTS news_items (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  template_key TEXT NOT NULL DEFAULT 'editorial',
+  title TEXT NOT NULL,
+  subtitle TEXT,
+  logo_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
+  background_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
+  source_id TEXT REFERENCES external_content_sources(id) ON DELETE SET NULL,
+  font_family TEXT NOT NULL DEFAULT 'Arial',
+  accent_color TEXT NOT NULL DEFAULT '#70B300',
+  text_color TEXT NOT NULL DEFAULT '#FFFFFF',
+  duration_seconds REAL NOT NULL DEFAULT 10,
+  favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+  rendered_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
+  config_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Layouts reutilizáveis de sinalização digital. Cada template define o
+-- tamanho do canvas e seus frames independentes; o conteúdo de cada frame
+-- será associado em uma etapa posterior, sem alterar a geometria salva.
+CREATE TABLE IF NOT EXISTS design_templates (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  width INTEGER NOT NULL DEFAULT 1920,
+  height INTEGER NOT NULL DEFAULT 1080,
+  orientation TEXT NOT NULL DEFAULT 'LANDSCAPE' CHECK (orientation IN ('LANDSCAPE','PORTRAIT')),
+  background_color TEXT NOT NULL DEFAULT '#0B1320',
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','ARCHIVED')),
+  version INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS template_frames (
+  id TEXT PRIMARY KEY,
+  template_id TEXT NOT NULL REFERENCES design_templates(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  frame_type TEXT NOT NULL DEFAULT 'MEDIA' CHECK (frame_type IN ('MEDIA','TEXT','CLOCK','NEWS','EMPTY')),
+  x INTEGER NOT NULL DEFAULT 0,
+  y INTEGER NOT NULL DEFAULT 0,
+  width INTEGER NOT NULL DEFAULT 960,
+  height INTEGER NOT NULL DEFAULT 540,
+  z_index INTEGER NOT NULL DEFAULT 0,
+  background_color TEXT NOT NULL DEFAULT '#172235',
+  opacity REAL NOT NULL DEFAULT 1,
+  border_radius INTEGER NOT NULL DEFAULT 0,
+  config_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_customer ON users(customer_id);
+CREATE INDEX IF NOT EXISTS idx_licenses_customer_status ON licenses(customer_id, status);
+CREATE INDEX IF NOT EXISTS idx_terminals_customer_status ON terminals(customer_id, status);
+CREATE INDEX IF NOT EXISTS idx_devices_customer_status ON devices(customer_id, status);
+CREATE INDEX IF NOT EXISTS idx_activation_requests_status ON activation_requests(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_audit_customer_created ON audit_logs(customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256);
+CREATE INDEX IF NOT EXISTS idx_media_folders_org_parent ON media_folders(organization_id, parent_id, name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_playlists_org_updated ON playlists(organization_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist_order ON playlist_items(playlist_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_playlist_google_drive_sources_org_source ON playlist_google_drive_sources(organization_id, source_id);
+CREATE INDEX IF NOT EXISTS idx_playback_events_org_played ON playback_events(organization_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playback_events_asset_played ON playback_events(media_asset_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_terminal_playlist_org_active ON terminal_playlist_assignments(organization_id, terminal_id, active);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_one_active_playlist ON terminal_playlist_assignments(terminal_id) WHERE active = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_one_active_template ON terminal_template_assignments(terminal_id) WHERE active = 1;
+CREATE INDEX IF NOT EXISTS idx_android_build_jobs_org_created ON android_build_jobs(organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_external_content_folders_org ON external_content_folders(organization_id, name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_external_content_sources_org ON external_content_sources(organization_id, folder_id, name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_techplay_module_resources_org ON techplay_module_resources(organization_id, module_key, status, name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_playlist_techplay_module_resources_playlist ON playlist_techplay_module_resources(playlist_id, sort_order, created_at);
+CREATE INDEX IF NOT EXISTS idx_news_items_org_updated ON news_items(organization_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_design_templates_org_updated ON design_templates(organization_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_template_frames_template_order ON template_frames(template_id, z_index, created_at);
+`;
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function openDatabase(databasePath) {
+  const resolved = databasePath === ':memory:'
+    ? databasePath
+    : path.resolve(databasePath || './data/techplay.db');
+  if (resolved !== ':memory:') fs.mkdirSync(path.dirname(resolved), { recursive: true });
+
+  return new Promise((resolve, reject) => {
+    const db = new sqlite3.Database(resolved, (error) => {
+      if (error) return reject(error);
+      db.configure('busyTimeout', 5000);
+      db.exec(SCHEMA, async (schemaError) => {
+        if (schemaError) return reject(schemaError);
+        try { await migrateLegacy(db); resolve(db); } catch (migrationError) { reject(migrationError); }
+      });
+    });
+  });
+}
+
+async function migrateLegacy(db) {
+  const addColumn = async (table, column, definition) => {
+    const columns = await all(db, `PRAGMA table_info(${table})`);
+    if (!columns.some((item) => item.name === column)) await run(db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  await addColumn('licenses', 'owner_organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('licenses', 'allocated_organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('licenses', 'license_type', "TEXT NOT NULL DEFAULT 'STANDARD'");
+  await addColumn('licenses', 'expires_at', 'TEXT');
+  await addColumn('users', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('devices', 'last_ip_address', 'TEXT');
+  await addColumn('devices', 'device_secret_hash', 'TEXT');
+  await addColumn('devices', 'current_revision', 'INTEGER');
+  await addColumn('devices', 'desired_revision', 'INTEGER');
+  await addColumn('devices', 'sync_state', 'TEXT');
+  await addColumn('devices', 'player_state', 'TEXT');
+  await addColumn('devices', 'storage_free_bytes', 'INTEGER');
+  await addColumn('devices', 'storage_total_bytes', 'INTEGER');
+  await addColumn('devices', 'last_error_code', 'TEXT');
+  await addColumn('devices', 'last_error_asset_id', 'TEXT');
+  await addColumn('devices', 'last_error_message', 'TEXT');
+  await addColumn('devices', 'last_sync_at', 'TEXT');
+  await addColumn('terminals', 'location_label', 'TEXT');
+  await addColumn('terminals', 'latitude', 'REAL');
+  await addColumn('terminals', 'longitude', 'REAL');
+  await addColumn('terminals', 'location_updated_at', 'TEXT');
+  await addColumn('terminals', 'location_source', 'TEXT');
+  await addColumn('white_label_profiles', 'logo_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
+  await addColumn('white_label_profiles', 'logo_original_path', 'TEXT');
+  await addColumn('white_label_profiles', 'logo_transparent_path', 'TEXT');
+  await addColumn('white_label_profiles', 'logo_source', "TEXT NOT NULL DEFAULT 'ORIGINAL'");
+  await addColumn('white_label_profiles', 'logo_transparency_confidence', 'REAL');
+  await addColumn('white_label_profiles', 'logo_transparency_status', "TEXT NOT NULL DEFAULT 'UNKNOWN'");
+  await addColumn('white_label_profiles', 'icon_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
+  await addColumn('white_label_profiles', 'tv_banner_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
+  await addColumn('white_label_profiles', 'splash_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
+  await addColumn('studio_branding_settings', 'login_background_mode', "TEXT NOT NULL DEFAULT 'SOLID'");
+  await addColumn('studio_branding_settings', 'login_background_color', "TEXT NOT NULL DEFAULT '#0A111E'");
+  await addColumn('studio_branding_settings', 'login_background_color2', "TEXT NOT NULL DEFAULT '#101114'");
+  await addColumn('studio_branding_settings', 'login_background_direction', "TEXT NOT NULL DEFAULT 'to right'");
+  await addColumn('studio_branding_settings', 'login_background_overlay_opacity', 'REAL NOT NULL DEFAULT 0.35');
+  await addColumn('studio_branding_settings', 'login_background_image_original_path', 'TEXT');
+  await addColumn('studio_branding_settings', 'login_background_image_path', 'TEXT');
+  await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2BD576'");
+  await run(db, "UPDATE studio_branding_settings SET login_background_direction='to right' WHERE login_background_direction IS NULL OR login_background_direction='to bottom'");
+  await addColumn('android_build_jobs', 'snapshot_json', 'TEXT');
+  await addColumn('android_build_jobs', 'build_log_path', 'TEXT');
+  await addColumn('android_build_jobs', 'progress_percent', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('android_build_jobs', 'progress_phase', "TEXT NOT NULL DEFAULT 'Aguardando início'");
+  await run(db, `CREATE TABLE IF NOT EXISTS media_folders (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    parent_id TEXT REFERENCES media_folders(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (organization_id, parent_id, name)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS media_assets (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    source_type TEXT NOT NULL DEFAULT 'UPLOAD',
+    media_type TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    storage_key TEXT NOT NULL UNIQUE,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    duration REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await addColumn('media_assets', 'folder_id', 'TEXT REFERENCES media_folders(id) ON DELETE SET NULL');
+  await addColumn('media_assets', 'remote_source_id', 'TEXT');
+  await addColumn('media_assets', 'remote_file_id', 'TEXT');
+  await addColumn('media_assets', 'remote_public_token', 'TEXT');
+  await run(db, `CREATE TABLE IF NOT EXISTS playlists (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT,
+    playback_mode TEXT NOT NULL DEFAULT 'LOOP',
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await addColumn('playlists', 'playback_mode', "TEXT NOT NULL DEFAULT 'LOOP'");
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_items (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    duration_seconds REAL,
+    muted INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 1');
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL,
+    source_name TEXT,
+    playback_mode TEXT NOT NULL DEFAULT 'ALL',
+    items_per_turn INTEGER NOT NULL DEFAULT 0,
+    muted INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (playlist_id, source_id)
+  )`);
+  await addColumn('playlist_google_drive_sources', 'playback_mode', "TEXT NOT NULL DEFAULT 'ALL'");
+  await addColumn('playlist_google_drive_sources', 'source_name', 'TEXT');
+  await addColumn('playlist_google_drive_sources', 'items_per_turn', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_google_drive_sources', 'muted', 'INTEGER NOT NULL DEFAULT 1');
+  await run(db, `CREATE TABLE IF NOT EXISTS techplay_module_resources (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    module_key TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT,
+    identifier TEXT,
+    config_json TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_techplay_module_resources (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    duration_seconds REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (playlist_id, resource_id)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS playback_events (
+    id TEXT PRIMARY KEY,
+    client_event_id TEXT UNIQUE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    device_uuid TEXT NOT NULL,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
+    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL DEFAULT 'PLAY_COMPLETED',
+    revision INTEGER,
+    player_version TEXT,
+    error_code TEXT,
+    error_message TEXT,
+    played_at TEXT NOT NULL,
+    duration_seconds REAL,
+    created_at TEXT NOT NULL
+  )`);
+  await addColumn('playback_events', 'event_type', "TEXT NOT NULL DEFAULT 'PLAY_COMPLETED'");
+  await addColumn('playback_events', 'revision', 'INTEGER');
+  await addColumn('playback_events', 'player_version', 'TEXT');
+  await addColumn('playback_events', 'error_code', 'TEXT');
+  await addColumn('playback_events', 'error_message', 'TEXT');
+  await run(db, `CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE RESTRICT,
+    assigned_at TEXT NOT NULL,
+    assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    active INTEGER NOT NULL DEFAULT 1
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_location ON terminals(organization_id, latitude, longitude)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_folders_org_parent ON media_folders(organization_id, parent_id, name COLLATE NOCASE)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_folder ON media_assets(organization_id, folder_id, created_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_remote_file ON media_assets(organization_id, source_type, remote_source_id, remote_file_id)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlists_org_updated ON playlists(organization_id, updated_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist_order ON playlist_items(playlist_id, sort_order)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_google_drive_sources_org_source ON playlist_google_drive_sources(organization_id, source_id)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_techplay_module_resources_org ON techplay_module_resources(organization_id, module_key, status, name COLLATE NOCASE)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_techplay_module_resources_playlist ON playlist_techplay_module_resources(playlist_id, sort_order, created_at)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_org_played ON playback_events(organization_id, played_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_asset_played ON playback_events(media_asset_id, played_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminal_playlist_org_active ON terminal_playlist_assignments(organization_id, terminal_id, active)');
+  await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_one_active_playlist ON terminal_playlist_assignments(terminal_id) WHERE active = 1');
+  const customers = await all(db, 'SELECT id, name, status, created_at, updated_at FROM customers');
+  for (const customer of customers) {
+    const organizationId = `customer-${customer.id}`;
+    await run(db, `INSERT OR IGNORE INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?,?,NULL,'CUSTOMER',?,?,?)`, [organizationId, customer.name, customer.status, customer.created_at, customer.updated_at]);
+    await run(db, 'UPDATE licenses SET owner_organization_id = COALESCE(owner_organization_id, ?), allocated_organization_id = COALESCE(allocated_organization_id, ?) WHERE customer_id = ?', [organizationId, organizationId, customer.id]);
+    await run(db, 'UPDATE terminals SET organization_id = COALESCE(organization_id, ?) WHERE customer_id = ?', [organizationId, customer.id]);
+    await run(db, 'UPDATE devices SET organization_id = COALESCE(organization_id, ?) WHERE customer_id = ?', [organizationId, customer.id]);
+    const users = await all(db, 'SELECT id, role, created_at FROM users WHERE customer_id = ?', [customer.id]);
+    for (const user of users) { await run(db, 'UPDATE users SET organization_id = COALESCE(organization_id, ?) WHERE id = ?', [organizationId, user.id]); await run(db, `INSERT OR IGNORE INTO memberships (user_id,organization_id,role,created_at) VALUES (?,?,?,?)`, [user.id, organizationId, user.role === 'TENANT_ADMIN' ? 'ADMIN' : 'VIEWER', user.created_at]); }
+    for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db, 'INSERT OR IGNORE INTO organization_entitlements (organization_id,feature,enabled) VALUES (?,?,1)', [organizationId, feature]);
+    for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db, 'INSERT OR IGNORE INTO organization_permissions (organization_id,permission,enabled) VALUES (?,?,1)', [organizationId, permission]);
+  }
+  await run(db, `CREATE UNIQUE INDEX IF NOT EXISTS idx_activation_one_pending_device ON activation_requests(device_uuid) WHERE status = 'PENDING'`);
+}
+
+function run(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.run(sql, params, function onRun(error) {
+      if (error) return reject(error);
+      resolve({ lastID: this.lastID, changes: this.changes });
+    });
+  });
+}
+
+function get(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.get(sql, params, (error, row) => error ? reject(error) : resolve(row || null));
+  });
+}
+
+function all(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (error, rows) => error ? reject(error) : resolve(rows || []));
+  });
+}
+
+async function withTransaction(db, callback) {
+  await run(db, 'BEGIN IMMEDIATE');
+  try {
+    const result = await callback();
+    await run(db, 'COMMIT');
+    return result;
+  } catch (error) {
+    try { await run(db, 'ROLLBACK'); } catch (_) { /* preserve the original error */ }
+    throw error;
+  }
+}
+
+function closeDatabase(db) {
+  return new Promise((resolve, reject) => db.close((error) => error ? reject(error) : resolve()));
+}
+
+module.exports = { all, closeDatabase, get, nowIso, openDatabase, run, withTransaction };

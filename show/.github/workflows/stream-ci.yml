@@ -1,0 +1,28 @@
+name: stream-ci
+
+on:
+  pull_request:
+    paths:
+      - 'services/stream-gateway/**'
+      - '.github/workflows/stream-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/stream-gateway/**'
+      - '.github/workflows/stream-ci.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/stream-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

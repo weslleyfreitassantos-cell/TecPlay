@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tech Play Player Simulator</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="simulator-shell">
+    <div class="simulator-container">
+      <header class="sim-header"><div><div class="brand-mark">TECH PLAY</div><h1>Player Simulator</h1><p>Emulação local do futuro dispositivo Android.</p></div><a href="/" class="btn btn-secondary">Abrir Studio</a></header>
+      <div class="sim-grid">
+        <section class="sim-card">
+          <h2>Registrar dispositivo</h2>
+          <form id="registerForm">
+            <div class="field"><label for="manufacturer">Fabricante</label><select id="manufacturer"><option>Intelbras</option><option>Aquário</option><option>Genérico</option></select></div>
+            <div class="field"><label for="model">Modelo</label><select id="model"><option>Izy Play Stick</option><option>Izy Play Box</option><option>STV-3000 Plus</option></select></div>
+            <div class="field"><label for="androidVersion">Android</label><select id="androidVersion"><option>14</option><option>13</option><option>12</option><option>11</option></select></div>
+            <button class="btn btn-primary" type="submit">Solicitar ativação</button>
+          </form>
+          <button id="newDeviceBtn" class="btn btn-ghost" type="button" style="margin-top:10px">Criar novo dispositivo</button>
+        </section>
+        <section class="sim-card">
+          <h2>Status do dispositivo</h2>
+          <div id="statusPanel" class="sim-status status-pending"><h3>Aguardando registro</h3><p>Registre um dispositivo para começar.</p></div>
+          <div id="statusMeta" class="sim-meta"></div>
+          <div id="statusActions" style="margin-top:16px"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="/player-simulator.js"></script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const test = require('node:test');
+const sharp = require('sharp');
+const { createApp } = require('../src/server');
+const { get, run } = require('../src/db');
+
+async function setup() {
+  const dir = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'tecplay-studio-branding-'));
+  const previous = process.env.STUDIO_BRANDING_DATA_DIR;
+  process.env.STUDIO_BRANDING_DATA_DIR = dir;
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
+  const server = await new Promise(resolve => {
+    const httpServer = runtime.app.listen(0, '127.0.0.1', () => resolve(httpServer));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
+  async function api(url, options = {}) {
+    const response = await fetch(base + url, { ...options, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(options.headers || {}) } });
+    const setCookie = response.headers.get('set-cookie');
+    if (setCookie) cookie = setCookie.split(';')[0];
+    return { response, status: response.status, body: await response.json().catch(() => ({})) };
+  }
+  return {
+    dir,
+    runtime,
+    base,
+    api,
+    close: () => new Promise(resolve => server.close(async () => {
+      await runtime.close();
+      if (previous === undefined) delete process.env.STUDIO_BRANDING_DATA_DIR;
+      else process.env.STUDIO_BRANDING_DATA_DIR = previous;
+      await fs.rm(dir, { recursive: true, force: true });
+      resolve();
+    }))
+  };
+}
+
+async function login(s, email = 'admin@techplay.local') {
+  const result = await s.api('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: 'TechPlay123!' })
+  });
+  assert.equal(result.status, 200);
+}
+
+async function upload(s, kind, buffer, filename, type = 'image/png') {
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type }), filename);
+  return s.api(`/api/admin/studio-branding/${kind}`, { method: 'POST', body: form });
+}
+
+test('branding público tem fallback seguro e não expõe configurações administrativas', async () => {
+  const s = await setup();
+  try {
+    const publicBranding = await s.api('/api/public/branding');
+    assert.equal(publicBranding.status, 200);
+    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['login_background', 'login_logo_url', 'studio_logo_url', 'studio_primary_color', 'version']);
+    assert.equal(publicBranding.body.branding.login_logo_url, null);
+    assert.equal(publicBranding.body.branding.studio_logo_url, null);
+    assert.equal(publicBranding.body.branding.studio_primary_color, '#2BD576');
+    assert.deepEqual(publicBranding.body.branding.login_background, { mode: 'SOLID', color: '#0A111E', color2: '#101114', direction: 'to right', overlay_opacity: 0.35, image_url: null });
+    assert.equal((await s.api('/api/admin/studio-branding')).status, 401);
+    await login(s, 'admin@cocacola.local');
+    assert.equal((await s.api('/api/admin/studio-branding')).status, 403);
+    assert.equal((await s.api('/api/public/branding/assets/login')).status, 404);
+  } finally { await s.close(); }
+});
+
+test('background do login suporta cor sólida, imagem, imagem com degradê e cache seguro', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const largeBackground = await sharp({ create: { width: 5000, height: 3000, channels: 3, background: '#123456' } }).jpeg({ quality: 82 }).toBuffer();
+    const uploaded = await upload(s, 'login-background', largeBackground, 'login-background.jpg', 'image/jpeg');
+    assert.equal(uploaded.status, 200, JSON.stringify(uploaded.body));
+    const afterUpload = await s.api('/api/admin/studio-branding');
+    assert.equal(afterUpload.body.branding.login_background_mode, 'IMAGE');
+    assert.equal(afterUpload.body.branding.login_background_has_image, true);
+    assert.ok(afterUpload.body.branding.login_background.image_url);
+    const publicAfterUpload = await s.api('/api/public/branding');
+    assert.equal(publicAfterUpload.body.branding.login_background.mode, 'IMAGE');
+    assert.match(publicAfterUpload.body.branding.login_background.image_url, /login-background/);
+    assert.equal('login_background_image_path' in publicAfterUpload.body.branding, false);
+    const asset = await fetch(`${s.base}${publicAfterUpload.body.branding.login_background.image_url}`);
+    assert.equal(asset.status, 200);
+    assert.match(asset.headers.get('content-type') || '', /^image\/webp/);
+    const metadata = await sharp(Buffer.from(await asset.arrayBuffer())).metadata();
+    assert.ok(metadata.width <= 4096 && metadata.height <= 4096);
+
+    const gradient = await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'IMAGE_GRADIENT', color: '#102030', color2: '#D02040', direction: '135deg', overlay_opacity: 0.65, studio_primary_color: '#8A2BE2' }) });
+    assert.equal(gradient.status, 200, JSON.stringify(gradient.body));
+    assert.equal(gradient.body.branding.login_background_mode, 'IMAGE_GRADIENT');
+    assert.equal(gradient.body.branding.login_background_color, '#102030');
+    assert.equal(gradient.body.branding.login_background_overlay_opacity, 0.65);
+    assert.equal(gradient.body.branding.login_background_direction, '135deg');
+    assert.equal(gradient.body.branding.studio_primary_color, '#8A2BE2');
+    const publicGradient = await s.api('/api/public/branding');
+    assert.deepEqual(publicGradient.body.branding.login_background, { mode: 'IMAGE_GRADIENT', color: '#102030', color2: '#D02040', direction: '135deg', overlay_opacity: 0.65, image_url: publicGradient.body.branding.login_background.image_url });
+    assert.equal(publicGradient.body.branding.studio_primary_color, '#8A2BE2');
+
+    const solid = await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'SOLID', color: '#ABCDEF' }) });
+    assert.equal(solid.status, 200, JSON.stringify(solid.body));
+    assert.equal(solid.body.branding.login_background_mode, 'SOLID');
+    assert.equal(solid.body.branding.login_background_color, '#ABCDEF');
+    assert.equal((await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'IMAGE' }) })).status, 200);
+  } finally { await s.close(); }
+});
+
+test('logos de login e Studio são independentes, processam imagens e restauram individualmente', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const largeLogin = await sharp({ create: { width: 5000, height: 3000, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await sharp({ create: { width: 1200, height: 480, channels: 3, background: '#e31b23' } }).png().toBuffer(), gravity: 'center' }])
+      .jpeg({ quality: 82 }).toBuffer();
+    const loginUpload = await upload(s, 'login', largeLogin, 'Maria-Antonia.jpg', 'image/jpeg');
+    assert.equal(loginUpload.status, 200);
+    const transparentStudio = await sharp({ create: { width: 800, height: 220, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const studioUpload = await upload(s, 'studio', transparentStudio, 'studio.png');
+    assert.equal(studioUpload.status, 200);
+
+    const loaded = await s.api('/api/admin/studio-branding');
+    assert.equal(loaded.status, 200);
+    const branding = loaded.body.branding;
+    assert.equal(branding.login_logo_active_variant, 'ORIGINAL');
+    assert.equal(branding.studio_logo_active_variant, 'ORIGINAL');
+    assert.equal(branding.login_logo_has_original, true);
+    assert.equal(branding.studio_logo_has_original, true);
+    assert.notEqual(branding.login_logo_url, branding.studio_logo_url);
+    assert.equal('login_logo_original_path' in branding, false);
+    assert.equal('studio_logo_original_path' in branding, false);
+
+    const loginAsset = await fetch(`${s.base}${branding.login_logo_url}`);
+    assert.equal(loginAsset.status, 200);
+    assert.match(loginAsset.headers.get('content-type') || '', /^image\//);
+    const studioAsset = await fetch(`${s.base}${branding.studio_logo_url}`);
+    assert.equal(studioAsset.status, 200);
+    assert.match(studioAsset.headers.get('content-type') || '', /^image\//);
+
+    if (branding.login_logo_has_processed) {
+      const removed = await s.api('/api/admin/studio-branding/login/remove-background', { method: 'POST' });
+      assert.equal(removed.status, 200);
+      assert.equal(removed.body.branding.login_logo_active_variant, 'TRANSPARENT');
+    }
+    const original = await s.api('/api/admin/studio-branding/login/use-original', { method: 'POST' });
+    assert.equal(original.status, 200);
+    assert.equal(original.body.branding.login_logo_active_variant, 'ORIGINAL');
+    const restored = await s.api('/api/admin/studio-branding/login/restore-default', { method: 'POST' });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.branding.login_logo_url, null);
+    assert.notEqual(restored.body.branding.studio_logo_url, null);
+  } finally { await s.close(); }
+});
+
+test('logo de login com fundo preto remove halo escuro sem apagar o conteúdo', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const shadow = Buffer.from('<svg width="360" height="220" xmlns="http://www.w3.org/2000/svg"><ellipse cx="180" cy="145" rx="112" ry="18" fill="#16385c" opacity="0.95"/><rect x="78" y="52" width="204" height="82" rx="18" fill="#08cfff"/><text x="180" y="190" text-anchor="middle" font-size="24" font-family="Arial" fill="#ffffff">Tec Play</text></svg>');
+    const source = await sharp({ create: { width: 360, height: 220, channels: 3, background: '#000000' } }).composite([{ input: shadow }]).png().toBuffer();
+    assert.equal((await upload(s, 'login', source, 'black-halo.png')).status, 200);
+    const row = await get(s.runtime.db, 'SELECT login_logo_processed_path FROM studio_branding_settings WHERE id=1');
+    assert.ok(row.login_logo_processed_path);
+    const processed = await sharp(row.login_logo_processed_path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const alphaAt = (x, y) => processed.data[(y * processed.info.width + x) * 4 + 3];
+    assert.equal(alphaAt(180, 145), 0, 'o halo escuro abaixo do símbolo deve ficar transparente');
+    assert.ok(alphaAt(180, 82) > 200, 'o símbolo deve permanecer visível');
+    let textAlpha = 0;
+    for (let y = 165; y < 205; y++) for (let x = 80; x < 280; x++) textAlpha = Math.max(textAlpha, alphaAt(x, y));
+    assert.ok(textAlpha > 200, 'o texto da logo deve permanecer visível');
+    let darkHaloPixels = 0;
+    for (let i = 0; i < processed.data.length; i += 4) {
+      if (processed.data[i + 3] > 0 && Math.max(processed.data[i], processed.data[i + 1], processed.data[i + 2]) < 155) darkHaloPixels += 1;
+    }
+    assert.equal(darkHaloPixels, 0, 'nenhum pixel escuro do fundo deve permanecer visível');
+  } finally { await s.close(); }
+});
+
+test('branding bloqueia path traversal e mantém a fonte original separada da processada', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const image = await sharp({ create: { width: 100, height: 60, channels: 3, background: '#ffffff' } }).jpeg().toBuffer();
+    assert.equal((await upload(s, 'login', image, 'logo.jpg', 'image/jpeg')).status, 200);
+    const row = await get(s.runtime.db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    assert.ok(row.login_logo_original_path.startsWith(s.dir));
+    assert.ok(row.login_logo_processed_path === null || row.login_logo_processed_path.startsWith(s.dir));
+    await run(s.runtime.db, "UPDATE studio_branding_settings SET login_logo_original_path=?,login_logo_active_variant='ORIGINAL' WHERE id=1", [path.join(s.dir, '..', 'outside.png')]);
+    assert.equal((await s.api('/api/public/branding/assets/login')).status, 404);
+  } finally { await s.close(); }
+});
+
+test('UI expõe Personalização somente no Studio e mantém White Label Android separado', async () => {
+  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(appSource, /\['personalization', 'Personalização'\]/);
+  assert.match(appSource, /\/api\/public\/branding/);
+  assert.match(appSource, /Logo da tela de login/);
+  assert.match(appSource, /function applyFavicon/);
+  assert.match(appSource, /branding\.login_logo_url \|\| branding\.studio_logo_url/);
+  assert.match(appSource, /Logo interna do sistema/);
+  assert.match(appSource, /Background da tela de login/);
+  assert.match(appSource, /Cor do sistema interno/);
+  assert.match(appSource, /Usada nos botões, seleções e destaques internos do Studio/);
+  assert.match(appSource, /Cor do fundo do login/);
+  assert.match(appSource, /data-studio-background-file-name/);
+  assert.match(appSource, /loginCustomizationState/);
+  assert.match(appSource, /Imagem \+ degradê/);
+  assert.match(appSource, /value="SOLID"/);
+  assert.match(appSource, /value="IMAGE"/);
+  assert.match(appSource, /value="IMAGE_GRADIENT"/);
+  assert.match(appSource, /data-studio-background-fields="IMAGE IMAGE_GRADIENT"/);
+  assert.match(appSource, /fields\.hidden = !visible/);
+  assert.match(appSource, /fields\.style\.display = visible \? 'block' : 'none'/);
+  assert.match(appSource, /select\[data-studio-background-mode\]/);
+  assert.match(appSource, /studio-background-save/);
+  assert.match(appSource, /studioBackgroundPendingFile/);
+  assert.match(appSource, /previewImageUrl/);
+  assert.match(appSource, /bindStudioBackgroundUpload/);
+  assert.match(appSource, /URL\.createObjectURL\(file\)/);
+  assert.match(appSource, /data-studio-background-dirty-state/);
+  assert.match(appSource, /markStudioBackgroundDirty/);
+  assert.match(appSource, /studio-primary-color/);
+  assert.match(appSource, /linear-gradient\(\$\{direction\}/);
+  assert.match(appSource, /background-size:cover/);
+  assert.match(appSource, /studioBackgroundStyle/);
+  assert.match(appSource, /function showCustomerDetail/);
+  assert.doesNotMatch(appSource, /<h4>Licenças<\/h4><div class="mini-list">/);
+  assert.doesNotMatch(appSource, /<h4>Últimas ações<\/h4>/);
+  assert.match(appSource, /loginScreen\.style\.cssText/);
+  assert.match(appSource, /cache: 'no-store'/);
+  assert.match(htmlSource, /data-studio-logo="login"/);
+  assert.match(htmlSource, /data-studio-logo="studio"/);
+  assert.match(htmlSource, /id="siteFavicon"/);
+  assert.match(htmlSource, /favicon\.svg/);
+  assert.doesNotMatch(htmlSource, /Entrar na central/);
+  assert.doesNotMatch(htmlSource, /Entrar na central de mídia/);
+  assert.match(cssSource, /\.studio-branding-grid/);
+  assert.match(cssSource, /--brand-primary/);
+  assert.match(cssSource, /\.login-card[^\n]*backdrop-filter/);
+  assert.match(cssSource, /\.login-screen::before/);
+  assert.doesNotMatch(cssSource, /border-top: 2px solid var\(--green\)/);
+  assert.match(cssSource, /--studio-primary/);
+  assert.match(cssSource, /--space-1: 4px/);
+  assert.match(cssSource, /--space-7: 32px/);
+  assert.match(cssSource, /input\[type="range"\].*width: 100%/);
+  assert.match(cssSource, /body \{ margin: 0; min-width: 0;/);
+  assert.match(cssSource, /studio-branding-actions.*gap:/);
+  assert.match(cssSource, /studio-background-card.*split-grid.*column-gap/);
+  assert.match(cssSource, /\.panel > \.split-grid \{ padding: 24px 26px; \}/);
+  assert.match(cssSource, /\.wl-identity-panel \.split-grid \{ align-items: start; \}/);
+  assert.match(cssSource, /\.wl-identity-panel \.split-grid > \.field \{ align-self: start; \}/);
+  assert.match(cssSource, /\.wl-build-actions[^}]*justify-content: center/);
+  assert.match(cssSource, /\.wl-build-history-panel \.table-wrap th:last-child/);
+  assert.match(cssSource, /\.wl-build-history-panel \.table-wrap th:last-child,[\s\S]*text-align: center/);
+  assert.match(cssSource, /\.brand-logo-login \{[^}]*height: 180px/);
+  assert.match(cssSource, /\.brand-logo-sidebar \{[^}]*height: 96px/);
+});

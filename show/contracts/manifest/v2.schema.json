@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://show.local/contracts/manifest/v2.schema.json",
+  "title": "Show Player Manifest v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "revision", "screenId", "generatedAt", "playlist"],
+  "properties": {
+    "schema": { "const": "show.manifest/v2" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "screenId": { "type": "string", "minLength": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "playlist": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/item" }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "mode", "url", "sha256", "durationSeconds", "mimeType", "sizeBytes", "provider", "externalId"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["image", "video", "live"] },
+        "mode": { "enum": ["static", "stream"] },
+        "url": { "type": "string", "format": "uri" },
+        "sha256": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" },
+        "durationSeconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 86400 },
+        "mimeType": { "type": ["string", "null"] },
+        "sizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "provider": { "type": ["string", "null"] },
+        "externalId": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "static" } }, "required": ["mode"] },
+          "then": {
+            "properties": {
+              "type": { "enum": ["image", "video"] },
+              "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "stream" } }, "required": ["mode"] },
+          "then": {
+            "properties": {
+              "type": { "const": "live" },
+              "sha256": { "type": "null" },
+              "durationSeconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+              "sizeBytes": { "type": "null" },
+              "provider": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
