@@ -39,6 +39,12 @@ O player deve apontar para `http://10.0.2.2:3100/api/player/show` no emulador An
 
 Para testar a integração local, inicie o Tec Play com `npm run dev`, ative o código exibido pelo APK no Studio e atribua uma playlist ao terminal. O manifest retornado já usa `show.manifest/v2`, SHA-256 e URLs locais de mídia.
 
+## Personalização do APK
+
+O administrador principal do tenant pode abrir **Aplicativo Personalizado** no Studio e configurar nome de exibição, cores, logo, ícone, banner de TV e splash. Depois de salvar, use **Gerar APK** para incorporar a identidade ao player Android. A personalização aparece no launcher, na abertura do aplicativo e nas telas de configuração, pareamento e erro de conexão.
+
+O `applicationId` fica protegido depois da primeira versão publicada para evitar que atualizações sejam instaladas como outro aplicativo. O build também remove os fallbacks XML quando um asset personalizado está presente, evitando colisões de recursos Android.
+
 Build do APK local:
 
 ```powershell

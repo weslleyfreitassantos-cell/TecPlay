@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -312,8 +314,8 @@ private fun ShowPlayerApp() {
         state = PlayerState.SetupRequired("Configure o servidor usado por este player.")
     }
 
-    MaterialTheme {
-        Surface(color = Color(0xFF080B0F), modifier = Modifier.fillMaxSize()) {
+    TecPlayTheme {
+        Surface(color = brandBackgroundColor(), modifier = Modifier.fillMaxSize()) {
             when (val current = state) {
                 is PlayerState.Playing -> key(current.manifest.revision) {
                     val playbackEvent: (ManifestItem, String, String?, String?) -> Unit = { item, eventType, errorCode, errorMessage ->
@@ -357,6 +359,36 @@ private fun ShowPlayerApp() {
 private fun colorFromHex(value: String, fallback: Color): Color = runCatching {
     Color(android.graphics.Color.parseColor(value))
 }.getOrDefault(fallback)
+
+private fun brandPrimaryColor(): Color = colorFromHex(BuildConfig.WL_PRIMARY_COLOR, Color(0xFFE31B23))
+
+private fun brandBackgroundColor(): Color = colorFromHex(BuildConfig.WL_BACKGROUND_COLOR, Color(0xFF101114))
+
+private fun contrastColor(color: Color): Color {
+    val luminance = (0.299f * color.red) + (0.587f * color.green) + (0.114f * color.blue)
+    return if (luminance > 0.58f) Color(0xFF101114) else Color.White
+}
+
+@Composable
+private fun TecPlayTheme(content: @Composable () -> Unit) {
+    val primary = remember { brandPrimaryColor() }
+    val background = remember { brandBackgroundColor() }
+    val onPrimary = remember(primary) { contrastColor(primary) }
+    val onBackground = remember(background) { contrastColor(background) }
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            secondary = primary,
+            onSecondary = onPrimary,
+            background = background,
+            onBackground = onBackground,
+            surface = background,
+            onSurface = onBackground,
+        ),
+        content = content,
+    )
+}
 
 @Composable
 private fun TemplatePlaybackSurface(
@@ -753,6 +785,8 @@ private fun FooterLogo(url: String?, text: String, accent: Color, modifier: Modi
     }
     if (bitmap != null) {
         Image(bitmap = bitmap!!.asImageBitmap(), contentDescription = text, modifier = modifier, contentScale = ContentScale.Fit)
+    } else if (url.isNullOrBlank()) {
+        BrandLogo(modifier = modifier, contentDescription = text)
     } else {
         Box(modifier = modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
             Text(text, color = Color(0xFFC91116), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
@@ -845,6 +879,7 @@ private fun ServerSetupScreen(initialUrl: String, message: String, onSave: (Stri
     var url by remember(initialUrl) { mutableStateOf(initialUrl) }
     var error by remember { mutableStateOf<String?>(null) }
     val looksValid = url.trim().startsWith("https://") || url.trim().startsWith("http://")
+    val colors = MaterialTheme.colorScheme
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
@@ -853,9 +888,9 @@ private fun ServerSetupScreen(initialUrl: String, message: String, onSave: (Stri
         ) {
             ShowMark()
             Spacer(Modifier.height(22.dp))
-            Text("Configurar servidor", color = Color(0xFFF2F5F9), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Configurar servidor", color = colors.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text(message, color = Color(0xFF7F8B9C), fontSize = 14.sp)
+            Text(message, color = colors.onBackground.copy(alpha = .64f), fontSize = 14.sp)
             Spacer(Modifier.height(22.dp))
             OutlinedTextField(
                 value = url,
@@ -868,12 +903,12 @@ private fun ServerSetupScreen(initialUrl: String, message: String, onSave: (Stri
             Spacer(Modifier.height(10.dp))
             Text(
                 "Para o emulador use 10.0.2.2; no aparelho físico use o IP local do computador.",
-                color = Color(0xFF657286),
+                color = colors.onBackground.copy(alpha = .52f),
                 fontSize = 11.sp,
             )
             if (error != null) {
                 Spacer(Modifier.height(10.dp))
-                Text(error.orEmpty(), color = Color(0xFFE68A8A), fontSize = 12.sp)
+                Text(error.orEmpty(), color = colors.error, fontSize = 12.sp)
             }
             Spacer(Modifier.height(20.dp))
             Button(
@@ -892,26 +927,27 @@ private fun ServerSetupScreen(initialUrl: String, message: String, onSave: (Stri
 
 @Composable
 private fun PairingScreen(code: String, onConfigureServer: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             ShowMark()
             Spacer(Modifier.height(24.dp))
-            Text("Tec Play Player", color = Color(0xFFF2F5F9), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(BuildConfig.WL_DISPLAY_NAME, color = colors.onBackground, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text("Conecte esta tela ao Tec Play Studio", color = Color(0xFF7F8B9C), fontSize = 15.sp)
+            Text("Conecte esta tela ao ${BuildConfig.WL_DISPLAY_NAME} Studio", color = colors.onBackground.copy(alpha = .64f), fontSize = 15.sp)
             Spacer(Modifier.height(30.dp))
             Text(
                 code.chunked(3).joinToString(" "),
-                color = Color.White,
+                color = colors.onBackground,
                 fontSize = 46.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 5.sp,
             )
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(8.dp).height(8.dp).background(Color(0xFF62D394), RoundedCornerShape(8.dp)))
+                Box(Modifier.width(8.dp).height(8.dp).background(colors.secondary, RoundedCornerShape(8.dp)))
                 Spacer(Modifier.width(9.dp))
-                Text("Use este código no Studio", color = Color(0xFF9AA8B9), fontSize = 13.sp)
+                Text("Use este código no Studio", color = colors.onBackground.copy(alpha = .68f), fontSize = 13.sp)
             }
             Spacer(Modifier.height(16.dp))
             TextButton(onClick = onConfigureServer) { Text("Alterar servidor") }
@@ -922,20 +958,21 @@ private fun PairingScreen(code: String, onConfigureServer: () -> Unit) {
 
 @Composable
 private fun StatusScreen(title: String, message: String, badge: String) {
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF080B0F)), contentAlignment = Alignment.Center) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier = Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
         Column(modifier = Modifier.padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ShowMark()
             Spacer(Modifier.height(24.dp))
-            Text(title, color = Color(0xFFF2F5F9), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = colors.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(9.dp))
-            Text(message, color = Color(0xFF7F8B9C), fontSize = 14.sp)
+            Text(message, color = colors.onBackground.copy(alpha = .64f), fontSize = 14.sp)
             Spacer(Modifier.height(22.dp))
             Box(
                 modifier = Modifier
-                    .background(Color(0xFF111821), RoundedCornerShape(999.dp))
+                    .background(colors.surface.copy(alpha = .92f), RoundedCornerShape(999.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text(badge, color = Color(0xFF8796AA), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(badge, color = colors.onSurface.copy(alpha = .68f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
         }
         PlayerFooter("v${BuildConfig.VERSION_NAME}")
@@ -946,11 +983,26 @@ private fun StatusScreen(title: String, message: String, badge: String) {
 private fun ShowMark() {
     Box(
         modifier = Modifier
-            .background(Color(0xFFF1F5FA), RoundedCornerShape(18.dp))
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+            .size(width = 220.dp, height = 120.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text("S", color = Color(0xFF090D12), fontSize = 28.sp, fontWeight = FontWeight.Black)
+        BrandLogo(
+            modifier = Modifier.fillMaxSize(),
+            contentDescription = BuildConfig.WL_DISPLAY_NAME,
+        )
     }
+}
+
+@Composable
+private fun BrandLogo(modifier: Modifier = Modifier, contentDescription: String? = null) {
+    Image(
+        painter = painterResource(R.drawable.logo),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = ContentScale.Fit,
+    )
 }
 
 @Composable
@@ -958,7 +1010,7 @@ private fun BoxScope.PlayerFooter(text: String) {
     Text(
         text,
         modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
-        color = Color(0xFF4E5968),
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = .34f),
         fontSize = 11.sp,
     )
 }

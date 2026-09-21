@@ -19,6 +19,11 @@ val wlVersionName = providers.gradleProperty("wlVersionName").orElse("0.1.0").ge
 val wlVersionCode = providers.gradleProperty("wlVersionCode").orElse("1").get().toInt()
 val wlPrimaryColor = providers.gradleProperty("wlPrimaryColor").orElse("#E31B23").get()
 val wlBackgroundColor = providers.gradleProperty("wlBackgroundColor").orElse("#101114").get()
+fun buildConfigLiteral(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\r", "\\r")
+    .replace("\n", "\\n")
 val playerBaseUrl = providers.gradleProperty("SHOW_FUNCTIONS_BASE_URL")
     // Physical devices connected through `adb reverse` reach the local
     // server through loopback. Override this property for emulator or remote
@@ -41,6 +46,9 @@ android {
         resValue("string", "app_name", wlDisplayName)
         resValue("color", "primary_color", wlPrimaryColor)
         resValue("color", "background_color", wlBackgroundColor)
+        buildConfigField("String", "WL_DISPLAY_NAME", "\"${buildConfigLiteral(wlDisplayName)}\"")
+        buildConfigField("String", "WL_PRIMARY_COLOR", "\"${buildConfigLiteral(wlPrimaryColor)}\"")
+        buildConfigField("String", "WL_BACKGROUND_COLOR", "\"${buildConfigLiteral(wlBackgroundColor)}\"")
         buildConfigField("String", "SHOW_FUNCTIONS_BASE_URL", "\"$playerBaseUrl\"")
     }
 

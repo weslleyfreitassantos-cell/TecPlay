@@ -76,6 +76,40 @@ test('preparador substitui o ícone Android padrão pelo asset White Label', asy
   }
 });
 
+test('preparador substitui logo, splash e banner pelos assets White Label sem colisões', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-brand-resources-'));
+  const previousDataDir = process.env.WHITE_LABEL_DATA_DIR;
+  process.env.WHITE_LABEL_DATA_DIR = dir;
+  try {
+    const organizationId = 'fixture-brand-org';
+    const work = path.join(dir, 'work');
+    const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
+    const assetDir = path.join(dir, organizationId, 'assets');
+    await fs.mkdir(drawable, { recursive: true });
+    await fs.mkdir(assetDir, { recursive: true });
+    await Promise.all([
+      fs.writeFile(path.join(drawable, 'logo.xml'), '<vector/>'),
+      fs.writeFile(path.join(drawable, 'splash.xml'), '<layer-list/>'),
+      fs.writeFile(path.join(drawable, 'tv_banner.xml'), '<shape/>'),
+    ]);
+    const assets = {
+      logo_path: path.join(assetDir, 'logo.png'),
+      splash_path: path.join(assetDir, 'splash.png'),
+      tv_banner_path: path.join(assetDir, 'banner.png'),
+    };
+    await Promise.all(Object.values(assets).map(file => fs.writeFile(file, Buffer.from(path.basename(file)))));
+
+    await prepareWorkspaceResources(work, assets, organizationId);
+
+    for (const file of ['logo.png', 'splash.png', 'tv_banner.png']) assert.ok((await fs.stat(path.join(drawable, file))).isFile());
+    for (const file of ['logo.xml', 'splash.xml', 'tv_banner.xml']) await assert.rejects(() => fs.stat(path.join(drawable, file)));
+    assert.equal(validateAndroidResourceNames(work), true);
+  } finally {
+    if (previousDataDir === undefined) delete process.env.WHITE_LABEL_DATA_DIR; else process.env.WHITE_LABEL_DATA_DIR = previousDataDir;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('um job ativo bloqueia uma segunda tentativa e FAILED permite retry explícito', async () => {
   const workerRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-build-contract-'));
   const previousRoot = process.env.TECPLAY_ROOT;

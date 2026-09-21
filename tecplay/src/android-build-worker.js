@@ -82,6 +82,11 @@ async function copyAsset(snapshot, key, work, organizationId) {
   if (!resolved.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(resolved)) throw new Error(`Invalid snapshot asset: ${key}`);
   const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawable, { recursive: true });
+  // The core APK ships XML fallbacks for branded resources. A custom PNG
+  // must replace that fallback instead of creating a duplicate Android
+  // resource name during the release build.
+  if (key === 'logo') fs.rmSync(path.join(drawable, 'logo.xml'), { force: true });
+  if (key === 'splash') fs.rmSync(path.join(drawable, 'splash.xml'), { force: true });
   if (key === 'icon') {
     // The manifest points to mipmap/ic_launcher. The adaptive icon uses
     // drawable/ic_launcher as its foreground, so replacing icon.png alone

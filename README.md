@@ -51,6 +51,6 @@ cd tecplay/TecPlayer
 .\gradlew.bat assembleDebug
 ```
 
-## Próximo passo de integração
+## Integração de personalização no APK
 
-Antes de transformar os dois em uma aplicação única, é necessário escolher explicitamente qual implementação Android será a base e definir o contrato entre o Studio TecPlay e o backend Supabase/Show. As duas variantes foram mantidas disponíveis para essa decisão.
+O APK baseado no Show agora recebe a identidade configurada no Studio TecPlay. O administrador do tenant pode abrir **Aplicativo Personalizado**, ajustar nome, cores, logo, ícone, banner e splash, salvar e gerar uma nova versão do APK. A identidade é incorporada no launcher, na tela de abertura e nas telas de configuração/conexão do player, com recursos XML de fallback para builds sem assets personalizados.
