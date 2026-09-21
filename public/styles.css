@@ -182,8 +182,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .user-label { display: grid; text-align: right; }
 .user-label strong { font-size: 13px; }
 .user-label small { color: var(--muted); }
-.content { width: min(1500px, 100%); margin: 0 auto; padding: 40px 36px 64px; }
-.view-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+.content { width: min(1800px, 100%); margin: 0 auto; padding: 40px 36px 64px; }
+.view-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; flex-wrap: wrap; }
 .organization-detail-header .organization-back-link { align-self: flex-start; margin-left: auto; }
 .detail-title { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .back-link { align-self: flex-start; padding: 6px 10px; min-height: 32px; }
@@ -298,8 +298,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .license-search-field input { width: 100%; }
 .license-search-empty { margin: 16px 24px 24px; }
 .activation-code { letter-spacing: .14em; }
-.modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 22px; background: rgba(2,7,14,.74); }
-.modal { width: min(600px, 100%); max-height: min(780px, calc(100vh - 44px)); overflow: auto; border: 1px solid rgba(88,185,255,.3); border-radius: 10px; background: var(--surface); box-shadow: 0 30px 90px rgba(0,0,0,.5); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 14px clamp(12px, 2.2vw, 36px); background: rgba(2,7,14,.74); }
+.modal { width: min(600px, 100%); max-height: min(780px, calc(100dvh - 28px)); overflow: auto; border: 1px solid rgba(88,185,255,.3); border-radius: 10px; background: var(--surface); box-shadow: 0 30px 90px rgba(0,0,0,.5); }
 .modal-header { display: flex; align-items: center; justify-content: flex-start; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .modal-header h3 { margin: 0; }
 .modal-body { padding: 20px; }
@@ -307,7 +307,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .modal.media-preview-modal { overflow: hidden; }
 .modal.media-preview-modal .modal-body { overflow: hidden; padding: 14px 20px; }
 .modal.media-edit-modal { width: min(820px, 100%); max-height: min(840px, calc(100vh - 34px)); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(18px) saturate(125%); backdrop-filter: blur(18px) saturate(125%); box-shadow: 0 32px 100px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.08); }
-.modal.playlist-folder-edit-modal { width: min(1120px, 100%); max-height: min(860px, calc(100vh - 34px)); background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(135%); backdrop-filter: blur(20px) saturate(135%); box-shadow: 0 36px 120px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.1); }
+.modal.playlist-folder-edit-modal { width: min(1320px, 100%); max-height: min(920px, calc(100dvh - 28px)); background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(135%); backdrop-filter: blur(20px) saturate(135%); box-shadow: 0 36px 120px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.1); }
 .playlist-folder-edit-intro { margin-bottom: 18px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--blue) 24%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--blue) 6%, transparent); }
 .playlist-folder-edit-intro p { margin: 0; line-height: 1.5; }
 .playlist-folder-edit-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, .75fr); gap: 18px; }
@@ -614,6 +614,12 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .playlist-card-actions .icon-btn { width: 40px; min-width: 40px; min-height: 40px; padding: 9px; }
 .playlist-search-empty { padding-top: 20px; }
 .playlist-editor { padding: var(--space-6); }
+.view-header:has(+ .playlist-editor) { align-items: flex-start; }
+.view-header:has(+ .playlist-editor) .detail-title { min-width: 0; flex: 1 1 auto; }
+.view-header:has(+ .playlist-editor) .playlist-editor-actions { flex: 0 0 auto; margin-left: auto; }
+.playlist-editor-view-header { align-items: flex-start; }
+.playlist-editor-view-header .detail-title { min-width: 0; flex: 1 1 auto; }
+.playlist-editor-view-header .playlist-editor-actions { flex: 0 0 auto; margin-left: auto; }
 .playlist-layout { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.5fr); gap: var(--space-6); align-items: start; }
 .playlist-library-column, .playlist-canvas-column { min-width: 0; }
 .playlist-library-search { display: grid; gap: 8px; margin-bottom: 14px; }
@@ -631,14 +637,22 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .playlist-items-heading-actions .playlist-mode-toggle { min-width: 112px; }
 .playlist-upload-button { display: none !important; }
 .playlist-name-field { margin-top: 0; }
+.playlist-name-search-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .85fr); align-items: end; gap: 12px; }
+.playlist-name-search-row > .field, .playlist-item-search-field { margin: 0; }
+.playlist-item-search-field { display: grid; gap: var(--space-3); min-width: 0; }
+.playlist-item-search-field > span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.playlist-item-search-field input { min-height: 40px; }
+.playlist-item-search-empty { margin-top: 12px; padding: 18px 12px; text-align: center; }
+.playlist-items > [data-playlist-item][hidden], .playlist-items > [data-playlist-folder-item][hidden], .playlist-items > [data-playlist-module-resource][hidden] { display: none; }
 .playlist-items-heading { margin-top: var(--space-6); }
-.playlist-items.playlist-dropzone { display: grid; align-content: start; place-items: stretch; gap: 8px; min-height: 360px; max-height: min(560px, calc(100vh - 260px)); margin-top: 0; padding: var(--space-3); overflow-x: hidden; overflow-y: auto; border: 1px dashed rgba(88,185,255,.55); border-radius: 12px; background: rgba(88,185,255,.06); text-align: left; cursor: default; }
+.playlist-items.playlist-dropzone { display: grid; align-content: start; place-items: stretch; gap: 8px; min-height: 360px; max-height: min(680px, calc(100dvh - 220px)); margin-top: 0; padding: var(--space-3); overflow-x: hidden; overflow-y: auto; border: 1px dashed rgba(88,185,255,.55); border-radius: 12px; background: rgba(88,185,255,.06); text-align: left; cursor: default; }
 .playlist-items.playlist-dropzone .playlist-items-empty { min-height: 310px; }
 .playlist-drop-indicator { height: 3px; margin: -3px 8px 1px; border-radius: 999px; background: #58b9ff; box-shadow: 0 0 0 1px rgba(88,185,255,.3), 0 0 14px rgba(88,185,255,.8); pointer-events: none; }
 .playlist-library-column .media-library { max-height: 560px; }
 .playlist-context-source { display: grid; gap: 18px; min-height: 360px; padding: 2px; }
 .playlist-editor[data-playlist-library-source="news"] .playlist-layout { grid-template-columns: minmax(0, 1.2fr) minmax(320px, .85fr); }
-.playlist-editor[data-playlist-library-source]:not([data-playlist-library-source="files"]) .playlist-layout { grid-template-columns: minmax(0, 1.2fr) minmax(320px, .85fr); }
+.playlist-editor[data-playlist-library-source]:not([data-playlist-library-source="files"]) .playlist-layout { grid-template-columns: minmax(360px, 1fr) minmax(430px, 1.15fr); }
+.playlist-editor[data-playlist-library-source="drive"] .playlist-layout { grid-template-columns: minmax(390px, 1.05fr) minmax(460px, 1.2fr); }
 .playlist-editor[data-playlist-library-source="news"] .playlist-library-column { min-width: 0; }
 .playlist-editor[data-playlist-library-source="news"] .playlist-library-column { animation: news-library-enter .42s cubic-bezier(.2,.8,.2,1) both; }
 .playlist-editor[data-playlist-library-source="news"] .playlist-canvas-column { min-width: 0; animation: news-playlist-enter .42s cubic-bezier(.2,.8,.2,1) .04s both; }
@@ -682,7 +696,12 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .google-drive-page { display: grid; gap: var(--space-5); }
 .google-drive-panel { overflow: hidden; }
 .google-drive-server-badge { color: var(--green); border-color: color-mix(in srgb, var(--green) 42%, var(--line)); background: color-mix(in srgb, var(--green) 9%, transparent); }
+.google-drive-search-field { display: grid; gap: 8px; margin: 0 var(--space-4) var(--space-1); }
+.google-drive-search-field > span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.google-drive-search-field input { min-height: 40px; }
 .google-drive-source-list { display: grid; gap: 12px; padding: var(--space-4); }
+.google-drive-source-list > [data-google-drive-source][hidden] { display: none; }
+.google-drive-search-empty { margin: 0; text-align: center; }
 .google-drive-source { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 78%, transparent); }
 .google-drive-source > summary { display: flex; align-items: center; gap: 11px; min-height: 62px; padding: 10px 12px; cursor: grab; list-style: none; }
 .google-drive-source > summary:active { cursor: grabbing; }
@@ -738,6 +757,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .playlist-editor[data-playlist-library-source="drive"] .playlist-context-source > * { position: relative; z-index: 1; }
 .google-drive-playlist-source [data-google-drive-context-body] { min-height: 300px; max-height: 560px; overflow: auto; }
 .google-drive-playlist-source .google-drive-source-list { padding: 0; }
+.google-drive-playlist-source .google-drive-search-field { margin-inline: 0; }
 .google-drive-playlist-source .google-drive-panel { border: 0; background: transparent; }
 .google-drive-playlist-source .google-drive-panel > .panel-header { padding: 0 0 12px; border: 0; background: transparent; }
 .google-drive-playlist-source .google-drive-source { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
@@ -929,6 +949,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 @media (prefers-reduced-motion: reduce) { .playlist-editor[data-playlist-library-source="news"] .playlist-library-column, .playlist-editor[data-playlist-library-source="news"] .playlist-canvas-column, .playlist-editor[data-playlist-library-source="news"] .playlist-context-source::before { animation: none; } }
 @media (max-width: 800px) { .news-builder { grid-template-columns: 1fr; } .news-builder-preview { order: -1; } .news-card { grid-template-columns: 1fr; } .news-card-preview { max-width: 340px; } .news-card-main { align-items: flex-start; flex-direction: column; } .news-playlist-card-list .news-card { grid-template-columns: 1fr; } .news-playlist-card-list .news-card-preview { max-width: none; } }
 @media (max-width: 900px) { .playlist-editor[data-playlist-library-source="news"] .playlist-layout { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .playlist-editor[data-playlist-library-source="drive"] .playlist-layout, .playlist-editor[data-playlist-library-source]:not([data-playlist-library-source="files"]) .playlist-layout { grid-template-columns: 1fr; } }
+@media (max-width: 650px) { .playlist-name-search-row { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .news-template-grid, .news-card-list, .external-folder-grid { padding: var(--space-4); } .news-template-card-body { align-items: stretch; flex-direction: column; } .news-template-card-body .btn { width: 100%; } .news-form-row { grid-template-columns: 1fr; } .news-logo-picker { grid-template-columns: 1fr auto; } .news-logo-file-name { grid-column: 1 / -1; grid-row: 2; } .news-source-toolbar { align-items: stretch; flex-direction: column; } .news-source-toolbar .btn { width: 100%; } }
 @media (max-width: 700px) { .news-template-picker-grid { grid-template-columns: 1fr; } .news-template-option { grid-template-columns: minmax(130px, .8fr) minmax(0, 1fr); } }
 .folder-chip-drop { transition: border-color .18s ease, background .18s ease, transform .18s ease; }
@@ -1072,7 +1094,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .techplay-tiktok-copy-action { display: inline-flex; align-items: center; gap: 5px; }
 .techplay-tiktok-copy-feedback { display: inline-block; max-width: 0; overflow: hidden; color: var(--brand-primary); font-size: 11px; font-weight: 800; line-height: 1; opacity: 0; transform: translateX(-3px); transition: max-width .18s ease, opacity .18s ease, transform .18s ease; white-space: nowrap; }
 .techplay-tiktok-copy-feedback.is-visible { max-width: 52px; opacity: 1; transform: translateX(0); }
-.techplay-tiktok-modal { width: min(1120px, 100%); max-height: min(860px, calc(100vh - 32px)); border-color: color-mix(in srgb, var(--brand-primary) 45%, var(--line)); box-shadow: 0 30px 100px rgba(0,0,0,.62), 0 0 0 1px color-mix(in srgb, var(--brand-primary) 9%, transparent), 0 0 42px color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.techplay-tiktok-modal { width: min(1320px, 100%); max-height: min(920px, calc(100dvh - 28px)); border-color: color-mix(in srgb, var(--brand-primary) 45%, var(--line)); box-shadow: 0 30px 100px rgba(0,0,0,.62), 0 0 0 1px color-mix(in srgb, var(--brand-primary) 9%, transparent), 0 0 42px color-mix(in srgb, var(--brand-primary) 12%, transparent); }
 .techplay-tiktok-modal .modal-header { align-items: center; justify-content: space-between; padding: 20px 24px; background: linear-gradient(120deg, color-mix(in srgb, var(--brand-primary) 10%, transparent), transparent 64%); }
 .techplay-tiktok-modal .modal-header h3 { color: var(--brand-primary); font-size: 22px; }
 .techplay-tiktok-modal-close { margin-left: auto; color: var(--muted); }
@@ -1090,7 +1112,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .techplay-tiktok-modal-search input { flex: 1 1 auto; min-width: 0; }
 .techplay-tiktok-modal-search .icon-btn { width: 36px; min-width: 36px; height: 36px; padding: 8px; color: var(--blue); }
 .techplay-tiktok-search-result { color: var(--muted); font-size: 11px; }
-.techplay-tiktok-modal-list { display: grid; gap: 10px; min-width: 0; max-height: 520px; overflow: auto; padding-right: 4px; }
+.techplay-tiktok-modal-list { display: grid; gap: 10px; min-width: 0; max-height: min(640px, calc(100dvh - 270px)); overflow: auto; padding-right: 4px; }
 .techplay-tiktok-modal-list .techplay-module-resource-list { padding: 0; }
 .techplay-tiktok-modal-list .techplay-tiktok-resource-card { padding: 14px; }
 .techplay-tiktok-public-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; min-width: 0; padding: 14px; border: 1px solid color-mix(in srgb, var(--brand-primary) 18%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 72%, var(--surface)); }
@@ -1169,12 +1191,12 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .techplay-reference-action { width: 40px; min-width: 40px; height: 40px; padding: 9px; color: var(--blue); border-color: color-mix(in srgb, var(--blue) 48%, var(--line)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
 .techplay-reference-action:hover { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 58%, var(--line)); transform: translateY(-1px); }
 .techplay-reference-modal-backdrop { z-index: 100; }
-.techplay-reference-modal { width: min(960px, calc(100vw - 32px)); max-height: min(860px, calc(100vh - 32px)); overflow: hidden; border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); box-shadow: 0 28px 90px rgba(0,0,0,.6), 0 0 0 1px color-mix(in srgb, var(--blue) 10%, transparent); }
+.techplay-reference-modal { width: min(1280px, calc(100vw - 48px)); max-height: min(920px, calc(100dvh - 28px)); overflow: hidden; border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); box-shadow: 0 28px 90px rgba(0,0,0,.6), 0 0 0 1px color-mix(in srgb, var(--blue) 10%, transparent); }
 .techplay-reference-modal .modal-header { align-items: flex-start; justify-content: space-between; gap: 18px; padding: 24px 28px; background: linear-gradient(120deg, color-mix(in srgb, var(--blue) 10%, transparent), transparent 68%); }
 .techplay-reference-modal .modal-header > div { min-width: 0; }
 .techplay-reference-modal .modal-header h3 { margin: 0; color: var(--brand-primary); font-size: 22px; }
 .techplay-reference-modal .modal-header p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
-.techplay-reference-modal-body { display: grid; gap: 16px; max-height: calc(100vh - 150px); overflow: auto; padding: 22px 28px 28px; }
+.techplay-reference-modal-body { display: grid; gap: 16px; max-height: min(790px, calc(100dvh - 142px)); overflow: auto; padding: 22px 28px 28px; }
 .techplay-reference-storage { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 80%, var(--surface)); color: var(--muted); font-size: 12px; }
 .techplay-reference-storage strong { color: var(--text); }
 .techplay-reference-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

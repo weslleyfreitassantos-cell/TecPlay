@@ -438,7 +438,7 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /function updatePlaylistDropIndicator/);
   assert.match(app, /data-playlist-drop-indicator/);
   assert.match(app, /application\/x-tecplay-media/);
-  assert.match(app, /data-playlist-dropzone><div class="field playlist-name-field"/);
+  assert.match(app, /data-playlist-dropzone><div class="playlist-name-search-row"/);
   assert.match(app, /setData\('application\/x-tecplay-media', JSON\.stringify\(payload\)\)/);
   assert.match(app, /data-playlist-library-asset/);
   assert.match(app, /includeFolders=1/);
@@ -499,8 +499,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.organization-user-status \.badge \{ min-height: 38px; padding: 9px 14px; border-radius: var\(--radius\); \}/);
   assert.match(styles, /\.organization-actions \{ width: 100%; justify-content: center; \}/);
   assert.match(styles, /line-height: 1\.45/);
-  assert.match(styles, /\.content \{ width: min\(1500px, 100%\); margin: 0 auto; padding: 40px 36px 64px; \}/);
-  assert.match(styles, /\.view-header \{ display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; \}/);
+  assert.match(styles, /\.content \{ width: min\(1800px, 100%\); margin: 0 auto; padding: 40px 36px 64px; \}/);
+  assert.match(styles, /\.view-header \{ display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; flex-wrap: wrap; \}/);
   assert.match(styles, /\.detail-list \{ display: grid; gap: 14px; padding: 24px; \}/);
   assert.match(app, /ORGANIZATION_ACCESS/);
   assert.match(app, /loadOrganizationDetailWithAccessCatalog/);
@@ -582,6 +582,12 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.media-add-button \.icon, \.media-delete-button \.icon/);
   assert.match(app, /function insertPlaylistAssetsAt/);
   assert.match(app, /data-playlist-library-search/);
+  assert.match(app, /data-playlist-item-search/);
+  assert.match(app, /function applyPlaylistItemSearch/);
+  assert.match(app, /data-google-drive-search/);
+  assert.match(app, /function applyGoogleDriveSearch/);
+  assert.match(styles, /\.playlist-name-search-row/);
+  assert.match(styles, /\.google-drive-search-field/);
   assert.match(styles, /\.playlist-library-search/);
   assert.doesNotMatch(styles, /\.playlist-editor \.playlist-library-column \{ display: none; \}/);
   assert.match(styles, /\.media-preview-image/);

@@ -16,12 +16,23 @@ const source = {
   orderMode: 'sequential',
   status: 'ready'
 };
+const secondSource = {
+  id: 'source-2',
+  name: 'Outra pasta pública',
+  accessMode: 'public',
+  folderId: 'folder-2',
+  publicToken: 'private-token-for-server-only-2',
+  files: [{ fileId: 'file-2', name: 'segunda.jpg', mimeType: 'image/jpeg', size: 5, width: 20, height: 20, modifiedTime: '2026-01-04T00:00:00Z' }],
+  fileCount: 1,
+  orderMode: 'sequential',
+  status: 'ready'
+};
 
 async function setup() {
   const imageBuffer = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#70b300' } }).png().toBuffer();
   const tecredesFetch = async (url, options = {}) => {
     const parsed = new URL(url);
-    if (parsed.pathname === '/api/drive/public-sources' && options.method === 'GET') return new Response(JSON.stringify({ success: true, sources: [source] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (parsed.pathname === '/api/drive/public-sources' && options.method === 'GET') return new Response(JSON.stringify({ success: true, sources: [source, secondSource] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (parsed.pathname.endsWith('/media/file-1')) return new Response(imageBuffer, { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(imageBuffer.length) } });
     return new Response(JSON.stringify({ success: true, source }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
@@ -44,7 +55,7 @@ test('Google Drive público reaproveita o servidor Tec Redes com sessão do Tech
     assert.equal((await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
     const listed = await fixture.api('/api/org/google-drive/public-sources');
     assert.equal(listed.status, 200);
-    assert.equal(listed.body.sources[0].files[0].url, '/api/org/google-drive/media/source-1/file-1');
+    assert.match(listed.body.sources[0].files[0].url, /^\/api\/org\/google-drive\/media\/source-1\/file-1(?:\?v=.+)?$/);
     assert.equal(listed.body.sources[0].folder_url, 'https://drive.google.com/drive/folders/folder-1');
     assert.match(listed.body.sources[0].public_url, /\/api\/drive\/public\/private-token-for-server-only\/rss\.xml$/);
     assert.equal(Object.hasOwn(listed.body.sources[0], 'publicToken'), false);
@@ -68,13 +79,19 @@ test('Google Drive público reaproveita o servidor Tec Redes com sessão do Tech
     assert.equal(contextualSources.body.sources[0].playlist_playback_mode, 'ONE_PER_TURN');
     const firstDetail = await fixture.api(`/api/org/playlists/${createdPlaylist.body.playlist.id}`);
     assert.equal(firstDetail.body.playlist.items.length, 1);
+    const inserted = await fixture.api('/api/org/google-drive/public-sources/source-2/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id, playbackMode: 'ALL', insertAt: 0 }) });
+    assert.equal(inserted.status, 200);
+    assert.equal(inserted.body.moved, true);
+    const insertedDetail = await fixture.api(`/api/org/playlists/${createdPlaylist.body.playlist.id}`);
+    assert.equal(insertedDetail.body.playlist.items[0].original_filename, 'segunda.jpg');
+    assert.equal(insertedDetail.body.playlist.items[1].original_filename, 'logo.jpg');
     source.files.push({ fileId: 'file-2', name: 'video.mp4', mimeType: 'video/mp4', size: 8, width: 1920, height: 1080, modifiedTime: '2026-01-03T00:00:00Z' });
     source.fileCount = 2;
     const synced = await fixture.api('/api/org/google-drive/public-sources/source-1/sync', { method: 'POST' });
     assert.equal(synced.status, 200);
     assert.equal(synced.body.playlistSync.added, 1);
     const syncedDetail = await fixture.api(`/api/org/playlists/${createdPlaylist.body.playlist.id}`);
-    assert.equal(syncedDetail.body.playlist.items.length, 2);
+    assert.equal(syncedDetail.body.playlist.items.length, 3);
     const modeChanged = await fixture.api('/api/org/google-drive/public-sources/source-1/playlist-mode', { method: 'PATCH', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id, playbackMode: 'ALL' }) });
     assert.equal(modeChanged.status, 200);
     assert.equal(modeChanged.body.playbackMode, 'ALL');
@@ -86,11 +103,43 @@ test('Google Drive público reaproveita o servidor Tec Redes com sessão do Tech
     await fixture.api(`/api/org/terminals/${activated.body.activation.terminalId}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: createdPlaylist.body.playlist.id }) });
     const manifest = await fixture.api('/api/player/manifest/drive-mode-device');
     assert.equal(manifest.status, 200);
-    assert.equal(manifest.body.manifest.playback_slots.length, 1);
-    assert.equal(manifest.body.manifest.playback_slots[0].playback_mode, 'ONE_PER_TURN');
-    assert.equal(manifest.body.manifest.playback_slots[0].items.length, 2);
+    assert.equal(manifest.body.manifest.playback_slots.length, 2);
+    const onePerTurnSlot = manifest.body.manifest.playback_slots.find((slot) => slot.playback_mode === 'ONE_PER_TURN');
+    assert.ok(onePerTurnSlot);
+    assert.equal(onePerTurnSlot.items.length, 2);
     const repeatedSync = await fixture.api('/api/org/google-drive/public-sources/source-1/sync', { method: 'POST' });
     assert.equal(repeatedSync.status, 200);
     assert.equal(repeatedSync.body.playlistSync.added, 0);
+  } finally { await fixture.close(); }
+});
+
+test('Cópias de pasta do Google Drive têm identidade própria na playlist', async () => {
+  const fixture = await setup();
+  try {
+    assert.equal((await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const playlist = await fixture.api('/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Playlist com cópias' }) });
+    const first = await fixture.api('/api/org/google-drive/public-sources/source-1/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) });
+    const second = await fixture.api('/api/org/google-drive/public-sources/source-1/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) });
+    const sourceFileCount = source.files.length;
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    let detail = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
+    assert.equal(detail.body.playlist.items.length, sourceFileCount * 2);
+    assert.equal(detail.body.playlist.google_drive_instances.length, 2);
+    assert.equal(new Set(detail.body.playlist.items.map((item) => item.drive_folder_instance_id)).size, 2);
+    const copied = await fixture.api(`/api/org/google-drive/playlist-instances/${detail.body.playlist.google_drive_instances[0].id}/copy`, { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) });
+    assert.equal(copied.status, 200);
+    detail = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
+    assert.equal(detail.body.playlist.items.length, sourceFileCount * 3);
+    assert.equal(detail.body.playlist.google_drive_instances.length, 3);
+    const removable = detail.body.playlist.google_drive_instances[1].id;
+    assert.equal((await fixture.api(`/api/org/google-drive/playlist-instances/${removable}`, { method: 'DELETE', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) })).status, 200);
+    detail = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
+    assert.equal(detail.body.playlist.items.length, sourceFileCount * 2);
+    assert.equal(detail.body.playlist.google_drive_instances.length, 2);
+    const editable = detail.body.playlist.google_drive_instances[0].id;
+    assert.equal((await fixture.api(`/api/org/google-drive/playlist-instances/${editable}`, { method: 'PATCH', body: JSON.stringify({ playlistId: playlist.body.playlist.id, sourceName: 'Pasta renomeada', itemsPerTurn: 1, muted: true }) })).status, 200);
+    detail = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
+    assert.equal(detail.body.playlist.google_drive_instances.find((item) => item.id === editable).source_name, 'Pasta renomeada');
   } finally { await fixture.close(); }
 });

@@ -230,7 +230,14 @@ test('Programação acompanha a opção selecionada com rolagem suave', () => {
 test('Google Drive associa a pasta inteira à playlist e sincroniza a associação', () => {
   assert.match(appSource, /data-google-drive-folder/);
   assert.match(appSource, /application\/x-tecplay-google-drive-folder/);
+  assert.match(appSource, /activeGoogleDriveDragPayload/);
+  assert.match(appSource, /addEventListener\('pointerdown'/);
+  assert.match(appSource, /addEventListener\('click'/);
   assert.match(appSource, /attach-to-playlist/);
+  assert.match(appSource, /state\.playlistLibrarySource = 'drive'/);
+  assert.match(appSource, /function playlistDropInsertAt\(/);
+  assert.match(appSource, /insertAt/);
+  assert.match(appSource, /await renderView\(\)/);
   assert.match(appSource, /data-google-drive-playback-mode/);
   assert.match(appSource, /ONE_PER_TURN/);
   assert.match(appSource, /Um arquivo por vez/);
@@ -256,7 +263,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v112/);
+  assert.match(indexSource, /app\.js\?v=20260920-editor-framing-v121/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -289,8 +296,20 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260918-playlist-edit-v78/);
-  assert.match(indexSource, /app\.js\?v=20260918-playlist-edit-v112/);
+  assert.match(indexSource, /styles\.css\?v=20260920-editor-framing-v80/);
+  assert.match(indexSource, /app\.js\?v=20260920-editor-framing-v121/);
+});
+
+test('Google Drive e playlist oferecem buscas independentes no editor', () => {
+  assert.match(appSource, /data-playlist-item-search/);
+  assert.match(appSource, /function applyPlaylistItemSearch/);
+  assert.match(appSource, /data-google-drive-search/);
+  assert.match(appSource, /function applyGoogleDriveSearch/);
+  assert.match(stylesSource, /\.playlist-name-search-row/);
+  assert.match(stylesSource, /\.playlist-name-search-row > \.field, \.playlist-item-search-field \{ margin: 0; \}/);
+  assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="drive"\] \.playlist-layout/);
+  assert.match(stylesSource, /\.google-drive-search-field/);
+  assert.match(stylesSource, /\.google-drive-playlist-source \.google-drive-search-field \{ margin-inline: 0; \}/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -352,7 +371,7 @@ test('TikTok reaproveita a estrutura completa de configuração do Tech Redes', 
   assert.match(serverSource, /techplay\/public\/tiktok\/resources\/:resourceId\/rss\.xml/);
   assert.match(serverSource, /application\/rss\+xml/);
   assert.match(appSource, /Pesquisar playlist pelo nome/);
-  assert.match(stylesSource, /\.techplay-tiktok-modal \{ width: min\(1120px, 100%\)/);
+  assert.match(stylesSource, /\.techplay-tiktok-modal \{ width: min\(1320px, 100%\)/);
   assert.match(stylesSource, /\.techplay-tiktok-copy-feedback\.is-visible/);
 });
 
@@ -454,6 +473,9 @@ test('Editor de playlist permite editar arquivos e trata pasta do Google Drive c
   assert.match(appSource, /media-edit-modal/);
   assert.match(appSource, /name="replacementFile"/);
   assert.match(appSource, /data-playlist-folder-item/);
+  assert.match(appSource, /data-action="playlist-copy-folder"/);
+  assert.match(appSource, /playlistFolderBlockNodes/);
+  assert.match(appSource, /playlistDrivePlaylistEntriesPreservingBlocks/);
   assert.match(appSource, /playlist-edit-folder/);
   assert.match(appSource, /ONE_PER_TURN/);
   assert.match(appSource, /detach-from-playlist/);
@@ -472,7 +494,7 @@ test('Editor da pasta do Drive mostra os arquivos e persiste regras herdadas', (
   assert.match(appSource, /playlist-folder-item\]\.is-dragging/);
   assert.match(serverSource, /items_per_turn/);
   assert.match(serverSource, /UPDATE playlist_items SET muted/);
-  assert.match(serverSource, /COALESCE\(pgds\.muted,0\)=1/);
+  assert.match(serverSource, /COALESCE\(pgi\.muted,pgds\.muted,0\)=1/);
   assert.match(dbSource, /muted INTEGER NOT NULL DEFAULT 0/);
   assert.match(dbSource, /items_per_turn INTEGER NOT NULL DEFAULT 0/);
 });

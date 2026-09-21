@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
   id TEXT PRIMARY KEY,
   playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
   media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+  drive_folder_instance_id TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   duration_seconds REAL,
   muted INTEGER NOT NULL DEFAULT 0,
@@ -194,6 +195,20 @@ CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE (playlist_id, source_id)
+);
+
+CREATE TABLE IF NOT EXISTS playlist_google_drive_instances (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL,
+  source_name TEXT,
+  playback_mode TEXT NOT NULL DEFAULT 'ALL' CHECK (playback_mode IN ('ALL','ONE_PER_TURN')),
+  items_per_turn INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS playback_events (
@@ -498,12 +513,14 @@ async function migrateLegacy(db) {
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
     media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+    drive_folder_instance_id TEXT,
     sort_order INTEGER NOT NULL DEFAULT 0,
     duration_seconds REAL,
     muted INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`);
+  await addColumn('playlist_items', 'drive_folder_instance_id', 'TEXT');
   await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
     id TEXT PRIMARY KEY,
@@ -522,6 +539,40 @@ async function migrateLegacy(db) {
   await addColumn('playlist_google_drive_sources', 'source_name', 'TEXT');
   await addColumn('playlist_google_drive_sources', 'items_per_turn', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('playlist_google_drive_sources', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_instances (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL,
+    source_name TEXT,
+    playback_mode TEXT NOT NULL DEFAULT 'ALL',
+    items_per_turn INTEGER NOT NULL DEFAULT 0,
+    muted INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await addColumn('playlist_google_drive_instances', 'source_name', 'TEXT');
+  await addColumn('playlist_google_drive_instances', 'playback_mode', "TEXT NOT NULL DEFAULT 'ALL'");
+  await addColumn('playlist_google_drive_instances', 'items_per_turn', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_google_drive_instances', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_google_drive_instances', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+  await run(db, `INSERT OR IGNORE INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at)
+    SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,0,created_at,updated_at
+    FROM playlist_google_drive_sources`);
+  await run(db, `UPDATE playlist_items
+    SET drive_folder_instance_id=(
+      SELECT pgi.id
+      FROM media_assets ma JOIN playlist_google_drive_instances pgi
+        ON pgi.playlist_id=playlist_items.playlist_id
+       AND pgi.organization_id=ma.organization_id
+       AND pgi.source_id=ma.remote_source_id
+      WHERE ma.id=playlist_items.media_asset_id
+      ORDER BY pgi.created_at
+      LIMIT 1
+    )
+    WHERE drive_folder_instance_id IS NULL
+      AND media_asset_id IN (SELECT id FROM media_assets WHERE source_type='GOOGLE_DRIVE')`);
   await run(db, `CREATE TABLE IF NOT EXISTS techplay_module_resources (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -576,6 +627,8 @@ async function migrateLegacy(db) {
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlists_org_updated ON playlists(organization_id, updated_at DESC)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist_order ON playlist_items(playlist_id, sort_order)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_google_drive_sources_org_source ON playlist_google_drive_sources(organization_id, source_id)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_google_drive_instances_playlist ON playlist_google_drive_instances(playlist_id, created_at)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_items_drive_instance ON playlist_items(playlist_id, drive_folder_instance_id, sort_order)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_techplay_module_resources_org ON techplay_module_resources(organization_id, module_key, status, name COLLATE NOCASE)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_techplay_module_resources_playlist ON playlist_techplay_module_resources(playlist_id, sort_order, created_at)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_org_played ON playback_events(organization_id, played_at DESC)');
