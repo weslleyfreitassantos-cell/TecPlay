@@ -18,5 +18,9 @@ test('editor visual de templates expõe presets, zoom, snap e rodapé dinâmico'
   assert.match(styleSource, /\.template-studio-editor/);
   assert.match(styleSource, /\.template-design-toolbar/);
   assert.match(styleSource, /\.template-canvas-frame\.is-selected/);
+  assert.match(styleSource, /--template-studio-bg:\s*var\(--bg\)/);
+  assert.match(styleSource, /--template-studio-accent:\s*var\(--brand-primary\)/);
+  assert.match(styleSource, /:root\[data-theme="light"\] \.template-studio-editor/);
   assert.match(indexSource, /template-studio-v6/);
+  assert.match(indexSource, /styles\.css\?v=20260921-template-studio-v5/);
 });

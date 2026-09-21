@@ -1293,6 +1293,61 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 @media (max-width: 900px) { .template-studio-editor { margin: -12px -14px -20px; padding: 16px 14px 30px; } .template-design-toolbar { align-items: stretch; flex-wrap: wrap; } .template-toolbar-center { order: -1; flex-basis: 100%; justify-content: space-between; } .template-studio-editor .template-canvas-panel, .template-studio-editor .template-frames-panel { height: auto; } }
 @media (max-width: 650px) { .template-studio-editor { margin: -10px -10px -16px; padding: 13px 10px 24px; border-radius: 12px; } .template-studio-editor .template-view-header { align-items: stretch; } .template-studio-editor .template-view-header .actions { width: 100%; } .template-studio-editor .template-view-header .actions .btn { flex: 1; } .template-toolbar-select { flex: 1; } .template-toolbar-select select { min-width: 0; width: 100%; } .template-toolbar-resolution { display: none; } .template-toolbar-zoom { margin-left: auto; } .template-studio-editor .template-canvas-wrap { min-height: 300px; padding: 18px 10px; } .template-studio-editor .template-canvas { transform-origin: top center; } .template-studio-editor .template-canvas-panel > .panel-header { align-items: flex-start; flex-direction: column; } .template-studio-editor .template-canvas-panel > .panel-header > .actions { width: 100%; } .template-studio-editor .template-canvas-panel > .panel-header > .actions .btn { flex: 1; } }
 
+/* Mantém o Studio alinhado ao tema global sem alterar as cores do conteúdo do canvas. */
+.template-studio-editor {
+  --template-studio-bg: var(--bg);
+  --template-studio-surface: var(--surface);
+  --template-studio-surface-2: var(--surface-2);
+  --template-studio-line: var(--line);
+  --template-studio-muted: var(--muted);
+  --template-studio-accent: var(--brand-primary);
+  --template-studio-blue: var(--blue);
+  --template-studio-on-accent: #06120c;
+  --template-studio-panel: color-mix(in srgb, var(--surface-2) 94%, var(--surface));
+  --template-studio-control: color-mix(in srgb, var(--surface-3) 88%, var(--surface));
+  color: var(--text);
+  background: radial-gradient(circle at 70% -10%, color-mix(in srgb, var(--blue) 18%, transparent), transparent 42%), var(--template-studio-bg);
+}
+.template-studio-editor .template-view-header h2 { color: var(--text); }
+.template-studio-editor .template-view-header .back-link { color: var(--muted); }
+.template-studio-editor .template-view-header .back-link:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.template-title-badge { border-color: color-mix(in srgb, var(--template-studio-blue) 36%, var(--line)); color: var(--template-studio-blue); background: color-mix(in srgb, var(--template-studio-blue) 9%, transparent); }
+.template-studio-editor .btn-primary { color: var(--template-studio-on-accent); background: var(--template-studio-accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--template-studio-accent) 16%, transparent); }
+.template-studio-editor .btn-secondary, .template-studio-editor .btn-ghost { border-color: var(--template-studio-line); color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.template-studio-editor .btn-secondary:hover, .template-studio-editor .btn-ghost:hover { border-color: color-mix(in srgb, var(--template-studio-blue) 56%, var(--line)); color: var(--text); background: color-mix(in srgb, var(--template-studio-blue) 10%, transparent); }
+.template-studio-editor .panel { border-color: var(--template-studio-line); background: linear-gradient(145deg, color-mix(in srgb, var(--template-studio-panel) 98%, transparent), color-mix(in srgb, var(--surface) 92%, var(--bg))); box-shadow: 0 18px 48px color-mix(in srgb, var(--text) 20%, transparent); }
+.template-studio-editor .panel-header { border-bottom-color: var(--template-studio-line); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.template-design-toolbar { border-color: var(--template-studio-line); background: color-mix(in srgb, var(--template-studio-surface) 92%, var(--bg)); box-shadow: 0 12px 30px color-mix(in srgb, var(--text) 18%, transparent); }
+.template-tool-button { color: var(--muted); }
+.template-tool-button:hover:not(:disabled), .template-tool-button:focus-visible { border-color: color-mix(in srgb, var(--template-studio-blue) 52%, var(--line)); color: var(--text); background: color-mix(in srgb, var(--template-studio-blue) 12%, transparent); }
+.template-snap-control { border-color: color-mix(in srgb, var(--template-studio-accent) 28%, var(--line)); color: var(--muted); background: color-mix(in srgb, var(--template-studio-accent) 7%, transparent); }
+.template-toolbar-select select { border-color: var(--template-studio-line); color: var(--text); background: var(--template-studio-control); }
+.template-toolbar-zoom > span { color: var(--text); }
+.template-studio-editor .template-editor-jump-nav { border-color: var(--template-studio-line); background: color-mix(in srgb, var(--text) 3%, transparent); }
+.template-studio-editor .template-editor-jump-nav a:hover, .template-studio-editor .template-editor-jump-nav a:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--template-studio-accent) 40%, var(--line)); background: color-mix(in srgb, var(--template-studio-accent) 10%, transparent); }
+.template-studio-editor .template-settings-panel { background: color-mix(in srgb, var(--surface) 82%, var(--bg)); }
+.template-studio-editor label { color: var(--muted); }
+.template-studio-editor input, .template-studio-editor select, .template-studio-editor textarea { border-color: color-mix(in srgb, var(--line) 86%, var(--text)); color: var(--text); background: var(--template-studio-control); }
+.template-studio-editor input:focus, .template-studio-editor select:focus, .template-studio-editor textarea:focus { border-color: var(--template-studio-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--template-studio-accent) 12%, transparent); }
+.template-studio-editor .template-canvas-wrap { background-color: color-mix(in srgb, var(--surface-2) 78%, var(--bg)); background-image: linear-gradient(color-mix(in srgb, var(--template-studio-blue) 9%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--template-studio-blue) 9%, transparent) 1px, transparent 1px), radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--template-studio-accent) 11%, transparent), transparent 58%); }
+.template-studio-editor .template-canvas { border-color: color-mix(in srgb, var(--template-studio-blue) 60%, var(--line)); box-shadow: 0 28px 80px color-mix(in srgb, var(--text) 45%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent); }
+.template-studio-editor .template-canvas-frame:hover, .template-studio-editor .template-canvas-frame.is-selected { border-color: var(--template-studio-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--template-studio-accent) 70%, transparent), 0 0 0 2px color-mix(in srgb, var(--template-studio-accent) 20%, transparent); }
+.template-footer-add-button { border-color: color-mix(in srgb, var(--template-studio-accent) 34%, var(--line)) !important; color: var(--template-studio-accent) !important; background: color-mix(in srgb, var(--template-studio-accent) 8%, transparent) !important; }
+.template-footer-add-button:hover { background: color-mix(in srgb, var(--template-studio-accent) 16%, transparent) !important; }
+.template-studio-editor .template-frame-list-item { border-color: color-mix(in srgb, var(--line) 90%, var(--text)); background: color-mix(in srgb, var(--surface-3) 72%, transparent); }
+.template-studio-editor .template-frame-list-item:hover, .template-studio-editor .template-frame-list-item.is-selected { border-color: var(--template-studio-accent); background: color-mix(in srgb, var(--template-studio-accent) 10%, var(--surface)); }
+.template-studio-editor .template-frame-list-index { color: var(--template-studio-on-accent); background: var(--template-studio-accent); }
+.template-studio-editor .template-frame-role-help, .template-studio-editor .template-frame-playlist-assignment { border-color: color-mix(in srgb, var(--template-studio-blue) 26%, var(--line)); background: color-mix(in srgb, var(--template-studio-blue) 7%, transparent); }
+.template-studio-editor .template-frame-role-help.is-footer { border-color: color-mix(in srgb, var(--template-studio-accent) 40%, var(--line)); background: color-mix(in srgb, var(--template-studio-accent) 10%, transparent); }
+.template-studio-editor .template-footer-editor-panel, .template-studio-editor .template-playlist-library { border-color: color-mix(in srgb, var(--template-studio-accent) 34%, var(--line)); background: color-mix(in srgb, var(--template-studio-accent) 5%, var(--surface)); }
+.template-studio-editor .template-footer-editor-banner { background: color-mix(in srgb, var(--template-studio-accent) 8%, transparent); }
+.template-studio-editor .template-footer-layout-editor, .template-studio-editor .template-advanced-settings { border-color: var(--template-studio-line); background: color-mix(in srgb, var(--surface-3) 72%, transparent); }
+.template-studio-editor .template-footer-layout-row { border-color: var(--template-studio-line); background: var(--template-studio-control); }
+.template-studio-editor .template-footer-layout-row.is-selected { border-color: var(--template-studio-accent); background: color-mix(in srgb, var(--template-studio-accent) 10%, var(--surface)); }
+.template-studio-editor .template-playlist-card { border-color: var(--template-studio-line); background: color-mix(in srgb, var(--surface-3) 72%, transparent); }
+.template-studio-editor .template-playlist-card:hover { border-color: color-mix(in srgb, var(--template-studio-blue) 65%, var(--line)); background: color-mix(in srgb, var(--template-studio-blue) 10%, transparent); }
+:root[data-theme="light"] .template-studio-editor { --template-studio-on-accent: #ffffff; }
+
 /* Catálogo de módulos do TechPlay: recursos locais da organização atual. */
 .techplay-module-page { display: grid; gap: 20px; }
 .techplay-module-page > .view-header { margin-bottom: 0; }
