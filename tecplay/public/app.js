@@ -18,7 +18,7 @@ function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'tecplay-sidebar-collapsed';
 function readSidebarCollapsed() { try { return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'; } catch (_) { return false; } }
 function persistSidebarCollapsed(collapsed) { try { localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(Boolean(collapsed))); } catch (_) {} }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), sidebarCollapsed: readSidebarCollapsed(), templateId: null, templateDraft: null, templateSelectedFrameId: null, templateFooterSelectedObject: null, templateInteraction: null, templateFooterInteraction: null, templatePlaylists: [], templateMediaAssets: [], templateDirty: false, templateHistory: [], templateHistoryIndex: -1, templateInputHistoryActive: false, templateZoom: 75, templateSnapEnabled: true, templatePreset: 'LANDSCAPE_16_9', reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), sidebarCollapsed: readSidebarCollapsed(), templateId: null, templateDraft: null, templateSelectedFrameId: null, templateFooterSelectedObject: null, templateInteraction: null, templateFooterInteraction: null, templatePlaylists: [], templateMediaAssets: [], templateDirty: false, templateHistory: [], templateHistoryIndex: -1, templateInputHistoryActive: false, reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 let renderViewQueue = Promise.resolve();
 function renderViewQueued() { const run = renderViewQueue.then(() => renderView()); renderViewQueue = run.catch(() => {}); return run; }
 const THEME_STORAGE_KEY = 'tecplay-theme';
@@ -687,18 +687,7 @@ function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
 function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['customers', 'Clientes'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['templates', 'Templates'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios']]; const items = [['overview', 'Visão Geral'], ['organizations', 'Empresas vinculadas'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['templates', 'Templates'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado']); return items; }
 const TEMPLATE_FRAME_TYPE_LABELS = { MEDIA: 'Mídia', TEXT: 'Texto', CLOCK: 'Relógio', NEWS: 'Notícia', EMPTY: 'Vazio' };
 const TEMPLATE_FRAME_ROLE_LABELS = { CONTENT: 'Conteúdo', FOOTER: 'Rodapé' };
-const TEMPLATE_PRESETS = [
-  { id: 'LANDSCAPE_16_9', label: '1920 × 1080 · Full HD', width: 1920, height: 1080, orientation: 'LANDSCAPE' },
-  { id: 'PORTRAIT_9_16', label: '1080 × 1920 · Vertical', width: 1080, height: 1920, orientation: 'PORTRAIT' },
-  { id: 'ULTRA_HD_16_9', label: '3840 × 2160 · 4K', width: 3840, height: 2160, orientation: 'LANDSCAPE' },
-  { id: 'FOOTER_1920_360', label: '1920 × 360 · Rodapé', width: 1920, height: 360, orientation: 'LANDSCAPE' }
-];
 function templateFrameRole(frame) { return String(frame?.role || frame?.config?.role || frame?.config?.frameRole || 'CONTENT').toUpperCase() === 'FOOTER' ? 'FOOTER' : 'CONTENT'; }
-function templatePresetForDraft(draft) { return TEMPLATE_PRESETS.find((preset) => Number(preset.width) === Number(draft?.width) && Number(preset.height) === Number(draft?.height))?.id || 'CUSTOM'; }
-function templatePresetOptions(draft) { const active = templatePresetForDraft(draft); return '<option value="CUSTOM" ' + (active === 'CUSTOM' ? 'selected' : '') + '>Tamanho personalizado</option>' + TEMPLATE_PRESETS.map((preset) => '<option value="' + preset.id + '" ' + (active === preset.id ? 'selected' : '') + '>' + preset.label + '</option>').join(''); }
-function templateToolbarMarkup(draft) {
-  return '<div class="template-design-toolbar" role="toolbar" aria-label="Ferramentas do editor de template"><div class="template-toolbar-group template-toolbar-history"><button class="template-tool-button" type="button" data-action="template-undo" title="Desfazer" aria-label="Desfazer">' + icon('arrowLeft') + '</button><button class="template-tool-button" type="button" data-action="template-redo" title="Refazer" aria-label="Refazer">' + icon('arrowRight') + '</button><span class="template-toolbar-divider"></span><label class="template-snap-control"><input type="checkbox" data-template-snap-toggle ' + (state.templateSnapEnabled ? 'checked' : '') + '> <span>Snap</span><strong>75%</strong></label></div><div class="template-toolbar-group template-toolbar-center"><label class="template-toolbar-select"><span>Preset</span><select data-template-preset aria-label="Preset de resolução">' + templatePresetOptions(draft) + '</select></label><span class="template-toolbar-resolution">' + draft.width + ' × ' + draft.height + ' px</span></div><div class="template-toolbar-group template-toolbar-zoom"><button class="template-tool-button" type="button" data-action="template-zoom-out" aria-label="Diminuir zoom">−</button><span data-template-zoom-value>' + state.templateZoom + '%</span><button class="template-tool-button" type="button" data-action="template-zoom-in" aria-label="Aumentar zoom">+</button><button class="template-tool-button template-fit-button" type="button" data-action="template-zoom-fit">Ajustar</button></div></div>';
-}
 function templateFooterDefaults(frame = {}) { return { role: 'FOOTER', footerVariant: 'INFO_WEATHER', phrase: 'Informação atualizada', secondaryPhrase: '', logoText: 'TEC PLAY', timezone: 'America/Sao_Paulo', dateFormat: 'dd MMMM', timeFormat: 'HH:mm', weatherLatitude: '-23.5505', weatherLongitude: '-46.6333', weatherLocation: 'São Paulo', temperatureUnit: 'celsius', showDate: 'true', showTime: 'true', showTemperature: 'true', showWeather: 'true', backgroundColor: frame.backgroundColor || '#C91116', accentColor: '#FFDA1A', textColor: '#FFFFFF', secondaryTextColor: '#FFE8E8' }; }
 const TEMPLATE_FOOTER_LAYOUT_LABELS = { phrase: 'Frase principal', secondaryPhrase: 'Frase complementar', logo: 'Logo', date: 'Data', time: 'Hora', temperature: 'Temperatura', weather: 'Clima' };
 function templateFooterLayoutDefaults() { return { phrase: { x: 4, y: 7, width: 64, height: 17 }, secondaryPhrase: { x: 4, y: 25, width: 64, height: 11 }, logo: { x: 79, y: 7, width: 17, height: 18 }, date: { x: 8, y: 71, width: 23, height: 17 }, time: { x: 32, y: 71, width: 20, height: 17 }, temperature: { x: 54, y: 71, width: 24, height: 17 }, weather: { x: 78, y: 71, width: 20, height: 17 } }; }
@@ -889,44 +878,10 @@ function clampTemplateFrame(frame, template) {
   if (templateFrameRole(frame) === 'FOOTER') frame.y = Math.max(0, Number(template.height) - frame.height);
   frame.borderRadius = Math.max(0, Math.min(Math.floor(Math.min(frame.width, frame.height) / 2), Number(frame.borderRadius) || 0));
 }
-function updateTemplateZoomUi() {
-  const zoom = Math.max(50, Math.min(150, Number(state.templateZoom) || 75));
-  state.templateZoom = zoom;
-  const canvas = document.querySelector('[data-template-canvas]');
-  if (canvas) canvas.style.setProperty('--template-canvas-zoom', String(zoom / 100));
-  const label = document.querySelector('[data-template-zoom-value]');
-  if (label) label.textContent = zoom + '%';
-  const snap = document.querySelector('[data-template-snap-toggle]');
-  if (snap) snap.checked = Boolean(state.templateSnapEnabled);
-}
-function applyTemplatePreset(presetId) {
-  const preset = TEMPLATE_PRESETS.find((item) => item.id === presetId);
-  if (!preset || !state.templateDraft) return;
-  state.templateDraft.width = preset.width;
-  state.templateDraft.height = preset.height;
-  state.templateDraft.orientation = preset.orientation;
-  state.templatePreset = preset.id;
-  state.templateDraft.frames.forEach((frame) => clampTemplateFrame(frame, state.templateDraft));
-  commitTemplateHistory();
-  rerenderTemplateEditor();
-}
-function addTemplateFooterFrame() {
-  const draft = state.templateDraft;
-  if (!draft) return;
-  finishTemplateHistoryInput();
-  const height = Math.max(120, Math.min(360, Math.round(Number(draft.height) * 0.18)));
-  const frame = { id: (globalThis.crypto?.randomUUID?.() || 'frame-' + Date.now()), name: 'Rodapé dinâmico', frameType: 'TEXT', x: 0, y: Math.max(0, Number(draft.height) - height), width: Number(draft.width), height, zIndex: Math.max(...draft.frames.map((item) => Number(item.zIndex || 0)), 0) + 1, backgroundColor: '#C91116', opacity: 1, borderRadius: 0, config: { ...templateFooterDefaults({ backgroundColor: '#C91116' }), footerLayout: JSON.stringify(templateFooterLayoutDefaults()) } };
-  draft.frames.push(frame);
-  state.templateSelectedFrameId = frame.id;
-  state.templateFooterSelectedObject = 'phrase';
-  commitTemplateHistory();
-  rerenderTemplateEditor();
-}
 function updateTemplateCanvas() {
   const template = state.templateDraft, canvas = document.querySelector('[data-template-canvas]');
   if (!template || !canvas) return;
   canvas.style.setProperty('--template-canvas-bg', template.background_color || '#0B1320');
-  canvas.style.setProperty('--template-canvas-zoom', String(Math.max(50, Math.min(150, Number(state.templateZoom) || 75)) / 100));
   canvas.style.aspectRatio = template.width + '/' + template.height;
   let guides = canvas.querySelector('[data-template-guides]');
   if (!guides) { guides = document.createElement('div'); guides.dataset.templateGuides = ''; guides.className = 'template-guides'; canvas.appendChild(guides); }
@@ -1034,12 +989,6 @@ function nearestTemplateEdge(raw, targets, distance = TEMPLATE_SNAP_DISTANCE) {
   return best || { value: raw, guide: null };
 }
 function snapTemplateMove(frame, start, template, dx, dy, activeId) {
-  if (!state.templateSnapEnabled) {
-    frame.x = start.x + dx;
-    frame.y = start.y + dy;
-    frame._snapGuides = { vertical: [], horizontal: [] };
-    return;
-  }
   const x = nearestTemplateSnap(start.x + dx, start.width, templateFrameTargets(template, 'x', activeId));
   const y = nearestTemplateSnap(start.y + dy, start.height, templateFrameTargets(template, 'y', activeId));
   frame.x = x.value;
@@ -1055,12 +1004,10 @@ function snapTemplateResize(frame, start, template, dx, dy, mode, activeId) {
   if (mode.includes('s')) bottom = Math.max(top + minimum, start.y + start.height + dy);
   const guides = { vertical: [], horizontal: [] };
   const xTargets = templateFrameTargets(template, 'x', activeId), yTargets = templateFrameTargets(template, 'y', activeId);
-  if (state.templateSnapEnabled) {
-    if (mode.includes('w')) { const snapped = nearestTemplateEdge(left, xTargets); left = Math.min(right - minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
-    else if (mode.includes('e')) { const snapped = nearestTemplateEdge(right, xTargets); right = Math.max(left + minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
-    if (mode.includes('n')) { const snapped = nearestTemplateEdge(top, yTargets); top = Math.min(bottom - minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
-    else if (mode.includes('s')) { const snapped = nearestTemplateEdge(bottom, yTargets); bottom = Math.max(top + minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
-  }
+  if (mode.includes('w')) { const snapped = nearestTemplateEdge(left, xTargets); left = Math.min(right - minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
+  else if (mode.includes('e')) { const snapped = nearestTemplateEdge(right, xTargets); right = Math.max(left + minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
+  if (mode.includes('n')) { const snapped = nearestTemplateEdge(top, yTargets); top = Math.min(bottom - minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
+  else if (mode.includes('s')) { const snapped = nearestTemplateEdge(bottom, yTargets); bottom = Math.max(top + minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
   frame.x = left;
   frame.y = top;
   frame.width = right - left;
@@ -1078,7 +1025,6 @@ function templateFooterObjectTargets(layout, axis, activeKey) {
   return [...new Set(targets.map((value) => Number(value.toFixed(3))))];
 }
 function snapTemplateFooterMove(start, layout, dx, dy, activeKey) {
-  if (!state.templateSnapEnabled) return { placement: { x: start.x + dx, y: start.y + dy, width: start.width, height: start.height }, guides: { vertical: [], horizontal: [] } };
   const x = nearestTemplateSnap(start.x + dx, start.width, templateFooterObjectTargets(layout, 'x', activeKey), TEMPLATE_FOOTER_SNAP_DISTANCE);
   const y = nearestTemplateSnap(start.y + dy, start.height, templateFooterObjectTargets(layout, 'y', activeKey), TEMPLATE_FOOTER_SNAP_DISTANCE);
   return { placement: { x: x.value, y: y.value, width: start.width, height: start.height }, guides: { vertical: x.guide === null ? [] : [x.guide], horizontal: y.guide === null ? [] : [y.guide] } };
@@ -1092,12 +1038,10 @@ function snapTemplateFooterResize(start, layout, dx, dy, mode, activeKey) {
   if (mode.includes('s')) bottom = Math.max(top + minimum, start.y + start.height + dy);
   const guides = { vertical: [], horizontal: [] };
   const xTargets = templateFooterObjectTargets(layout, 'x', activeKey), yTargets = templateFooterObjectTargets(layout, 'y', activeKey);
-  if (state.templateSnapEnabled) {
-    if (mode.includes('w')) { const snapped = nearestTemplateEdge(left, xTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); left = Math.min(right - minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
-    else if (mode.includes('e')) { const snapped = nearestTemplateEdge(right, xTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); right = Math.max(left + minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
-    if (mode.includes('n')) { const snapped = nearestTemplateEdge(top, yTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); top = Math.min(bottom - minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
-    else if (mode.includes('s')) { const snapped = nearestTemplateEdge(bottom, yTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); bottom = Math.max(top + minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
-  }
+  if (mode.includes('w')) { const snapped = nearestTemplateEdge(left, xTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); left = Math.min(right - minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
+  else if (mode.includes('e')) { const snapped = nearestTemplateEdge(right, xTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); right = Math.max(left + minimum, snapped.value); if (snapped.guide !== null) guides.vertical.push(snapped.guide); }
+  if (mode.includes('n')) { const snapped = nearestTemplateEdge(top, yTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); top = Math.min(bottom - minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
+  else if (mode.includes('s')) { const snapped = nearestTemplateEdge(bottom, yTargets, TEMPLATE_FOOTER_SNAP_DISTANCE); bottom = Math.max(top + minimum, snapped.value); if (snapped.guide !== null) guides.horizontal.push(snapped.guide); }
   return { placement: { x: left, y: top, width: right - left, height: bottom - top }, guides };
 }
 function templateFramePlaylist(frame) {
@@ -1142,19 +1086,6 @@ templateEditorMarkup = function templateEditorMarkupWithFramesAndPlaylists(templ
   markup = markup.replace('</div></section><aside class="panel template-frames-panel" id="template-properties-section">', '</div>' + footerEditor + '</section><aside class="panel template-frames-panel" id="template-properties-section">');
   markup = markup.replace('</aside></div></div>', '</aside></div>' + playlistLibrary + '</div>');
   return markup;
-};
-const templateEditorMarkupWithStudioChrome = templateEditorMarkup;
-templateEditorMarkup = function templateEditorMarkupWithStudioChromeV2(template, playlists) {
-  const draft = normalizeTemplateDraft(template);
-  let markup = templateEditorMarkupWithStudioChrome(template, playlists);
-  markup = markup.replace('<div class="view-header template-view-header">', '<div class="template-studio-editor"><div class="view-header template-view-header">');
-  markup = markup.replace('<h2>Editor de template</h2>', '<h2>Editor de template <span class="template-title-badge">Visual</span></h2>');
-  markup = markup.replace('<div class="template-editor" data-template-editor>', '<div class="template-editor" data-template-editor>' + templateToolbarMarkup(draft));
-  markup = markup.replace('<h3>Canvas</h3>', '<h3>Canvas ativo</h3>');
-  markup = markup.replace('</button></div><div class="template-canvas-wrap">', '</button><button class="btn btn-secondary template-footer-add-button" type="button" data-action="template-footer-add">' + icon('news') + 'Rodapé dinâmico</button></div><div class="template-canvas-wrap">');
-  markup = markup.replace('<h3>Frames</h3>', '<h3>Camadas</h3>');
-  markup = markup.replace('Selecione uma área para editar.', 'Selecione uma zona para editar e organize a composição.');
-  return markup + '</div>';
 };
 const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
 const contentNavigationSections = programmingNavigationSections.filter(([section]) => section !== 'playlists');
@@ -2498,9 +2429,6 @@ document.getElementById('content').addEventListener('click', async (event) => {
       state.templateDraft = blankTemplateDraft();
       state.templateSelectedFrameId = state.templateDraft.frames[0].id;
       state.templateFooterSelectedObject = null;
-      state.templatePreset = templatePresetForDraft(state.templateDraft);
-      state.templateZoom = 75;
-      state.templateSnapEnabled = true;
       resetTemplateHistory();
       await renderView();
     } else if (action === 'template-back') {
@@ -2520,9 +2448,6 @@ document.getElementById('content').addEventListener('click', async (event) => {
       state.templateDraft = normalizeTemplateDraft(data.template);
       state.templateSelectedFrameId = state.templateDraft.frames[0]?.id || null;
       state.templateFooterSelectedObject = null;
-      state.templatePreset = templatePresetForDraft(state.templateDraft);
-      state.templateZoom = 75;
-      state.templateSnapEnabled = true;
       resetTemplateHistory();
       await renderView();
     } else if (action === 'template-duplicate') {
@@ -2542,17 +2467,6 @@ document.getElementById('content').addEventListener('click', async (event) => {
       state.templateSelectedFrameId = frame.id;
       commitTemplateHistory();
       rerenderTemplateEditor();
-    } else if (action === 'template-footer-add') {
-      addTemplateFooterFrame();
-    } else if (action === 'template-zoom-in') {
-      state.templateZoom = Math.min(150, (Number(state.templateZoom) || 75) + 10);
-      updateTemplateZoomUi();
-    } else if (action === 'template-zoom-out') {
-      state.templateZoom = Math.max(50, (Number(state.templateZoom) || 75) - 10);
-      updateTemplateZoomUi();
-    } else if (action === 'template-zoom-fit') {
-      state.templateZoom = 75;
-      updateTemplateZoomUi();
     } else if (action === 'template-frame-delete') {
       finishTemplateHistoryInput();
       const draft = state.templateDraft, index = draft.frames.findIndex((frame) => frame.id === state.templateSelectedFrameId);
@@ -2597,7 +2511,6 @@ document.getElementById('content').addEventListener('click', async (event) => {
       state.templateId = data.template.id;
       state.templateDraft = normalizeTemplateDraft(data.template);
       state.templateSelectedFrameId = state.templateDraft.frames[0]?.id || null;
-      state.templatePreset = templatePresetForDraft(state.templateDraft);
       resetTemplateHistory();
       toast('Template salvo.');
       rerenderTemplateEditor();
@@ -2625,8 +2538,8 @@ document.getElementById('content').addEventListener('input', (event) => {
   if (templateField) {
     beginTemplateHistoryInput();
     const key = templateField.dataset.templateField, value = templateField.value;
-    if (key === 'width' || key === 'height') { state.templateDraft[key] = Number(value) || state.templateDraft[key]; state.templatePreset = 'CUSTOM'; }
-    else if (key === 'orientation') { state.templateDraft.orientation = value; state.templatePreset = 'CUSTOM'; }
+    if (key === 'width' || key === 'height') state.templateDraft[key] = Number(value) || state.templateDraft[key];
+    else if (key === 'orientation') state.templateDraft.orientation = value;
     else state.templateDraft[key] = value;
     state.templateDraft.frames.forEach((frame) => clampTemplateFrame(frame, state.templateDraft));
     updateTemplateCanvas();
@@ -2682,10 +2595,6 @@ document.getElementById('content').addEventListener('input', (event) => {
 });
 document.getElementById('content').addEventListener('change', (event) => {
   if (state.view !== 'templates' || !state.templateDraft) return;
-  const presetField = event.target.closest('[data-template-preset]');
-  if (presetField) { applyTemplatePreset(presetField.value); return; }
-  const snapToggle = event.target.closest('[data-template-snap-toggle]');
-  if (snapToggle) { state.templateSnapEnabled = snapToggle.checked; updateTemplateZoomUi(); return; }
   const footerLogoUpload = event.target.closest('[data-template-footer-logo-upload]');
   if (footerLogoUpload) { void handleTemplateFooterLogoUpload(footerLogoUpload); return; }
   finishTemplateHistoryInput();
