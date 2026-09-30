@@ -287,6 +287,46 @@ CREATE TABLE IF NOT EXISTS studio_branding_settings (
   updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS organization_domains (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+  hostname TEXT NOT NULL UNIQUE,
+  target_host TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','VERIFIED','ERROR')),
+  last_error TEXT,
+  verified_at TEXT,
+  last_checked_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_organization_domains_hostname ON organization_domains(hostname COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS organization_branding_settings (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+  login_logo_original_path TEXT,
+  login_logo_processed_path TEXT,
+  login_logo_active_variant TEXT NOT NULL DEFAULT 'DEFAULT' CHECK (login_logo_active_variant IN ('DEFAULT','ORIGINAL','TRANSPARENT')),
+  login_logo_transparency_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  login_logo_transparency_confidence REAL,
+  studio_logo_original_path TEXT,
+  studio_logo_processed_path TEXT,
+  studio_logo_active_variant TEXT NOT NULL DEFAULT 'DEFAULT' CHECK (studio_logo_active_variant IN ('DEFAULT','ORIGINAL','TRANSPARENT')),
+  studio_logo_transparency_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  studio_logo_transparency_confidence REAL,
+  login_background_mode TEXT NOT NULL DEFAULT 'SOLID' CHECK (login_background_mode IN ('SOLID','IMAGE','IMAGE_GRADIENT')),
+  login_background_color TEXT NOT NULL DEFAULT '#0A111E',
+  login_background_color2 TEXT NOT NULL DEFAULT '#101114',
+  login_background_direction TEXT NOT NULL DEFAULT 'to right',
+  login_background_overlay_opacity REAL NOT NULL DEFAULT 0.35,
+  login_background_image_original_path TEXT,
+  login_background_image_path TEXT,
+  studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  updated_at TEXT,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
+);
+
 CREATE TABLE IF NOT EXISTS android_build_jobs (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
@@ -366,12 +406,15 @@ CREATE TABLE IF NOT EXISTS news_items (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   template_key TEXT NOT NULL DEFAULT 'editorial',
+  name TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL,
   subtitle TEXT,
   logo_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
   background_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
   source_id TEXT REFERENCES external_content_sources(id) ON DELETE SET NULL,
   font_family TEXT NOT NULL DEFAULT 'Arial',
+  font_size INTEGER NOT NULL DEFAULT 38,
+  logo_size INTEGER NOT NULL DEFAULT 64,
   accent_color TEXT NOT NULL DEFAULT '#70B300',
   text_color TEXT NOT NULL DEFAULT '#FFFFFF',
   duration_seconds REAL NOT NULL DEFAULT 10,
@@ -462,6 +505,11 @@ async function migrateLegacy(db) {
   await addColumn('studio_branding_settings', 'login_background_image_original_path', 'TEXT');
   await addColumn('studio_branding_settings', 'login_background_image_path', 'TEXT');
   await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2BD576'");
+  await addColumn('news_items', 'font_size', 'INTEGER NOT NULL DEFAULT 38');
+  await addColumn('news_items', 'logo_size', 'INTEGER NOT NULL DEFAULT 64');
+  await addColumn('news_items', 'name', "TEXT NOT NULL DEFAULT ''");
+  await run(db, "UPDATE news_items SET name=title WHERE name IS NULL OR name='' ");
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_news_items_org_name ON news_items(organization_id, name COLLATE NOCASE)');
   await run(db, "UPDATE studio_branding_settings SET login_background_direction='to right' WHERE login_background_direction IS NULL OR login_background_direction='to bottom'");
   await addColumn('android_build_jobs', 'snapshot_json', 'TEXT');
   await addColumn('android_build_jobs', 'build_log_path', 'TEXT');

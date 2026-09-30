@@ -9,9 +9,9 @@
       if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
     } catch (_) {}
   </script>
-  <title>Tech Player Studio</title>
+  <title>Tec Player</title>
   <link id="siteFavicon" rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/styles.css?v=20260920-editor-framing-v80">
+  <link rel="stylesheet" href="/styles.css?v=20260930-domain-v123">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -20,7 +20,7 @@
   <section id="loginScreen" class="login-screen branding-pending">
     <form id="loginForm" class="login-card">
       <div class="login-language-tools"><label for="loginLanguageSelect">Idioma</label><div class="language-picker" data-language-picker><select id="loginLanguageSelect" class="language-select language-select-native" data-language-select aria-label="Selecionar idioma" tabindex="-1"><option value="pt">🇧🇷</option><option value="en">🇺🇸</option><option value="es">🇪🇸</option></select><button class="language-picker-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Selecionar idioma"><span class="language-flag flag-pt" data-language-current-flag aria-hidden="true"></span></button><div class="language-picker-menu" role="menu"><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="pt" aria-label="Português"><span class="language-flag flag-pt" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="en" aria-label="English"><span class="language-flag flag-en" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="es" aria-label="Español"><span class="language-flag flag-es" aria-hidden="true"></span></button></div></div></div>
-      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tech Player</span></div>
+      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tec Player</span></div>
       <div class="field"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required></div>
       <div class="field"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" autocomplete="current-password" required></div>
       <button class="btn btn-primary" type="submit" style="width:100%"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H4"/></svg>Entrar</button>
@@ -41,7 +41,7 @@
 
   <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
-      <button type="button" class="brand-mark studio-sidebar-brand sidebar-home-button" data-action="go-home" aria-label="Ir para a Visão Geral"><img class="brand-logo brand-logo-sidebar" data-studio-logo="studio" alt="Logo do Studio" hidden><span data-studio-brand-fallback="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tech Player</span></button>
+      <button type="button" class="brand-mark studio-sidebar-brand sidebar-home-button" data-action="go-home" aria-label="Ir para a Visão Geral"><img class="brand-logo brand-logo-sidebar" data-studio-logo="studio" alt="Logo do Studio" hidden><span data-studio-brand-fallback="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tec Player</span></button>
       <nav id="mainNav" aria-label="Navegação principal"></nav>
     </aside>
     <main class="main">
@@ -57,6 +57,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20260920-editor-framing-v121"></script>
+  <script src="/app.js?v=20260930-domain-v185"></script>
 </body>
 </html>

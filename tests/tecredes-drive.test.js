@@ -32,6 +32,8 @@ async function setup() {
   const imageBuffer = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#70b300' } }).png().toBuffer();
   const tecredesFetch = async (url, options = {}) => {
     const parsed = new URL(url);
+    if (parsed.pathname === '/api/convert' && options.method === 'POST') return new Response(JSON.stringify({ success: true, videoId: 'live-video-1', token: 'live-token-1', serverUrl: 'https://tecredes.test/neonews/t/live-token-1.m3u8', createdAt: '2026-09-20T12:00:00Z', persistenceOrder: 1, metadata: { title: 'Live de teste', channel: 'Canal teste' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (parsed.pathname === '/api/monitor/stop/live-video-1' && options.method === 'POST') return new Response(JSON.stringify({ success: true, message: 'Live finalizada com sucesso' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (parsed.pathname === '/api/drive/public-sources' && options.method === 'GET') return new Response(JSON.stringify({ success: true, sources: [source, secondSource] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (parsed.pathname.endsWith('/media/file-1')) return new Response(imageBuffer, { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(imageBuffer.length) } });
     return new Response(JSON.stringify({ success: true, source }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -141,5 +143,40 @@ test('Cópias de pasta do Google Drive têm identidade própria na playlist', as
     assert.equal((await fixture.api(`/api/org/google-drive/playlist-instances/${editable}`, { method: 'PATCH', body: JSON.stringify({ playlistId: playlist.body.playlist.id, sourceName: 'Pasta renomeada', itemsPerTurn: 1, muted: true }) })).status, 200);
     detail = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
     assert.equal(detail.body.playlist.google_drive_instances.find((item) => item.id === editable).source_name, 'Pasta renomeada');
+  } finally { await fixture.close(); }
+});
+
+test('Salvar a playlist remove itens órfãos quando uma cópia de pasta é excluída', async () => {
+  const fixture = await setup();
+  try {
+    assert.equal((await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const playlist = await fixture.api('/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Playlist sem pasta órfã' }) });
+    assert.equal((await fixture.api('/api/org/google-drive/public-sources/source-1/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) })).status, 200);
+    assert.equal((await fixture.api('/api/org/google-drive/public-sources/source-1/attach-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) })).status, 200);
+    const before = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`);
+    const retained = before.body.playlist.google_drive_instances[0];
+    const items = before.body.playlist.items.map((item) => ({ mediaAssetId: item.media_asset_id, folderInstanceId: item.drive_folder_instance_id, sortOrder: item.sort_order, durationSeconds: item.duration_seconds, muted: item.muted }));
+    const saved = await fixture.api(`/api/org/playlists/${playlist.body.playlist.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Playlist sem pasta órfã', playbackMode: 'LOOP', items, folderInstances: [{ id: retained.id, sourceName: retained.source_name, playbackMode: retained.playback_mode, itemsPerTurn: retained.items_per_turn, muted: retained.muted, sortOrder: 0 }] }) });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.playlist.google_drive_instances.length, 1);
+    assert.deepEqual([...new Set(saved.body.playlist.items.map((item) => item.drive_folder_instance_id))], [retained.id]);
+  } finally { await fixture.close(); }
+});
+
+test('Live do YouTube reaproveita o conversor do Tec Redes e mantém cadastro no Tech Player', async () => {
+  const fixture = await setup();
+  try {
+    assert.equal((await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const created = await fixture.api('/api/org/techplay/modules/youtube/lives', { method: 'POST', body: JSON.stringify({ youtubeUrl: 'https://www.youtube.com/watch?v=live-video-1' }) });
+    assert.equal(created.status, 200);
+    assert.equal(created.body.resource.resource_type, 'live');
+    assert.equal(created.body.resource.name, 'Live de teste');
+    assert.equal(created.body.resource.config.serverUrl, 'https://tecredes.test/neonews/t/live-token-1.m3u8');
+    const listed = await fixture.api('/api/org/techplay/modules/youtube');
+    assert.equal(listed.body.resources.length, 1);
+    assert.equal(listed.body.resources[0].config.channel, 'Canal teste');
+    const stopped = await fixture.api(`/api/org/techplay/modules/youtube/lives/${created.body.resource.id}/stop`, { method: 'POST', body: JSON.stringify({}) });
+    assert.equal(stopped.status, 200);
+    assert.equal(stopped.body.resource.config.status, 'stopped');
   } finally { await fixture.close(); }
 });

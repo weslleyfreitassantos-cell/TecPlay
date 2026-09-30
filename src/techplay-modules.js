@@ -11,6 +11,7 @@ const TECHPLAY_MODULES = Object.freeze([
     emptyCopy: 'Adicione um canal, playlist ou vídeo para começar.',
     actionLabel: 'Adicionar conteúdo',
     resourceTypes: [
+      { key: 'live', label: 'Live YouTube' },
       { key: 'channel', label: 'Canal' },
       { key: 'playlist', label: 'Playlist' },
       { key: 'video', label: 'Vídeo' }

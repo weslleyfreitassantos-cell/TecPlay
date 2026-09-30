@@ -49,7 +49,7 @@ async function insertJob(db, values) {
   ]);
 }
 
-test('exclusão remove somente FAILED, protege SUCCESS e bloqueia cross-org', async () => {
+test('exclusão remove versões FAILED e SUCCESS e bloqueia cross-org', async () => {
   const s = await setup();
   const files = [];
   try {
@@ -78,9 +78,9 @@ test('exclusão remove somente FAILED, protege SUCCESS e bloqueia cross-org', as
     assert.equal(await fs.stat(failedLog).then(() => true).catch(() => false), false);
     assert.ok(await scalar(s.runtime.db, "SELECT id FROM audit_logs WHERE action='ANDROID_BUILD_DELETED' AND entity_id=?", [org.id]));
 
-    const protectedSuccess = await s.api(`/api/admin/organizations/${org.id}/android-builds/${successId}`, { method: 'DELETE' });
-    assert.equal(protectedSuccess.status, 409);
-    assert.ok(await scalar(s.runtime.db, 'SELECT id FROM android_build_jobs WHERE id=?', [successId]));
+    const deletedSuccess = await s.api(`/api/admin/organizations/${org.id}/android-builds/${successId}`, { method: 'DELETE' });
+    assert.equal(deletedSuccess.status, 200);
+    assert.equal(await scalar(s.runtime.db, 'SELECT id FROM android_build_jobs WHERE id=?', [successId]), undefined);
 
     const crossOrg = await s.api(`/api/admin/organizations/${org.id}/android-builds/${siblingJobId}`, { method: 'DELETE' });
     assert.equal(crossOrg.status, 404);

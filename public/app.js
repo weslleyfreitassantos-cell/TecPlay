@@ -15,7 +15,7 @@ function tabUrl(url) { if (!url || !url.startsWith('/')) return url; return `${u
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 let renderViewQueue = Promise.resolve();
 function renderViewQueued() { const run = renderViewQueue.then(() => renderView()); renderViewQueue = run.catch(() => {}); return run; }
 const THEME_STORAGE_KEY = 'tecplay-theme';
@@ -612,6 +612,7 @@ const ICONS = {
   audit: '<path d="M5 4h14a1 1 0 0 1 1 1v15H4V5a1 1 0 0 1 1-1z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   personalization: '<path d="M12 3a9 9 0 1 0 9 9c0-.8-.7-1.5-1.5-1.5H17a2 2 0 0 1-2-2V7.5A4.5 4.5 0 0 0 10.5 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14" cy="6.5" r="1"/>',
   'custom-app': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6M9 17h6M12 7v6M9 10h6"/>',
+  domain: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z"/>',
   reports: '<path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 20h18"/>',
   news: '<path d="M4 5h16v14H4z"/><path d="M7 9h10M7 13h7M7 16h5"/>',
   rss: '<path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/>',
@@ -670,15 +671,38 @@ function detailRow(label, value) { return `<div class="detail-row"><span>${escap
 const CLIENT_ERROR_MESSAGE = 'Não foi possível concluir esta operação. Tente novamente.';
 LANGUAGE_TRANSLATIONS.en[CLIENT_ERROR_MESSAGE] = 'Could not complete this operation. Please try again.';
 LANGUAGE_TRANSLATIONS.es[CLIENT_ERROR_MESSAGE] = 'No se pudo completar esta operación. Inténtalo de nuevo.';
-async function request(path, options = {}) { const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } return body; }
+const preloadedRequestCache = new Map();
+function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
+function requestCached(path) {
+  const key = String(path || '');
+  if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
+  const cached = preloadedRequestCache.get(key);
+  if (cached) return cached;
+  const pending = request(key).catch((error) => {
+    preloadedRequestCache.delete(key);
+    throw error;
+  });
+  preloadedRequestCache.set(key, pending);
+  return pending;
+}
+async function request(path, options = {}) {
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method !== 'GET') clearPreloadedRequestCache();
+  const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
+  return body;
+}
 function toast(message, isError = false) { if (!isError && state.organizationId && state.organizationTab === 'white-label') return; if (isError) console.warn('[TechPlay] Operação não concluída.', message); const node = document.getElementById('toast'); if (!node) return; clearTimeout(toast.timer); node.textContent = ''; node.classList.remove('error'); node.classList.add('hidden'); }
-function setLoading(message = 'Carregando...') { document.getElementById('content').innerHTML = `<div class="panel"><div class="empty">${escapeHtml(message)}</div></div>`; }
+function setLoading(message = 'Carregando...') { const content = document.getElementById('content'); if (!content) return; if (content.firstElementChild) { content.setAttribute('aria-busy', 'true'); return; } content.innerHTML = `<div class="panel"><div class="empty">${escapeHtml(message)}</div></div>`; }
+function prepareViewTransition() { const content = document.getElementById('content'); if (!content) return; if (!content.firstElementChild) setLoading(); else content.setAttribute('aria-busy', 'true'); }
+function finishViewTransition() { document.getElementById('content')?.removeAttribute('aria-busy'); }
 function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
 function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
-function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['customers', 'Clientes'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios']]; const items = [['overview', 'Visão Geral'], ['organizations', 'Empresas vinculadas'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado']); return items; }
+function navItems() { if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['customers', 'Clientes'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios']]; const items = [['overview', 'Visão Geral'], ['organizations', 'Empresas vinculadas'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); return items; }
 const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
-const contentNavigationSections = programmingNavigationSections.filter(([section]) => section !== 'playlists');
+const contentNavigationSections = [...programmingNavigationSections.filter(([section]) => section !== 'playlists'), ['external', 'Informações externas', 'rss']];
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function programmingSubnavMarkup() {
   const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection;
@@ -790,7 +814,7 @@ function syncProgrammingScroll(section) {
 }
 function sectionMenuMarkup(type) { const programming = type === 'programming'; const title = programming ? 'Programação' : 'Conteúdos'; const closeAttribute = programming ? 'data-programming-close' : 'data-contents-close'; const closeLabel = programming ? 'Fechar menu de programação' : 'Fechar menu de conteúdos'; const menu = programming ? programmingSubnavMarkup() : contentsSubnavMarkup(); return `<div class="section-menu-panel" data-${programming ? 'programming' : 'contents'}-menu role="dialog" aria-label="Menu de ${programming ? 'programação' : 'conteúdos'}"><div class="section-menu-panel-header"><div><strong>${title}</strong><small>Escolha uma área para continuar</small></div><button type="button" class="btn btn-ghost icon-btn" ${closeAttribute} title="${closeLabel}" aria-label="${closeLabel}">${icon('close')}</button></div>${menu}</div>`; }
 function renderNav() { const expandedMenu = state.programmingExpanded ? sectionMenuMarkup('programming') : state.contentsExpanded ? sectionMenuMarkup('contents') : navItems().map(([id, label]) => { const isProgramming = id === 'playlists'; const isContents = id === 'contents'; return isProgramming ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-programming-toggle aria-expanded="false" aria-controls="programmingSubnav">${icon(id)}<span>${label}</span></button>` : isContents ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-contents-toggle aria-expanded="false" aria-controls="contentsSubnav">${icon('folderOpen')}<span>${label}</span></button>` : `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}">${icon(id)}<span>${label}</span></button>`; }).join(''); const nav = document.getElementById('mainNav'); nav.innerHTML = expandedMenu; syncProgrammingRail(); }
-function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
+function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
 
 let studioBrandingData = null;
@@ -1015,6 +1039,7 @@ window.setTimeout(() => { void preloadDashboardMap(); }, 0);
 function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
 function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
+function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?.dragPan?.enable?.(); map?.doubleClickZoom?.enable?.(); map?.touchZoomRotate?.enable?.(); }
 async function loadDashboardMap(admin) {
   if (dashboardWidgetData.map && !dashboardWidgetData.mapNeedsRefresh) return dashboardWidgetData.map;
   const map = await request(admin ? '/api/admin/terminal-map' : '/api/studio/terminal-map');
@@ -1079,6 +1104,7 @@ function initDashboardWidgets() {
       dashboardMapRoot = root;
     }
     dashboardMapInstance = map;
+    enableDashboardMapInteractions(map);
     const mapContainer = preloaded?.root || root;
     const mapLoading = preloaded ? null : document.createElement('div');
     if (mapLoading) {
@@ -1127,12 +1153,12 @@ function terminalTable(terminals, admin) { if (!terminals.length) return `<div c
 async function loadTerminals() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await request(admin ? '/api/admin/terminals' : '/api/studio/terminals'); return `<div class="view-header"><div><h2>${admin ? 'Terminais' : 'Players'}</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header"><h3>Dispositivos vinculados</h3><small>${data.terminals.length} registros</small></div>${terminalTable(data.terminals, admin)}</section>`; }
 function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
 function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
-function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="lazy">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
+function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
 function playlistCard(playlist) { const searchText = normalizeSearch([playlist.name, playlist.organization_name].filter(Boolean).join(' ')); const itemCount = Number(playlist.item_count || 0); return `<article class="playlist-card" data-playlist-card data-playlist-search="${escapeHtml(searchText)}"><div class="playlist-card-content">${playlistCardPreview(playlist)}<div class="playlist-card-info"><h3>${escapeHtml(playlist.name)}</h3><p>${itemCount} ${itemCount === 1 ? 'item' : 'itens'}${playlist.duration_seconds ? ` · ${escapeHtml(playlistDuration(playlist.duration_seconds))}` : ''}</p>${playlist.organization_name ? `<small class="playlist-card-owner">${escapeHtml(playlist.organization_name)}</small>` : ''}</div></div><div class="actions playlist-card-actions"><button class="btn btn-secondary icon-btn" data-action="playlist-edit" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Editar playlist" aria-label="Editar playlist">${icon('edit')}</button><button class="btn btn-ghost icon-btn" data-action="playlist-duplicate" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Copiar playlist" aria-label="Copiar playlist">${icon('copy')}</button><button class="btn btn-danger icon-btn" data-action="playlist-delete" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Excluir playlist" aria-label="Excluir playlist">${icon('trash')}</button></div></article>`; }
 function playlistTable(playlists) { if (!playlists.length) return '<div class="empty"><strong>Nenhuma playlist criada ainda.</strong>Crie uma playlist para começar a programar os terminais.</div>'; return `<div class="playlist-card-list">${playlists.map(playlistCard).join('')}</div>`; }
 function applyPlaylistSearch() { const input = document.querySelector('[data-playlist-search]'); if (!input) return; const query = normalizeSearch(input.value); const cards = [...document.querySelectorAll('[data-playlist-card]')]; let visible = 0; cards.forEach((card) => { const matches = !query || card.dataset.playlistSearch.includes(query); card.hidden = !matches; if (matches) visible += 1; }); const counter = document.querySelector('[data-playlist-count]'); if (counter) counter.textContent = `${visible} ${visible === 1 ? 'playlist' : 'playlists'}`; const empty = document.querySelector('[data-playlist-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || cards.length === 0); }
-function applyPlaylistLibrarySearch(scope = document) { const root = scope.querySelector?.('[data-playlist-editor]') || scope; const input = root.querySelector?.('[data-playlist-library-search]'); if (!input) return; const query = normalizeSearch(input.value); const rows = [...root.querySelectorAll('[data-playlist-library-asset]')]; let visible = 0; rows.forEach((row) => { const matches = !query || row.dataset.playlistLibrarySearch.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const empty = root.querySelector('[data-playlist-library-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
-function syncPlaylistLibrarySearch(scope = document) { const editor = scope.querySelector?.('[data-playlist-editor]'); const column = editor?.querySelector('.playlist-library-column'); const list = column?.querySelector('.media-library'); if (!editor || !column || !list) return; let field = column.querySelector('[data-playlist-library-search-field]'); if (!field) { field = document.createElement('label'); field.className = 'playlist-library-search'; field.dataset.playlistLibrarySearchField = ''; field.innerHTML = '<span>Pesquisar arquivo</span><input type="search" data-playlist-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo">'; column.insertBefore(field, list); } const input = field.querySelector('[data-playlist-library-search]'); if (input && input.value !== state.playlistLibrarySearch) input.value = state.playlistLibrarySearch; editor.querySelectorAll('[data-playlist-library-asset]').forEach((row) => { row.dataset.playlistLibrarySearch = normalizeSearch(row.dataset.assetName || row.querySelector('strong')?.textContent || ''); }); let empty = column.querySelector('[data-playlist-library-search-empty]'); if (!empty) { empty = document.createElement('div'); empty.className = 'empty playlist-library-search-empty hidden'; empty.dataset.playlistLibrarySearchEmpty = ''; empty.textContent = 'Nenhum arquivo encontrado.'; list.after(empty); } applyPlaylistLibrarySearch(editor); }
+function applyPlaylistLibrarySearch(scope = document) { const root = scope.querySelector?.('[data-playlist-editor]') || scope; const input = root.querySelector?.('[data-playlist-library-search]'); const list = root.querySelector?.('.media-library'); if (!input || !list) return; const query = normalizeSearch(input.value); const type = ['IMAGE', 'VIDEO'].includes(state.playlistLibraryTypeFilter) ? state.playlistLibraryTypeFilter : 'ALL'; const sort = ['recent', 'oldest', 'largest', 'smallest'].includes(state.playlistLibrarySort) ? state.playlistLibrarySort : 'recent'; const rows = [...root.querySelectorAll('[data-playlist-library-asset]')]; rows.sort((left, right) => { if (sort === 'largest' || sort === 'smallest') { const sizeDelta = Number(right.dataset.assetSize || 0) - Number(left.dataset.assetSize || 0); return sort === 'largest' ? sizeDelta : -sizeDelta; } const dateDelta = String(right.dataset.assetCreatedAt || '').localeCompare(String(left.dataset.assetCreatedAt || '')); return sort === 'recent' ? dateDelta : -dateDelta; }); rows.forEach((row) => list.appendChild(row)); let visible = 0; rows.forEach((row) => { const matches = (!query || row.dataset.playlistLibrarySearch.includes(query)) && (type === 'ALL' || row.dataset.assetType === type); row.hidden = !matches; if (matches) visible += 1; }); root.querySelectorAll('[data-playlist-library-type-filter]').forEach((button) => { const active = button.dataset.playlistLibraryTypeFilter === type; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); }); const sortInput = root.querySelector('[data-playlist-library-sort]'); if (sortInput) sortInput.value = sort; const empty = root.querySelector('[data-playlist-library-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
+function syncPlaylistLibrarySearch(scope = document) { const editor = scope.querySelector?.('[data-playlist-editor]'); const column = editor?.querySelector('.playlist-library-column'); const list = column?.querySelector('.media-library'); const heading = column?.querySelector('.playlist-section-heading'); if (!editor || !column || !list) return; let field = column.querySelector('[data-playlist-library-search-field]'); if (!field) { field = document.createElement('label'); field.className = 'playlist-library-search'; field.dataset.playlistLibrarySearchField = ''; field.innerHTML = '<span>Pesquisar arquivo</span><input type="search" data-playlist-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo">'; (heading || column).appendChild(field); } const input = field.querySelector('[data-playlist-library-search]'); if (input && input.value !== state.playlistLibrarySearch) input.value = state.playlistLibrarySearch; let filters = column.querySelector('[data-playlist-library-filters]'); if (!filters) { filters = document.createElement('div'); filters.className = 'playlist-library-filters'; filters.dataset.playlistLibraryFilters = ''; filters.innerHTML = '<div class="playlist-library-type-filters" role="group" aria-label="Filtrar por tipo"><button type="button" class="playlist-library-type-filter" data-action="playlist-library-type-filter" data-playlist-library-type-filter="ALL" aria-pressed="false">Todos</button><button type="button" class="playlist-library-type-filter" data-action="playlist-library-type-filter" data-playlist-library-type-filter="IMAGE" aria-pressed="false">Imagens</button><button type="button" class="playlist-library-type-filter" data-action="playlist-library-type-filter" data-playlist-library-type-filter="VIDEO" aria-pressed="false">Vídeos</button></div><label class="playlist-library-sort"><span>Ordenar</span><select data-playlist-library-sort aria-label="Ordenar arquivos"><option value="recent">Mais recentes</option><option value="oldest">Mais antigos</option><option value="largest">Maior tamanho</option><option value="smallest">Menor tamanho</option></select></label>'; column.insertBefore(filters, list); } editor.querySelectorAll('[data-playlist-library-asset]').forEach((row) => { const meta = state.playlistLibraryAssetMeta.get(row.dataset.assetId); if (meta) row.dataset.assetCreatedAt = meta.createdAt; row.dataset.playlistLibrarySearch = normalizeSearch(row.dataset.assetName || row.querySelector('strong')?.textContent || ''); }); let empty = column.querySelector('[data-playlist-library-search-empty]'); if (!empty) { empty = document.createElement('div'); empty.className = 'empty playlist-library-search-empty hidden'; empty.dataset.playlistLibrarySearchEmpty = ''; empty.textContent = 'Nenhum arquivo encontrado.'; list.after(empty); } applyPlaylistLibrarySearch(editor); }
 function applyPlaylistItemSearch(scope = document) { const root = scope.querySelector?.('[data-playlist-editor]') || scope; const input = root.querySelector?.('[data-playlist-item-search]'); const list = root.querySelector?.('[data-playlist-items]'); if (!input || !list) return; const query = normalizeSearch(input.value); const rows = [...list.children].filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')); let visible = 0; rows.forEach((row) => { const matches = !query || normalizeSearch(row.dataset.playlistSearch || row.textContent || '').includes(query); row.hidden = !matches; if (matches) visible += 1; }); const count = root.querySelector('[data-playlist-item-count]'); if (count) count.textContent = query ? `${visible} de ${rows.length} itens` : `${rows.length} ${rows.length === 1 ? 'item' : 'itens'}`; const empty = root.querySelector('[data-playlist-item-search-empty]'); if (empty) empty.classList.toggle('hidden', !query || visible !== 0 || rows.length === 0); }
 function syncPlaylistItemSearch(scope = document) { const editor = scope.querySelector?.('[data-playlist-editor]'); const input = editor?.querySelector('[data-playlist-item-search]'); if (!editor || !input) return; if (input.value !== state.playlistItemSearch) input.value = state.playlistItemSearch; applyPlaylistItemSearch(editor); }
 function applyGoogleDriveSearch(scope = document) { const root = scope.querySelector?.('[data-google-drive-view], [data-google-drive-context-body]') || scope; const input = root.querySelector?.('[data-google-drive-search]'); const list = root.querySelector?.('.google-drive-source-list'); if (!input || !list) return; const query = normalizeSearch(input.value); const rows = [...list.querySelectorAll('[data-google-drive-source]')]; let visible = 0; rows.forEach((row) => { const text = normalizeSearch(row.dataset.googleDriveSearchText || row.querySelector('.google-drive-source-summary-main strong')?.textContent || ''); const matches = !query || text.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const count = root.querySelector('[data-google-drive-source-count]'); if (count) count.textContent = query ? `${visible} de ${rows.length} pastas` : `${rows.length} pasta${rows.length === 1 ? '' : 's'}`; const empty = root.querySelector('[data-google-drive-search-empty]'); if (empty) empty.classList.toggle('hidden', !query || visible !== 0 || rows.length === 0); }
@@ -1147,13 +1173,13 @@ function playlistBase(orgId = playlistTargetOrg()) { return state.user.role === 
 function playlistContentTabs(active) { return `<div class="content-section-tabs" role="tablist"><button class="btn ${active === 'files' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-files">${icon('folder')}Arquivos</button><button class="btn ${active === 'playlists' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-list">${icon('play')}Playlists</button></div>`; }
 function flightBoardCard(title, description, emptyTitle, modifier = '') { return `<article class="flight-board-card ${modifier}"><div class="flight-board-card-header">${icon('flights')}<div><h3>${title}</h3><p>${description}</p></div></div><div class="empty"><strong>${emptyTitle}</strong>Selecione um aeroporto para acompanhar os voos.</div></article>`; }
 function loadProgrammingPlaceholder(section) { const content = { news: { title: 'Notícias', description: 'Configure as notícias que serão exibidas nos terminais.', message: 'A área de notícias está pronta para receber sua configuração.' }, weather: { title: 'Previsão do tempo', description: 'Configure a previsão do tempo que será exibida nos terminais.', message: 'A área de previsão do tempo está pronta para receber sua configuração.' }, youtube: { title: 'YouTube', description: 'Configure conteúdos do YouTube para os terminais.', message: 'A área do YouTube está pronta para receber sua configuração.' }, drive: { title: 'Google Drive', description: 'Configure arquivos do Google Drive para os terminais.', message: 'A área do Google Drive está pronta para receber sua configuração.' }, music: { title: 'Música', description: 'Configure conteúdos musicais para os terminais.', message: 'A área de música está pronta para receber sua configuração.' }, tiktok: { title: 'TikTok', description: 'Configure conteúdos do TikTok para os terminais.', message: 'A área do TikTok está pronta para receber sua configuração.' }, flights: { title: 'Voos', description: 'Configure as chegadas e partidas aéreas dos terminais.' }, championships: { title: 'Campeonatos', description: 'Configure os campeonatos que serão exibidos nos terminais.', message: 'A área de campeonatos está pronta para receber sua configuração.' }, clock: { title: 'Hora certa', description: 'Configure a hora certa que será exibida nos terminais.', message: 'A área de hora certa está pronta para receber sua configuração.' } }[section]; if (!content) return loadPlaylists(); if (section === 'flights') return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel flight-module-panel"><div class="panel-header"><div><h3>Movimentação aérea</h3><small>Chegadas e partidas aéreas</small></div></div><div class="flight-module-grid">${flightBoardCard('Chegadas', 'Voos previstos para pousar', 'Nenhuma chegada configurada', 'flight-board-card-arrivals')}${flightBoardCard('Partidas', 'Voos previstos para decolar', 'Nenhuma partida configurada', 'flight-board-card-departures')}</div></section>`; return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel"><div class="empty"><strong>${content.title}</strong>${content.message}</div></section>`; }
-async function loadPlaylists() { const data = await request(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists'); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e programação dos terminais</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label></div><section class="panel playlist-list-panel"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
+async function loadPlaylists() { const data = await requestCached(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists'); preloadPlaylistPreviewImages(data.playlists || []); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e programação dos terminais</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label></div><section class="panel playlist-list-panel"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
 const programmingAssociationLabels = { files: ['arquivos', 'arquivos da biblioteca'], news: ['notícias', 'notícias criadas'], weather: ['previsão do tempo', 'configuração de previsão do tempo'], youtube: ['conteúdo do YouTube', 'conteúdos do YouTube'], instagram: ['conteúdo do Instagram', 'Fotos, Reels e Stories'], drive: ['arquivos do Google Drive', 'arquivos do Google Drive'], music: ['músicas', 'conteúdos musicais'], tiktok: ['conteúdo do TikTok', 'conteúdos do TikTok'], flights: ['voos', 'informações de voos'], championships: ['campeonatos', 'campeonatos configurados'], clock: ['hora certa', 'configuração de hora certa'] };
 async function loadProgrammingAssociation(source) {
   return loadPlaylists();
 }
 async function openProgrammingContentSource(source) {
-  const data = await request(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists');
+  const data = await requestCached(state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists');
   const playlists = data.playlists || [];
   const selected = playlists.find((playlist) => playlist.id === state.lastPlaylistId) || playlists[0];
   if (!selected) { toast('Crie uma playlist antes de adicionar conteúdo.', true); return; }
@@ -1178,7 +1204,7 @@ async function openProgrammingContentSource(source) {
 }
 async function libraryOrganizationContext() {
   if (state.user.role !== 'SUPER_ADMIN') return { orgId: state.user.organizationId, customers: [] };
-  const customers = (await request('/api/admin/customers')).customers || [];
+  const customers = (await requestCached('/api/admin/customers')).customers || [];
   const selected = state.playlistOrganizationId === 'all' || customers.some((customer) => `customer-${customer.id}` === state.playlistOrganizationId) ? state.playlistOrganizationId || 'all' : 'all';
   state.playlistOrganizationId = selected;
   return { orgId: selected, customers };
@@ -1210,10 +1236,11 @@ function mediaFolderEntry(folder, orgId, allOrganizations = false) {
   const controls = !root && active ? `<span class="media-folder-actions"><button class="icon-btn folder-action-button" data-action="media-folder-edit" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(folder.name)}" title="Editar pasta" aria-label="Editar pasta">${icon('edit')}</button><button class="icon-btn folder-action-button folder-delete-button" data-action="media-folder-delete" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(folder.name)}" data-folder-count="${Number(folder.asset_count || 0)}" title="Excluir pasta" aria-label="Excluir pasta">${icon('trash')}</button></span>` : '';
   return `<div class="media-folder-entry folder-chip-drop ${active ? 'active' : ''}" data-media-folder-drop data-folder-id="${escapeHtml(folder.id || '')}" data-folder-org-id="${escapeHtml(folderOrgId)}" title="${root ? 'Arquivos sem pasta' : 'Abrir pasta'}"><button class="folder-chip-main" data-action="media-folder-select" data-folder-id="${escapeHtml(folder.id || '')}">${icon(active && !root ? 'folderOpen' : 'folder')}<span>${escapeHtml(label)}</span>${count}${owner}</button>${controls}</div>`;
 }
-function mediaLibraryCard(asset, base, showOrganization = false) {
+function mediaLibraryCard(asset, base, showOrganization = false, assetIndex = 0) {
   const url = asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file`;
+  const thumbnailUrl = asset.thumbnail_url || url;
   const organizationId = asset.organization_id || '';
-  return `<article class="media-library-card" draggable="true" data-media-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(organizationId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}" title="Arraste para uma pasta ou playlist"><div class="media-library-card-preview">${mediaPreviewButton(url, asset.media_type, asset.original_filename)}</div><div class="media-library-card-body"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong>${showOrganization && asset.organization_name ? `<small class="media-file-meta"><span class="media-meta-label">Empresa</span> ${escapeHtml(asset.organization_name)}</small>` : ''}<small class="media-file-meta"><span class="media-meta-label">${escapeHtml(mediaFileFormat(asset))}</span> · ${escapeHtml(mediaFileSize(asset))}</small><small class="media-file-meta"><span class="media-meta-label">Resolução</span> ${escapeHtml(mediaFileResolution(asset))}</small><div class="media-library-card-actions"><button class="btn btn-primary icon-btn media-add-button" data-action="media-add-to-playlist" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Adicionar à playlist" aria-label="Adicionar à playlist">${icon('plus')}</button><button class="btn btn-danger icon-btn media-delete-button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo" aria-label="Excluir arquivo">${icon('trash')}</button></div></div></article>`;
+  return `<article class="media-library-card" draggable="true" data-media-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(organizationId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}" title="Arraste para uma pasta ou playlist"><div class="media-library-card-preview">${mediaPreviewButton(url, asset.media_type, asset.original_filename, thumbnailUrl, { eager: assetIndex < 8 })}</div><div class="media-library-card-body"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong>${showOrganization && asset.organization_name ? `<small class="media-file-meta"><span class="media-meta-label">Empresa</span> ${escapeHtml(asset.organization_name)}</small>` : ''}<small class="media-file-meta"><span class="media-meta-label">${escapeHtml(mediaFileFormat(asset))}</span> · ${escapeHtml(mediaFileSize(asset))}</small><small class="media-file-meta"><span class="media-meta-label">Resolução</span> ${escapeHtml(mediaFileResolution(asset))}</small><div class="media-library-card-actions"><button class="btn btn-primary icon-btn media-add-button" data-action="media-add-to-playlist" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Adicionar à playlist" aria-label="Adicionar à playlist">${icon('plus')}</button><button class="btn btn-danger icon-btn media-delete-button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo" aria-label="Excluir arquivo">${icon('trash')}</button></div></div></article>`;
 }
 function mediaDeleteConfirmation(name, references) {
   const lang = currentLanguage();
@@ -1245,12 +1272,13 @@ async function loadMediaLibrary() {
   const { orgId, customers } = await libraryOrganizationContext();
   if (!orgId) return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca de imagens e vídeos</p></div>${playlistContentTabs('files')}</div><section class="panel"><div class="empty">Nenhuma organização disponível.</div></section>`;
   const allOrganizations = orgId === 'all'; const base = allOrganizations ? '/api/admin' : playlistBase(orgId); const folderQuery = state.mediaFolderId ? `?folderId=${encodeURIComponent(state.mediaFolderId)}` : '';
-  const [folderData, mediaData] = await Promise.all([request(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), request(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
-  const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || []);
+  const [folderData, mediaData] = await Promise.all([requestCached(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), requestCached(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
+  const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || []).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
+  preloadMediaLibraryThumbnails(assets);
   const organizationPicker = state.user.role === 'SUPER_ADMIN' ? `<select class="media-library-organization" data-media-organization aria-label="Organização"><option value="all" ${allOrganizations ? 'selected' : ''}>Todas as empresas</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${`customer-${customer.id}` === orgId ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : '';
   const folderChips = folders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
   const viewModeButtons = [['large', 'Ícones grandes'], ['small', 'Ícones pequenos'], ['list', 'Lista']].map(([mode, label]) => `<button class="media-view-mode ${state.mediaViewMode === mode ? 'active' : ''}" data-action="media-view-mode" data-mode="${mode}">${label}</button>`).join('');
-  return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca central de imagens e vídeos</p></div></div><section class="panel media-library-panel" data-media-library-dropzone><div class="panel-header"><div><h3>Biblioteca de arquivos</h3><small>${assets.length} arquivos</small></div><div class="media-library-panel-tools">${organizationPicker}<button class="btn btn-secondary icon-btn media-new-folder-button" data-action="media-create-folder" title="Nova pasta" aria-label="Nova pasta">${icon('folder')}</button></div></div><div class="media-folder-bar">${folderChips}</div><div class="media-library-toolbar"><span class="muted-copy">Arraste arquivos para esta biblioteca ou para uma pasta</span><div class="media-view-modes" role="group" aria-label="Modo de visualização">${viewModeButtons}</div></div>${assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset) => mediaLibraryCard(asset, base, allOrganizations)).join('')}</div>` : '<div class="empty">Arraste arquivos do computador para esta área.</div>'}</section>`;
+  return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca central de imagens e vídeos</p></div></div><section class="panel media-library-panel" data-media-library-dropzone><div class="panel-header"><div><h3>Biblioteca de arquivos</h3><small>${assets.length} arquivos</small></div><div class="media-library-panel-tools">${organizationPicker}<button class="btn btn-secondary icon-btn media-new-folder-button" data-action="media-create-folder" title="Nova pasta" aria-label="Nova pasta">${icon('folder')}</button><button class="btn btn-danger media-clear-files-button" data-action="media-clear-files" data-org-id="${escapeHtml(orgId)}" title="Esvaziar arquivos" aria-label="Esvaziar arquivos">${icon('trash')}<span>Esvaziar arquivos</span></button></div></div><div class="media-folder-bar">${folderChips}</div><div class="media-library-toolbar"><span class="muted-copy">Arraste arquivos para esta biblioteca ou para uma pasta</span><div class="media-view-modes" role="group" aria-label="Modo de visualização">${viewModeButtons}</div></div>${assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset, assetIndex) => mediaLibraryCard(asset, base, allOrganizations, assetIndex)).join('')}</div>` : '<div class="empty">Arraste arquivos do computador para esta área.</div>'}</section>`;
 }
 const driveImagePreloadCache = new Map();
 function preloadDriveImage(url, priority = 'low') {
@@ -1277,6 +1305,33 @@ function preloadTecRedesDriveThumbnails(sources) {
     void preloadDriveImage(file.thumbnail_url || file.url, index++ < (sources || []).length ? 'high' : 'low');
   }));
 }
+function preloadPlaylistLibraryThumbnails(assets) {
+  let imageIndex = 0;
+  (assets || []).forEach((asset) => {
+    if (asset.media_type !== 'IMAGE') return;
+    const url = asset.thumbnail_url || asset.url;
+    if (!url) return;
+    if (imageIndex++ < 8) void preloadDriveImage(url, 'high');
+  });
+}
+function preloadMediaLibraryThumbnails(assets) {
+  let imageIndex = 0;
+  (assets || []).forEach((asset) => {
+    if (asset.media_type !== 'IMAGE') return;
+    const url = asset.thumbnail_url || asset.url;
+    if (!url) return;
+    if (imageIndex++ < 8) void preloadDriveImage(url, 'high');
+  });
+}
+function preloadPlaylistPreviewImages(playlists) {
+  (playlists || []).forEach((playlist) => {
+    (playlist.preview_items || []).forEach((item) => {
+      if (item.media_type !== 'IMAGE') return;
+      const url = playlistAssetPreviewUrl(playlist, item);
+      if (url) void preloadDriveImage(url, 'low');
+    });
+  });
+}
 function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = {}) {
   url = tabUrl(url);
   thumbnailUrl = tabUrl(thumbnailUrl);
@@ -1284,7 +1339,7 @@ function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = 
   const preview = image
     ? `<img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(name)}" loading="${options.eager ? 'eager' : 'lazy'}"${options.eager ? ' fetchpriority="high"' : ''} decoding="async" data-media-thumbnail-image>`
     : `<video class="media-thumb-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video><span class="media-thumb-play">${icon('play')}</span>`;
-  return `<button class="media-preview-trigger${options.drive ? ' drive-preview-trigger' : ''}" type="button" title="${image ? 'Ampliar imagem' : 'Pré-visualizar vídeo'}" data-action="playlist-preview-asset" data-media-url="${escapeHtml(url)}" data-media-type="${escapeHtml(mediaType)}" data-media-name="${escapeHtml(name)}"${options.drive ? ' data-drive-preview-target' : ''}><span class="media-thumb${image ? '' : ' media-thumb-video-wrap'}">${preview}</span></button>`;
+  return `<button class="media-preview-trigger${options.drive ? ' drive-preview-trigger' : ''}" type="button" title="${image ? 'Ampliar imagem' : 'Pré-visualizar vídeo'}" data-action="playlist-preview-asset" data-media-url="${escapeHtml(url)}" data-media-thumbnail="${image ? escapeHtml(thumbnailUrl) : ''}" data-media-type="${escapeHtml(mediaType)}" data-media-name="${escapeHtml(name)}"${options.drive ? ' data-drive-preview-target' : ''}><span class="media-thumb${image ? '' : ' media-thumb-video-wrap'}">${preview}</span></button>`;
 }
 function bindImageThumbnails(scope = document) {
   scope.querySelectorAll('[data-media-thumbnail-image]').forEach((image) => {
@@ -1311,9 +1366,56 @@ function bindVideoThumbnails(scope = document) {
   scope.querySelectorAll('[data-video-thumbnail]').forEach((video) => {
     if (video.dataset.thumbnailState) return;
     video.dataset.thumbnailState = 'loading';
-    video.preload = 'auto';
+    video.preload = 'none';
+    const isNearlyBlackFrame = (canvas) => {
+      try {
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return false;
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let totalLuminance = 0, visiblePixels = 0, sampledPixels = 0;
+        const step = Math.max(4, Math.floor(Math.max(canvas.width, canvas.height) / 120));
+        for (let y = 0; y < canvas.height; y += step) {
+          for (let x = 0; x < canvas.width; x += step) {
+            const offset = (y * canvas.width + x) * 4;
+            const luminance = pixels[offset] * .2126 + pixels[offset + 1] * .7152 + pixels[offset + 2] * .0722;
+            sampledPixels += 1;
+            totalLuminance += luminance;
+            if (luminance > 30) visiblePixels += 1;
+          }
+        }
+        if (!sampledPixels) return false;
+        return totalLuminance / sampledPixels < 24 && visiblePixels / sampledPixels < .12;
+      } catch (_) { return false; }
+    };
+    const fallbackTime = () => {
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= .2) return 1;
+      return Math.min(Math.max(duration * .15, .5), 2, Math.max(.1, duration - .05));
+    };
+    const seekTo = (time, onSeeked) => {
+      if (video.dataset.thumbnailState !== 'loading') return;
+      let settled = false;
+      const captureOnce = () => {
+        if (settled) return;
+        settled = true;
+        onSeeked();
+      };
+      video.addEventListener('seeked', captureOnce, { once: true });
+      try {
+        video.currentTime = Math.max(0, Number(time) || 0);
+        window.requestAnimationFrame(() => {
+          if (video.readyState >= 2 && Math.abs(video.currentTime - Number(time || 0)) < .05) captureOnce();
+        });
+      } catch (_) { captureOnce(); }
+    };
     const capture = () => {
-      if (!video.videoWidth || !video.videoHeight || video.dataset.thumbnailState === 'ready') return;
+      if (video.dataset.thumbnailState !== 'loading' || !document.body.contains(video)) return;
+      if (!video.videoWidth || !video.videoHeight) {
+        const attempts = Number(video.dataset.thumbnailCaptureAttempts || 0) + 1;
+        video.dataset.thumbnailCaptureAttempts = String(attempts);
+        if (attempts < 25) window.setTimeout(capture, 80);
+        return;
+      }
       try {
         const maxWidth = 320;
         const scale = Math.min(1, maxWidth / video.videoWidth);
@@ -1321,6 +1423,11 @@ function bindVideoThumbnails(scope = document) {
         canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
         canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
         canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (!video.dataset.thumbnailFallbackAttempted && isNearlyBlackFrame(canvas)) {
+          video.dataset.thumbnailFallbackAttempted = '1';
+          seekTo(fallbackTime(), capture);
+          return;
+        }
         const image = document.createElement('img');
         image.className = 'media-thumb-video-image';
         image.alt = video.getAttribute('aria-label') || 'Miniatura do vídeo';
@@ -1331,15 +1438,18 @@ function bindVideoThumbnails(scope = document) {
     };
     const seekToFirstFrame = () => {
       if (video.dataset.thumbnailState !== 'loading') return;
-      try {
-        video.currentTime = 0;
-        video.addEventListener('seeked', capture, { once: true });
-        window.requestAnimationFrame(() => { if (video.currentTime === 0) capture(); });
-      } catch (_) { capture(); }
+      try { video.currentTime = 0; } catch (_) {}
+      seekTo(0, capture);
     };
     if (video.readyState >= 2) seekToFirstFrame();
     else video.addEventListener('loadeddata', seekToFirstFrame, { once: true });
     video.addEventListener('error', () => { video.dataset.thumbnailState = 'fallback'; }, { once: true });
+    const loadThumbnail = () => {
+      if (video.dataset.thumbnailState !== 'loading' || !document.body.contains(video)) return;
+      video.preload = 'metadata';
+      video.load();
+    };
+    window.setTimeout(loadThumbnail, 0);
   });
   bindImageThumbnails(scope);
 }
@@ -1370,35 +1480,38 @@ playlistDrivePlaylistEntries = function playlistDrivePlaylistEntriesPreservingBl
   const sourceMap = new Map(sources.map((source) => [String(source.source_id), source]));
   const instanceMap = new Map(instances.map((instance) => [String(instance.id), instance]));
   const entries = [];
-  let currentFolder = null;
+  const folders = new Map();
   const seenInstances = new Set();
   items.forEach((item, index) => {
     const sourceId = item.source_type === 'GOOGLE_DRIVE' && item.remote_source_id ? String(item.remote_source_id) : '';
     if (!sourceId || !sourceMap.has(sourceId)) {
-      entries.push({ kind: 'media', item, order: Number(item.sort_order ?? index) });
-      currentFolder = null;
+      entries.push({ kind: 'media', item, order: Number(item.sort_order ?? index), firstIndex: index });
       return;
     }
     const instanceId = item.drive_folder_instance_id ? String(item.drive_folder_instance_id) : '';
-    const blockKey = instanceId || `legacy:${sourceId}`;
-    if (!currentFolder || currentFolder.blockKey !== blockKey) {
-      const source = instanceMap.get(instanceId) || sourceMap.get(sourceId);
-      currentFolder = { kind: 'folder', blockKey, instanceId, sourceId, source, files: [], order: Number(item.sort_order ?? index) };
-      entries.push(currentFolder);
+    const blockKey = instanceId ? `instance:${instanceId}` : `legacy:${sourceId}`;
+    let folder = folders.get(blockKey);
+    if (!folder) {
+      folder = { kind: 'folder', blockKey, instanceId, sourceId, source: instanceMap.get(instanceId) || sourceMap.get(sourceId), files: [], order: Number(item.sort_order ?? index), firstIndex: index };
+      folders.set(blockKey, folder);
+      entries.push(folder);
     }
+    folder.order = Math.min(folder.order, Number(item.sort_order ?? index));
     if (instanceId) seenInstances.add(instanceId);
-    currentFolder.files.push(item);
+    folder.files.push(item);
   });
   instances.forEach((instance) => {
     const instanceId = String(instance.id);
-    if (!seenInstances.has(instanceId)) entries.push({ kind: 'folder', blockKey: instanceId, instanceId, sourceId: String(instance.source_id), source: instance, files: [], order: Number(instance.sort_order ?? Number.MAX_SAFE_INTEGER) });
+    if (!seenInstances.has(instanceId)) {
+      entries.push({ kind: 'folder', blockKey: `instance:${instanceId}`, instanceId, sourceId: String(instance.source_id), source: instance, files: [], order: Number(instance.sort_order ?? Number.MAX_SAFE_INTEGER), firstIndex: items.length + instances.indexOf(instance) });
+    }
   });
   const seenSources = new Set(entries.filter((entry) => entry.kind === 'folder').map((entry) => entry.sourceId));
   sources.forEach((source) => {
     const sourceId = String(source.source_id);
-    if (!seenSources.has(sourceId) && !instances.some((instance) => String(instance.source_id) === sourceId)) entries.push({ kind: 'folder', blockKey: `legacy:${sourceId}`, instanceId: '', sourceId, source, files: [], order: Number.MAX_SAFE_INTEGER });
+    if (!seenSources.has(sourceId) && !instances.some((instance) => String(instance.source_id) === sourceId)) entries.push({ kind: 'folder', blockKey: `legacy:${sourceId}`, instanceId: '', sourceId, source, files: [], order: Number.MAX_SAFE_INTEGER, firstIndex: items.length + sources.indexOf(source) });
   });
-  return entries.sort((a, b) => a.order - b.order);
+  return entries.sort((a, b) => a.order - b.order || a.firstIndex - b.firstIndex);
 };
 function playlistHiddenDriveItemMarkup(item, sourceId = '', instanceId = '') {
   const duration = item.duration_seconds === null || item.duration_seconds === undefined ? (item.media_type === 'IMAGE' ? 10 : -1) : Number(item.duration_seconds);
@@ -1426,12 +1539,42 @@ function playlistEditorMarkup(playlist, assets, orgId) {
   const moduleRows = moduleResources.map((resource, index) => `<div class="playlist-module-item" data-playlist-module-resource data-playlist-search="${escapeHtml(normalizeSearch([resource.name, techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type), 'Conteúdo associado'].join(' ')))}" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}"><span class="drag-handle" aria-hidden="true">⋮⋮</span><span class="playlist-order">${entries.length + index + 1}</span><span class="playlist-module-item-icon">${icon(techPlayModuleUi(resource.module_key)?.icon || 'folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(resource.name)}</strong><small class="playlist-item-meta">${escapeHtml(techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type))} · Conteúdo associado</small></span><span class="playlist-duration"><span>${escapeHtml(String(Number(resource.duration_seconds || 10)))} s</span></span><div class="playlist-item-actions"><button class="btn btn-danger icon-btn" type="button" title="Remover conteúdo da playlist" aria-label="Remover conteúdo da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('trash')}</button></div></div>`).join('');
   const entryRows = entries.map((entry, index) => entry.kind === 'folder' ? `${playlistFolderMarkup(entry, index, entries.length)}${entry.files.map((item) => playlistHiddenDriveItemMarkup(item, entry.source?.source_id || entry.sourceId || '', entry.instanceId || '')).join('')}` : playlistItemMarkup(entry.item, index, entries.length)).join('');
   const hiddenDriveItems = '';
-  return `<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button><h2>${escapeHtml(playlist.name)}</h2><p>Editor visual · ${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</p></div><button class="btn btn-primary" data-action="playlist-save" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}">Salvar playlist</button></div><section class="panel playlist-editor" data-playlist-editor data-playlist-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}" data-playlist-description="${escapeHtml(playlist.description || '')}" data-playlist-mode="${playbackMode}"><div class="playlist-layout"><aside class="playlist-library-column"><div class="playlist-section-heading"><div><h3>Biblioteca</h3><small>Arquivos disponíveis para esta organização</small></div></div><div class="media-library">${assets.length ? assets.map((asset) => `<div class="media-library-row" draggable="true" data-playlist-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-url="${escapeHtml(asset.url)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}">${mediaPreviewButton(asset.url, asset.media_type, asset.original_filename)}<span><strong>${escapeHtml(asset.original_filename)}</strong><small>${escapeHtml([asset.media_type, mediaFileFormat(asset), mediaFileSize(asset), mediaFileResolution(asset)].join(' | '))}</small></span></div>`).join('') : '<div class="empty">Nenhuma mídia enviada ainda.</div>'}</div></aside><div class="playlist-canvas-column" data-playlist-dropzone><div class="playlist-name-search-row"><div class="field playlist-name-field"><label for="playlist-name">Nome da playlist</label><input id="playlist-name" data-playlist-field="name" value="${escapeHtml(playlist.name)}"></div><label class="playlist-item-search-field"><span>Pesquisar item da playlist</span><input type="search" data-playlist-item-search value="${escapeHtml(state.playlistItemSearch)}" placeholder="Nome do arquivo ou pasta" aria-label="Pesquisar item da playlist"></label></div><div class="playlist-section-heading playlist-items-heading"><div><h3>Itens da playlist</h3><small data-playlist-item-count>${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</small></div><button class="btn btn-ghost playlist-mode-toggle" type="button" data-action="playlist-toggle-mode" data-mode="${playbackMode}" aria-pressed="${playbackMode === 'RANDOM'}" title="Modo de reprodução: ${playbackLabel}">${icon(playbackMode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${playbackLabel}</span></button></div><div class="playlist-items playlist-dropzone" data-playlist-items data-playlist-dropzone aria-label="Itens da playlist">${entryRows}${hiddenDriveItems}${moduleRows}${totalEntries ? '' : '<div class="playlist-items-empty" aria-hidden="true"></div>'}</div><div class="empty playlist-item-search-empty hidden" data-playlist-item-search-empty>Nenhum item encontrado para essa busca.</div></div></div></section>`;
+  return `<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button><h2>${escapeHtml(playlist.name)}</h2><p>Editor visual · ${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</p></div><button class="btn btn-primary" data-action="playlist-save" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}">Salvar playlist</button></div><section class="panel playlist-editor" data-playlist-editor data-playlist-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}" data-playlist-description="${escapeHtml(playlist.description || '')}" data-playlist-mode="${playbackMode}"><div class="playlist-layout"><aside class="playlist-library-column"><div class="playlist-section-heading"><div><h3>Biblioteca</h3><small>Arquivos disponíveis para esta organização</small></div></div><div class="media-library" data-playlist-library-scroll>${assets.length ? assets.map((asset, assetIndex) => `<div class="media-library-row" draggable="true" data-playlist-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-url="${escapeHtml(asset.url)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}">${mediaPreviewButton(asset.url, asset.media_type, asset.original_filename, asset.thumbnail_url || asset.url, { eager: assetIndex < 8 })}<span class="media-library-row-copy"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong><small>${escapeHtml([asset.media_type, mediaFileFormat(asset), mediaFileSize(asset), mediaFileResolution(asset)].join(' | '))}</small></span><div class="media-library-row-actions"><button class="btn btn-danger icon-btn media-library-row-delete" type="button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo da biblioteca" aria-label="Excluir arquivo da biblioteca">${icon('trash')}</button></div></div>`).join('') : '<div class="empty">Nenhuma mídia enviada ainda.</div>'}</div></aside><div class="playlist-canvas-column" data-playlist-dropzone><div class="playlist-name-search-row"><div class="field playlist-name-field"><label for="playlist-name">Nome da playlist</label><input id="playlist-name" data-playlist-field="name" value="${escapeHtml(playlist.name)}"></div><label class="playlist-item-search-field"><span>Pesquisar item da playlist</span><input type="search" data-playlist-item-search value="${escapeHtml(state.playlistItemSearch)}" placeholder="Nome do arquivo ou pasta" aria-label="Pesquisar item da playlist"></label></div><div class="playlist-section-heading playlist-items-heading"><div><h3>Itens da playlist</h3><small data-playlist-item-count>${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</small></div><button class="btn btn-ghost playlist-mode-toggle" type="button" data-action="playlist-toggle-mode" data-mode="${playbackMode}" aria-pressed="${playbackMode === 'RANDOM'}" title="Modo de reprodução: ${playbackLabel}">${icon(playbackMode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${playbackLabel}</span></button></div><div class="playlist-items playlist-dropzone" data-playlist-items data-playlist-dropzone aria-label="Itens da playlist">${entryRows}${hiddenDriveItems}${moduleRows}${totalEntries ? '' : '<div class="playlist-items-empty" aria-hidden="true"></div>'}</div><div class="empty playlist-item-search-empty hidden" data-playlist-item-search-empty>Nenhum item encontrado para essa busca.</div></div></div></section>`;
 }
 function playlistItemMarkup(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-item" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-item" data-direction="down" ${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; }
 function insertPlaylistAssetsAt(assets, targetItem = null, insertBefore = false) { const editor = document.querySelector('[data-playlist-items]'); if (!editor || !assets?.length) return 0; editor.querySelector('.playlist-items-empty')?.remove(); const fragment = document.createDocumentFragment(); assets.forEach((asset) => { const normalized = { ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(document.querySelector('[data-playlist-editor]')?.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }; if (!normalized.media_asset_id || !normalized.media_type) return; const row = document.createElement('div'); row.innerHTML = playlistItemMarkup(normalized, 0).trim(); if (row.firstElementChild) fragment.appendChild(row.firstElementChild); }); const count = fragment.childNodes.length; if (!count) return 0; if (targetItem?.parentElement === editor) { if (insertBefore) editor.insertBefore(fragment, targetItem); else editor.insertBefore(fragment, targetItem.nextSibling); } else { const firstItem = editor.querySelector('[data-playlist-item]'); if (firstItem) editor.insertBefore(fragment, firstItem); else editor.appendChild(fragment); } renumberPlaylistItems(); return count; }
 function appendPlaylistAsset(asset) { const editor = document.querySelector('[data-playlist-items]'); insertPlaylistAssetsAt([asset], editor?.querySelector('[data-playlist-item]') || null, true); }
-function previewPlaylistMedia(url, mediaType, name) { const body = mediaType === 'VIDEO' ? `<div class="media-preview-dialog"><video class="media-preview-video" controls preload="auto" src="${escapeHtml(url)}"></video></div>` : `<div class="media-preview-dialog"><img class="media-preview-image" src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="high" decoding="async"></div>`; infoModal(name, body); }
+function previewPlaylistMedia(url, mediaType, name, thumbnailUrl = '', options = {}) {
+  if (mediaType === 'VIDEO') {
+    infoModal(name, `<div class="media-preview-dialog"><video class="media-preview-video" controls preload="metadata" src="${escapeHtml(url)}"></video></div>`);
+    return;
+  }
+  const previewUrl = thumbnailUrl || url;
+  infoModal(name, `<div class="media-preview-dialog"><img class="media-preview-image" src="${escapeHtml(previewUrl)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="high" decoding="async"></div>`);
+  const modal = document.querySelector('#activeModal .media-preview-image');
+  if (options.zoomable && modal) {
+    const shell = modal.closest('.modal');
+    let zoom = 1;
+    shell?.classList.add('is-zoomable');
+    modal.classList.add('media-preview-zoomable');
+    const applyZoom = () => {
+      modal.style.width = zoom === 1 ? '' : `${zoom * 100}%`;
+      modal.style.maxHeight = zoom === 1 ? '' : 'none';
+      modal.style.cursor = zoom === 1 ? 'zoom-in' : 'grab';
+    };
+    modal.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      zoom = Math.max(1, Math.min(4, zoom + (event.deltaY < 0 ? 0.2 : -0.2)));
+      applyZoom();
+    }, { passive: false });
+    modal.addEventListener('dblclick', () => { zoom = 1; applyZoom(); });
+    applyZoom();
+  }
+  if (!modal || previewUrl === url) return;
+  void preloadDriveImage(url, 'high').then((loaded) => {
+    if (loaded && document.body.contains(modal)) modal.src = url;
+  });
+}
 playlistFolderMarkup = function playlistFolderMarkupWithMode(entry, index, total) {
   const source = entry.source || {};
   const instanceId = entry.instanceId || source.id || '';
@@ -1444,7 +1587,7 @@ playlistFolderMarkup = function playlistFolderMarkupWithMode(entry, index, total
 };
 playlistItemMarkup = function playlistItemMarkupWithEdit(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-item" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-item" data-direction="down" ${index === total - 1 ? 'disabled' : ''}>${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; };
 function playlistItemEditForm(row) { const name = row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Mídia'; const metadata = row.querySelector('.playlist-item-meta')?.textContent?.trim() || 'Arquivo'; const duration = row.querySelector('[data-playlist-duration]')?.value || ''; const remote = row.dataset.mediaSourceType === 'GOOGLE_DRIVE'; return `<div class="media-edit-layout"><div class="media-edit-preview">${row.querySelector('.media-preview-trigger')?.outerHTML || ''}</div><div class="media-edit-summary"><strong>${escapeHtml(metadata.split(' | ')[0] || 'Arquivo')}</strong><span>${escapeHtml(metadata)}</span></div></div><div class="field"><label>Nome do arquivo</label><input name="name" value="${escapeHtml(name)}" maxlength="240" required></div><div class="field"><label>Tempo na playlist (segundos)</label><input name="durationSeconds" type="number" min="${row.dataset.mediaType === 'IMAGE' ? '1' : '-1'}" step="1" value="${escapeHtml(duration)}" required><small class="muted-copy">Use -1 em vídeos para manter a duração natural.</small></div><div class="field"><label>Substituir arquivo</label><input name="replacementFile" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" ${remote ? 'disabled' : ''}>${remote ? '<small class="muted-copy">Este arquivo veio do Google Drive e é atualizado pela sincronização da pasta.</small>' : '<small class="muted-copy">O novo arquivo mantém o mesmo lugar na playlist.</small>'}</div>`; }
-async function requestMultipart(path, form) { const response = await fetch(path, { method: 'PUT', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body; }
+async function requestMultipart(path, form) { clearPreloadedRequestCache(); const response = await fetch(path, { method: 'PUT', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body; }
 function openPlaylistItemEditor(target) { const row = target.closest('[data-playlist-item]'); if (!row) return; const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const assetId = row.dataset.mediaId; openModal('Editar arquivo', playlistItemEditForm(row), 'Salvar alterações', async (form) => { const base = playlistBase(editor.dataset.orgId); const name = String(form.get('name') || '').trim(); await request(`${base}/media/${encodeURIComponent(assetId)}`, { method: 'PATCH', body: JSON.stringify({ name }) }); const replacement = form.get('replacementFile'); if (replacement instanceof File && replacement.size) { const replacementForm = new FormData(); replacementForm.append('file', replacement); await requestMultipart(`${base}/media/${encodeURIComponent(assetId)}/file`, replacementForm); } const duration = form.get('durationSeconds'); const input = row.querySelector('[data-playlist-duration]'); if (input) input.value = duration; await savePlaylistEditor({ refresh: false }); toast('Arquivo atualizado.'); }, 'btn-primary', 'media-edit-modal'); }
 function openPlaylistFolderEditor(target) {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -1475,8 +1618,10 @@ function openPlaylistFolderEditor(target) {
 }
 savePlaylistEditor = async function savePlaylistEditorWithDriveItems(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const allRows = [...editor.querySelectorAll('[data-playlist-item]')]; const entryNodes = [...editor.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')]; const folderPositions = new Map([...editor.querySelectorAll('[data-playlist-folder-item]')].map((row, index) => [row.dataset.sourceId, entryNodes.indexOf(row)])); const sourceOffsets = new Map(); const items = allRows.map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; let sortOrder = entryNodes.indexOf(row); if (row.hasAttribute('data-playlist-hidden-drive-item')) { const folderPosition = folderPositions.get(row.dataset.playlistSourceId); const offset = sourceOffsets.get(row.dataset.playlistSourceId) || 0; sourceOffsets.set(row.dataset.playlistSourceId, offset + 1); sortOrder = (Number.isFinite(folderPosition) ? folderPosition : index) * 1000 + offset; } else sortOrder = (Number.isFinite(sortOrder) ? sortOrder : index) * 1000; return { mediaAssetId: row.dataset.mediaId, sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); };
 renumberPlaylistItems = function renumberPlaylistEntries() { const entries = [...document.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')]; entries.forEach((row, index) => { const order = row.querySelector('.playlist-order'); if (order) order.textContent = String(index + 1); row.querySelector('[data-direction="up"]')?.toggleAttribute('disabled', index === 0); row.querySelector('[data-direction="down"]')?.toggleAttribute('disabled', index === entries.length - 1); }); const folders = document.querySelectorAll('[data-playlist-folder-item]').length; const modules = document.querySelectorAll('[data-playlist-module-resource]').length; const count = document.querySelector('[data-playlist-item-count]'); if (count) count.textContent = `${entries.length + modules} itens`; };
-async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase(orgId); const [detail, media] = await Promise.all([request(`${base}/playlists/${playlistId}`), request(`${base}/media?includeFolders=1`)]); state.playlistId = playlistId; state.playlistOrganizationId = orgId; state.lastPlaylistId = playlistId; state.lastPlaylistOrganizationId = orgId; const contextualSource = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistLibrarySource) ? state.playlistLibrarySource : 'files'; state.playlistLibrarySource = contextualSource; state.playlistSection = contextualSource; const playlist = { ...detail.playlist, items: (detail.playlist.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) }; const assets = (media.assets || []).map((asset) => ({ ...asset, url: `${base}/media/${encodeURIComponent(asset.id)}/file` })); return playlistEditorMarkup(playlist, assets, orgId); }
-async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; document.getElementById('content').innerHTML = await loadPlaylistEditor(state.playlistId, playlistTargetOrg()); syncPlaylistLibrarySearch(document.getElementById('content')); syncPlaylistItemSearch(document.getElementById('content')); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase(orgId); const [detail, media] = await Promise.all([requestCached(`${base}/playlists/${playlistId}`), requestCached(`${base}/media?includeFolders=1`)]); state.playlistId = playlistId; state.playlistOrganizationId = orgId; state.lastPlaylistId = playlistId; state.lastPlaylistOrganizationId = orgId; const contextualSource = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistLibrarySource) ? state.playlistLibrarySource : 'files'; state.playlistLibrarySource = contextualSource; state.playlistSection = contextualSource; const playlist = { ...detail.playlist, items: (detail.playlist.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) }; const assets = (media.assets || []).map((asset) => ({ ...asset, url: `${base}/media/${encodeURIComponent(asset.id)}/file` })); preloadPlaylistLibraryThumbnails(assets); return playlistEditorMarkup(playlist, assets, orgId); }
+const baseLoadPlaylistEditorWithLibrary = loadPlaylistEditor;
+loadPlaylistEditor = async function loadPlaylistEditorWithLibraryMetadata(playlistId, orgId) { const html = await baseLoadPlaylistEditorWithLibrary(playlistId, orgId); const base = playlistBase(orgId); const media = await requestCached(`${base}/media?includeFolders=1`); state.playlistLibraryAssetMeta = new Map((media.assets || []).map((asset) => [asset.id, { createdAt: asset.created_at || asset.updated_at || '' }])); return html; };
+async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = await loadPlaylistEditor(state.playlistId, playlistTargetOrg()); syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
 async function savePlaylistEditor(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const items = [...editor.querySelectorAll('[data-playlist-item]')].map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; return { mediaAssetId: row.dataset.mediaId, sortOrder: index, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); }
 savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = {}) {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -1550,7 +1695,7 @@ playlistFolderMarkup = function playlistFolderMarkupWithCopyAction(entry, index,
   return markup.replace(removeButton, `${copyButton} data-source-id="${escapeHtml(sourceId)}" data-instance-id="${escapeHtml(instanceId)}">${icon('copy')}</button>${removeButton}`);
 };
 async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) { if (!files?.length) return []; const form = new FormData(); [...files].forEach((file) => form.append('files', file)); if (folderId) form.append('folderId', folderId); const base = playlistBase(orgId); const response = await fetch(`${base}/media`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } if (options.refresh !== false) { if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor(); else await renderView(); } return body.assets || []; }
-async function uploadNewsLogo(file) { const form = new FormData(); form.append('file', file); const response = await fetch('/api/org/news/logo', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body.assets || []; }
+async function uploadNewsLogo(file) { const form = new FormData(); form.append('file', file); const response = await fetch(tabUrl('/api/org/news/logo'), { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body.assets || []; }
 async function loadOrganizations() { const data = await request('/api/org/children'); const canManage = state.user?.role === 'SUPER_ADMIN' || state.user?.organizationRole === 'ADMIN' || (state.user?.role === 'TENANT_ADMIN' && !state.user?.organizationRole); return `<div class="view-header"><div><h2>Empresas vinculadas</h2><p>Organizações filhas do seu escopo Tech Player</p></div><button class="btn btn-primary" data-action="new-organization">${icon('plus')}Nova empresa</button></div><section class="panel"><div class="panel-header"><h3>Empresas</h3><small>${data.organizations.length} registros</small></div>${data.organizations.length ? `<div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Licenças</th><th>Em uso</th><th>Usuários</th><th>Ações</th></tr></thead><tbody>${data.organizations.map((o) => `<tr><td><strong>${escapeHtml(o.name)}</strong><br>${badge(o.status)}</td><td>${o.total_licenses || 0}</td><td>${o.used_licenses || 0}</td><td>${o.users || 0}</td><td><div class="actions table-actions organization-actions"><button class="btn btn-secondary icon-btn" title="Abrir empresa" aria-label="Abrir empresa" data-action="organization-detail" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('folderOpen')}</button>${canManage ? `${o.status === 'SUSPENDED' ? `<button class="btn btn-secondary icon-btn" title="Reativar empresa" aria-label="Reativar empresa" data-action="reactivate-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('play')}</button>` : `<button class="btn btn-danger icon-btn" title="Suspender empresa" aria-label="Suspender empresa" data-action="suspend-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('pause')}</button>`}<button class="btn btn-ghost icon-btn" title="Editar empresa" aria-label="Editar empresa" data-action="edit-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir empresa" aria-label="Excluir empresa" data-action="delete-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('trash')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma empresa vinculada.</div>'}</section>`; }
 async function loadOrganizationDetail(orgId, orgName, tab='summary') { const data=await Promise.all([request(`/api/organizations/${orgId}/licenses`),request(`/api/organizations/${orgId}/users`),request(`/api/organizations/${orgId}/entitlements`),request(`/api/organizations/${orgId}/permissions`),request(`/api/organizations/${orgId}/audit`)]); const licenses=data[0].licenses, users=data[1].users, modules=data[2].entitlements, permissions=data[3].permissions, audit=data[4].audit; const moduleCatalog=['Imagem','Vídeo','Instagram','YouTube','Google Drive','TikTok','RSS','Relatórios']; const permissionCatalog=['conteúdo:visualizar','conteúdo:criar','conteúdo:editar','conteúdo:excluir','YouTube:visualizar','Instagram:visualizar','Drive:visualizar','usuários:visualizar','relatórios:visualizar','licenças:visualizar','terminais:visualizar','Players:visualizar']; const moduleRows=moduleCatalog.map(feature=>modules.find(x=>x.feature===feature)||{feature,enabled:false}); const permissionRows=permissionCatalog.map(permission=>permissions.find(x=>x.permission===permission)||{permission,enabled:false}); const labels={summary:'Resumo',licenses:'Licenças',terminals:'Terminais',players:'Players',users:'Usuários',modules:'Módulos',permissions:'Permissões',audit:'Auditoria'}; let body=''; if(tab==='licenses') body=licenseTable(licenses,false); else if(tab==='users') body='<div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.email)+'</td><td>'+escapeHtml(u.role)+'</td><td>'+badge(u.status)+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='modules') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+moduleRows.map(x=>detailRow(x.feature,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='permissions') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+permissionRows.map(x=>detailRow(x.permission,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='audit') body='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Entidade</th><th>Motivo</th></tr></thead><tbody>'+audit.map(a=>'<tr><td>'+date(a.created_at)+'</td><td>'+escapeHtml(a.action)+'</td><td>'+escapeHtml(a.entity_type)+'</td><td>'+escapeHtml(a.reason||'—')+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='terminals'||tab==='players') body='<div class="empty">Nenhum terminal no escopo desta organização.</div>'; else body='<div class="cards">'+statCard('Licenças alocadas',licenses.length,'blue','licenses')+statCard('Disponíveis',licenses.filter(l=>l.status==='AVAILABLE').length,'green','overview')+statCard('Usuários',users.length,'purple','customers')+statCard('Players',0,'amber','terminals')+'</div>'; const nav=Object.keys(labels); return '<div class="view-header organization-detail-header"><div class="detail-title"><h2>'+escapeHtml(orgName)+'</h2><p>Cliente selecionado: '+escapeHtml(orgName)+' · escopo organizacional</p></div><button class="btn btn-ghost back-link organization-back-link" data-action="back-to-clients">← Voltar</button></div><div class="tabs">'+nav.map(x=>'<button class="btn '+(tab===x?'btn-primary':'btn-ghost')+'" data-action="organization-tab" data-id="'+orgId+'" data-name="'+escapeHtml(orgName)+'" data-tab="'+x+'">'+labels[x]+'</button>').join('')+'</div><section class="panel"><div class="panel-header"><h3>'+labels[tab]+'</h3></div>'+body+'</section>'; }
 
@@ -1591,7 +1736,7 @@ async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; 
 
 async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await request('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const actions = [...new Set(data.audit.map((item) => item.action))].sort(); const filters = `<div class="filters audit-filters"><select data-audit-filter="customerId"><option value="">Todos os clientes</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select><select data-audit-filter="actionGroup"><option value="">Todas as ações</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">Ação específica</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></div>`; return `<div class="view-header"><div><h2>Auditoria</h2><p>Registro das ações administrativas</p></div></div><section class="panel"><div class="panel-header"><div><h3>Eventos</h3><small>Filtre por cliente, categoria ou ação específica</small></div><small>${data.audit.length} registros</small></div>${filters}${data.audit.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Cliente</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>${data.audit.map((a) => `<tr><td>${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td>${escapeHtml(a.actor_name || 'Player')}</td><td>${escapeHtml(a.reason || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para este filtro.</div>'}</section>`; }
 
-async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); document.getElementById('content').innerHTML = html; if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(document.getElementById('content')); } if (state.view === 'playlists' && state.playlistId) { syncPlaylistLibrarySearch(document.getElementById('content')); syncPlaylistItemSearch(document.getElementById('content')); } if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
+async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); const contentRoot = document.getElementById('content'); contentRoot.innerHTML = html; bindVideoThumbnails(contentRoot); if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(contentRoot); } if (state.view === 'playlists' && state.playlistId) { syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); } if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
 
 function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') { const root = document.getElementById('modalRoot'); root.innerHTML = `<div class="modal-backdrop" data-close-modal><form class="modal ${escapeHtml(modalClass)}" id="activeModal"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ${submitTone}">${escapeHtml(submitLabel)}</button></div></form></div>`; root.querySelector('.modal-backdrop').addEventListener('click', (event) => { if (event.target.dataset.closeModal !== undefined) root.innerHTML = ''; }); root.querySelector('#activeModal').addEventListener('submit', async (event) => { event.preventDefault(); const button = event.currentTarget.querySelector('button[type=submit]'); button.disabled = true; try { const result = await onSubmit(new FormData(event.currentTarget)); if (result === false) { button.disabled = false; return; } root.innerHTML = ''; await renderView(); } catch (error) { toast(error.message, true); button.disabled = false; } }); }
 function customerForm() { return `<div class="field"><label>Nome do cliente</label><input name="name" required placeholder="Coca-Cola"></div><div class="field"><label>Nome do administrador (opcional)</label><input name="adminName" placeholder="Administrador"></div><div class="field"><label>E-mail do administrador (opcional)</label><input name="adminEmail" type="email" placeholder="admin@cliente.local"></div><div class="field"><label>Senha inicial</label><input name="adminPassword" type="password" minlength="8" placeholder="mínimo 8 caracteres"></div>`; }
@@ -1600,9 +1745,9 @@ function openOrganizationEdit(organizationId, name) { openModal('Editar empresa'
 function openOrganizationUserEdit(organizationId, user) { openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>E-mail</label><input name="email" type="email" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Perfil</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="VIEWER" ${user.role === 'VIEWER' ? 'selected' : ''}>Visualizador</option></select></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { await request(`/api/organizations/${encodeURIComponent(organizationId)}/users/${encodeURIComponent(user.id)}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); }); }
 function customerEditForm(customer, admin) { return `<div class="field"><label>Nome do cliente</label><input name="name" value="${escapeHtml(customer.name)}" required></div><div class="field"><label>Nome do administrador</label><input name="adminName" value="${escapeHtml(admin?.name || '')}" required></div><div class="field"><label>E-mail do administrador</label><input name="adminEmail" type="email" value="${escapeHtml(admin?.email || '')}" required></div><div class="field"><label>Nova senha (opcional)</label><input name="adminPassword" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"><small class="muted-copy">A senha só é alterada se você preencher este campo.</small></div>`; }
 async function openCustomerEdit(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const admin = data.users.find((user) => user.role === 'TENANT_ADMIN') || data.users[0] || null; openModal('Editar cliente', customerEditForm(data.customer, admin), 'Salvar alterações', async (form) => { await request(`/api/admin/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Cliente atualizado.'); }); }
-function licenseForm() { return `<div class="field"><label>Quantidade</label><input name="quantity" type="number" min="1" max="500" value="10" required></div><div class="field"><label>Data inicial (opcional)</label><input name="validFrom" type="datetime-local"></div><div class="field"><label>Validade final (opcional)</label><input name="validUntil" type="datetime-local"></div>`; }
-function infoModal(title, body) { openModal(title, body, 'Fechar', async () => {}, 'btn-secondary', 'media-preview-modal'); }
-async function showCustomerDetail(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const c = data.customer; const s = data.summary || {}; infoModal(c.name, `<div class="detail-list compact-list">${detailRow('Status', badge(c.status))}${detailRow('Licenças contratadas', s.total_licenses || 0)}${detailRow('Em uso', s.used_licenses || 0)}${detailRow('Disponíveis', s.available_licenses || 0)}${detailRow('Suspensas', s.suspended_licenses || 0)}${detailRow('Expiradas', s.expired_licenses || 0)}${detailRow('Dispositivos autorizados', s.authorized_devices || 0)}${detailRow('Terminais ativos', s.active_terminals || 0)}${detailRow('Usuários', data.users.length)}</div>`); }
+function licenseForm(summary = {}) { const total = Number(summary.total_licenses || 0); return `<div class="license-management-form"><div class="license-management-note">O total existente pode ser substituído ou você pode acrescentar licenças sem alterar as que já estão em uso.</div><div class="license-management-grid"><div class="field"><label>Total existente</label><input name="totalLicenses" type="number" min="0" max="100000" value="${escapeHtml(total)}"><small class="muted-copy">Define o total final de licenças.</small></div><div class="field"><label>Adicionar mais</label><input name="additionalLicenses" type="number" min="0" max="500" value="0"><small class="muted-copy">Acrescenta esta quantidade ao total.</small></div></div><div class="license-management-grid"><div class="field"><label>Data inicial (opcional)</label><input name="validFrom" type="datetime-local"></div><div class="field"><label>Validade final (opcional)</label><input name="validUntil" type="datetime-local"></div></div><p class="muted-copy">Preencha apenas “Total existente” para substituir o total ou apenas “Adicionar mais” para somar licenças. Se usar os dois campos, deixe “Adicionar mais” em zero.</p></div>`; }
+function infoModal(title, body, modalClass = 'media-preview-modal') { openModal(title, body, 'Fechar', async () => {}, 'btn-secondary', modalClass); }
+async function showCustomerDetail(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const c = data.customer; const s = data.summary || {}; openModal(`Licenças · ${c.name}`, `${licenseForm(s)}<div class="detail-list compact-list license-management-summary">${detailRow('Status', badge(c.status))}${detailRow('Em uso', s.used_licenses || 0)}${detailRow('Disponíveis', s.available_licenses || 0)}${detailRow('Suspensas', s.suspended_licenses || 0)}${detailRow('Expiradas', s.expired_licenses || 0)}${detailRow('Dispositivos autorizados', s.authorized_devices || 0)}${detailRow('Terminais ativos', s.active_terminals || 0)}${detailRow('Usuários', data.users.length)}</div>`, 'Salvar', async (form) => { const payload = Object.fromEntries(form.entries()); const totalLicenses = String(payload.totalLicenses || '').trim(); const additionalLicenses = Number(payload.additionalLicenses || 0); if (totalLicenses !== '' && additionalLicenses > 0) { toast('Use o total existente ou adicionar mais, não os dois ao mesmo tempo.', true); return false; } if (totalLicenses === '' && additionalLicenses < 1) { toast('Informe um total ou uma quantidade para adicionar.', true); return false; } await request(`/api/admin/customers/${customerId}/licenses`, { method: 'PATCH', body: JSON.stringify({ ...payload, totalLicenses: totalLicenses === '' ? null : Number(totalLicenses), additionalLicenses }) }); toast('Licenças salvas.'); }); }
 async function showLicenseDetail(licenseId) { const path = state.user.role === 'SUPER_ADMIN' ? `/api/admin/licenses/${licenseId}` : `/api/studio/licenses/${licenseId}`; const data = await request(path); const l = data.license; infoModal(l.license_number, `<div class="detail-list compact-list">${detailRow('Status', badge(l.status))}${detailRow('Cliente', escapeHtml(l.customer_name))}${detailRow('Terminal', escapeHtml(l.terminal_name || 'Disponível'))}${detailRow('Validade', l.valid_until ? date(l.valid_until) : 'Sem prazo')}${detailRow('Dispositivo', escapeHtml(l.device_uuid || '—'))}${detailRow('Conexão', badge(l.connection_status || 'NEVER'))}${detailRow('Último heartbeat', date(l.last_seen_at))}</div><h4>Histórico da licença</h4>${data.audit.slice(0, 8).map((a) => `<p class="audit-line">${date(a.created_at)} · <strong>${escapeHtml(a.action)}</strong></p>`).join('') || '<p class="muted-copy">Sem registros.</p>'}`); }
 async function openActivation(code = '') { const data = await request('/api/studio/licenses'); const available = data.licenses.filter((license) => license.status === 'AVAILABLE'); openModal('Ativar Player', `<div class="field"><label>Código do dispositivo</label><input name="activationCode" value="${escapeHtml(code)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><div class="field"><label>Nome do terminal</label><input name="terminalName" required placeholder="Loja Shopping Barra - TV 01"></div><div class="field"><label>Licença disponível</label><select name="licenseId" required>${available.map((l) => `<option value="${l.id}">${escapeHtml(l.license_number)}</option>`).join('')}</select></div>`, 'Confirmar ativação', async (form) => { if (!available.length) throw new Error('Todas as licenças deste cliente já estão em uso.'); await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: form.get('licenseId') }) }); invalidateDashboardMap(); toast('Player ativado com sucesso.'); }); }
 function openReplacement(terminalId) { openModal('Substituir dispositivo', '<p class="muted-copy">Informe o código exibido no novo dispositivo. O terminal e a licença atuais serão mantidos; o dispositivo anterior será revogado.</p><div class="field"><label>Código do novo dispositivo</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div>', 'Substituir', async (form) => { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${terminalId}/replace-device` : `/api/studio/terminals/${terminalId}/replace-device`; await request(endpoint, { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode') }) }); toast('Dispositivo substituído; licença e terminal preservados.'); }); }
@@ -1619,6 +1764,7 @@ document.getElementById('mainNav').addEventListener('click', (event) => { const 
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'image' ? 'image' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('content').addEventListener('input', (event) => { const playlistItemSearch = event.target.closest('[data-playlist-item-search]'); if (playlistItemSearch) { state.playlistItemSearch = playlistItemSearch.value; applyPlaylistItemSearch(); return; } const googleDriveSearch = event.target.closest('[data-google-drive-search]'); if (googleDriveSearch) { state.googleDriveSearch = googleDriveSearch.value; applyGoogleDriveSearch(googleDriveSearch.closest('[data-google-drive-view], [data-google-drive-context-body]') || document); } });
+document.getElementById('content').addEventListener('change', (event) => { const sort = event.target.closest('[data-playlist-library-sort]'); if (!sort) return; state.playlistLibrarySort = ['recent', 'oldest', 'largest', 'smallest'].includes(sort.value) ? sort.value : 'recent'; applyPlaylistLibrarySearch(sort.closest('[data-playlist-editor]') || document); });
 document.getElementById('mainNav').addEventListener('click', (event) => {
   const closeButton = event.target.closest('[data-programming-close]');
   if (!closeButton) return;
@@ -1775,7 +1921,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     else if (action === 'suspend-organization') { const name = target.dataset.name || 'esta empresa'; if (!confirm(`Suspender "${name}"? Os usuários perderão o acesso até a reativação.`)) return; await request(`/api/org/children/${encodeURIComponent(recordId)}/suspend`, { method: 'POST' }); await renderView(); }
     else if (action === 'reactivate-organization') { await request(`/api/org/children/${encodeURIComponent(recordId)}/reactivate`, { method: 'POST' }); await renderView(); }
     else if (action === 'delete-organization') { const name = target.dataset.name || 'esta empresa'; if (!confirm(`Excluir "${name}"? Essa ação só será concluída se não houver dados vinculados.`)) return; await request(`/api/org/children/${encodeURIComponent(recordId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Empresa excluída.'); await renderView(); }
-    else if (action === 'add-licenses') openModal('Adicionar licenças', licenseForm(), 'Adicionar', async (form) => { await request(`/api/admin/customers/${recordId}/licenses`, { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Licenças adicionadas.'); });
+    else if (action === 'add-licenses') await showCustomerDetail(recordId);
     else if (action === 'customer-detail') await showCustomerDetail(recordId); else if (action === 'customer-white-label' && state.user.role === 'SUPER_ADMIN') { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='customers'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab='white-label'; await renderView(); }
     else if (action === 'license-detail') await showLicenseDetail(recordId);
     else if (action === 'replace-device') openReplacement(recordId);
@@ -2003,6 +2149,7 @@ async function showApp() {
   document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN');
   applyLanguage(currentLanguage());
   await renderView();
+  void preloadProgrammingData(state.lastPlaylistId || '');
   appShell.classList.remove('hidden');
 }
 async function bootstrap() { try { const data = await request('/api/auth/me'); if (data.user) { state.user = data.user; await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
@@ -2214,7 +2361,20 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'media-folder-select') { state.mediaFolderId = target.dataset.folderId || ''; await renderView();
     } else if (action === 'media-folder-edit') { openMediaFolderEdit(target);
     } else if (action === 'media-folder-delete') { await deleteMediaFolderFromLibrary(target);
+    } else if (action === 'media-clear-files') {
+      const orgId = target.dataset.orgId || playlistTargetOrg();
+      if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para esvaziar os arquivos.', true); return; }
+      const message = 'Esvaziar todos os arquivos da biblioteca?\n\nArquivos usados por playlists ou notícias serão preservados para não alterar esses conteúdos.';
+      if (!confirm(message)) return;
+      const base = mediaOrganizationBase(orgId);
+      const result = await request(`${base}/media/empty`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+      state.mediaFolderId = '';
+      state.mediaSearch = '';
+      state.mediaTypeFilter = 'ALL';
+      toast(result.protectedCount ? `${result.deletedCount} arquivo${result.deletedCount === 1 ? '' : 's'} excluído${result.deletedCount === 1 ? '' : 's'}; ${result.protectedCount} protegido${result.protectedCount === 1 ? '' : 's'}.` : 'Arquivos da biblioteca excluídos.');
+      await renderView();
     } else if (action === 'media-view-mode') { if (['large', 'small', 'list'].includes(target.dataset.mode)) { state.mediaViewMode = target.dataset.mode; persistMediaViewMode(state.mediaViewMode); await renderView(); }
+    } else if (action === 'playlist-library-type-filter') { state.playlistLibraryTypeFilter = ['ALL', 'IMAGE', 'VIDEO'].includes(target.dataset.playlistLibraryTypeFilter) ? target.dataset.playlistLibraryTypeFilter : 'ALL'; applyPlaylistLibrarySearch(target.closest('[data-playlist-editor]') || document);
     } else if (action === 'media-create-folder') { if (state.user.role === 'SUPER_ADMIN' && playlistTargetOrg() === 'all') { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', '<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" placeholder="Campanhas de verão"></div>', 'Criar pasta', async (form) => { const base = playlistBase(); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name') }) }); toast('Pasta criada.'); });
      } else if (action === 'media-add-to-playlist') { await openMediaAssetPlaylistModal(target);
     } else if (action === 'media-delete') { const orgId = target.dataset.orgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir o arquivo.', true); return; } const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : playlistBase(); const references = Number(target.dataset.playlistReferences || 0); const name = target.dataset.assetName || 'este arquivo'; if (!confirm(mediaDeleteConfirmation(name, references))) return; await request(`${base}/media/${encodeURIComponent(target.dataset.assetId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Arquivo excluído.'); await renderView();
@@ -2229,13 +2389,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
      } else if (action === 'playlist-edit-folder') { openPlaylistFolderEditor(target);
      } else if (action === 'playlist-copy-folder') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor || !target.dataset.instanceId) return; await request(`/api/org/google-drive/playlist-instances/${encodeURIComponent(target.dataset.instanceId)}/copy`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); await refreshPlaylistEditor(); toast('Cópia da pasta criada na playlist.');
      } else if (action === 'playlist-remove-folder') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; if (!confirm('Remover esta pasta da playlist? Os arquivos continuam disponíveis no Google Drive.')) return; if (target.dataset.instanceId) await request(`/api/org/google-drive/playlist-instances/${encodeURIComponent(target.dataset.instanceId)}`, { method: 'DELETE', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); else await request(`/api/org/google-drive/public-sources/${encodeURIComponent(target.dataset.sourceId)}/detach-from-playlist`, { method: 'DELETE', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); toast('Pasta removida da playlist.'); await refreshPlaylistEditor();
-     } else if (action === 'playlist-toggle-mode') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const mode = target.dataset.mode === 'RANDOM' ? 'LOOP' : 'RANDOM'; const label = mode === 'RANDOM' ? 'Aleatório' : 'Loop'; editor.dataset.playlistMode = mode; target.dataset.mode = mode; target.setAttribute('aria-pressed', String(mode === 'RANDOM')); target.title = `Modo de reprodução: ${label}`; target.innerHTML = `${icon(mode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${label}</span>`;
+     } else if (action === 'playlist-toggle-mode') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const mode = target.dataset.mode === 'RANDOM' ? 'LOOP' : 'RANDOM'; const label = mode === 'RANDOM' ? 'Aleatório' : 'Loop'; editor.dataset.playlistMode = mode; target.dataset.mode = mode; target.setAttribute('aria-pressed', String(mode === 'RANDOM')); target.title = `Modo de reprodução: ${label}`; target.innerHTML = `${icon(mode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${label}</span>`; if (mode === 'RANDOM') shufflePlaylistPreview(editor); else restorePlaylistPreview(editor); renumberPlaylistItems();
      } else if (action === 'playlist-move-item') { const item = target.closest('[data-playlist-item]'); const sibling = target.dataset.direction === 'up' ? item?.previousElementSibling : item?.nextElementSibling; if (item && sibling?.matches('[data-playlist-item]')) { item.parentElement.insertBefore(item, target.dataset.direction === 'up' ? sibling : sibling.nextSibling); renumberPlaylistItems(); }
-     } else if (action === 'playlist-move-folder') { const folder = target.closest('[data-playlist-folder-item]'); const entries = [...document.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')]; const index = folder ? entries.indexOf(folder) : -1; const sibling = index >= 0 ? entries[index + (target.dataset.direction === 'up' ? -1 : 1)] : null; if (folder && sibling) { folder.parentElement.insertBefore(folder, target.dataset.direction === 'up' ? sibling : sibling.nextSibling); renumberPlaylistItems(); }
+      } else if (action === 'playlist-move-folder') { const folder = target.closest('[data-playlist-folder-item]'); const entries = [...document.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')]; const index = folder ? entries.indexOf(folder) : -1; const sibling = index >= 0 ? entries[index + (target.dataset.direction === 'up' ? -1 : 1)] : null; if (folder && sibling) { movePlaylistFolderBlock(folder, sibling, target.dataset.direction === 'up'); renumberPlaylistItems(); }
      } else if (action === 'playlist-copy-item') { const item = target.closest('[data-playlist-item]'); if (item) { const copy = item.cloneNode(true); copy.classList.remove('is-dragging'); item.parentElement.insertBefore(copy, item.nextSibling); renumberPlaylistItems(); }
     } else if (action === 'playlist-duplicate') { const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); toast('Playlist duplicada.'); state.playlistId = null; state.view = 'playlists'; state.playlistSection = 'playlists'; await renderView();
     } else if (action === 'playlist-delete') { if (!confirm(translateText('Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.'))) return; const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}`, { method: 'DELETE' }); toast('Playlist excluída.'); state.playlistId = null; await renderView();
-     } else if (action === 'playlist-preview-asset') { if (target.dataset.drivePreviewTarget !== undefined && target.dataset.mediaType === 'IMAGE') void preloadDriveImage(target.dataset.mediaUrl, 'high'); previewPlaylistMedia(target.dataset.mediaUrl, target.dataset.mediaType, target.dataset.mediaName);
+     } else if (action === 'playlist-preview-asset') { if (target.dataset.mediaType === 'IMAGE') void preloadDriveImage(target.dataset.mediaUrl, 'high'); previewPlaylistMedia(target.dataset.mediaUrl, target.dataset.mediaType, target.dataset.mediaName, target.dataset.mediaThumbnail);
+    } else if (action === 'news-preview') { const url = target.dataset.newsPreviewUrl; if (url) previewPlaylistMedia(url, 'IMAGE', target.dataset.newsPreviewName || 'Pré-visualização da notícia', url, { zoomable: true });
     } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
     } else if (action === 'terminal-playlist') {
       let orgId = target.dataset.orgId || state.user.organizationId;
@@ -2330,7 +2491,7 @@ function initLocationPickerMap() {
 
 const locationPickerObserver = new MutationObserver(() => {
   const body = document.querySelector('#activeModal .modal-body');
-  if (!body || body.dataset.locationPickerReady === 'true') return;
+  if (!body || body.dataset.locationPickerSkip === 'true' || body.dataset.locationPickerReady === 'true') return;
   const latitudeInput = body.querySelector('[name="latitude"]');
   const longitudeInput = body.querySelector('[name="longitude"]');
   if (!latitudeInput || !longitudeInput) return;
@@ -2374,14 +2535,77 @@ function readDataTransferJson(dataTransfer, types) {
   }
   return null;
 }
-function clearPlaylistDropIndicator() { document.querySelector('[data-playlist-drop-indicator]')?.remove(); }
+let activePlaylistDropPlacement = null;
+function clearPlaylistDropIndicator() { document.querySelector('[data-playlist-drop-indicator]')?.remove(); activePlaylistDropPlacement = null; }
 function playlistVisibleEntryNodes(list) { return [...(list?.children || [])].filter((node) => node.matches?.('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')); }
+function playlistDropTargetForEvent(event, list) {
+  const direct = event.target.closest?.(playlistFolderEntrySelector());
+  if (direct?.parentElement === list) return direct;
+  return playlistVisibleEntryNodes(list).find((node) => event.clientY < node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2) || null;
+}
 function playlistDropInsertAt(event, list, excludedSourceId = '') {
   const entries = playlistVisibleEntryNodes(list).filter((node) => !excludedSourceId || node.dataset.sourceId !== excludedSourceId);
   const targetIndex = entries.findIndex((node) => event.clientY < node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2);
   return targetIndex === -1 ? entries.length : targetIndex;
 }
-function updatePlaylistDropIndicator(event) { const zone = event.target.closest?.('[data-playlist-dropzone]'); if (!zone) return; const list = zone.querySelector('[data-playlist-items]') || zone; const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); const draggedLibraryAsset = document.querySelector('[data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging'); const transferTypes = [...(event.dataTransfer?.types || [])]; const isExternalMedia = transferTypes.includes('Files') || transferTypes.includes('application/x-tecplay-media') || transferTypes.includes('application/x-tecplay-library-asset') || transferTypes.includes('application/x-tecplay-google-drive') || transferTypes.includes('application/x-tecplay-google-drive-folder'); if (!draggedItem && !draggedLibraryAsset && !isExternalMedia) return; const targetItem = event.target.closest?.('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]'); if (draggedItem && targetItem === draggedItem) { clearPlaylistDropIndicator(); return; } let indicator = document.querySelector('[data-playlist-drop-indicator]'); if (!indicator) { indicator = document.createElement('div'); indicator.dataset.playlistDropIndicator = ''; indicator.className = 'playlist-drop-indicator'; indicator.setAttribute('aria-hidden', 'true'); } const before = targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2; if (targetItem?.parentElement === list) { list.insertBefore(indicator, before ? targetItem : targetItem.nextSibling); } else { list.appendChild(indicator); } }
+function positionPlaylistDropIndicator(list, targetItem, before) {
+  if (!list) return;
+  let indicator = document.querySelector('[data-playlist-drop-indicator]');
+  if (!indicator) {
+    indicator = document.createElement('div');
+    indicator.dataset.playlistDropIndicator = '';
+    indicator.className = 'playlist-drop-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+  }
+  if (indicator.parentElement !== list) list.appendChild(indicator);
+  const targetBlock = playlistEntryBlockNodes(targetItem);
+  const anchor = targetBlock.length ? targetBlock[before ? 0 : targetBlock.length - 1] : null;
+  const listRect = list.getBoundingClientRect();
+  const anchorRect = anchor?.getBoundingClientRect();
+  const top = anchorRect ? (before ? anchorRect.top : anchorRect.bottom) - listRect.top + list.scrollTop : list.scrollHeight;
+  indicator.style.top = `${Math.max(0, Math.round(top))}px`;
+  activePlaylistDropPlacement = { list, target: targetItem || null, before: Boolean(before) };
+}
+function updatePlaylistDropIndicator(event) {
+  const zone = event.target.closest?.('[data-playlist-dropzone]');
+  if (!zone) return;
+  const list = zone.querySelector('[data-playlist-items]') || zone;
+  const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
+  const draggedLibraryAsset = document.querySelector('[data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging');
+  const transferTypes = [...(event.dataTransfer?.types || [])];
+  const isExternalMedia = transferTypes.includes('Files') || transferTypes.includes('application/x-tecplay-media') || transferTypes.includes('application/x-tecplay-library-asset') || transferTypes.includes('application/x-tecplay-google-drive') || transferTypes.includes('application/x-tecplay-google-drive-folder');
+  if (!draggedItem && !draggedLibraryAsset && !isExternalMedia) return;
+  const targetItem = playlistDropTargetForEvent(event, list);
+  if (draggedItem && targetItem === draggedItem) { clearPlaylistDropIndicator(); return; }
+  const before = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
+  positionPlaylistDropIndicator(list, targetItem?.parentElement === list ? targetItem : null, before);
+}
+let playlistDragAutoScrollFrame = 0;
+let playlistDragAutoScrollY = 0;
+function stopPlaylistDragAutoScroll() {
+  if (playlistDragAutoScrollFrame) window.cancelAnimationFrame(playlistDragAutoScrollFrame);
+  playlistDragAutoScrollFrame = 0;
+  playlistDragAutoScrollY = 0;
+}
+function keepPlaylistDragInViewport(event) {
+  const dragging = document.querySelector('[data-playlist-item].is-dragging, [data-playlist-folder-item].is-dragging, [data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging, [data-google-drive-source].is-dragging');
+  if (!dragging) return;
+  const edge = 92;
+  const distanceToTop = edge - event.clientY;
+  const distanceToBottom = event.clientY - (window.innerHeight - edge);
+  playlistDragAutoScrollY = distanceToTop > 0
+    ? -Math.max(2, Math.min(18, Math.round(distanceToTop / 8)))
+    : distanceToBottom > 0
+      ? Math.max(2, Math.min(18, Math.round(distanceToBottom / 8)))
+      : 0;
+  if (!playlistDragAutoScrollY || playlistDragAutoScrollFrame) return;
+  const tick = () => {
+    if (!playlistDragAutoScrollY) { playlistDragAutoScrollFrame = 0; return; }
+    window.scrollBy(0, playlistDragAutoScrollY);
+    playlistDragAutoScrollFrame = window.requestAnimationFrame(tick);
+  };
+  playlistDragAutoScrollFrame = window.requestAnimationFrame(tick);
+}
 function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-playlist-dropzone].is-dragging').forEach((node) => node.classList.remove('is-dragging')); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); }
 async function handleMediaDrop(event) {
   const target = event.target;
@@ -2440,14 +2664,75 @@ async function handleMediaDrop(event) {
   return true;
 }
 function playlistFolderBlockNodes(folder) {
-  const nodes = [folder];
-  const instanceId = folder?.dataset.instanceId || folder?.dataset.sourceId || '';
+  const nodes = folder ? [folder] : [];
+  const instanceId = folder?.dataset.instanceId || '';
+  const sourceId = folder?.dataset.sourceId || '';
   let sibling = folder?.nextElementSibling;
-  while (sibling?.hasAttribute('data-playlist-hidden-drive-item') && (sibling.dataset.playlistFolderInstanceId || sibling.dataset.playlistSourceId) === instanceId) {
+  while (sibling?.hasAttribute('data-playlist-hidden-drive-item')) {
+    const siblingInstanceId = sibling.dataset.playlistFolderInstanceId || '';
+    const sameInstance = instanceId ? siblingInstanceId === instanceId : !siblingInstanceId && sibling.dataset.playlistSourceId === sourceId;
+    if (!sameInstance) break;
     nodes.push(sibling);
     sibling = sibling.nextElementSibling;
   }
   return nodes;
+}
+function playlistEntryBlockNodes(entry) {
+  return entry?.matches?.('[data-playlist-folder-item]') ? playlistFolderBlockNodes(entry) : (entry ? [entry] : []);
+}
+function movePlaylistFolderBlock(folder, target, before = false, list = folder?.parentElement) {
+  if (!folder || !list) return false;
+  const block = playlistFolderBlockNodes(folder);
+  const targetBlock = playlistEntryBlockNodes(target);
+  if (!block.length || targetBlock.some((node) => block.includes(node))) return false;
+  const reference = targetBlock.length ? (before ? targetBlock[0] : targetBlock[targetBlock.length - 1].nextSibling) : list.querySelector('[data-playlist-module-resource], .playlist-items-empty');
+  block.forEach((node) => list.insertBefore(node, reference || null));
+  return true;
+}
+function playlistFolderEntrySelector() {
+  return '[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]';
+}
+const playlistLoopOrderSnapshots = new WeakMap();
+function playlistPreviewBlocks(editor) {
+  const list = editor?.querySelector('[data-playlist-items]');
+  if (!list) return [];
+  const blocks = [];
+  [...list.children].forEach((node) => {
+    if (node.matches('[data-playlist-folder-item]')) blocks.push(playlistFolderBlockNodes(node).filter((item) => item.parentElement === list));
+    else if (node.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-module-resource]')) blocks.push([node]);
+  });
+  return blocks.filter((block) => block.length);
+}
+function applyPlaylistPreviewBlocks(list, blocks) {
+  const empty = list?.querySelector('.playlist-items-empty');
+  blocks.flat().forEach((node) => list.insertBefore(node, empty || null));
+}
+function shufflePlaylistPreview(editor) {
+  const list = editor?.querySelector('[data-playlist-items]');
+  const blocks = playlistPreviewBlocks(editor);
+  if (!list || blocks.length < 2) return;
+  playlistLoopOrderSnapshots.set(editor, blocks.map((block) => block.slice()));
+  const shuffled = blocks.slice();
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
+  }
+  const unchanged = shuffled.every((block, index) => block[0] === blocks[index][0]);
+  if (unchanged) [shuffled[0], shuffled[shuffled.length - 1]] = [shuffled[shuffled.length - 1], shuffled[0]];
+  applyPlaylistPreviewBlocks(list, shuffled);
+}
+function restorePlaylistPreview(editor) {
+  const list = editor?.querySelector('[data-playlist-items]');
+  if (!list) return;
+  const currentBlocks = playlistPreviewBlocks(editor);
+  const snapshot = playlistLoopOrderSnapshots.get(editor);
+  if (snapshot?.length) {
+    const currentNodes = new Set(currentBlocks.flat());
+    const restored = snapshot.filter((block) => block.every((node) => currentNodes.has(node)));
+    const restoredNodes = new Set(restored.flat());
+    applyPlaylistPreviewBlocks(list, [...restored, ...currentBlocks.filter((block) => !restoredNodes.has(block[0]))]);
+  }
+  playlistLoopOrderSnapshots.delete(editor);
 }
 document.getElementById('content').addEventListener('drop', (event) => { handleMediaDrop(event); }, true);
 
@@ -2603,6 +2888,12 @@ document.getElementById('content').addEventListener('keydown', (event) => {
   openPlaylistCard(card);
 });
 
+let playlistSelectionAnchor = null;
+function playlistSelectableRows(scope = document) {
+  const editor = scope?.matches?.('[data-playlist-editor]') ? scope : scope?.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
+  const list = editor?.querySelector('[data-playlist-items]');
+  return [...(list?.children || [])].filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]') && !row.hidden);
+}
 function syncPlaylistClearControl(scope = document) {
   const editor = scope.querySelector?.('[data-playlist-editor]');
   const heading = editor?.querySelector('.playlist-items-heading');
@@ -2627,10 +2918,60 @@ function syncPlaylistClearControl(scope = document) {
     actions.appendChild(clear);
   }
   clear.disabled = !editor.querySelector('[data-playlist-item]');
+  let removeSelected = actions.querySelector('[data-action="playlist-remove-selected"]');
+  if (!removeSelected) {
+    removeSelected = document.createElement('button');
+    removeSelected.type = 'button';
+    removeSelected.className = 'btn btn-danger playlist-remove-selected';
+    removeSelected.dataset.action = 'playlist-remove-selected';
+    removeSelected.title = 'Excluir itens selecionados da playlist';
+    removeSelected.setAttribute('aria-label', 'Excluir itens selecionados da playlist');
+    removeSelected.innerHTML = `${icon('trash')}<span>Excluir selecionados</span>`;
+    actions.appendChild(removeSelected);
+  }
+  const selectedRows = playlistSelectableRows(editor).filter((row) => row.classList.contains('is-selected'));
+  removeSelected.hidden = selectedRows.length === 0;
+  removeSelected.disabled = selectedRows.length === 0;
+  const selectedLabel = `Excluir selecionados${selectedRows.length ? ` (${selectedRows.length})` : ''}`;
+  const selectedText = removeSelected.querySelector('span');
+  if (selectedText && selectedText.textContent !== selectedLabel) selectedText.textContent = selectedLabel;
 }
 const playlistClearControlObserver = new MutationObserver(() => syncPlaylistClearControl(document.getElementById('content')));
 playlistClearControlObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
 syncPlaylistClearControl(document.getElementById('content'));
+document.getElementById('content').addEventListener('click', (event) => {
+  const row = event.target.closest?.('[data-playlist-items] > [data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-items] > [data-playlist-folder-item]');
+  if (!row || event.target.closest('button, input, select, textarea, a, [data-action], .media-preview-trigger')) return;
+  const rows = playlistSelectableRows(document);
+  const index = rows.indexOf(row);
+  if (index < 0) return;
+  const toggle = event.ctrlKey || event.metaKey;
+  if (event.shiftKey && playlistSelectionAnchor && rows.includes(playlistSelectionAnchor)) {
+    const anchorIndex = rows.indexOf(playlistSelectionAnchor);
+    const start = Math.min(anchorIndex, index);
+    const end = Math.max(anchorIndex, index);
+    rows.forEach((candidate, candidateIndex) => candidate.classList.toggle('is-selected', candidateIndex >= start && candidateIndex <= end));
+  } else if (toggle) {
+    row.classList.toggle('is-selected');
+    playlistSelectionAnchor = row;
+  } else {
+    rows.forEach((candidate) => candidate.classList.remove('is-selected'));
+    row.classList.add('is-selected');
+    playlistSelectionAnchor = row;
+  }
+  syncPlaylistClearControl(document.getElementById('content'));
+  event.preventDefault();
+});
+document.getElementById('content').addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'a' || event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  const editor = event.target.closest('[data-playlist-editor]');
+  const rows = playlistSelectableRows(editor);
+  if (!editor || !rows.length) return;
+  rows.forEach((row) => row.classList.add('is-selected'));
+  playlistSelectionAnchor = rows[0];
+  syncPlaylistClearControl(editor);
+  event.preventDefault();
+});
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action="playlist-clear"]');
   if (!target || target.disabled) return;
@@ -2645,6 +2986,29 @@ document.getElementById('content').addEventListener('click', async (event) => {
   try {
     await savePlaylistEditor();
     toast('Playlist esvaziada.');
+  } catch (error) {
+    toast(error.message, true);
+  }
+}, false);
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action="playlist-remove-selected"]');
+  if (!target || target.disabled) return;
+  const editor = document.querySelector('[data-playlist-editor]');
+  const rows = playlistSelectableRows(editor).filter((row) => row.classList.contains('is-selected'));
+  if (!editor || !rows.length || !confirm(`Excluir ${rows.length} item${rows.length === 1 ? '' : 's'} selecionado${rows.length === 1 ? '' : 's'} da playlist?\n\nOs arquivos continuarão disponíveis na biblioteca.`)) return;
+  target.disabled = true;
+  rows.forEach((row) => {
+    if (row.matches('[data-playlist-folder-item]')) playlistFolderBlockNodes(row).forEach((node) => node.remove());
+    else row.remove();
+  });
+  playlistSelectionAnchor = null;
+  const list = editor.querySelector('[data-playlist-items]');
+  if (list && !list.querySelector('[data-playlist-item], [data-playlist-folder-item], [data-playlist-module-resource]')) list.insertAdjacentHTML('beforeend', '<div class="playlist-items-empty" aria-hidden="true"></div>');
+  renumberPlaylistItems();
+  syncPlaylistClearControl(document.getElementById('content'));
+  try {
+    await savePlaylistEditor();
+    toast(`${rows.length} item${rows.length === 1 ? '' : 's'} removido${rows.length === 1 ? '' : 's'} da playlist.`);
   } catch (error) {
     toast(error.message, true);
   }
@@ -2694,6 +3058,157 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
   void renderView();
 }, true);
 
+let tenantBrandingData = null;
+let tenantBackgroundDirty = false;
+let tenantBackgroundPendingFile = null;
+let tenantBackgroundPendingPreviewUrl = '';
+
+function tenantDomainStatusLabel(status) {
+  return ({ VERIFIED: 'Ativo e validado', PENDING: 'Aguardando apontamento', ERROR: 'Apontamento não validado' }[status] || 'Ainda não configurado');
+}
+async function loadTenantDomainView() {
+  const data = await request('/api/studio/domain');
+  const domain = data.domain || {};
+  const target = data.cname_target || domain.target_host || 'app.tecplayer.com';
+  const statusClass = domain.status === 'VERIFIED' ? 'badge-active' : domain.status === 'ERROR' ? 'badge-danger' : 'badge-pending';
+  return `<div class="view-header"><div><h2>Domínio</h2><p>Use um subdomínio próprio para acessar a experiência personalizada da sua empresa.</p></div></div><section class="panel tenant-domain-panel"><div class="panel-header"><div><h3>Subdomínio da empresa</h3><small>Cadastre o endereço que será usado pelo seu cliente.</small></div><span class="badge ${statusClass}">${tenantDomainStatusLabel(domain.status)}</span></div><div class="split-grid tenant-domain-grid"><div class="field"><label for="tenant-domain-hostname">Subdomínio</label><input id="tenant-domain-hostname" data-tenant-domain-input value="${escapeHtml(domain.hostname || '')}" placeholder="painel.suaempresa.com" autocomplete="off"><small class="muted-copy">Informe o subdomínio completo, sem caminhos ou portas.</small></div><div class="tenant-domain-instructions"><strong>Como apontar</strong><p>No painel DNS do seu domínio, crie um registro <b>CNAME</b>:</p><div class="tenant-dns-row"><span>Nome</span><code>${escapeHtml(domain.hostname ? domain.hostname.split('.')[0] : 'painel')}</code></div><div class="tenant-dns-row"><span>Destino</span><code>${escapeHtml(target)}</code></div><small class="muted-copy">Depois de salvar no provedor DNS, aguarde a propagação e clique em validar.</small></div></div><div class="actions tenant-domain-actions"><button class="btn btn-primary" type="button" data-action="tenant-domain-save">Salvar subdomínio</button>${domain.hostname ? '<button class="btn btn-secondary" type="button" data-action="tenant-domain-verify">Validar apontamento</button>' : ''}${domain.access_url ? `<a class="btn btn-ghost" href="${escapeHtml(domain.access_url)}" target="_blank" rel="noopener">Abrir domínio</a>` : ''}</div>${domain.last_error ? `<p class="tenant-domain-message is-error">${escapeHtml(domain.last_error)}</p>` : domain.status === 'VERIFIED' ? `<p class="tenant-domain-message is-success">O domínio está validado. A personalização da sua empresa será usada nesse endereço.</p>` : '<p class="tenant-domain-message">O domínio só ficará ativo depois que o CNAME for encontrado apontando para o destino indicado.</p>'}</section>`;
+}
+function tenantBrandingCard(kind, label, description, branding) {
+  return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');
+}
+function tenantBackgroundCard(branding) {
+  return studioBackgroundCard(branding).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-');
+}
+async function loadTenantPersonalizationView() {
+  const data = await request('/api/studio/branding');
+  tenantBrandingData = data.branding || {};
+  tenantBackgroundDirty = false;
+  tenantBackgroundPendingFile = null;
+  if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
+  tenantBackgroundPendingPreviewUrl = '';
+  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div><p class="wl-intro">Estas configurações são exclusivas deste cliente e não alteram a identidade visual geral do Tec Player.</p><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio deste cliente.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section>`;
+}
+function ensureTenantPrimaryColorControl() {
+  const card = document.querySelector('[data-tenant-background-card]');
+  if (!card || card.querySelector('[data-tenant-primary-color]')) return;
+  const value = tenantBrandingData?.studio_primary_color || '#2BD576';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'field studio-primary-color-field';
+  wrapper.innerHTML = `<label for="tenant-primary-color">Cor do sistema interno</label><div class="wl-color-control"><input id="tenant-primary-color" type="color" data-tenant-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-tenant-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor do sistema interno"></div><small class="muted-copy">Usada nos botões, seleções e destaques internos deste domínio.</small>`;
+  card.querySelector('[data-tenant-background-mode]')?.parentElement?.after(wrapper);
+}
+function tenantBackgroundFormValues() {
+  return {
+    mode: document.querySelector('select[data-tenant-background-mode]')?.value || 'SOLID',
+    color: document.querySelector('[data-tenant-background-color]')?.value || '#0A111E',
+    color2: document.querySelector('[data-tenant-background-color2]')?.value || '#101114',
+    direction: document.querySelector('[data-tenant-background-direction]')?.value || 'to right',
+    overlay_opacity: Number(document.querySelector('[data-tenant-background-opacity]')?.value || 0.35),
+    studio_primary_color: document.querySelector('[data-tenant-primary-color]')?.value || tenantBrandingData?.studio_primary_color || '#2BD576'
+  };
+}
+function syncTenantBackgroundFields() {
+  const mode = document.querySelector('select[data-tenant-background-mode]')?.value || 'SOLID';
+  document.querySelectorAll('[data-tenant-background-card]').forEach(card => card.querySelectorAll('[data-tenant-background-fields]').forEach(fields => {
+    const visible = String(fields.dataset.tenantBackgroundFields || '').split(/\s+/).includes(mode);
+    fields.hidden = !visible; fields.style.display = visible ? 'block' : 'none'; fields.setAttribute('aria-hidden', String(!visible));
+  }));
+}
+function markTenantBackgroundDirty() {
+  tenantBackgroundDirty = true;
+  const button = document.querySelector('[data-action="tenant-background-save"]');
+  if (button) button.disabled = false;
+  const stateLine = document.querySelector('[data-tenant-background-dirty-state]');
+  if (stateLine) { stateLine.textContent = 'Alterações não salvas'; stateLine.classList.add('is-dirty'); }
+}
+function syncTenantBackgroundPreview() {
+  const preview = document.querySelector('[data-tenant-login-preview]');
+  if (!preview) return;
+  const values = tenantBackgroundFormValues();
+  const imageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || '';
+  preview.style.cssText = studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl });
+  const output = document.querySelector('[data-tenant-background-opacity-value]');
+  if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
+}
+function bindTenantBackgroundControls() {
+  const mode = document.querySelector('[data-tenant-background-mode]');
+  if (mode && mode.dataset.bound !== 'true') { mode.addEventListener('change', () => { syncTenantBackgroundFields(); syncTenantBackgroundPreview(); markTenantBackgroundDirty(); }); mode.dataset.bound = 'true'; }
+  syncTenantBackgroundFields(); syncTenantBackgroundPreview();
+}
+function stageTenantBackgroundFile(file) {
+  if (!file) return;
+  if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
+  tenantBackgroundPendingFile = file; tenantBackgroundPendingPreviewUrl = URL.createObjectURL(file);
+  const fileName = document.querySelector('[data-tenant-background-file-name]');
+  if (fileName) fileName.textContent = `Arquivo selecionado: ${file.name}`;
+  markTenantBackgroundDirty(); syncTenantBackgroundPreview();
+}
+function refreshTenantPersonalizationView() {
+  const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  return loadTenantPersonalizationView().then(html => { document.getElementById('content').innerHTML = html; ensureTenantPrimaryColorControl(); bindTenantBackgroundControls(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); });
+}
+
+const baseSetHeaderWithTenantSections = setHeader;
+setHeader = function setHeaderWithTenantSections() {
+  baseSetHeaderWithTenantSections();
+  if (state.view === 'domain') { document.getElementById('pageTitle').textContent = 'Domínio'; document.getElementById('pageSubtitle').textContent = 'Configure e valide o subdomínio da sua empresa.'; }
+  if (state.view === 'tenant-personalization') { document.getElementById('pageTitle').textContent = 'Personalização'; document.getElementById('pageSubtitle').textContent = 'Identidade visual exclusiva do seu domínio.'; }
+};
+const baseRenderViewWithTenantSections = renderView;
+renderView = async function renderViewWithTenantSections() {
+  if (!['domain', 'tenant-personalization'].includes(state.view) || !canAccessTenantCustomApp()) return baseRenderViewWithTenantSections();
+  setHeader(); renderNav(); setLoading();
+  try {
+    const html = state.view === 'domain' ? await loadTenantDomainView() : await loadTenantPersonalizationView();
+    const root = document.getElementById('content'); root.innerHTML = html;
+    if (state.view === 'tenant-personalization') { ensureTenantPrimaryColorControl(); bindTenantBackgroundControls(); }
+  } catch (error) { if (error.status === 401) return showLogin(); toast(error.message || 'Não foi possível carregar esta tela.', true); }
+};
+document.getElementById('mainNav').addEventListener('click', (event) => {
+  const target = event.target.closest('[data-view="domain"], [data-view="tenant-personalization"]');
+  if (!target) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  if (!canAccessTenantCustomApp()) return;
+  resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
+  state.view = target.dataset.view; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.playlistId = null; state.playlistOrganizationId = null;
+  void renderView();
+}, true);
+document.getElementById('content').addEventListener('click', async event => {
+  const target = event.target.closest('[data-action]');
+  if (!target || !['domain', 'tenant-personalization'].includes(state.view)) return;
+  const action = target.dataset.action;
+  try {
+    if (action === 'tenant-domain-save') {
+      const hostname = document.querySelector('[data-tenant-domain-input]')?.value || '';
+      await request('/api/studio/domain', { method: 'PUT', body: JSON.stringify({ hostname }) }); toast('Subdomínio salvo.'); return await renderView();
+    }
+    if (action === 'tenant-domain-verify') { await request('/api/studio/domain/verify', { method: 'POST', body: JSON.stringify({}) }); toast('Validação concluída.'); return await renderView(); }
+    if (action.startsWith('tenant-branding-')) {
+      const kind = target.dataset.kind;
+      const endpoint = action === 'tenant-branding-save' ? `/api/studio/branding/${kind}/save` : action === 'tenant-branding-remove-background' ? `/api/studio/branding/${kind}/remove-background` : `/api/studio/branding/${kind}/use-original`;
+      await request(endpoint, { method: 'POST', body: action === 'tenant-branding-save' ? JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) : undefined }); toast('Logo atualizada.'); return await refreshTenantPersonalizationView();
+    }
+    if (action === 'tenant-background-save') {
+      target.disabled = true; const values = tenantBackgroundFormValues();
+      if (tenantBackgroundPendingFile) { const form = new FormData(); form.append('file', tenantBackgroundPendingFile); form.append('mode', values.mode); const response = await fetch('/api/studio/branding/login-background', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao salvar a imagem de fundo.'); }
+      await request('/api/studio/branding/login-background', { method: 'PUT', body: JSON.stringify(values) }); toast('Personalização salva.'); return await refreshTenantPersonalizationView();
+    }
+  } catch (error) { target.disabled = false; toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('change', async event => {
+  if (state.view !== 'tenant-personalization') return;
+  const logo = event.target.closest('[data-tenant-branding-upload]');
+  if (logo?.files?.[0]) { try { const form = new FormData(); form.append('file', logo.files[0]); const response = await fetch(`/api/studio/branding/${logo.dataset.tenantBrandingUpload}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.'); await refreshTenantPersonalizationView(); } catch (error) { toast(error.message, true); } return; }
+  const background = event.target.closest('[data-tenant-background-upload]');
+  if (background?.files?.[0]) { stageTenantBackgroundFile(background.files[0]); background.value = ''; }
+});
+document.getElementById('content').addEventListener('input', event => {
+  if (state.view !== 'tenant-personalization' || !event.target.closest('[data-tenant-background-card]')) return;
+  const primary = event.target.closest('[data-tenant-primary-color]'); const primaryHex = event.target.closest('[data-tenant-primary-hex]');
+  if (primary || primaryHex) { const value = (primary ? primary.value : primaryHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-primary-color]').value = value; document.querySelector('[data-tenant-primary-hex]').value = value; markTenantBackgroundDirty(); } return; }
+  markTenantBackgroundDirty(); syncTenantBackgroundPreview();
+});
+
 // The White Label renderer is wrapped by the build/progress enhancements above.
 // Rewrite only the generated links for the tenant route; Super Admin markup is untouched.
 queueMicrotask(() => {
@@ -2708,7 +3223,7 @@ const baseWhiteLabelRenderer = loadWhiteLabelView;
 
 function tenantNewsEnabled() { return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
 function newsViewShellMarkup() {
-  return '<div class="view-header"><div><h2>Notícias</h2><p>Escolha um template, personalize o conteúdo e adicione à playlist.</p></div><button class="btn btn-primary" data-action="news-create">' + icon('plus') + '<span>Adicionar notícia</span></button></div><div data-news-view class="news-view"><div class="panel"><div class="empty">Carregando templates…</div></div></div>';
+  return '<div class="view-header news-view-header"><div><h2>Notícias</h2><p>Escolha um template, personalize o conteúdo e adicione à playlist.</p></div><div class="view-actions news-view-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar</span><input type="search" data-news-search placeholder="Nome da notícia ou canal" aria-label="Buscar por nome da notícia ou canal"></label><button class="btn btn-secondary" type="submit" data-action="news-search">' + icon('search') + '<span>Buscar</span></button></form><button class="btn btn-primary" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-view class="news-view"><div class="panel"><div class="empty">Carregando templates…</div></div></div>';
 }
 function externalContentShellMarkup() {
   return '<div class="view-header"><div><h2>Informações externas</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
@@ -2722,11 +3237,12 @@ loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section
 const basePlaylistContextualSourceMarkupWithNews = playlistContextualSourceMarkup;
 playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews(source) {
   if (source !== 'news') return basePlaylistContextualSourceMarkupWithNews(source);
-  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Escolha uma notícia pronta ou crie uma nova sem sair da playlist.</small></div><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
+  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie uma notícia e arraste-a para a playlist quando quiser adicioná-la.</small></div><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
 };
 const baseRenderNavWithExternalContent = renderNav;
 renderNav = function renderNavWithExternalContent() {
   baseRenderNavWithExternalContent();
+  if (state.programmingExpanded || state.contentsExpanded) window.requestAnimationFrame(() => preloadProgrammingData(state.playlistId || state.lastPlaylistId || ''));
   if (!tenantNewsEnabled()) return;
   const subnav = document.getElementById('programmingSubnav');
   if (!subnav || subnav.querySelector('[data-playlist-section="external"]')) return;
@@ -2745,29 +3261,193 @@ function newsAssetById(assets, assetId) { return (assets || []).find((asset) => 
 function newsTemplatePreviewMarkup(template, compact = false) {
   const className = compact ? 'news-template-preview compact' : 'news-template-preview';
   const accent = template?.defaultAccent || ({ editorial: '#70B300', breaking: '#E05252', clean: '#3C9BDE', amber: '#E5A83B' }[template?.key] || '#70B300');
-  return '<div class="' + className + '" data-news-template-key="' + escapeHtml(template?.key || 'editorial') + '" style="--news-accent:' + escapeHtml(accent) + '"><div class="news-template-art"><span class="news-template-bar"></span><span class="news-template-rail"><span class="news-template-globe"><i></i><b></b></span><span class="news-template-date"><b>JAN</b><b>30</b></span><span class="news-template-qr"><em>SAIBA MAIS</em><i></i></span></span><span class="news-template-logo">LOGO</span><span class="news-template-source">FONTE</span><strong>Notícia em<br>destaque</strong><small>Imagem e título do RSS</small></div></div>';
+  return '<div class="' + className + '" data-news-template-key="' + escapeHtml(template?.key || 'editorial') + '" style="--news-accent:' + escapeHtml(accent) + '"><div class="news-template-art"><span class="news-template-bar"></span><span class="news-template-rail"><span class="news-template-globe"><i></i><b></b></span><span class="news-template-date"><b>JAN</b><b>30</b></span></span><span class="news-template-logo">LOGO</span><span class="news-template-source">FONTE</span><strong>Notícia em<br>destaque</strong><small>Imagem e título do RSS</small><span class="news-template-qr"><em>SAIBA MAIS</em><i></i></span></div></div>';
+}
+function newsTitleScale() {
+  // O tamanho solicitado pelo usuário deve ser preservado. O ajuste real é
+  // feito depois que o preview é renderizado, medindo o espaço disponível.
+  return 1;
+}
+function newsLayoutFromValue(value) {
+  let candidate = value;
+  if (typeof candidate === 'string') {
+    try { candidate = JSON.parse(candidate); } catch (_) { candidate = null; }
+  }
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return {};
+  const layout = {};
+  ['title', 'source', 'qr', 'logo', 'globe', 'date'].forEach((key) => {
+    const position = candidate[key];
+    if (!position || typeof position !== 'object') return;
+    const x = Number(position.x), y = Number(position.y), width = Number(position.width);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    layout[key] = { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
+    // Título e fonte permanecem fluidos. Elementos gráficos e a data têm
+    // largura própria para permitir o redimensionamento pelas alças.
+    if (['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(width) && width > 0) layout[key].width = Math.max(1, Math.min(100, width));
+    if (position.hidden === true) layout[key].hidden = true;
+  });
+  return layout;
+}
+function newsMovableStyle(key, layout) {
+  const position = layout?.[key];
+  if (!position) return '';
+  const x = Number(position.x).toFixed(3);
+  const width = ['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(Number(position.width)) ? `width:${Number(position.width).toFixed(3)}%;` : '';
+  const height = key === 'logo' && Number.isFinite(Number(position.width)) ? `height:${Number(position.width).toFixed(3)}%;` : '';
+  const scale = key === 'date' && Number.isFinite(Number(position.width)) ? `--news-date-scale:${(Number(position.width) / 6.4).toFixed(3)};` : '';
+  return `left:${x}%;top:${Number(position.y).toFixed(3)}%;right:auto;bottom:auto;--news-position-x:${x}%;${width}${height}${scale}`;
 }
 function newsPreviewMarkup(config, assets, compact = false) {
   const logo = newsAssetById(assets, config.logoAssetId || config.logo_asset_id);
   const accent = /^#[0-9a-f]{6}$/i.test(String(config.accentColor || config.accent_color || '')) ? String(config.accentColor || config.accent_color) : '#70B300';
   const textColor = /^#[0-9a-f]{6}$/i.test(String(config.textColor || config.text_color || '')) ? String(config.textColor || config.text_color) : '#FFFFFF';
+  const titleColor = /^#[0-9a-f]{6}$/i.test(String(config.titleColor || config.title_color || '')) ? String(config.titleColor || config.title_color) : textColor;
+  const sourceColor = /^#[0-9a-f]{6}$/i.test(String(config.sourceColor || config.source_color || '')) ? String(config.sourceColor || config.source_color) : textColor;
+  const allowedFonts = ['Arial', 'Roboto', 'Georgia', 'Trebuchet MS', 'Verdana'];
+  const fontFamily = allowedFonts.includes(String(config.fontFamily || config.font_family || '')) ? String(config.fontFamily || config.font_family) : 'Arial';
   const title = escapeHtml(config.title || config.rssTitle || config.rss_title || 'Título da notícia');
   const subtitleValue = String(config.subtitle || '').trim();
   const subtitle = subtitleValue ? '<small>' + escapeHtml(subtitleValue) + '</small>' : '';
   const source = escapeHtml(config.sourceName || config.source_name || 'Fonte externa');
   const rssImageUrl = config.rssImageUrl || config.rss_image_url || '';
-  const backgroundMarkup = rssImageUrl ? '<img src="' + escapeHtml(tabUrl(rssImageUrl)) + '" alt="" aria-hidden="true">' : '';
-  const logoMarkup = logo ? '<img src="' + escapeHtml(tabUrl(logo.url)) + '" alt="Logo selecionada">' : '<span>LOGO</span>';
+  const backgroundMarkup = rssImageUrl ? '<img src="' + escapeHtml(tabUrl(rssImageUrl)) + '" alt="" aria-hidden="true" loading="eager" fetchpriority="high" decoding="async">' : '';
+  const logoPreviewUrl = config.logoPreviewUrl || config.logo_preview_url || '';
+  const fontSizeValue = Number(config.fontSize || config.font_size || 38);
+  const fontSize = Number.isInteger(fontSizeValue) && fontSizeValue >= 24 && fontSizeValue <= 56 ? fontSizeValue : 38;
+  const titleScale = newsTitleScale(config.title || config.rssTitle || config.rss_title || '', fontSize);
+  const sourceFontSizeValue = Number(config.sourceFontSize || config.source_font_size || 15);
+  const sourceFontSize = Number.isInteger(sourceFontSizeValue) && sourceFontSizeValue >= 8 && sourceFontSizeValue <= 30 ? sourceFontSizeValue : 15;
+  const logoSizeValue = Number(config.logoSize || config.logo_size || 48);
+  const logoSize = Number.isInteger(logoSizeValue) && logoSizeValue >= 32 && logoSizeValue <= 112 ? logoSizeValue : 48;
+  const layout = newsLayoutFromValue(config.layout || config.news_layout);
+  const legacyQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * 1280) : 138;
+  const qrSizeValue = Number(config.qrSize || config.qr_size || legacyQrSize);
+  const qrSize = Number.isInteger(qrSizeValue) && qrSizeValue >= 64 && qrSizeValue <= 240 ? qrSizeValue : 138;
+  // Depois que o QR Code é redimensionado pela alça, a largura salva no
+  // layout passa a ser a fonte da verdade do preview.
+  const previewLayout = layout;
+  const logoMarkup = logoPreviewUrl ? '<img src="' + escapeHtml(tabUrl(logoPreviewUrl)) + '" alt="Logo selecionada">' : logo ? '<img src="' + escapeHtml(tabUrl(logo.url)) + '" alt="Logo selecionada">' : '';
   const date = new Date(config.newsDate || config.news_date || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
-  const dateMarkup = '<span class="news-preview-date-month">' + months[safeDate.getMonth()] + '</span><strong class="news-preview-date-day">' + String(safeDate.getDate()).padStart(2, '0') + '</strong>';
+  const dateMarkup = layout.date?.hidden ? '' : '<div class="news-preview-date news-preview-movable" data-news-movable="date" style="' + escapeHtml(newsMovableStyle('date', layout)) + '"><span class="news-preview-date-month">' + months[safeDate.getMonth()] + '</span><strong class="news-preview-date-day">' + String(safeDate.getDate()).padStart(2, '0') + '</strong></div>';
   const qrCodeUrl = config.rssQrCodeDataUrl || config.rss_qr_code_data_url || '';
-  const qrMarkup = qrCodeUrl ? '<div class="news-preview-qr"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';
-  const globeMarkup = '<div class="news-preview-globe" aria-hidden="true"><span></span><i></i><b></b></div>';
+  const qrMarkup = qrCodeUrl && !layout.qr?.hidden ? '<div class="news-preview-qr news-preview-movable" data-news-movable="qr" style="' + escapeHtml(newsMovableStyle('qr', previewLayout)) + '"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';
+  const globeMarkup = layout.globe?.hidden ? '' : '<div class="news-preview-globe news-preview-movable" data-news-movable="globe" style="' + escapeHtml(newsMovableStyle('globe', layout)) + '" aria-hidden="true"><span></span><i></i><b></b></div>';
   const className = compact ? 'news-composer-preview compact' : 'news-composer-preview';
-  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + '"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-preview-accent"></div><div class="news-preview-rail">' + globeMarkup + '<div class="news-preview-date">' + dateMarkup + '</div>' + qrMarkup + '</div><div class="news-preview-logo">' + logoMarkup + '</div><div class="news-preview-copy"><span class="news-preview-source">Fonte: ' + source + '</span><strong>' + title + '</strong>' + subtitle + '</div></div>';
+  const effectiveQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * 1280) : qrSize;
+  const qrLabelSize = (effectiveQrSize / 1280 * 100 * .087).toFixed(4);
+  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + ';--news-title-color:' + escapeHtml(titleColor) + ';--news-source-color:' + escapeHtml(sourceColor) + ';--news-font:' + escapeHtml(fontFamily) + ';--news-title-size:' + (fontSize / 1280 * 100 * titleScale).toFixed(4) + 'cqw;--news-title-scale:' + titleScale.toFixed(3) + ';--news-source-size:' + (sourceFontSize / 1280 * 100).toFixed(4) + 'cqw;--news-logo-size:' + (logoSize / 1280 * 100).toFixed(2) + '%;--news-qr-size:' + (qrSize / 1280 * 100).toFixed(3) + '%;--news-qr-label-size:' + qrLabelSize + 'cqw"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-alignment-guides" aria-hidden="true"><span class="news-alignment-guide news-alignment-guide-vertical" data-news-guide-vertical></span><span class="news-alignment-guide news-alignment-guide-horizontal" data-news-guide-horizontal></span></div><div class="news-preview-accent"></div><div class="news-preview-rail"></div>' + globeMarkup + dateMarkup + (logoMarkup && !layout.logo?.hidden ? '<div class="news-preview-logo news-preview-movable" data-news-movable="logo" style="' + escapeHtml(newsMovableStyle('logo', layout)) + '">' + logoMarkup + '</div>' : '') + '<div class="news-preview-copy"><span class="news-preview-source news-preview-movable" data-news-movable="source" style="' + escapeHtml(newsMovableStyle('source', layout)) + '">Fonte: ' + source + '</span><strong class="news-preview-title news-preview-movable" data-news-movable="title" style="' + escapeHtml(newsMovableStyle('title', layout)) + '">' + title + '</strong>' + subtitle + '</div>' + qrMarkup + '<div class="news-selection-overlay" data-news-selection-overlay hidden><button type="button" class="news-selection-delete" data-news-delete title="Excluir elemento" aria-label="Excluir elemento">' + icon('trash') + '</button><span class="news-selection-resize" data-news-resize title="Redimensionar"></span></div></div>';
 }
-function newsTemplateCards(templates, addToPlaylist = false) {
-  return (templates || []).map((template) => '<article class="news-template-card"><div class="news-template-card-preview">' + newsTemplatePreviewMarkup(template) + '</div><div class="news-template-card-body"><div><h3>' + escapeHtml(template.name) + '</h3><p>' + escapeHtml(template.description) + '</p></div><button class="btn btn-primary" data-action="news-use-template" data-template-key="' + escapeHtml(template.key) + '" data-add-to-playlist="' + (addToPlaylist ? 'true' : 'false') + '">' + icon('edit') + '<span>Usar template</span></button></div></article>').join('');
+function fitNewsPreviewTitle(canvas) {
+  if (!canvas || canvas.dataset.newsTitleFitBound === 'true') return;
+  canvas.dataset.newsTitleFitBound = 'true';
+  const fit = () => {
+    if (!document.body.contains(canvas)) return;
+    const title = canvas.querySelector('.news-preview-title');
+    const source = canvas.querySelector('.news-preview-source');
+    if (!title && !source) return;
+    title?.style.setProperty('--news-title-fit-scale', '1');
+    source?.style.setProperty('--news-source-fit-scale', '1');
+    const canvasRect = canvas.getBoundingClientRect();
+    if (!canvasRect.width || !canvasRect.height) return;
+    const safe = {
+      left: canvasRect.left + canvasRect.width * .01,
+      right: canvasRect.right - canvasRect.width * .01,
+      top: canvasRect.top + canvasRect.height * .01,
+      bottom: canvasRect.bottom - canvasRect.height * .025
+    };
+    const fits = (element) => {
+      if (!element) return true;
+      const rect = element.getBoundingClientRect();
+      return rect.left >= safe.left && rect.right <= safe.right && rect.top >= safe.top && rect.bottom <= safe.bottom;
+    };
+    const fitElement = (element, property, minScale) => {
+      if (!element) return;
+      let scale = 1;
+      while (!fits(element) && scale > minScale) {
+        scale = Math.max(minScale, scale - .025);
+        element.style.setProperty(property, scale.toFixed(3));
+      }
+      element.style.setProperty(property, scale.toFixed(3));
+    };
+    fitElement(title, '--news-title-fit-scale', .36);
+    fitElement(source, '--news-source-fit-scale', .5);
+  };
+  window.requestAnimationFrame(fit);
+  if (typeof ResizeObserver === 'function') {
+    let observer;
+    observer = new ResizeObserver(() => { if (!document.body.contains(canvas)) return observer.disconnect(); window.requestAnimationFrame(fit); });
+    observer.observe(canvas);
+  }
+}
+const NEWS_RSS_PREVIEW_INTERVAL_MS = 5000;
+let newsRssPreviewTimer = null;
+function clearNewsRssPreviewTimer() { if (newsRssPreviewTimer) { clearInterval(newsRssPreviewTimer); newsRssPreviewTimer = null; } }
+function newsSavedLayout(item) {
+  return newsLayoutFromValue(item?.layout || item?.news_layout || item?.config?.layout || {});
+}
+function newsRssPreviewConfig(item, entry, content) {
+  return {
+    title: entry?.title || item.title || item.name || 'Notícia do RSS',
+    sourceName: item.source_name || 'Fonte externa',
+    logoAssetId: item.logo_asset_id,
+    rssImageUrl: entry?.previewImageUrl || entry?.previewImageDataUrl || entry?.imageUrl || item.rss_image_url || '',
+    rssQrCodeDataUrl: entry?.qrCodeDataUrl || content?.qrCodeDataUrl || '',
+    newsDate: item.news_date,
+    accentColor: item.accent_color,
+    textColor: item.text_color,
+    fontFamily: item.font_family,
+    fontSize: item.font_size,
+    sourceFontSize: item.source_font_size,
+    titleColor: item.title_color,
+    sourceColor: item.source_color,
+    logoSize: item.logo_size,
+    qrSize: item.qr_size,
+    layout: newsSavedLayout(item)
+  };
+}
+function newsRssPreviewEntries(item, content) {
+  const entries = (content?.items || []).filter((entry) => entry?.title || entry?.previewImageUrl || entry?.imageUrl);
+  return entries.length ? entries : [{ title: item.title || item.name || 'Notícia do RSS', previewImageUrl: item.rss_image_url || '', articleUrl: item.rss_article_url || '' }];
+}
+async function openNewsRssPreview(newsId) {
+  clearNewsRssPreviewTimer();
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = '<div class="modal-backdrop news-rss-preview-backdrop"><section class="modal news-rss-preview-modal" role="dialog" aria-modal="true" aria-labelledby="newsRssPreviewTitle"><div class="modal-header"><div><h3 id="newsRssPreviewTitle">Pré-visualização do RSS</h3><small class="muted-copy">As publicações alternam a cada 5 segundos.</small></div><button class="btn btn-ghost icon-btn" type="button" title="Fechar" aria-label="Fechar" data-news-rss-preview-close>' + icon('close') + '</button></div><div class="modal-body"><div class="news-rss-preview-loading"><strong>Consultando o RSS…</strong><span>Carregando as publicações para a pré-visualização.</span></div></div></section></div>';
+  const backdrop = root.querySelector('.news-rss-preview-backdrop');
+  const close = () => { clearNewsRssPreviewTimer(); document.removeEventListener('keydown', onKeydown); root.innerHTML = ''; };
+  const onKeydown = (event) => { if (event.key === 'Escape') close(); };
+  backdrop.querySelector('[data-news-rss-preview-close]')?.addEventListener('click', close);
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  document.addEventListener('keydown', onKeydown);
+  try {
+    const data = await request('/api/org/news?summary=1');
+    const item = (data.news || []).find((entry) => entry.id === newsId);
+    if (!item) throw new Error('Notícia não encontrada.');
+    const content = item.source_id ? await request('/api/org/external-content/sources/' + encodeURIComponent(item.source_id) + '/preview?rotate=1&quality=full') : { content: { items: [] } };
+    const rssContent = content.content || {};
+    const entries = newsRssPreviewEntries(item, rssContent);
+    const assets = data.assets || [];
+    const body = backdrop.querySelector('.modal-body');
+    if (!body) return;
+    body.innerHTML = '<div class="news-rss-preview-rotation" data-news-rss-preview-rotation><div class="news-rss-preview-stage" data-news-rss-preview-stage></div><div class="news-rss-preview-status"><strong>' + escapeHtml(item.name || item.title || 'Notícia') + '</strong><span data-news-rss-preview-counter></span></div></div>';
+    const stage = body.querySelector('[data-news-rss-preview-stage]');
+    const counter = body.querySelector('[data-news-rss-preview-counter]');
+    let index = 0;
+    const renderEntry = () => {
+      const entry = entries[index % entries.length];
+      stage.innerHTML = newsPreviewMarkup(newsRssPreviewConfig(item, entry, rssContent), assets);
+      fitNewsPreviewTitle(stage.querySelector('.news-composer-preview'));
+      if (counter) counter.textContent = `${(index % entries.length) + 1} de ${entries.length} · ${entry.title || 'Publicação do RSS'}`;
+    };
+    renderEntry();
+    if (entries.length > 1) newsRssPreviewTimer = setInterval(() => { if (!document.body.contains(backdrop)) { clearNewsRssPreviewTimer(); document.removeEventListener('keydown', onKeydown); return; } index += 1; renderEntry(); }, NEWS_RSS_PREVIEW_INTERVAL_MS);
+  } catch (error) {
+    const body = backdrop.querySelector('.modal-body');
+    if (body) body.innerHTML = '<div class="news-rss-preview-loading"><strong>Não foi possível carregar o RSS.</strong><span>' + escapeHtml(error.message || 'Tente novamente.') + '</span></div>';
+  }
+}
+function newsTemplateCards(templates) {
+  return (templates || []).map((template) => '<article class="news-template-card"><div class="news-template-card-preview">' + newsTemplatePreviewMarkup(template) + '</div><div class="news-template-card-body"><div><h3>' + escapeHtml(template.name) + '</h3><p>' + escapeHtml(template.description) + '</p></div><button class="btn btn-primary" data-action="news-use-template" data-template-key="' + escapeHtml(template.key) + '">' + icon('edit') + '<span>Usar template</span></button></div></article>').join('');
 }
 function newsTemplatePickerMarkup(data, selectedKey = 'editorial') {
   const templates = data.templates || [];
@@ -2775,38 +3455,77 @@ function newsTemplatePickerMarkup(data, selectedKey = 'editorial') {
   return '<div class="news-template-picker" data-news-template-picker><input type="hidden" name="wizardStep" value="template"><input type="hidden" name="templateKey" value="' + escapeHtml(selected) + '"><p class="news-wizard-intro">Selecione o modelo que será usado na sua notícia.</p><div class="news-template-picker-grid">' + templates.map((template) => '<button type="button" class="news-template-option ' + (template.key === selected ? 'is-selected' : '') + '" data-news-template-option data-template-key="' + escapeHtml(template.key) + '" aria-pressed="' + (template.key === selected ? 'true' : 'false') + '"><span class="news-template-option-preview">' + newsTemplatePreviewMarkup(template, true) + '</span><span class="news-template-option-copy"><strong>' + escapeHtml(template.name) + '</strong><small>' + escapeHtml(template.description) + '</small></span><span class="news-template-option-check">' + icon('check') + '</span></button>').join('') + '</div></div>';
 }
 function newsCardMarkup(item, context = false) {
-  const preview = item.preview_url ? '<img src="' + escapeHtml(tabUrl(item.preview_url)) + '" alt="Prévia de ' + escapeHtml(item.title) + '">' : newsPreviewMarkup(item, [], true);
-  const actions = context
-    ? '<button class="btn btn-primary" data-action="playlist-add-news" data-news-id="' + escapeHtml(item.id) + '" data-rendered-asset-id="' + escapeHtml(item.rendered_asset_id) + '" data-duration="' + escapeHtml(item.duration_seconds) + '">' + icon('plus') + '<span>Adicionar</span></button>'
-    : '<button class="btn btn-ghost icon-btn" title="Editar notícia" aria-label="Editar notícia" data-action="news-edit" data-news-id="' + escapeHtml(item.id) + '">' + icon('edit') + '</button><button class="btn btn-ghost icon-btn ' + (item.favorite ? 'active' : '') + '" title="Alternar favorito" aria-label="Alternar favorito" data-action="news-toggle-favorite" data-news-id="' + escapeHtml(item.id) + '">' + icon('star') + '</button><button class="btn btn-danger icon-btn" title="Excluir notícia" aria-label="Excluir notícia" data-action="news-delete" data-news-id="' + escapeHtml(item.id) + '">' + icon('trash') + '</button>';
-  const draggable = context && item.rendered_asset_id ? ' draggable="true" data-playlist-news data-news-id="' + escapeHtml(item.id) + '" data-rendered-asset-id="' + escapeHtml(item.rendered_asset_id) + '"' : '';
-  return '<article class="news-card"' + draggable + '><div class="news-card-preview">' + preview + '</div><div class="news-card-main"><div><h3>' + escapeHtml(item.title) + '</h3><p>' + escapeHtml(item.subtitle || 'Sem subtítulo') + '</p><small>' + escapeHtml(item.source_name || 'Fonte externa') + ' · ' + escapeHtml(String(item.duration_seconds)) + ' s</small></div><div class="actions news-card-actions">' + actions + '</div></div></article>';
+  const previewUrl = item.preview_url ? tabUrl(item.preview_url) : '';
+  const cardImageUrl = previewUrl || (item.rss_image_url ? tabUrl(item.rss_image_url) : '');
+  const cardImage = cardImageUrl ? '<img src="' + escapeHtml(cardImageUrl) + '" alt="Imagem da notícia" loading="eager" decoding="async">' : '<span class="news-card-preview-missing">Imagem do RSS indisponível</span>';
+  const previewAction = previewUrl ? ' title="Ampliar pré-visualização" aria-label="Ampliar pré-visualização da notícia" data-action="news-preview" data-news-preview-url="' + escapeHtml(previewUrl) + '" data-news-preview-name="' + escapeHtml(item.title) + '"' : ' disabled aria-label="Imagem da notícia"';
+  const preview = '<button class="news-card-preview news-card-preview-trigger" type="button"' + previewAction + '>' + cardImage + '</button>';
+  const editAction = '<button class="btn btn-ghost icon-btn" title="Editar notícia" aria-label="Editar notícia" data-action="news-edit" data-news-id="' + escapeHtml(item.id) + '">' + icon('edit') + '</button>';
+  const rssPreviewAction = '<button class="btn btn-ghost icon-btn" title="Pré-visualizar notícias do RSS" aria-label="Pré-visualizar notícias do RSS" data-action="news-rss-preview" data-news-id="' + escapeHtml(item.id) + '">' + icon('eye') + '</button>';
+  const deleteAction = '<button class="btn btn-danger icon-btn" title="Excluir notícia" aria-label="Excluir notícia" data-action="news-delete" data-news-id="' + escapeHtml(item.id) + '">' + icon('trash') + '</button>';
+  const actions = context ? editAction + rssPreviewAction + deleteAction : editAction + rssPreviewAction + '<button class="btn btn-ghost icon-btn ' + (item.favorite ? 'active' : '') + '" title="Alternar favorito" aria-label="Alternar favorito" data-action="news-toggle-favorite" data-news-id="' + escapeHtml(item.id) + '">' + icon('star') + '</button>' + deleteAction;
+  const draggable = context && item.rendered_asset_id ? ' draggable="true" data-playlist-news data-news-id="' + escapeHtml(item.id) + '" data-rendered-asset-id="' + escapeHtml(item.rendered_asset_id) + '" title="Arraste para adicionar à playlist"' : '';
+  const actionsMarkup = actions ? '<div class="actions news-card-actions">' + actions + '</div>' : '';
+  const metaMarkup = '<div class="news-card-meta-row"><small title="' + escapeHtml(item.source_name || 'Fonte externa') + '">' + escapeHtml(item.source_name || 'Fonte externa') + ' · ' + escapeHtml(String(item.duration_seconds)) + ' s</small>' + actionsMarkup + '</div>';
+  const name = item.name || item.title || 'Notícia';
+  const rssTitle = item.title && item.title !== name ? item.title : '';
+  const secondary = rssTitle || item.subtitle || '';
+  const secondaryMarkup = secondary ? '<p title="' + escapeHtml(secondary) + '">' + escapeHtml(secondary) + '</p>' : '';
+  return '<article class="news-card"' + draggable + '>' + preview + '<div class="news-card-main"><div><h3 title="' + escapeHtml(name) + '">' + escapeHtml(name) + '</h3>' + secondaryMarkup + '</div>' + metaMarkup + '</div></article>';
 }
 function newsManagerMarkup(data) {
-  const news = data.news || [], assets = data.assets || [];
-  return '<section class="panel news-templates-panel"><div class="panel-header"><div><h3>Templates disponíveis</h3><small>Escolha um layout pronto para criar uma notícia</small></div></div><div class="news-template-grid">' + newsTemplateCards(data.templates || []) + '</div></section><section class="panel news-items-panel"><div class="panel-header"><div><h3>Minhas notícias</h3><small>Conteúdos criados para esta organização</small></div><small>' + news.length + ' ' + (news.length === 1 ? 'notícia' : 'notícias') + '</small></div><div class="news-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item)).join('') : '<div class="empty"><strong>Nenhuma notícia criada</strong>Use um template acima para começar.</div>') + '</div></section>';
+  const news = data.news || [], assets = data.assets || [], search = String(data.search || '').trim();
+  return '<section class="panel news-templates-panel"><div class="panel-header"><div><h3>Templates disponíveis</h3><small>Escolha um layout pronto para criar uma notícia</small></div></div><div class="news-template-grid">' + newsTemplateCards(data.templates || []) + '</div></section><section class="panel news-items-panel"><div class="panel-header"><div><h3>Minhas notícias</h3><small>' + (search ? 'Resultados para “' + escapeHtml(search) + '”' : 'Conteúdos criados para esta organização') + '</small></div><small>' + news.length + ' ' + (news.length === 1 ? 'notícia' : 'notícias') + '</small></div><div class="news-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item)).join('') : '<div class="empty"><strong>' + (search ? 'Nenhuma notícia encontrada' : 'Nenhuma notícia criada') + '</strong>' + (search ? 'Tente buscar por outro nome ou canal.' : 'Use um template acima para começar.') + '</div>') + '</div></section>';
 }
 function newsPlaylistSourceMarkup(data) {
   const news = data.news || [];
   return '<div class="news-card-list news-playlist-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item, true)).join('') : '<div class="empty"><strong>Nenhuma notícia criada</strong>Crie uma notícia para adicioná-la nesta playlist.</div>') + '</div>';
 }
 function externalReferenceCardMarkup(source) {
-  return '<article class="external-folder-card external-reference-card"><div class="external-folder-card-heading"><div><h3>' + icon('folder') + escapeHtml(source.name) + '</h3><small>RSS · referência externa</small></div><div class="actions"><button class="btn btn-ghost icon-btn" title="Editar fonte RSS" aria-label="Editar fonte RSS" data-action="external-source-edit" data-source-id="' + escapeHtml(source.id) + '">' + icon('edit') + '</button><button class="btn btn-danger icon-btn" title="Excluir fonte RSS" aria-label="Excluir fonte RSS" data-action="external-source-delete" data-source-id="' + escapeHtml(source.id) + '">' + icon('trash') + '</button></div></div><div class="external-reference-link"><span>Link</span><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(source.url) + '</a></div></article>';
+  return '<article class="external-folder-card external-reference-card"><div class="external-folder-card-heading"><div><h3>' + icon('folder') + escapeHtml(source.name) + '</h3><small>RSS · referência externa</small></div><div class="actions"><button class="btn btn-ghost icon-btn" title="Visualizar miniaturas do RSS" aria-label="Visualizar miniaturas do RSS" data-action="external-source-preview" data-source-id="' + escapeHtml(source.id) + '" data-source-name="' + escapeHtml(source.name) + '">' + icon('eye') + '</button><button class="btn btn-ghost icon-btn" title="Editar fonte RSS" aria-label="Editar fonte RSS" data-action="external-source-edit" data-source-id="' + escapeHtml(source.id) + '">' + icon('edit') + '</button><button class="btn btn-danger icon-btn" title="Excluir fonte RSS" aria-label="Excluir fonte RSS" data-action="external-source-delete" data-source-id="' + escapeHtml(source.id) + '">' + icon('trash') + '</button></div></div><div class="external-reference-link"><span>Link</span><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(source.url) + '</a></div></article>';
+}
+function externalRssPreviewMarkup(content, sourceName) {
+  const items = (content?.items?.length ? content.items : [content]).filter((item) => item?.imageUrl);
+  if (!items.length) return '<div class="external-rss-preview-empty"><div class="empty"><strong>Nenhuma miniatura encontrada</strong><span>O RSS foi consultado, mas não informou imagens nas publicações disponíveis.</span></div></div>';
+  return '<div class="external-rss-preview"><div class="external-rss-preview-intro"><strong>' + escapeHtml(sourceName || 'Fonte RSS') + '</strong><span>' + items.length + ' ' + (items.length === 1 ? 'miniatura encontrada' : 'miniaturas encontradas') + ' no RSS.</span></div><div class="external-rss-preview-grid">' + items.map((item, index) => '<figure class="external-rss-preview-card"><img src="' + escapeHtml(tabUrl(item.previewImageDataUrl || item.previewImageUrl || item.imageUrl)) + '" alt="Miniatura ' + escapeHtml(item.title || ('publicação ' + (index + 1))) + '" loading="lazy"' + (index < 2 ? ' fetchpriority="high"' : '') + ' decoding="async"><figcaption>' + escapeHtml(item.title || ('Publicação ' + (index + 1))) + '</figcaption></figure>').join('') + '</div></div>';
+}
+async function openExternalSourcePreview(sourceId, sourceName = 'Fonte RSS') {
+  infoModal('Miniaturas do RSS · ' + sourceName, '<div class="external-rss-preview-loading"><span class="loading-spinner" aria-hidden="true"></span><strong>Consultando o RSS…</strong><span>Carregando as imagens das publicações.</span></div>', 'external-rss-preview-modal');
+  document.querySelector('#activeModal .modal-footer [data-close-modal]')?.remove();
+  const body = document.querySelector('#activeModal .modal-body');
+  try {
+    const result = await request('/api/org/external-content/sources/' + encodeURIComponent(sourceId) + '/preview');
+    const content = result.content || {};
+    const items = content.items?.length ? content.items : [content];
+    items.forEach((item) => { const imageUrl = item?.previewImageDataUrl || item?.previewImageUrl || item?.imageUrl; if (imageUrl && !imageUrl.startsWith('data:')) void preloadDriveImage(imageUrl, 'high'); });
+    if (body) body.innerHTML = externalRssPreviewMarkup(content, sourceName);
+  } catch (_) {
+    if (body) body.innerHTML = '<div class="empty"><strong>Não foi possível carregar o RSS</strong><span>Verifique o link da fonte e tente novamente.</span></div>';
+  }
 }
 function externalContentMarkup(data) {
   const sources = data.sources || [];
   return '<section class="panel"><div class="panel-header"><div><h3>Fontes e referências</h3><small>Canais RSS usados pelas notícias</small></div><small>' + sources.length + ' ' + (sources.length === 1 ? 'fonte' : 'fontes') + '</small></div><div class="external-folder-grid external-reference-grid">' + (sources.length ? sources.map(externalReferenceCardMarkup).join('') : '<div class="empty"><strong>Nenhuma fonte cadastrada</strong>Clique em “Adicionar fonte e referência” para começar.</div>') + '</div></section>';
 }
 async function hydrateNewsView(root) {
-  if (root.dataset.newsHydration) return;
+  const search = String(root.dataset.newsSearch || '').trim();
+  if (root.dataset.newsHydration === 'loading') return;
+  if (root.dataset.newsHydration === 'ready' && root.dataset.newsSearch === search) return;
   root.dataset.newsHydration = 'loading';
   if (!tenantNewsEnabled()) { root.innerHTML = '<div class="panel"><div class="empty">Esta área está disponível para administradores de clientes.</div></div>'; root.dataset.newsHydration = 'ready'; return; }
-  try { root.innerHTML = newsManagerMarkup(await request('/api/org/news')); root.dataset.newsHydration = 'ready'; } catch (error) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as notícias.</div></div>'; root.dataset.newsHydration = 'error'; }
+  try { const query = search ? '?search=' + encodeURIComponent(search) : ''; root.innerHTML = newsManagerMarkup(await request('/api/org/news' + query)); root.dataset.newsHydration = 'ready'; } catch (error) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as notícias.</div></div>'; root.dataset.newsHydration = 'error'; }
+}
+async function applyNewsSearch(input) {
+  const root = document.querySelector('[data-news-view]');
+  if (!root) return;
+  root.dataset.newsSearch = String(input?.value || '').trim();
+  root.dataset.newsHydration = '';
+  await hydrateNewsView(root);
 }
 async function hydratePlaylistNews(root) {
   if (root.dataset.newsHydration) return;
   root.dataset.newsHydration = 'loading';
-  try { const data = await request('/api/org/news'); const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = newsPlaylistSourceMarkup(data); root.dataset.newsHydration = 'ready'; } catch (_) { const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = '<div class="empty">Não foi possível carregar as notícias.</div>'; root.dataset.newsHydration = 'error'; }
+  try { const data = await requestCached('/api/org/news?summary=1'); const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = newsPlaylistSourceMarkup(data); root.dataset.newsHydration = 'ready'; } catch (_) { const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = '<div class="empty">Não foi possível carregar as notícias.</div>'; root.dataset.newsHydration = 'error'; }
 }
 async function hydrateExternalContent(root) {
   if (root.dataset.externalHydration) return;
@@ -2835,12 +3554,21 @@ document.getElementById('content').addEventListener('dragend', (event) => { even
 function newsFormMarkup(data, item, templateKey, options = {}) {
   const assets = data.assets || [], current = item || {}, sources = (data.externalSources || []).filter((source) => source.status === 'ACTIVE' || source.id === current.source_id), selectedTemplate = current.template_key || templateKey || data.templates?.[0]?.key || 'editorial';
   const selectedLogo = newsAssetById(assets, current.logo_asset_id);
+  const newsName = current.name || current.title || '';
   const rssTitle = current.rss_title || current.title || '';
   const rssImageUrl = current.rss_image_url || '';
   const sourceOptions = '<option value="">Selecione uma fonte</option>' + sources.map((source) => '<option value="' + escapeHtml(source.id) + '" data-source-name="' + escapeHtml(source.name) + '" ' + (source.id === current.source_id ? 'selected' : '') + '>' + escapeHtml(source.name) + (source.folder_name ? ' · ' + escapeHtml(source.folder_name) : '') + '</option>').join('');
-  const templateField = options.hideTemplate ? '<input type="hidden" name="templateKey" value="' + escapeHtml(selectedTemplate) + '"><input type="hidden" name="wizardStep" value="details">' : '<div class="field"><label>Template</label><select name="templateKey">' + (data.templates || []).map((template) => '<option value="' + escapeHtml(template.key) + '" ' + (selectedTemplate === template.key ? 'selected' : '') + '>' + escapeHtml(template.name) + '</option>').join('') + '</select></div>';
-  const logoPicker = '<div class="field"><label>Logo</label><input type="hidden" name="logoAssetId" value="' + escapeHtml(current.logo_asset_id || '') + '"><div class="news-logo-picker"><label class="btn btn-secondary news-logo-file-button"><span data-news-logo-label>' + (selectedLogo ? 'Trocar arquivo' : 'Escolher arquivo') + '</span><input type="file" data-news-logo-upload accept="image/png,image/jpeg,image/webp" hidden></label><span class="news-logo-file-name" data-news-logo-name>' + escapeHtml(selectedLogo?.original_filename || 'Nenhuma logo selecionada') + '</span><button type="button" class="btn btn-ghost news-logo-clear" data-news-logo-clear' + (selectedLogo ? '' : ' hidden') + '>Remover</button></div><small class="news-logo-upload-status muted-copy" data-news-logo-status aria-live="polite">PNG, JPG ou WEBP · escolha uma imagem do computador.</small></div>';
-  return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><div class="news-builder-fields">' + templateField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo pode ser escolhida diretamente do computador.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre os canais em Informações externas.</small></div>' + logoPicker + '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Duração (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div></div><div class="news-form-row"><div class="field"><label>Cor de destaque</label><input name="accentColor" type="color" value="' + escapeHtml(current.accent_color || '#70B300') + '"></div><div class="field"><label>Cor do texto</label><input name="textColor" type="color" value="' + escapeHtml(current.text_color || '#FFFFFF') + '"></div></div><label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label></div><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem exibida será a primeira imagem encontrada no RSS selecionado.</small></div></div>';
+  const templateField = '<input type="hidden" name="templateKey" value="' + escapeHtml(selectedTemplate) + '">' + (options.hideTemplate ? '<input type="hidden" name="wizardStep" value="details">' : '');
+  const newsNameField = '<div class="field news-name-field"><label>Nome da notícia</label><input name="name" required maxlength="160" value="' + escapeHtml(newsName) + '" placeholder="Ex.: Destaques de tecnologia"><small class="muted-copy">Nome usado para identificar e buscar esta notícia.</small></div>';
+  const logoPicker = '<div class="field"><label>Logo</label><input type="hidden" name="logoAssetId" value="' + escapeHtml(current.logo_asset_id || '') + '"><div class="news-logo-picker"><div class="news-logo-actions"><label class="btn btn-secondary news-logo-file-button"><span data-news-logo-label>' + (selectedLogo ? 'Trocar arquivo' : 'Escolher arquivo') + '</span><input type="file" data-news-logo-upload accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="btn btn-ghost news-logo-clear" data-news-logo-clear' + (selectedLogo ? '' : ' hidden') + '>Remover</button></div><span class="news-logo-file-name" data-news-logo-name>' + escapeHtml(selectedLogo?.original_filename || 'Nenhuma logo selecionada') + '</span></div><small class="news-logo-upload-status muted-copy" data-news-logo-status aria-live="polite">PNG, JPG ou WEBP · escolha uma imagem do computador.</small></div>';
+  const accentColor = escapeHtml(current.accent_color || '#70B300'), textColor = escapeHtml(current.text_color || '#FFFFFF'), titleColor = escapeHtml(current.title_color || current.text_color || '#FFFFFF'), sourceColor = escapeHtml(current.source_color || current.text_color || '#FFFFFF'), fontSize = Number(current.font_size || 38), sourceFontSize = Math.min(30, Math.max(8, Number.isInteger(Number(current.source_font_size)) ? Number(current.source_font_size) : 15)), savedLogoSize = Number(current.logo_size || 48), logoSize = Math.min(112, Math.max(32, Number.isInteger(savedLogoSize) ? savedLogoSize : 48)), savedQrSize = Number(current.qr_size || 138), qrSize = Math.min(240, Math.max(64, Number.isInteger(savedQrSize) ? savedQrSize : 138));
+  const colorFields = '<div class="news-form-row news-color-row"><div class="field"><label>Cor de destaque</label><div class="news-color-control"><input class="news-color-input" name="accentColor" type="color" value="' + accentColor + '" aria-label="Escolher cor de destaque"><output class="news-color-value" data-news-color-value="accentColor">' + accentColor + '</output></div><small class="muted-copy">Destaque e data.</small></div><div class="field"><label>Cor do título</label><div class="news-color-control"><input class="news-color-input" name="titleColor" type="color" value="' + titleColor + '" aria-label="Escolher cor do título"><output class="news-color-value" data-news-color-value="titleColor">' + titleColor + '</output></div><small class="muted-copy">Título da notícia.</small></div><div class="field"><label>Cor da fonte</label><div class="news-color-control"><input class="news-color-input" name="sourceColor" type="color" value="' + sourceColor + '" aria-label="Escolher cor da fonte"><output class="news-color-value" data-news-color-value="sourceColor">' + sourceColor + '</output></div><small class="muted-copy">Nome do canal.</small></div></div>';
+  const logoSizeField = '<div class="field"><label>Tamanho da logo</label><select name="logoSize">' + [32, 40, 48, 56, 64, 72, 80, 96, 112].map((size) => '<option value="' + size + '" ' + (logoSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Ajusta sem cortar.</small></div>';
+  const qrSizeField = '<div class="field"><label>Tamanho do QR Code</label><select name="qrSize">' + [64, 80, 96, 112, 128, 138, 152, 176, 200, 224, 240].map((size) => '<option value="' + size + '" ' + (qrSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Tamanho do QR Code.</small></div>';
+  const sourceFontSizeField = '<div class="field"><label>Tamanho da fonte</label><select name="sourceFontSize">' + [8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30].map((size) => '<option value="' + size + '" ' + (sourceFontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Fonte da notícia.</small></div>';
+  const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Tamanho do título</label><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Controla o tamanho do título.</small></div>' + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields + '<label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label>';
+  const layoutValue = escapeHtml(JSON.stringify(current.layout || {}));
+  return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><input type="hidden" name="layout" data-news-layout value="' + layoutValue + '"><div class="news-builder-fields">' + templateField + newsNameField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo é opcional e, se não for escolhida, a notícia será criada sem logo.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre em Informações externas.</small></div>' + logoPicker + '</div><div class="news-builder-right"><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem principal vem do RSS.</small><small class="muted-copy news-preview-move-hint" data-news-layout-status>Arraste, redimensione ou selecione um elemento para excluir.</small><button type="button" class="btn btn-ghost news-layout-restore hidden" data-news-restore-elements>Restaurar elementos excluídos</button></div><div class="news-builder-settings">' + settingsFields + '</div></div></div>';
 }
 function syncNewsPreview(form) {
   if (!form) return;
@@ -2851,7 +3579,16 @@ function syncNewsPreview(form) {
   const rssQrCodeDataUrl = form.dataset.newsRssQrCodeUrl || '';
   const preview = form.querySelector('.news-live-preview');
   if (!preview) return;
-  preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.textColor?.value, fontFamily: fields.fontFamily?.value }, form.newsAssets || []);
+  form.querySelectorAll('[data-news-color-value]').forEach((output) => {
+    const input = fields[output.dataset.newsColorValue];
+    if (input?.value) output.value = input.value.toUpperCase(), output.textContent = input.value.toUpperCase();
+  });
+  const layoutValue = form.querySelector('[data-news-layout]')?.value || '{}';
+  const layout = newsLayoutFromValue(layoutValue);
+  const restore = form.querySelector('[data-news-restore-elements]');
+  if (restore) restore.classList.toggle('hidden', !Object.values(layout).some((position) => position?.hidden));
+  preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, logoPreviewUrl: form.dataset.newsLogoPreviewUrl || '', rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.titleColor?.value, titleColor: fields.titleColor?.value, sourceColor: fields.sourceColor?.value, fontFamily: fields.fontFamily?.value, fontSize: fields.fontSize?.value, sourceFontSize: fields.sourceFontSize?.value, logoSize: fields.logoSize?.value, qrSize: fields.qrSize?.value, layout: layoutValue }, form.newsAssets || []);
+  fitNewsPreviewTitle(preview.querySelector('.news-composer-preview'));
 }
 async function loadNewsSourcePreview(form) {
   const sourceSelect = form?.querySelector('[name="sourceId"]');
@@ -2869,12 +3606,16 @@ async function loadNewsSourcePreview(form) {
     syncNewsPreview(form);
     return;
   }
+  form.dataset.newsRssTitle = sourceName;
+  form.dataset.newsRssImageUrl = '';
+  form.dataset.newsRssQrCodeUrl = '';
+  syncNewsPreview(form);
   if (status) status.textContent = 'Consultando a primeira publicação do RSS…';
   try {
-    const result = await request('/api/org/external-content/sources/' + encodeURIComponent(sourceId) + '/preview');
+    const result = await request('/api/org/external-content/sources/' + encodeURIComponent(sourceId) + '/preview?firstOnly=1&quality=full');
     if (form.dataset.newsSourcePreviewToken !== requestToken) return;
     form.dataset.newsRssTitle = result.content?.title || sourceName;
-    form.dataset.newsRssImageUrl = result.content?.imageUrl || '';
+    form.dataset.newsRssImageUrl = result.content?.previewImageUrl || result.content?.previewImageDataUrl || result.content?.imageUrl || '';
     form.dataset.newsRssQrCodeUrl = result.content?.qrCodeDataUrl || '';
     if (status) status.textContent = result.content?.imageUrl ? 'Título, imagem e QR Code carregados do RSS.' : 'Título e QR Code carregados; o RSS não informou uma imagem para esta publicação.';
     syncNewsPreview(form);
@@ -2887,7 +3628,7 @@ async function loadNewsSourcePreview(form) {
     syncNewsPreview(form);
   }
 }
-async function openNewsEditor(newsId = null, templateKey = 'editorial', addToPlaylist = false) {
+async function openNewsEditor(newsId = null, templateKey = 'editorial') {
   const data = await request('/api/org/news');
   const item = newsId ? (data.news || []).find((entry) => entry.id === newsId) : null;
   const saveNews = async (formData) => {
@@ -2899,16 +3640,15 @@ async function openNewsEditor(newsId = null, templateKey = 'editorial', addToPla
     const payload = Object.fromEntries(formData.entries());
     payload.favorite = modal?.querySelector('[name="favorite"]')?.checked === true;
     const response = await request(item ? '/api/org/news/' + encodeURIComponent(item.id) : '/api/org/news', { method: item ? 'PUT' : 'POST', body: JSON.stringify(payload) });
-    if (addToPlaylist && state.playlistId) await request('/api/org/news/' + encodeURIComponent(response.news.id) + '/add-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: state.playlistId, durationSeconds: response.news.duration_seconds }) });
-    toast(addToPlaylist && state.playlistId ? 'Notícia salva e adicionada à playlist.' : 'Notícia salva.');
+    toast('Notícia salva. Arraste-a da biblioteca para a playlist quando quiser adicioná-la.');
   };
   if (item) {
     openModal('Editar notícia', newsFormMarkup(data, item, templateKey), 'Salvar notícia', saveNews, 'btn-primary', 'news-wizard-modal');
     const form = document.querySelector('[data-news-form]');
-    if (form) { form.newsAssets = data.assets || []; syncNewsPreview(form); void loadNewsSourcePreview(form); }
+    if (form) { form.newsAssets = data.assets || []; syncNewsPreview(form); const status = form.querySelector('[data-news-rss-status]'); if (status) status.textContent = 'Prévia salva carregada. Atualizando imagem e QR Code do RSS…'; if (item.source_id) void loadNewsSourcePreview(form); }
     return;
   }
-  openModal('Escolha um template', newsTemplatePickerMarkup(data, templateKey), 'Continuar', async (formData) => {
+  openModal('Escolha um template', newsTemplatePickerMarkup(data, templateKey), 'Avançar', async (formData) => {
     if (formData.get('wizardStep') === 'template') {
       const modal = document.getElementById('activeModal'), chosen = formData.get('templateKey') || templateKey;
       modal.querySelector('.modal-header h3').textContent = 'Personalizar notícia';
@@ -2921,8 +3661,246 @@ async function openNewsEditor(newsId = null, templateKey = 'editorial', addToPla
     return await saveNews(formData);
   }, 'btn-primary', 'news-wizard-modal');
   const next = document.querySelector('#activeModal button[type="submit"]');
-  if (next) next.innerHTML = `${icon('arrowRight')}<span>Continuar</span>`;
+  if (next) next.innerHTML = `${icon('arrowRight')}<span>Avançar</span>`;
 }
+let activeNewsMove = null;
+let activeNewsResize = null;
+function clearNewsSelection(canvas) {
+  if (!canvas) return;
+  canvas.querySelectorAll('.news-preview-movable.is-selected').forEach((element) => element.classList.remove('is-selected'));
+  const overlay = canvas.querySelector('[data-news-selection-overlay]');
+  if (overlay) { overlay.hidden = true; delete overlay.dataset.newsSelectionKey; }
+}
+function updateNewsSelectionOverlay(canvas, element) {
+  if (!canvas || !element || !document.body.contains(element)) { clearNewsSelection(canvas); return; }
+  const overlay = canvas.querySelector('[data-news-selection-overlay]');
+  if (!overlay) return;
+  const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
+  if (!canvasRect.width || !canvasRect.height) return;
+  canvas.querySelectorAll('.news-preview-movable.is-selected').forEach((candidate) => { if (candidate !== element) candidate.classList.remove('is-selected'); });
+  element.classList.add('is-selected');
+  overlay.hidden = false;
+  overlay.dataset.newsSelectionKey = element.dataset.newsMovable || '';
+  overlay.style.left = `${elementRect.left - canvasRect.left}px`;
+  overlay.style.top = `${elementRect.top - canvasRect.top}px`;
+  overlay.style.width = `${elementRect.width}px`;
+  overlay.style.height = `${elementRect.height}px`;
+  overlay.classList.toggle('is-resizable', !['title', 'source'].includes(element.dataset.newsMovable));
+}
+function newsElementPosition(element, canvas) {
+  const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
+  return {
+    x: ((elementRect.left - canvasRect.left) / canvasRect.width) * 100,
+    y: ((elementRect.top - canvasRect.top) / canvasRect.height) * 100,
+    width: (elementRect.width / canvasRect.width) * 100
+  };
+}
+function applyNewsMovablePosition(element, position) {
+  if (!element || !position) return;
+  const key = element.dataset.newsMovable || '';
+  element.style.left = `${Number(position.x).toFixed(3)}%`;
+  element.style.top = `${Number(position.y).toFixed(3)}%`;
+  element.style.right = 'auto';
+  element.style.bottom = 'auto';
+  if (Number.isFinite(Number(position.width)) && Number(position.width) > 0) {
+    const width = Number(position.width);
+    element.style.width = `${width.toFixed(3)}%`;
+    if (key === 'logo') element.style.height = `${width.toFixed(3)}%`;
+    if (key === 'qr') element.style.setProperty('--news-qr-label-size', `${(width * .087).toFixed(4)}cqw`);
+    if (key === 'date') element.style.setProperty('--news-date-scale', (width / 6.4).toFixed(3));
+  } else {
+    element.style.removeProperty('width');
+    if (key === 'logo') element.style.removeProperty('height');
+    if (key === 'qr') element.style.removeProperty('--news-qr-label-size');
+    if (key === 'date') element.style.removeProperty('--news-date-scale');
+  }
+  element.style.setProperty('--news-position-x', `${Number(position.x).toFixed(3)}%`);
+}
+function updateNewsLayoutInput(form, layout) {
+  const input = form?.querySelector('[data-news-layout]');
+  if (input) input.value = JSON.stringify(layout || {});
+}
+function setNewsAlignmentGuides(canvas, vertical = null, horizontal = null) {
+  const verticalGuide = canvas?.querySelector('[data-news-guide-vertical]');
+  const horizontalGuide = canvas?.querySelector('[data-news-guide-horizontal]');
+  if (verticalGuide) { verticalGuide.classList.toggle('is-visible', Number.isFinite(Number(vertical))); if (Number.isFinite(Number(vertical))) verticalGuide.style.left = `${Number(vertical).toFixed(3)}%`; }
+  if (horizontalGuide) { horizontalGuide.classList.toggle('is-visible', Number.isFinite(Number(horizontal))); if (Number.isFinite(Number(horizontal))) horizontalGuide.style.top = `${Number(horizontal).toFixed(3)}%`; }
+}
+function newsAlignmentTargets(canvas, activeElement, canvasRect) {
+  const targets = { vertical: [0, 50, 100], horizontal: [0, 50, 100] };
+  canvas?.querySelectorAll('[data-news-movable]').forEach((element) => {
+    if (element === activeElement) return;
+    const rect = element.getBoundingClientRect();
+    const x = ((rect.left - canvasRect.left) / canvasRect.width) * 100;
+    const y = ((rect.top - canvasRect.top) / canvasRect.height) * 100;
+    const width = (rect.width / canvasRect.width) * 100;
+    const height = (rect.height / canvasRect.height) * 100;
+    targets.vertical.push(x, x + width / 2, x + width);
+    targets.horizontal.push(y, y + height / 2, y + height);
+  });
+  return targets;
+}
+function snapNewsPosition(position, size, targets, canvasRect) {
+  const threshold = Math.max(1.2, Math.min(2.6, (12 / Math.max(canvasRect.width, canvasRect.height)) * 100));
+  let bestVertical = null, bestHorizontal = null;
+  const verticalOffsets = [0, size.width / 2, size.width];
+  verticalOffsets.forEach((offset) => targets.vertical.forEach((target) => {
+    const candidate = target - offset, distance = Math.abs(candidate - position.x);
+    if (distance <= threshold && (!bestVertical || distance < bestVertical.distance)) bestVertical = { value: candidate, guide: target, distance };
+  }));
+  const horizontalOffsets = [0, size.height / 2, size.height];
+  horizontalOffsets.forEach((offset) => targets.horizontal.forEach((target) => {
+    const candidate = target - offset, distance = Math.abs(candidate - position.y);
+    if (distance <= threshold && (!bestHorizontal || distance < bestHorizontal.distance)) bestHorizontal = { value: candidate, guide: target, distance };
+  }));
+  return {
+    x: bestVertical ? Math.max(0, Math.min(Math.max(0, 100 - size.width), bestVertical.value)) : position.x,
+    y: bestHorizontal ? Math.max(0, Math.min(Math.max(0, 100 - size.height), bestHorizontal.value)) : position.y,
+    vertical: bestVertical?.guide ?? null,
+    horizontal: bestHorizontal?.guide ?? null
+  };
+}
+function finishNewsMove() {
+  if (!activeNewsMove) return;
+  activeNewsMove.element.classList.remove('is-dragging');
+  try { activeNewsMove.element.releasePointerCapture?.(activeNewsMove.pointerId); } catch (_) {}
+  setNewsAlignmentGuides(activeNewsMove.canvas);
+  const status = activeNewsMove.form.querySelector('[data-news-layout-status]');
+  if (status) status.textContent = 'Posições ajustadas. Salve a notícia para manter este layout.';
+  activeNewsMove = null;
+}
+document.getElementById('modalRoot').addEventListener('pointerdown', (event) => {
+  const element = event.target.closest('[data-news-movable]');
+  const form = element?.closest('[data-news-form]');
+  const canvas = element?.closest('.news-composer-preview');
+  if (!element || !form || !canvas || event.button !== 0) return;
+  const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
+  if (!canvasRect.width || !canvasRect.height) return;
+  const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
+  const key = element.dataset.newsMovable;
+  const resizable = !['title', 'source'].includes(key);
+  const position = layout[key] || {
+    x: ((elementRect.left - canvasRect.left) / canvasRect.width) * 100,
+    y: ((elementRect.top - canvasRect.top) / canvasRect.height) * 100
+  };
+  if (resizable) position.width = (Number.isFinite(Number(position.width)) && Number(position.width) > 0) ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
+  else delete position.width;
+  const size = { width: elementRect.width / canvasRect.width * 100, height: elementRect.height / canvasRect.height * 100 };
+  layout[key] = position;
+  updateNewsLayoutInput(form, layout);
+  applyNewsMovablePosition(element, position);
+  updateNewsSelectionOverlay(canvas, element);
+  const targets = newsAlignmentTargets(canvas, element, canvasRect);
+  const initialSnap = snapNewsPosition(position, size, targets, canvasRect);
+  setNewsAlignmentGuides(canvas, initialSnap.vertical, initialSnap.horizontal);
+  activeNewsMove = { element, form, canvas, key, layout, size, targets, resizable, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startPosition: { ...position } };
+  element.classList.add('is-dragging');
+  element.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+});
+document.getElementById('modalRoot').addEventListener('pointermove', (event) => {
+  if (!activeNewsMove || event.pointerId !== activeNewsMove.pointerId) return;
+  const canvasRect = activeNewsMove.canvas.getBoundingClientRect();
+  const deltaX = ((event.clientX - activeNewsMove.startX) / canvasRect.width) * 100;
+  const deltaY = ((event.clientY - activeNewsMove.startY) / canvasRect.height) * 100;
+  const width = activeNewsMove.resizable
+    ? (Number(activeNewsMove.startPosition.width) || activeNewsMove.size.width)
+    : activeNewsMove.size.width;
+  const position = activeNewsMove.layout[activeNewsMove.key];
+  position.x = Math.max(0, Math.min(Math.max(0, 100 - width), activeNewsMove.startPosition.x + deltaX));
+  position.y = Math.max(0, Math.min(100, activeNewsMove.startPosition.y + deltaY));
+  const snapped = snapNewsPosition(position, { width, height: activeNewsMove.size.height }, activeNewsMove.targets, canvasRect);
+  position.x = snapped.x;
+  position.y = snapped.y;
+  applyNewsMovablePosition(activeNewsMove.element, position);
+  updateNewsSelectionOverlay(activeNewsMove.canvas, activeNewsMove.element);
+  setNewsAlignmentGuides(activeNewsMove.canvas, snapped.vertical, snapped.horizontal);
+  updateNewsLayoutInput(activeNewsMove.form, activeNewsMove.layout);
+  event.preventDefault();
+});
+document.getElementById('modalRoot').addEventListener('pointerup', (event) => { if (activeNewsMove && event.pointerId === activeNewsMove.pointerId) finishNewsMove(); });
+document.getElementById('modalRoot').addEventListener('pointercancel', (event) => { if (activeNewsMove && event.pointerId === activeNewsMove.pointerId) finishNewsMove(); });
+document.getElementById('modalRoot').addEventListener('pointerdown', (event) => {
+  const handle = event.target.closest('[data-news-resize]');
+  const overlay = handle?.closest('[data-news-selection-overlay]');
+  const canvas = overlay?.closest('.news-composer-preview');
+  const form = canvas?.closest('[data-news-form]');
+  if (!handle || !overlay || !canvas || !form) return;
+  const key = overlay.dataset.newsSelectionKey;
+  const element = canvas.querySelector(`[data-news-movable="${key}"]`);
+  if (!element || ['title', 'source'].includes(key)) return;
+  const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
+  if (!canvasRect.width || !canvasRect.height) return;
+  const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
+  const position = layout[key] || newsElementPosition(element, canvas);
+  position.width = Number(position.width) > 0 ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
+  layout[key] = position;
+  updateNewsLayoutInput(form, layout);
+  activeNewsResize = { handle, element, form, canvas, key, layout, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startWidth: position.width, startPosition: { ...position } };
+  handle.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+  event.stopPropagation();
+});
+document.getElementById('modalRoot').addEventListener('pointermove', (event) => {
+  if (!activeNewsResize || event.pointerId !== activeNewsResize.pointerId) return;
+  const canvasRect = activeNewsResize.canvas.getBoundingClientRect();
+  const deltaX = ((event.clientX - activeNewsResize.startX) / canvasRect.width) * 100;
+  const deltaY = ((event.clientY - activeNewsResize.startY) / canvasRect.height) * 100;
+  const diagonalDelta = Math.max(deltaX, deltaY * canvasRect.height / canvasRect.width);
+  const position = activeNewsResize.layout[activeNewsResize.key];
+  const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
+  const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, date: 25 }[activeNewsResize.key] || 50;
+  const maximum = Math.max(minimum, Math.min(100 - Number(position.x || 0), productionMaximum));
+  position.width = Math.max(minimum, Math.min(maximum, activeNewsResize.startWidth + diagonalDelta));
+  applyNewsMovablePosition(activeNewsResize.element, position);
+  updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
+  updateNewsLayoutInput(activeNewsResize.form, activeNewsResize.layout);
+  event.preventDefault();
+});
+function finishNewsResize() {
+  if (!activeNewsResize) return;
+  try { activeNewsResize.handle.releasePointerCapture?.(activeNewsResize.pointerId); } catch (_) {}
+  updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
+  activeNewsResize = null;
+}
+document.getElementById('modalRoot').addEventListener('pointerup', (event) => { if (activeNewsResize && event.pointerId === activeNewsResize.pointerId) finishNewsResize(); });
+document.getElementById('modalRoot').addEventListener('pointercancel', (event) => { if (activeNewsResize && event.pointerId === activeNewsResize.pointerId) finishNewsResize(); });
+document.getElementById('modalRoot').addEventListener('click', (event) => {
+  const deleteButton = event.target.closest('[data-news-delete]');
+  if (deleteButton) {
+    const overlay = deleteButton.closest('[data-news-selection-overlay]'), canvas = overlay?.closest('.news-composer-preview'), form = canvas?.closest('[data-news-form]');
+    const key = overlay?.dataset.newsSelectionKey, element = key ? canvas?.querySelector(`[data-news-movable="${key}"]`) : null;
+    if (!overlay || !canvas || !form || !element || !key) return;
+    const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
+    const position = layout[key] || newsElementPosition(element, canvas);
+    position.hidden = true;
+    layout[key] = position;
+    updateNewsLayoutInput(form, layout);
+    element.remove();
+    clearNewsSelection(canvas);
+    form.querySelector('[data-news-restore-elements]')?.classList.remove('hidden');
+    const status = form.querySelector('[data-news-layout-status]');
+    if (status) status.textContent = 'Elemento excluído. Salve a notícia para manter esta composição.';
+    event.preventDefault();
+    return;
+  }
+  const restore = event.target.closest('[data-news-restore-elements]');
+  if (restore) {
+    const form = restore.closest('[data-news-form]');
+    if (!form) return;
+    const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
+    Object.values(layout).forEach((position) => { if (position) delete position.hidden; });
+    updateNewsLayoutInput(form, layout);
+    syncNewsPreview(form);
+    const status = form.querySelector('[data-news-layout-status]');
+    if (status) status.textContent = 'Elementos restaurados. Você pode arrastar e redimensionar cada um.';
+  }
+});
+document.getElementById('modalRoot').addEventListener('pointerdown', (event) => {
+  const canvas = event.target.closest('.news-composer-preview');
+  if (!canvas || event.target.closest('[data-news-movable]') || event.target.closest('[data-news-selection-overlay]')) return;
+  clearNewsSelection(canvas);
+});
 async function openExternalSourceEditor(sourceId = null) {
   const data = await request('/api/org/external-content'), source = sourceId ? (data.sources || []).find((entry) => entry.id === sourceId) : null;
   const body = '<div class="field"><label>Nome da fonte</label><input name="name" required maxlength="140" value="' + escapeHtml(source?.name || '') + '" placeholder="G1"></div><div class="field"><label>Link da referência</label><input name="url" type="url" required value="' + escapeHtml(source?.url || '') + '" placeholder="https://exemplo.com/feed.xml"></div>';
@@ -2944,6 +3922,9 @@ document.getElementById('modalRoot').addEventListener('change', async (event) =>
   const clear = form?.querySelector('[data-news-logo-clear]');
   const status = form?.querySelector('[data-news-logo-status]');
   if (!form || !hidden) return;
+  if (form.dataset.newsLogoPreviewUrl) URL.revokeObjectURL(form.dataset.newsLogoPreviewUrl);
+  form.dataset.newsLogoPreviewUrl = URL.createObjectURL(input.files[0]);
+  syncNewsPreview(form);
   form.dataset.newsLogoUploading = 'true';
   input.disabled = true;
   if (status) status.textContent = 'Enviando logo…';
@@ -2959,6 +3940,8 @@ document.getElementById('modalRoot').addEventListener('change', async (event) =>
     if (label) label.textContent = 'Trocar arquivo';
     if (clear) clear.hidden = false;
     if (status) status.textContent = 'Logo carregada e vinculada à notícia.';
+    if (form.dataset.newsLogoPreviewUrl) URL.revokeObjectURL(form.dataset.newsLogoPreviewUrl);
+    form.dataset.newsLogoPreviewUrl = '';
     syncNewsPreview(form);
   } catch (error) {
     if (status) status.textContent = error.message;
@@ -2978,6 +3961,8 @@ document.getElementById('modalRoot').addEventListener('click', (event) => {
     const name = form?.querySelector('[data-news-logo-name]');
     const label = form?.querySelector('[data-news-logo-label]');
     const status = form?.querySelector('[data-news-logo-status]');
+    if (form?.dataset.newsLogoPreviewUrl) URL.revokeObjectURL(form.dataset.newsLogoPreviewUrl);
+    if (form) form.dataset.newsLogoPreviewUrl = '';
     if (hidden) hidden.value = '';
     if (input) input.value = '';
     if (name) name.textContent = 'Nenhuma logo selecionada';
@@ -2999,8 +3984,10 @@ document.getElementById('content').addEventListener('click', async (event) => {
   if (!target) return;
   const action = target.dataset.action;
   try {
-    if (action === 'news-create' || action === 'news-use-template') return await openNewsEditor(null, target.dataset.templateKey || 'editorial', target.dataset.addToPlaylist === 'true' || Boolean(state.playlistId && state.playlistLibrarySource === 'news'));
+    if (action === 'news-search') { event.preventDefault(); return await applyNewsSearch(target.closest('[data-news-search-form]')?.querySelector('[data-news-search]')); }
+    if (action === 'news-create' || action === 'news-use-template') return await openNewsEditor(null, target.dataset.templateKey || 'editorial');
     if (action === 'news-edit') return await openNewsEditor(target.dataset.newsId, 'editorial', false);
+    if (action === 'news-rss-preview') return await openNewsRssPreview(target.dataset.newsId);
     if (action === 'news-toggle-favorite') {
       const data = await request('/api/org/news'), item = (data.news || []).find((entry) => entry.id === target.dataset.newsId);
       if (!item) return;
@@ -3008,17 +3995,24 @@ document.getElementById('content').addEventListener('click', async (event) => {
       return await renderView();
     }
     if (action === 'news-delete') {
-      if (!confirm('Excluir esta notícia? Se ela não estiver em uma playlist, a arte gerada também será removida.')) return;
-      await request('/api/org/news/' + encodeURIComponent(target.dataset.newsId), { method: 'DELETE' });
-      toast('Notícia excluída.');
-      return await renderView();
+      event.preventDefault();
+      const newsId = String(target.dataset.newsId || '').trim();
+      if (!newsId) throw new Error('Não foi possível identificar a notícia para exclusão.');
+      const newsName = target.closest('.news-card')?.querySelector('h3')?.textContent?.trim() || 'esta notícia';
+      openModal(
+        'Excluir notícia',
+        '<p>Você está prestes a excluir <strong>' + escapeHtml(newsName) + '</strong>.</p><p class="muted-copy">Ela também será removida das playlists onde foi inserida.</p>',
+        'Excluir notícia',
+        async () => {
+          await request('/api/org/news/' + encodeURIComponent(newsId), { method: 'DELETE' });
+          toast('Notícia excluída.');
+        },
+        'btn-danger',
+        'news-delete-modal'
+      );
+      return;
     }
-    if (action === 'playlist-add-news') {
-      if (!state.playlistId) return;
-      await request('/api/org/news/' + encodeURIComponent(target.dataset.newsId) + '/add-to-playlist', { method: 'POST', body: JSON.stringify({ playlistId: state.playlistId, durationSeconds: Number(target.dataset.duration || 10) }) });
-      toast('Notícia adicionada à playlist.');
-      return await refreshPlaylistEditor();
-    }
+    if (action === 'external-source-preview') return await openExternalSourcePreview(target.dataset.sourceId, target.dataset.sourceName || 'Fonte RSS');
     if (action === 'external-source-new') return await openExternalSourceEditor();
     if (action === 'external-source-edit') return await openExternalSourceEditor(target.dataset.sourceId);
     if (action === 'external-source-delete') {
@@ -3341,7 +4335,7 @@ googleDriveSourceForm = function techPlayDriveSourceForm(source = null) {
     .replace('Tech Play', 'Tech Player');
 };
 const TECHPLAY_MODULE_UI_CATALOG = Object.freeze({
-  youtube: { label: 'YouTube', icon: 'youtube', description: 'Canais, playlists e vídeos para exibição nos players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum conteúdo do YouTube configurado', emptyCopy: 'Adicione um canal, playlist ou vídeo para começar.', types: [['channel', 'Canal'], ['playlist', 'Playlist'], ['video', 'Vídeo']] },
+  youtube: { label: 'YouTube', icon: 'youtube', description: 'Canais, playlists, vídeos e lives para exibição nos players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum conteúdo do YouTube configurado', emptyCopy: 'Adicione um canal, playlist, vídeo ou live para começar.', types: [['live', 'Live YouTube'], ['channel', 'Canal'], ['playlist', 'Playlist'], ['video', 'Vídeo']] },
   instagram: { label: 'Instagram', icon: 'instagram', description: 'Fotos, Reels e Stories em um único módulo.', actionLabel: 'Adicionar fonte', emptyTitle: 'Nenhum conteúdo do Instagram configurado', emptyCopy: 'Conecte um perfil ou cadastre uma fonte para começar.', types: [['profile', 'Perfil'], ['photos', 'Fotos'], ['reels', 'Reels'], ['stories', 'Stories']] },
   tiktok: { label: 'TikTok', icon: 'tiktok', description: 'Contas e playlists públicas do TikTok para os players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum recurso do TikTok configurado', emptyCopy: 'Use as áreas de contas ou playlists para começar.', types: [['account', 'Conta TikTok'], ['playlist', 'Playlist TikTok'], ['video', 'Vídeo'], ['profile', 'Perfil'], ['collection', 'Coleção']] },
   music: { label: 'Música / Rádio', icon: 'music', description: 'Playlists musicais e rádios online para a programação.', actionLabel: 'Adicionar fonte', emptyTitle: 'Nenhuma música ou rádio configurada', emptyCopy: 'Cadastre uma playlist ou uma rádio para começar.', types: [['playlist', 'Playlist musical'], ['radio', 'Rádio online']] },
@@ -3378,7 +4372,7 @@ function techPlayReferenceQuickActions(moduleKey) {
   return `<div class="techplay-reference-quick-actions" role="group" aria-label="Acessos rápidos de ${escapeHtml(techPlayModuleUi(moduleKey)?.label || moduleKey)}">${(TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).map(([action, label, iconName]) => techPlayReferenceActionButton(moduleKey, action, label, iconName)).join('')}</div>`;
 }
 function techPlayReferenceTypeForAction(moduleKey, action) {
-  const map = { lives: 'video', shorts: 'video', playlist: 'playlist', photos: 'photos', reels: 'reels', stories: 'stories', radio: 'radio', city: 'city', airport: 'airport', competition: 'competition', timezone: 'timezone' };
+  const map = { lives: 'live', shorts: 'video', playlist: 'playlist', photos: 'photos', reels: 'reels', stories: 'stories', radio: 'radio', city: 'city', airport: 'airport', competition: 'competition', timezone: 'timezone' };
   return map[action] || techPlayModuleUi(moduleKey)?.types?.[0]?.[0] || '';
 }
 function techPlayReferenceActionTitle(moduleKey, action) {
@@ -3405,17 +4399,38 @@ function techPlayReferenceCreateForm(moduleKey, action, resources) {
   const identifierPlaceholder = isInstagram ? '@perfil do Instagram' : isYouTube ? 'Canal, URL ou identificador' : moduleKey === 'weather' ? 'Cidade e estado' : moduleKey === 'flights' ? 'Código do aeroporto' : moduleKey === 'clock' ? 'America/Sao_Paulo' : 'Identificador opcional';
   return `<form class="techplay-reference-create-form" data-techplay-reference-create-form data-module-key="${escapeHtml(moduleKey)}" data-resource-type="${escapeHtml(type)}"><div class="techplay-reference-form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="160" required placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>URL pública</label><input name="url" type="url" maxlength="600" placeholder="https://..."></div><div class="field"><label>Identificador</label><input name="identifier" maxlength="180" placeholder="${escapeHtml(identifierPlaceholder)}"></div></div><button class="btn btn-primary" type="submit">${icon('plus')}<span>Adicionar</span></button></form>`;
 }
-function techPlayReferenceYoutubePanel(action, resources) {
+function techPlayYoutubeLiveStreamUrl(resource) {
+  return resource?.config?.serverUrl || resource?.config?.streamUrl || '';
+}
+function techPlayYoutubeLivePanel(resources, context = false) {
+  const lives = resources.filter((resource) => String(resource.resource_type || '').toLowerCase() === 'live');
+  const cards = lives.length ? `<div class="techplay-youtube-live-list">${lives.map((resource) => {
+    const config = resource.config || {};
+    const streamUrl = techPlayYoutubeLiveStreamUrl(resource);
+    const status = String(config.status || 'active').toLowerCase();
+    const statusLabel = status === 'stopped' || status === 'offline' ? 'Finalizada' : 'Ativa';
+    const statusClass = status === 'stopped' || status === 'offline' ? 'is-muted' : 'is-active';
+    const channel = config.channel ? ` · ${escapeHtml(config.channel)}` : '';
+    const playlistAction = context ? (resource.attached
+      ? `<button class="btn btn-ghost icon-btn" type="button" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="youtube" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
+      : `<button class="btn btn-primary icon-btn" type="button" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="youtube" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`) : '';
+    const management = techPlayModuleCanManage() ? `<button class="btn btn-danger icon-btn" type="button" title="Finalizar live" aria-label="Finalizar live" data-action="techplay-youtube-live-stop" data-resource-id="${escapeHtml(resource.id)}" ${statusClass === 'is-muted' ? 'disabled' : ''}>${icon('close')}</button>` : '';
+    const copy = streamUrl ? `<span class="techplay-youtube-live-copy"><button class="btn btn-ghost icon-btn" type="button" title="Copiar link HLS" aria-label="Copiar link HLS" data-action="techplay-youtube-live-copy" data-copy-value="${escapeHtml(streamUrl)}">${icon('copy')}</button><span class="techplay-youtube-live-copy-feedback" role="status" aria-live="polite"></span></span>` : '';
+    return `<article class="techplay-youtube-live-card ${resource.attached ? 'is-attached' : ''}" data-techplay-module-resource data-module-key="youtube" data-resource-id="${escapeHtml(resource.id)}" data-resource-type="live"><div class="techplay-youtube-live-card-header"><div class="techplay-youtube-live-card-title"><div class="techplay-youtube-live-icon">${icon('video')}</div><div><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(resource.identifier || 'ID não informado')}${channel}${resource.attached ? ' · Na playlist' : ''}</span></div></div><span class="techplay-youtube-live-status ${statusClass}">${statusLabel}</span></div><div class="techplay-youtube-live-meta"><span>Adicionado ${escapeHtml(date(resource.created_at))}</span><span>Verificado ${escapeHtml(date(resource.updated_at))}</span></div>${streamUrl ? `<div class="techplay-youtube-live-link"><label>Link para o player</label><div><input type="text" readonly value="${escapeHtml(streamUrl)}" aria-label="Link HLS da live">${copy}</div></div>` : ''}<div class="actions techplay-youtube-live-actions">${resource.url ? `<a class="btn btn-ghost icon-btn" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer" title="Abrir origem no YouTube" aria-label="Abrir origem no YouTube">${icon('eye')}</a>` : ''}${playlistAction}${management}</div></article>`;
+  }).join('')}</div>` : `<div class="empty techplay-youtube-live-empty"><div class="techplay-module-empty-icon">${icon('video')}</div><strong>Nenhuma live gerada ainda.</strong><span>Cole um link de live do YouTube acima para gerar o endereço do player.</span></div>`;
+  return `<div class="techplay-reference-tool-panel techplay-youtube-live-panel"><div class="techplay-reference-section-heading"><div><h4>Lives do YouTube</h4><small>Gere o link HLS usando o servidor do Tech Redes; os registros ficam salvos somente no Tech Player.</small></div><span class="badge">${lives.length} ${lives.length === 1 ? 'live' : 'lives'}</span></div><form class="techplay-youtube-live-create-form" data-techplay-youtube-live-form><label class="techplay-youtube-live-url-field"><span>Link da live do YouTube</span><input name="youtubeUrl" type="url" maxlength="600" required placeholder="https://www.youtube.com/watch?v=..."></label><button class="btn btn-primary" type="submit">${icon('plus')}<span>Gerar live</span></button></form><div class="techplay-youtube-live-message" data-techplay-youtube-live-message role="status" aria-live="polite"></div>${cards}</div>`;
+}
+function techPlayReferenceYoutubePanel(action, resources, context = false) {
   if (action === 'devices') return `<div class="techplay-reference-status-panel"><div class="techplay-reference-status-icon">${icon('simulator')}</div><strong>Nenhum dispositivo ativo</strong><span>Os dispositivos conectados ao Tech Player aparecerão aqui quando forem ativados.</span></div>`;
   if (action === 'download') return `<div class="techplay-reference-tool-panel"><h4>Baixar mídia</h4><p>Informe um link público para preparar a mídia no ambiente do Tech Player.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do YouTube"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="download">Preparar</button></div><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
   if (action === 'subtitles') return `<div class="techplay-reference-tool-panel"><h4>Adicionar legendas</h4><p>Associe uma legenda a uma mídia do YouTube antes de enviar para a programação.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do vídeo"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="subtitles">Analisar</button></div><label class="techplay-reference-file-field">${icon('upload')}<span>Selecionar arquivo .srt ou .vtt</span><input type="file" accept=".srt,.vtt" data-techplay-reference-file hidden></label><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
+  if (action === 'lives') return techPlayYoutubeLivePanel(resources, context);
   return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-search-row"><input type="search" data-techplay-reference-search placeholder="Pesquisar ${escapeHtml(action === 'playlist' ? 'playlists' : action === 'shorts' ? 'Shorts' : 'lives')}..." aria-label="Pesquisar"><button class="btn btn-secondary" type="button" data-action="techplay-reference-search-clear" title="Limpar pesquisa" aria-label="Limpar pesquisa">${icon('close')}</button></div><small class="techplay-reference-count">${resources.length} recurso(s) nesta área</small>${techPlayReferenceCreateForm('youtube', action, resources)}${techPlayReferenceResourceRows(resources, 'youtube', action)}</div>`;
 }
 function techPlayYouTubeBodyMarkup(data, context = false) {
-  if (context) return techPlayModuleBodyMarkup(data, true);
   const resources = data.resources || [];
   const action = youtubeSubnavigationSections.some(([key]) => key === state.youtubeMode) ? state.youtubeMode : 'lives';
-  return `<section class="panel techplay-module-panel techplay-youtube-panel" data-techplay-module-panel data-module-key="youtube" data-youtube-mode-panel="${escapeHtml(action)}">${techPlayReferenceYoutubePanel(action, resources)}</section>`;
+  return `<section class="panel techplay-module-panel techplay-youtube-panel" data-techplay-module-panel data-module-key="youtube" data-youtube-mode-panel="${escapeHtml(action)}">${techPlayReferenceYoutubePanel(action, resources, context)}</section>`;
 }
 function techPlayReferenceInstagramPanel(action, resources) {
   const kind = action === 'photos' ? 'photos' : action === 'reels' ? 'reels' : 'stories';
@@ -3447,7 +4462,7 @@ async function openTechPlayReferenceModal(moduleKey, action) {
   const module = techPlayModuleUi(moduleKey);
   if (!module) return;
   try {
-    const data = await request(techPlayModulePath(moduleKey));
+    const data = await requestCached(techPlayModulePath(moduleKey));
     renderTechPlayReferenceModal(data.resources || [], moduleKey, action);
   } catch (error) { toast(error.message, true); }
 }
@@ -3456,8 +4471,36 @@ async function refreshTechPlayReferenceModal(root, panel = '') {
   if (!modal) return;
   const moduleKey = modal.dataset.moduleKey;
   const action = modal.dataset.referenceAction;
-  const data = await request(techPlayModulePath(moduleKey));
+  const data = await requestCached(techPlayModulePath(moduleKey));
   renderTechPlayReferenceModal(data.resources || [], moduleKey, action, panel || modal.dataset.referencePanel || '');
+}
+async function refreshTechPlayModuleRoot(root) {
+  if (!root) return;
+  const moduleKey = root.dataset.moduleKey;
+  const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
+  const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
+  const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
+  const body = root.querySelector('[data-techplay-module-body]');
+  if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : moduleKey === 'youtube' ? techPlayYouTubeBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
+  root.dataset.techplayHydration = 'ready';
+}
+async function submitTechPlayYoutubeLiveForm(form) {
+  const button = form.querySelector('button[type="submit"]');
+  const message = form.closest('[data-techplay-module-view], [data-techplay-reference-modal]')?.querySelector('[data-techplay-youtube-live-message]');
+  if (button) button.disabled = true;
+  if (message) { message.textContent = 'Gerando o link da live…'; message.classList.remove('is-error', 'is-success'); }
+  try {
+    const youtubeUrl = new FormData(form).get('youtubeUrl')?.toString().trim() || '';
+    const data = await request(`${techPlayModulePath('youtube')}/lives`, { method: 'POST', body: JSON.stringify({ youtubeUrl }) });
+    toast('Live do YouTube gerada.');
+    const contentRoot = form.closest('[data-techplay-module-view]');
+    if (contentRoot) await refreshTechPlayModuleRoot(contentRoot);
+    const modalRoot = document.getElementById('modalRoot');
+    if (form.closest('[data-techplay-reference-modal]')) await refreshTechPlayReferenceModal(modalRoot);
+  } catch (error) {
+    if (message) { message.textContent = error.message || 'Não foi possível gerar a live.'; message.classList.add('is-error'); }
+    if (button) button.disabled = false;
+  }
 }
 function techPlayTikTokResourceKind(resource) {
   const type = String(resource?.resource_type || '').toLowerCase();
@@ -3602,14 +4645,14 @@ function renderTechPlayTikTokModal(resources, mode = 'accounts', resourceId = ''
 }
 async function openTechPlayTikTokModal(mode = 'accounts') {
   try {
-    const data = await request(techPlayModulePath('tiktok'));
+    const data = await requestCached(techPlayModulePath('tiktok'));
     renderTechPlayTikTokModal(data.resources || [], mode);
   } catch (error) { toast(error.message, true); }
 }
 async function refreshTechPlayTikTokModal() {
   const root = document.getElementById('modalRoot');
   if (!root?.querySelector('.techplay-tiktok-modal')) return;
-  const data = await request(techPlayModulePath('tiktok'));
+  const data = await requestCached(techPlayModulePath('tiktok'));
   renderTechPlayTikTokModal(data.resources || [], root.dataset.techplayTikTokMode || 'accounts', root.dataset.techplayTikTokResourceId || '');
 }
 function techPlayTikTokHeading(module, context = false) {
@@ -3633,6 +4676,30 @@ function techPlayModuleBasePath() {
   return organizationId ? `/api/organizations/${encodeURIComponent(organizationId)}` : '/api/org';
 }
 function techPlayModulePath(moduleKey, suffix = '') { return `${techPlayModuleBasePath()}/techplay/modules/${encodeURIComponent(moduleKey)}${suffix}`; }
+function preloadPlaylistEditorData(playlistId, orgId) {
+  if (!playlistId) return;
+  const base = playlistBase(orgId);
+  void requestCached(`${base}/playlists/${encodeURIComponent(playlistId)}`);
+  void requestCached(`${base}/media?includeFolders=1`);
+}
+function preloadProgrammingData(playlistId = '') {
+  if (!state.user) return;
+  const playlistsPath = state.user.role === 'SUPER_ADMIN' ? '/api/admin/playlists' : '/api/org/playlists';
+  const organizationId = state.playlistOrganizationId || state.user.organizationId || '';
+  const base = playlistBase(organizationId);
+  void requestCached(playlistsPath).then((data) => {
+    preloadPlaylistPreviewImages(data.playlists || []);
+    const selected = (data.playlists || []).find((playlist) => playlist.id === (playlistId || state.lastPlaylistId)) || data.playlists?.[0];
+    if (selected) preloadPlaylistEditorData(selected.id, selected.organization_id || organizationId);
+  }).catch(() => {});
+  void requestCached(`${base}/media/folders`).catch(() => {});
+  void requestCached(`${base}/media`).catch(() => {});
+  void requestCached(`${base}/media?includeFolders=1`).catch(() => {});
+  TECHPLAY_MODULE_UI_KEYS.forEach((moduleKey) => {
+    const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
+    void requestCached(`${techPlayModulePath(moduleKey)}${query}`).catch(() => {});
+  });
+}
 function techPlayModuleResourceCard(resource, module, context = false) {
   const canManage = techPlayModuleCanManage();
   const attached = Boolean(resource.attached);
@@ -3677,7 +4744,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   const module = techPlayModuleUi(moduleKey);
   if (!module || !techPlayModuleCanManage()) return;
   let resource = null;
-  if (resourceId) resource = (await request(techPlayModulePath(moduleKey))).resources?.find((item) => item.id === resourceId) || null;
+  if (resourceId) resource = (await requestCached(techPlayModulePath(moduleKey))).resources?.find((item) => item.id === resourceId) || null;
   const title = resource ? `Editar ${module.label}` : moduleKey === 'tiktok' && preferredType === 'account' ? 'Adicionar conta TikTok' : moduleKey === 'tiktok' && preferredType === 'playlist' ? 'Criar playlist TikTok' : `Adicionar em ${module.label}`;
   openModal(title, techPlayModuleForm(module, resource, preferredType), 'Salvar', async (form) => {
     const body = Object.fromEntries(form.entries());
@@ -3707,7 +4774,7 @@ async function hydrateTechPlayModule(root) {
   try {
     const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
     const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
-    const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
+    const data = await requestCached(`${techPlayModulePath(moduleKey)}${query}`);
     if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : moduleKey === 'youtube' ? techPlayYouTubeBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
     root.dataset.techplayHydration = 'ready';
   } catch (error) {
@@ -3716,6 +4783,14 @@ async function hydrateTechPlayModule(root) {
     root.dataset.techplayHydration = 'error';
   }
 }
+const baseRenderViewWithoutBlocking = renderView;
+renderView = async function renderViewWithoutBlocking() {
+  await baseRenderViewWithoutBlocking();
+  finishViewTransition();
+  document.querySelectorAll('[data-techplay-module-view]').forEach((root) => {
+    if (!root.dataset.techplayHydration) void hydrateTechPlayModule(root);
+  });
+};
 const techPlayBasePlaceholder = loadProgrammingPlaceholder;
 loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithTechPlayModules(section) {
   if (techPlayModuleUi(section)) return techPlayModuleShellMarkup(section);
@@ -3733,11 +4808,25 @@ techPlayModuleObserver.observe(document.getElementById('content'), { childList: 
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action]');
   const action = target?.dataset.action;
-  if (!target || !['techplay-module-new', 'techplay-module-edit', 'techplay-module-delete', 'techplay-module-attach', 'techplay-module-detach', 'techplay-module-filter', 'techplay-reference-open', 'techplay-tiktok-open', 'techplay-tiktok-mode', 'techplay-tiktok-copy', 'techplay-tiktok-refresh', 'techplay-tiktok-disconnect', 'techplay-tiktok-open-playlist'].includes(action)) return;
+  if (!target || !['techplay-module-new', 'techplay-module-edit', 'techplay-module-delete', 'techplay-module-attach', 'techplay-module-detach', 'techplay-module-filter', 'techplay-reference-open', 'techplay-youtube-live-copy', 'techplay-youtube-live-stop', 'techplay-tiktok-open', 'techplay-tiktok-mode', 'techplay-tiktok-copy', 'techplay-tiktok-refresh', 'techplay-tiktok-disconnect', 'techplay-tiktok-open-playlist'].includes(action)) return;
   event.preventDefault();
   try {
     const moduleKey = target.dataset.moduleKey || target.closest('[data-module-key]')?.dataset.moduleKey;
     if (action === 'techplay-reference-open') return await openTechPlayReferenceModal(moduleKey, target.dataset.referenceAction || '');
+    if (action === 'techplay-youtube-live-copy') {
+      const value = target.dataset.copyValue || '';
+      if (!value) return;
+      await copyTextToClipboard(value);
+      const feedback = target.closest('.techplay-youtube-live-copy')?.querySelector('.techplay-youtube-live-copy-feedback');
+      if (feedback) { feedback.textContent = 'Copiado'; feedback.classList.add('is-visible'); window.setTimeout(() => feedback.classList.remove('is-visible'), 1000); }
+      return;
+    }
+    if (action === 'techplay-youtube-live-stop') {
+      if (!confirm('Finalizar esta live do YouTube?')) return;
+      await request(`${techPlayModulePath('youtube')}/lives/${encodeURIComponent(target.dataset.resourceId)}/stop`, { method: 'POST', body: JSON.stringify({}) });
+      toast('Live finalizada.');
+      return await refreshTechPlayModuleRoot(target.closest('[data-techplay-module-view]'));
+    }
     if (action === 'techplay-module-new') return await openTechPlayModuleEditor(moduleKey, '', target.dataset.resourceType || '');
     if (action === 'techplay-module-edit') return await openTechPlayModuleEditor(moduleKey, target.dataset.resourceId);
     if (action === 'techplay-tiktok-copy') {
@@ -3801,6 +4890,18 @@ document.getElementById('content').addEventListener('click', async (event) => {
     }
     await refreshPlaylistEditor();
   } catch (error) { toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('submit', async (event) => {
+  const newsSearchForm = event.target.closest('[data-news-search-form]');
+  if (newsSearchForm) {
+    event.preventDefault();
+    await applyNewsSearch(newsSearchForm.querySelector('[data-news-search]'));
+    return;
+  }
+  const form = event.target.closest('[data-techplay-youtube-live-form]');
+  if (!form) return;
+  event.preventDefault();
+  await submitTechPlayYoutubeLiveForm(form);
 });
 document.getElementById('modalRoot').addEventListener('click', async (event) => {
   const root = document.getElementById('modalRoot');
@@ -3981,6 +5082,11 @@ document.getElementById('modalRoot').addEventListener('click', async (event) => 
   } catch (error) { toast(error.message, true); }
 });
 document.getElementById('modalRoot').addEventListener('submit', async (event) => {
+  const liveForm = event.target.closest('[data-techplay-youtube-live-form]');
+  if (liveForm) {
+    event.preventDefault();
+    return await submitTechPlayYoutubeLiveForm(liveForm);
+  }
   const form = event.target.closest('[data-techplay-reference-create-form]');
   if (!form) return;
   event.preventDefault();
@@ -4054,7 +5160,10 @@ handleMediaDrop = async function handleMediaDropWithTechPlayModule(event) {
 
 // Pastas são entradas da playlist, não arquivos ocultos. Este listener captura
 // o movimento antes do handler legado de arquivos para preservar a pasta inteira.
-const playlistVisibleEntrySelector = '[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]';
+const playlistVisibleEntrySelector = playlistFolderEntrySelector();
+document.getElementById('content').addEventListener('dragover', keepPlaylistDragInViewport, true);
+document.getElementById('content').addEventListener('dragend', stopPlaylistDragAutoScroll, true);
+document.getElementById('content').addEventListener('drop', stopPlaylistDragAutoScroll, true);
 document.getElementById('content').addEventListener('dragstart', (event) => {
   const folder = event.target.closest?.('[data-playlist-folder-item]');
   if (!folder) return;
@@ -4070,21 +5179,14 @@ document.getElementById('content').addEventListener('dragover', (event) => {
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
-  const target = event.target.closest?.(playlistVisibleEntrySelector);
-  if (target === draggedFolder) {
+  const target = playlistDropTargetForEvent(event, list);
+  const draggedBlock = playlistFolderBlockNodes(draggedFolder);
+  if (draggedBlock.includes(target)) {
     clearPlaylistDropIndicator();
     return;
   }
-  let indicator = document.querySelector('[data-playlist-drop-indicator]');
-  if (!indicator) {
-    indicator = document.createElement('div');
-    indicator.dataset.playlistDropIndicator = '';
-    indicator.className = 'playlist-drop-indicator';
-    indicator.setAttribute('aria-hidden', 'true');
-  }
   const before = target && event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2;
-  if (target?.parentElement === list) list.insertBefore(indicator, before ? target : target.nextSibling);
-  else list.appendChild(indicator);
+  positionPlaylistDropIndicator(list, target?.parentElement === list ? target : null, before);
 }, true);
 document.getElementById('content').addEventListener('drop', async (event) => {
   const draggedFolder = document.querySelector('[data-playlist-folder-item].is-dragging');
@@ -4094,23 +5196,59 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
-  const target = event.target.closest?.(playlistVisibleEntrySelector);
-  if (target && target !== draggedFolder && target.parentElement === list) {
-    const before = event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2;
-    list.insertBefore(draggedFolder, before ? target : target.nextSibling);
-  } else if (target !== draggedFolder) {
-    const tail = list.querySelector('[data-playlist-hidden-drive-item], [data-playlist-module-resource], .playlist-items-empty');
-    if (tail) list.insertBefore(draggedFolder, tail);
-    else list.appendChild(draggedFolder);
+  const target = playlistDropTargetForEvent(event, list);
+  const draggedBlock = playlistFolderBlockNodes(draggedFolder);
+  const placement = activePlaylistDropPlacement?.list === list ? activePlaylistDropPlacement : null;
+  const dropTarget = placement ? placement.target : target;
+  const before = placement ? placement.before : Boolean(dropTarget && dropTarget.parentElement === list && event.clientY < dropTarget.getBoundingClientRect().top + dropTarget.offsetHeight / 2);
+  if (!draggedBlock.includes(dropTarget)) {
+    movePlaylistFolderBlock(draggedFolder, dropTarget, before, list);
   }
   draggedFolder.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
   renumberPlaylistItems();
   try { await savePlaylistEditor(); } catch (error) { toast(error.message, true); }
 }, true);
+
+// O handler genérico de arquivos roda depois do listener das pastas e pode
+// trocar o dropEffect para "copy". Para uma pasta, o navegador precisa manter
+// "move" até o drop, senão o alvo azul aparece mas o soltamento é recusado.
+document.getElementById('content').addEventListener('dragover', (event) => {
+  const draggedFolder = document.querySelector('[data-playlist-folder-item].is-dragging');
+  const zone = event.target.closest?.('[data-playlist-dropzone]');
+  if (!draggedFolder || !zone) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+}, false);
 document.getElementById('content').addEventListener('dragend', (event) => {
   event.target.closest?.('[data-playlist-folder-item]')?.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
+}, true);
+
+// Itens comuns usam o mesmo alvo estabilizado das pastas. Este listener em
+// captura também permite soltar no espaço vazio depois do último item.
+document.getElementById('content').addEventListener('drop', async (event) => {
+  const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
+  const zone = event.target.closest?.('[data-playlist-dropzone]');
+  if (!draggedItem || !zone) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
+  const placement = activePlaylistDropPlacement?.list === list ? activePlaylistDropPlacement : null;
+  const target = placement ? placement.target : playlistDropTargetForEvent(event, list);
+  const before = placement ? placement.before : Boolean(target && event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2);
+  if (target && target !== draggedItem) {
+    const targetBlock = playlistEntryBlockNodes(target);
+    const reference = targetBlock.length ? (before ? targetBlock[0] : targetBlock[targetBlock.length - 1].nextSibling) : null;
+    list.insertBefore(draggedItem, reference || null);
+  } else if (!target) {
+    list.appendChild(draggedItem);
+  }
+  draggedItem.classList.remove('is-dragging');
+  zone.classList.remove('is-dragging');
+  clearPlaylistDropIndicator();
+  renumberPlaylistItems();
+  try { await savePlaylistEditor(); } catch (error) { toast(error.message, true); }
 }, true);
 
 
@@ -4118,6 +5256,57 @@ document.getElementById('content').addEventListener('dragend', (event) => {
 
 
 
+
+// Previsão do tempo: experiência dedicada, mantendo o vínculo dos módulos
+// nativos com playlists e organizações já existente no Tech Player.
+function weatherConfig(resource) { return resource?.config && typeof resource.config === 'object' ? resource.config : {}; }
+function weatherDayName(value) { try { return new Intl.DateTimeFormat('pt-BR', { weekday: 'long' }).format(new Date(`${value}T12:00:00`)).replace(/^./, (letter) => letter.toUpperCase()); } catch (_) { return value || 'Dia'; } }
+function weatherIcon(code, style = 'symbols') { const value = Number(code); if (style === 'minimal') return value <= 3 ? '☀' : value >= 80 ? '☂' : '☁'; if (value === 0) return '☀'; if (value <= 3) return '⛅'; if (value <= 48) return '☁'; if (value <= 67) return '☂'; if (value <= 77) return '❄'; if (value <= 82) return '🌧'; return '⚡'; }
+function weatherTemperature(value, unit) { return `${Math.round(Number(value || 0))}°${String(unit || 'CELSIUS').toUpperCase() === 'FAHRENHEIT' ? 'F' : 'C'}`; }
+function weatherLayout(config = {}) { const layout = config.layout && typeof config.layout === 'object' ? config.layout : {}; return { heading: { x: Number(layout.heading?.x ?? 4), y: Number(layout.heading?.y ?? 5), w: Number(layout.heading?.w ?? 92) }, forecast: { x: Number(layout.forecast?.x ?? 4), y: Number(layout.forecast?.y ?? 30), w: Number(layout.forecast?.w ?? 92) } }; }
+function weatherPositionStyle(position) { return `left:${Math.max(0, Math.min(90, Number(position.x || 0)))}%;top:${Math.max(0, Math.min(90, Number(position.y || 0)))}%;width:${Math.max(20, Math.min(98, Number(position.w || 90)))}%;`; }
+const WEATHER_TEMPLATES = [
+  { key: 'classic', name: 'Painel atual', description: 'O modelo já existente, com título e três dias em cards.' },
+  { key: 'weekly', name: 'Painel semanal', description: 'Destaque o dia atual e organize os próximos dias ao lado.' },
+  { key: 'clima', name: 'Clima atual', description: 'Mostre a temperatura atual em um painel compacto e moderno.' }
+];
+function weatherTemplateKey(resourceOrConfig) { const config = resourceOrConfig?.config ? weatherConfig(resourceOrConfig) : (resourceOrConfig || {}); return WEATHER_TEMPLATES.some((template) => template.key === config.templateKey) ? config.templateKey : 'classic'; }
+function weatherDays(config) { return Array.isArray(config.forecast?.days) && config.forecast.days.length ? config.forecast.days.slice(0, 3) : [{ date: new Date().toISOString().slice(0, 10), code: 1, max: 28, min: 20 }, { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), code: 61, max: 25, min: 18 }, { date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), code: 3, max: 26, min: 19 }]; }
+function weatherDayCardMarkup(day, config, unit) { return `<article class="weather-day-card"><div class="weather-day-name">${escapeHtml(weatherDayName(day.date))}</div><div class="weather-day-icon" aria-hidden="true">${weatherIcon(day.code, config.iconStyle)}</div><div class="weather-day-condition">${escapeHtml(weatherCondition(day.code))}</div><div class="weather-day-temperatures"><strong>↑ ${escapeHtml(weatherTemperature(day.max, unit))}</strong><span>↓ ${escapeHtml(weatherTemperature(day.min, unit))}</span></div></article>`; }
+function weatherPreviewMarkup(resource, options = {}) {
+  const config = weatherConfig(resource); const layout = weatherLayout(config); const days = weatherDays(config); const unit = config.unit || 'CELSIUS'; const accent = escapeHtml(config.accentColor || '#70B300'); const text = escapeHtml(config.textColor || '#FFFFFF'); const image = config.backgroundUrl ? `background-image:linear-gradient(135deg, rgba(4,18,42,.45), rgba(4,12,25,.88)),url('${escapeHtml(config.backgroundUrl)}');` : ''; const title = config.geocodeLabel || [config.city, config.admin1, config.country].filter(Boolean).join(' · ') || resource?.name || 'Previsão do tempo';
+  const interactive = options.interactive ? ' data-action="weather-preview"' : ''; const resourceId = resource?.id ? ` data-resource-id="${escapeHtml(resource.id)}"` : ''; const fontFamily = escapeHtml(config.fontFamily || 'Arial'); const fontSize = Math.max(14, Math.min(96, Number(config.fontSize || 34))); const templateKey = options.templateKey || weatherTemplateKey(config); const cards = days.map((day) => weatherDayCardMarkup(day, config, unit)).join(''); const current = days[0]; const currentMarkup = `<div class="weather-current-day"><small>${escapeHtml(weatherDayName(current.date))}</small><strong>${escapeHtml(weatherTemperature(current.max, unit))}</strong><span>${escapeHtml(weatherTemperature(current.min, unit))}</span><i aria-hidden="true">${weatherIcon(current.code, config.iconStyle)}</i></div>`; const compactDays = days.slice(1).map((day) => `<div class="weather-compact-day"><span>${escapeHtml(weatherDayName(day.date))}</span><b>${escapeHtml(weatherTemperature(day.max, unit))}</b><small>${escapeHtml(weatherTemperature(day.min, unit))}</small></div>`).join(''); let content = '';
+  if (templateKey === 'weekly') content = `<div class="weather-weekly-heading" style="${weatherPositionStyle(layout.heading)}"><strong>${escapeHtml(title)}</strong><span>Previsão para 3 dias</span></div><div class="weather-weekly-board" style="${weatherPositionStyle(layout.forecast)}"><div class="weather-weekly-current">${currentMarkup}</div><div class="weather-weekly-days">${cards}</div></div>`;
+  else if (templateKey === 'clima') content = `<div class="weather-clima-heading" style="${weatherPositionStyle(layout.heading)}"><strong>CLIMA TEMPO</strong><span>${escapeHtml(title)}</span></div><div class="weather-clima-board" style="${weatherPositionStyle(layout.forecast)}"><div class="weather-clima-now"><small>AGORA</small><strong>${escapeHtml(weatherTemperature(current.max, unit))}</strong><i aria-hidden="true">${weatherIcon(current.code, config.iconStyle)}</i></div><div class="weather-clima-days">${compactDays}</div></div>`;
+  else content = `<div class="weather-preview-heading" style="${weatherPositionStyle(layout.heading)}"><strong>${escapeHtml(title)}</strong><span>Previsão para 3 dias</span></div><div class="weather-day-grid" style="${weatherPositionStyle(layout.forecast)}">${cards}</div>`;
+  return `<div class="weather-preview weather-template-${templateKey}" style="--weather-accent:${accent};--weather-text:${text};--weather-size:${fontSize}px;font-family:${fontFamily};${image}"${interactive}${resourceId} role="img" aria-label="Pré-visualização da previsão para ${escapeHtml(title)}">${content}<div class="weather-preview-source">Atualização diária · ${escapeHtml(unit === 'FAHRENHEIT' ? 'Fahrenheit' : 'Celsius')}</div></div>`;
+}
+function weatherCondition(code) { const value = Number(code); if (value === 0) return 'Céu limpo'; if (value <= 3) return 'Parcialmente nublado'; if (value <= 48) return 'Nublado'; if (value <= 67) return 'Chuva'; if (value <= 77) return 'Neve'; if (value <= 82) return 'Pancadas'; return 'Trovoadas'; }
+function weatherResourceCard(resource, context = false) { const config = weatherConfig(resource); const attached = Boolean(resource.attached); const actions = context ? (attached ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="weather" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>` : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="weather" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`) : `<button class="btn btn-ghost icon-btn" title="Editar previsão" aria-label="Editar previsão" data-action="weather-edit" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir previsão" aria-label="Excluir previsão" data-action="weather-delete" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>`; return `<article class="weather-resource-card ${attached ? 'is-attached' : ''}" draggable="${context ? 'true' : 'false'}" data-techplay-module-resource data-module-key="weather" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="city"><button class="weather-resource-preview-button" type="button" data-action="weather-preview" data-resource-id="${escapeHtml(resource.id)}" aria-label="Ampliar previsão de ${escapeHtml(resource.name)}">${weatherPreviewMarkup(resource, { interactive: false })}</button><div class="weather-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(config.geocodeLabel || [config.city, config.admin1, config.country].filter(Boolean).join(' · ') || resource.identifier || 'Localização não informada')}</span><small>${config.forecast?.fetchedAt ? `Atualizado ${escapeHtml(date(config.forecast.fetchedAt))}` : 'Aguardando atualização'}</small></div><div class="actions weather-resource-actions">${actions}</div></article>`; }
+function weatherModuleHeading(context = false) { return context ? `<div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon('weather')}Previsão do tempo</h3><small>Previsão atualizada diariamente para os players.</small></div><button class="btn btn-primary" type="button" data-action="weather-new">${icon('plus')}<span>Nova previsão do tempo</span></button></div>` : `<div class="view-header techplay-reference-heading weather-view-heading"><div><h2>Previsão do tempo</h2><p>Escolha a cidade, personalize o template e adicione à playlist.</p></div><div class="weather-view-actions"><form class="weather-search-form" data-weather-search-form><label><span>Buscar</span><input type="search" data-weather-search placeholder="Nome ou cidade" aria-label="Buscar previsão"></label><button class="btn btn-secondary" type="submit">${icon('search')}<span>Buscar</span></button></form><button class="btn btn-primary" type="button" data-action="weather-new">${icon('plus')}<span>Nova previsão do tempo</span></button></div></div>`; }
+function weatherModuleBodyMarkup(data, context = false, search = '') { const query = String(search || '').trim().toLocaleLowerCase(); const resources = (data.resources || []).filter((resource) => !query || `${resource.name} ${resource.identifier || ''} ${weatherConfig(resource).geocodeLabel || ''}`.toLocaleLowerCase().includes(query)); return `<section class="panel weather-module-panel"><div class="panel-header"><div><h3>${context ? 'Cidades configuradas' : 'Previsões configuradas'}</h3><small>${resources.length} ${resources.length === 1 ? 'previsão' : 'previsões'} · atualização diária</small></div>${context ? '<span class="badge">Biblioteca</span>' : ''}</div><div class="weather-resource-list">${resources.length ? resources.map((resource) => weatherResourceCard(resource, context)).join('') : `<div class="empty"><div class="techplay-module-empty-icon">${icon('weather')}</div><strong>${query ? 'Nenhuma previsão encontrada' : 'Nenhuma previsão configurada'}</strong><span>${query ? 'Tente buscar por outro nome ou cidade.' : 'Clique em “Nova previsão do tempo” para começar.'}</span></div>`}</div></section>`; }
+function weatherModuleShellMarkup(context = false) { return `<div class="${context ? 'playlist-context-source' : 'techplay-module-page'} weather-module-view" data-techplay-module-view data-module-key="weather" data-module-context="${context ? 'true' : 'false'}">${weatherModuleHeading(context)}${context ? '' : '<div class="weather-module-search-state" data-weather-search-state></div>'}<div data-techplay-module-body><section class="panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando previsão do tempo…</div></section></div></div>`; }
+function weatherEditorMarkup(resource = null) { const config = weatherConfig(resource); const layout = weatherLayout(config); const layoutJson = JSON.stringify(layout); const fontSize = Number(config.fontSize || 34); const sample = { ...(resource || { name: config.city || 'Nova previsão' }), config: { ...config, forecast: config.forecast || { days: [{ date: new Date().toISOString().slice(0, 10), code: 1, max: 28, min: 20 }, { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), code: 61, max: 25, min: 18 }, { date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), code: 3, max: 26, min: 19 }] } } }; return `<div class="weather-editor"><div class="weather-editor-grid"><div class="weather-editor-fields"><div class="field"><label>Nome da previsão</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: São Paulo hoje"></div><div class="weather-location-grid"><div class="field"><label>País</label><input name="country" value="${escapeHtml(config.country || '')}" placeholder="Brasil"></div><div class="field"><label>Estado</label><input name="admin1" value="${escapeHtml(config.admin1 || '')}" placeholder="São Paulo"></div><div class="field"><label>Cidade</label><input name="city" value="${escapeHtml(config.city || '')}" required placeholder="São Paulo"></div></div><input type="hidden" name="countryCode" value="${escapeHtml(config.countryCode || '')}"><input type="hidden" name="latitude" value="${escapeHtml(config.latitude || '')}"><input type="hidden" name="longitude" value="${escapeHtml(config.longitude || '')}"><input type="hidden" name="timezone" value="${escapeHtml(config.timezone || '')}"><button class="btn btn-secondary weather-geocode-button" type="button" data-action="weather-geocode">${icon('location')}<span>Validar localização</span></button><div class="weather-location-status muted-copy" data-weather-location-status>${escapeHtml(config.geocodeLabel || 'Informe país, estado e cidade; a localização será validada ao salvar.')}</div><div class="weather-form-row"><div class="field"><label>Unidade</label><select name="unit"><option value="CELSIUS" ${String(config.unit || 'CELSIUS') === 'CELSIUS' ? 'selected' : ''}>Celsius (°C)</option><option value="FAHRENHEIT" ${String(config.unit || '') === 'FAHRENHEIT' ? 'selected' : ''}>Fahrenheit (°F)</option></select></div><div class="field"><label>Fonte</label><select name="fontFamily">${['Arial', 'Roboto', 'Trebuchet MS', 'Verdana', 'Georgia'].map((font) => `<option ${String(config.fontFamily || 'Arial') === font ? 'selected' : ''}>${font}</option>`).join('')}</select></div><div class="field"><label>Tamanho da fonte</label><select name="fontSize">${[22, 26, 30, 34, 38, 42, 48].map((size) => `<option value="${size}" ${fontSize === size ? 'selected' : ''}>${size} px</option>`).join('')}</select></div></div><div class="weather-form-row"><div class="field"><label>Cor da fonte</label><input name="textColor" type="color" value="${escapeHtml(config.textColor || '#FFFFFF')}"></div><div class="field"><label>Cor de destaque</label><input name="accentColor" type="color" value="${escapeHtml(config.accentColor || '#70B300')}"></div><div class="field"><label>Ícones</label><select name="iconStyle"><option value="symbols" ${config.iconStyle !== 'minimal' ? 'selected' : ''}>Detalhados</option><option value="minimal" ${config.iconStyle === 'minimal' ? 'selected' : ''}>Minimalistas</option></select></div></div><div class="field"><label>Imagem de fundo (URL opcional)</label><input name="backgroundUrl" type="url" maxlength="600" value="${escapeHtml(config.backgroundUrl || '')}" placeholder="https://..."><small class="muted-copy">Se ficar vazio, o template usa o fundo padrão.</small></div><input type="hidden" name="layoutJson" value="${escapeHtml(layoutJson)}"></div><div class="weather-editor-preview-column"><span class="weather-editor-preview-label">Pré-visualização · arraste os blocos</span><div data-weather-editor-preview>${weatherEditorStageMarkup(sample, layout)}</div><small class="muted-copy">Mova o título e o conjunto de dias com o mouse. A posição será salva junto com a previsão.</small></div></div></div>`; }
+function weatherEditorStageMarkup(resource, layout) { const config = weatherConfig(resource); const days = Array.isArray(config.forecast?.days) ? config.forecast.days.slice(0, 3) : []; const unit = config.unit || 'CELSIUS'; const title = config.geocodeLabel || config.city || resource.name || 'Nova previsão'; const fontFamily = escapeHtml(config.fontFamily || 'Arial'); return `<div class="weather-layout-stage" style="--weather-accent:${escapeHtml(config.accentColor || '#70B300')};--weather-text:${escapeHtml(config.textColor || '#FFFFFF')};--weather-size:${Math.max(14, Math.min(96, Number(config.fontSize || 34)))}px;font-family:${fontFamily};"><div class="weather-layout-layer weather-layout-heading" data-weather-drag-key="heading" style="${weatherPositionStyle(layout.heading)}"><strong>${escapeHtml(title)}</strong><span>Previsão para 3 dias</span></div><div class="weather-layout-layer weather-layout-days" data-weather-drag-key="forecast" style="${weatherPositionStyle(layout.forecast)}">${(days.length ? days : [{ date: new Date().toISOString().slice(0, 10), code: 1, max: 28, min: 20 }, { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), code: 61, max: 25, min: 18 }, { date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), code: 3, max: 26, min: 19 }]).map((day) => `<div class="weather-layout-day"><strong>${escapeHtml(weatherDayName(day.date))}</strong><span>${weatherIcon(day.code, config.iconStyle)}</span><b>${escapeHtml(weatherTemperature(day.max, unit))}</b><small>${escapeHtml(weatherTemperature(day.min, unit))}</small></div>`).join('')}</div></div>`; }
+async function openWeatherEditor(resourceId = '') { let resource = null; if (resourceId) resource = (await requestCached(techPlayModulePath('weather'))).resources?.find((item) => item.id === resourceId) || null; const title = resource ? 'Editar previsão do tempo' : 'Nova previsão do tempo'; openModal(title, weatherEditorMarkup(resource), 'Salvar', async (form) => { let layout = {}; try { layout = JSON.parse(form.get('layoutJson') || '{}'); } catch (_) {} const city = String(form.get('city') || '').trim(); const config = { city, country: String(form.get('country') || '').trim(), admin1: String(form.get('admin1') || '').trim(), countryCode: String(form.get('countryCode') || '').trim(), latitude: Number(form.get('latitude')) || undefined, longitude: Number(form.get('longitude')) || undefined, timezone: String(form.get('timezone') || '').trim() || undefined, unit: form.get('unit') || 'CELSIUS', fontFamily: form.get('fontFamily') || 'Arial', fontSize: Number(form.get('fontSize') || 34), textColor: form.get('textColor') || '#FFFFFF', accentColor: form.get('accentColor') || '#70B300', iconStyle: form.get('iconStyle') || 'symbols', backgroundUrl: String(form.get('backgroundUrl') || '').trim() || undefined, layout }; const body = { name: String(form.get('name') || '').trim(), resourceType: 'city', identifier: city, config }; const endpoint = resource ? techPlayModulePath('weather', `/resources/${encodeURIComponent(resource.id)}`) : techPlayModulePath('weather', '/resources'); await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) }); toast(resource ? 'Previsão atualizada.' : 'Previsão criada.'); }, 'btn-primary', 'weather-editor-modal'); document.querySelector('#activeModal .modal-body')?.setAttribute('data-location-picker-skip', 'true'); window.setTimeout(bindWeatherEditorDrag, 0); }
+function weatherTemplatePreviewMarkup(templateKey) { const sample = { name: 'São Paulo', config: { templateKey, city: 'São Paulo', admin1: 'SP', country: 'Brasil', forecast: { days: [{ date: new Date().toISOString().slice(0, 10), code: 1, max: 27, min: 19 }, { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), code: 61, max: 25, min: 18 }, { date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), code: 3, max: 26, min: 19 }] } } }; return weatherPreviewMarkup(sample, { templateKey }); }
+function weatherTemplatePickerMarkup(selectedKey = 'classic') { const selected = WEATHER_TEMPLATES.some((template) => template.key === selectedKey) ? selectedKey : 'classic'; return `<div class="weather-template-picker" data-weather-template-picker><input type="hidden" name="wizardStep" value="template"><input type="hidden" name="templateKey" value="${escapeHtml(selected)}"><p class="weather-wizard-intro">Escolha um modelo para começar a personalizar a sua previsão do tempo.</p><div class="weather-template-picker-grid">${WEATHER_TEMPLATES.map((template) => `<button type="button" class="weather-template-option ${template.key === selected ? 'is-selected' : ''}" data-weather-template-option data-template-key="${escapeHtml(template.key)}" aria-pressed="${template.key === selected ? 'true' : 'false'}"><span class="weather-template-option-preview">${weatherTemplatePreviewMarkup(template.key)}</span><span class="weather-template-option-copy"><strong>${escapeHtml(template.name)}</strong><small>${escapeHtml(template.description)}</small></span><span class="weather-template-option-check">${icon('check')}</span></button>`).join('')}</div></div>`; }
+function weatherEditorMarkup(resource = null, selectedTemplate = 'classic') { const originalConfig = weatherConfig(resource); const templateKey = WEATHER_TEMPLATES.some((template) => template.key === selectedTemplate) ? selectedTemplate : weatherTemplateKey(originalConfig); const config = { ...originalConfig, templateKey }; const layout = weatherLayout(config); const layoutJson = JSON.stringify(layout); const fontSize = Number(config.fontSize || 34); const sample = { ...(resource || { name: config.city || 'Nova previsão' }), config: { ...config, forecast: config.forecast || { days: [{ date: new Date().toISOString().slice(0, 10), code: 1, max: 28, min: 20 }, { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), code: 61, max: 25, min: 18 }, { date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), code: 3, max: 26, min: 19 }] } } }; return `<div class="weather-editor"><input type="hidden" name="templateKey" value="${escapeHtml(templateKey)}"><div class="weather-editor-grid"><div class="weather-editor-fields"><div class="field"><label>Nome da previsão</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: São Paulo hoje"></div><div class="weather-location-grid"><div class="field"><label>País</label><input name="country" value="${escapeHtml(config.country || '')}" placeholder="Brasil"></div><div class="field"><label>Estado</label><input name="admin1" value="${escapeHtml(config.admin1 || '')}" placeholder="São Paulo"></div><div class="field"><label>Cidade</label><input name="city" value="${escapeHtml(config.city || '')}" required placeholder="São Paulo"></div></div><input type="hidden" name="countryCode" value="${escapeHtml(config.countryCode || '')}"><input type="hidden" name="latitude" value="${escapeHtml(config.latitude || '')}"><input type="hidden" name="longitude" value="${escapeHtml(config.longitude || '')}"><input type="hidden" name="timezone" value="${escapeHtml(config.timezone || '')}"><button class="btn btn-secondary weather-geocode-button" type="button" data-action="weather-geocode">${icon('location')}<span>Validar localização</span></button><div class="weather-location-status muted-copy" data-weather-location-status>${escapeHtml(config.geocodeLabel || 'Informe país, estado e cidade; a localização será validada ao salvar.')}</div><div class="weather-form-row"><div class="field"><label>Unidade</label><select name="unit"><option value="CELSIUS" ${String(config.unit || 'CELSIUS') === 'CELSIUS' ? 'selected' : ''}>Celsius (°C)</option><option value="FAHRENHEIT" ${String(config.unit || '') === 'FAHRENHEIT' ? 'selected' : ''}>Fahrenheit (°F)</option></select></div><div class="field"><label>Fonte</label><select name="fontFamily">${['Arial', 'Roboto', 'Trebuchet MS', 'Verdana', 'Georgia'].map((font) => `<option ${String(config.fontFamily || 'Arial') === font ? 'selected' : ''}>${font}</option>`).join('')}</select></div><div class="field"><label>Tamanho da fonte</label><select name="fontSize">${[22, 26, 30, 34, 38, 42, 48].map((size) => `<option value="${size}" ${fontSize === size ? 'selected' : ''}>${size} px</option>`).join('')}</select></div></div><div class="weather-form-row"><div class="field"><label>Cor da fonte</label><input name="textColor" type="color" value="${escapeHtml(config.textColor || '#FFFFFF')}"></div><div class="field"><label>Cor de destaque</label><input name="accentColor" type="color" value="${escapeHtml(config.accentColor || '#70B300')}"></div><div class="field"><label>Ícones</label><select name="iconStyle"><option value="symbols" ${config.iconStyle !== 'minimal' ? 'selected' : ''}>Detalhados</option><option value="minimal" ${config.iconStyle === 'minimal' ? 'selected' : ''}>Minimalistas</option></select></div></div><div class="field"><label>Imagem de fundo (URL opcional)</label><input name="backgroundUrl" type="url" maxlength="600" value="${escapeHtml(config.backgroundUrl || '')}" placeholder="https://..."><small class="muted-copy">Se ficar vazio, o template usa o fundo padrão.</small></div><input type="hidden" name="layoutJson" value="${escapeHtml(layoutJson)}"></div><div class="weather-editor-preview-column"><span class="weather-editor-preview-label">Pré-visualização · arraste os blocos</span><div data-weather-editor-preview>${weatherEditorStageMarkup(sample, layout, templateKey)}</div><small class="muted-copy">Mova o título e o conjunto de dias com o mouse. A posição será salva junto com a previsão.</small></div></div></div>`; }
+function weatherEditorStageMarkup(resource, layout, templateKey = 'classic') { const config = weatherConfig(resource); const days = weatherDays(config); const unit = config.unit || 'CELSIUS'; const title = config.geocodeLabel || config.city || resource.name || 'Nova previsão'; const fontFamily = escapeHtml(config.fontFamily || 'Arial'); const style = `--weather-accent:${escapeHtml(config.accentColor || '#70B300')};--weather-text:${escapeHtml(config.textColor || '#FFFFFF')};--weather-size:${Math.max(14, Math.min(96, Number(config.fontSize || 34)))}px;font-family:${fontFamily};`; const cards = days.map((day) => `<div class="weather-layout-day"><strong>${escapeHtml(weatherDayName(day.date))}</strong><span>${weatherIcon(day.code, config.iconStyle)}</span><b>${escapeHtml(weatherTemperature(day.max, unit))}</b><small>${escapeHtml(weatherTemperature(day.min, unit))}</small></div>`).join(''); const current = days[0]; const currentMarkup = `<div class="weather-current-day"><small>${escapeHtml(weatherDayName(current.date))}</small><strong>${escapeHtml(weatherTemperature(current.max, unit))}</strong><span>${escapeHtml(weatherTemperature(current.min, unit))}</span><i aria-hidden="true">${weatherIcon(current.code, config.iconStyle)}</i></div>`; const compactDays = days.slice(1).map((day) => `<div class="weather-compact-day"><span>${escapeHtml(weatherDayName(day.date))}</span><b>${escapeHtml(weatherTemperature(day.max, unit))}</b><small>${escapeHtml(weatherTemperature(day.min, unit))}</small></div>`).join(''); if (templateKey === 'weekly') return `<div class="weather-layout-stage weather-template-weekly" style="${style}"><div class="weather-layout-layer weather-layout-heading weather-weekly-heading" data-weather-drag-key="heading" style="${weatherPositionStyle(layout.heading)}"><strong>${escapeHtml(title)}</strong><span>Previsão para 3 dias</span></div><div class="weather-layout-layer weather-layout-days weather-weekly-board" data-weather-drag-key="forecast" style="${weatherPositionStyle(layout.forecast)}"><div class="weather-weekly-current">${currentMarkup}</div><div class="weather-weekly-days">${cards}</div></div></div>`; if (templateKey === 'clima') return `<div class="weather-layout-stage weather-template-clima" style="${style}"><div class="weather-layout-layer weather-layout-heading weather-clima-heading" data-weather-drag-key="heading" style="${weatherPositionStyle(layout.heading)}"><strong>CLIMA TEMPO</strong><span>${escapeHtml(title)}</span></div><div class="weather-layout-layer weather-layout-days weather-clima-board" data-weather-drag-key="forecast" style="${weatherPositionStyle(layout.forecast)}"><div class="weather-clima-now"><small>AGORA</small><strong>${escapeHtml(weatherTemperature(current.max, unit))}</strong><i aria-hidden="true">${weatherIcon(current.code, config.iconStyle)}</i></div><div class="weather-clima-days">${compactDays}</div></div></div>`; return `<div class="weather-layout-stage weather-template-classic" style="${style}"><div class="weather-layout-layer weather-layout-heading" data-weather-drag-key="heading" style="${weatherPositionStyle(layout.heading)}"><strong>${escapeHtml(title)}</strong><span>Previsão para 3 dias</span></div><div class="weather-layout-layer weather-layout-days" data-weather-drag-key="forecast" style="${weatherPositionStyle(layout.forecast)}">${cards}</div></div>`; }
+async function saveWeatherForm(formData, resource, selectedTemplate) { let layout = {}; try { layout = JSON.parse(formData.get('layoutJson') || '{}'); } catch (_) {} const city = String(formData.get('city') || '').trim(); const config = { templateKey: String(formData.get('templateKey') || selectedTemplate || 'classic'), city, country: String(formData.get('country') || '').trim(), admin1: String(formData.get('admin1') || '').trim(), countryCode: String(formData.get('countryCode') || '').trim(), latitude: Number(formData.get('latitude')) || undefined, longitude: Number(formData.get('longitude')) || undefined, timezone: String(formData.get('timezone') || '').trim() || undefined, unit: formData.get('unit') || 'CELSIUS', fontFamily: formData.get('fontFamily') || 'Arial', fontSize: Number(formData.get('fontSize') || 34), textColor: formData.get('textColor') || '#FFFFFF', accentColor: formData.get('accentColor') || '#70B300', iconStyle: formData.get('iconStyle') || 'symbols', backgroundUrl: String(formData.get('backgroundUrl') || '').trim() || undefined, layout }; const body = { name: String(formData.get('name') || '').trim(), resourceType: 'city', identifier: city, config }; const endpoint = resource ? techPlayModulePath('weather', `/resources/${encodeURIComponent(resource.id)}`) : techPlayModulePath('weather', '/resources'); await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) }); toast(resource ? 'Previsão atualizada.' : 'Previsão criada.'); }
+async function openWeatherEditor(resourceId = '') { let resource = null; if (resourceId) resource = (await requestCached(techPlayModulePath('weather'))).resources?.find((item) => item.id === resourceId) || null; const selectedTemplate = resource ? weatherTemplateKey(resource) : 'classic'; if (resource) { openModal('Editar previsão do tempo', weatherEditorMarkup(resource, selectedTemplate), 'Salvar', (form) => saveWeatherForm(form, resource, selectedTemplate), 'btn-primary', 'weather-editor-modal'); document.querySelector('#activeModal .modal-body')?.setAttribute('data-location-picker-skip', 'true'); window.setTimeout(bindWeatherEditorDrag, 0); return; } openModal('Escolha um modelo', weatherTemplatePickerMarkup(selectedTemplate), 'Avançar', async (form) => { if (form.get('wizardStep') === 'template') { const modal = document.getElementById('activeModal'); const chosen = form.get('templateKey') || 'classic'; modal.querySelector('.modal-header h3').textContent = 'Nova previsão do tempo'; modal.querySelector('.modal-body').innerHTML = weatherEditorMarkup(null, chosen); modal.querySelector('button[type="submit"]').innerHTML = `${icon('save')}<span>Salvar previsão</span>`; modal.querySelector('.modal-body')?.setAttribute('data-location-picker-skip', 'true'); window.setTimeout(bindWeatherEditorDrag, 0); return false; } return saveWeatherForm(form, null, form.get('templateKey') || 'classic'); }, 'btn-primary', 'weather-editor-modal'); const next = document.querySelector('#activeModal button[type="submit"]'); if (next) next.innerHTML = `${icon('arrowRight')}<span>Avançar</span>`; }
+async function hydrateWeatherModule(root) { if (!root || root.dataset.techplayHydration) return; root.dataset.techplayHydration = 'loading'; const body = root.querySelector('[data-techplay-module-body]'); try { const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : ''; const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : ''; const data = await requestCached(`${techPlayModulePath('weather')}${query}`); if (body) body.innerHTML = weatherModuleBodyMarkup(data, root.dataset.moduleContext === 'true', root.dataset.weatherSearch || ''); root.dataset.techplayHydration = 'ready'; } catch (error) { if (body) body.innerHTML = `<div class="panel"><div class="empty"><strong>Previsão do tempo</strong>${escapeHtml(error.message || 'Não foi possível carregar as previsões.')}</div></div>`; root.dataset.techplayHydration = 'error'; } }
+function bindWeatherEditorDrag() { const stage = document.querySelector('[data-weather-editor-preview] .weather-layout-stage'); const input = document.querySelector('#activeModal input[name="layoutJson"]'); if (!stage || !input || stage.dataset.dragBound) return; stage.dataset.dragBound = 'true'; let active = null; const readLayout = () => { try { return JSON.parse(input.value || '{}'); } catch (_) { return weatherLayout({}); } }; const saveLayout = (layout) => { input.value = JSON.stringify(layout); }; stage.addEventListener('pointerdown', (event) => { const layer = event.target.closest('[data-weather-drag-key]'); if (!layer) return; const key = layer.dataset.weatherDragKey; const layout = readLayout(); active = { key, layout, startX: event.clientX, startY: event.clientY, start: { ...layout[key] }, stageRect: stage.getBoundingClientRect() }; layer.setPointerCapture?.(event.pointerId); stage.classList.add('is-dragging'); event.preventDefault(); }); stage.addEventListener('pointermove', (event) => { if (!active) return; const dx = (event.clientX - active.startX) / active.stageRect.width * 100; const dy = (event.clientY - active.startY) / active.stageRect.height * 100; active.layout[active.key] = { ...active.start, x: Math.max(0, Math.min(90, active.start.x + dx)), y: Math.max(0, Math.min(88, active.start.y + dy)) }; const layer = stage.querySelector(`[data-weather-drag-key="${active.key}"]`); if (layer) layer.style.cssText = weatherPositionStyle(active.layout[active.key]); saveLayout(active.layout); }); const stop = () => { active = null; stage.classList.remove('is-dragging'); }; stage.addEventListener('pointerup', stop); stage.addEventListener('pointercancel', stop); }
+const baseTechPlayModuleShellMarkupWithWeather = techPlayModuleShellMarkup;
+techPlayModuleShellMarkup = function techPlayModuleShellMarkupWithWeather(moduleKey) { return moduleKey === 'weather' ? weatherModuleShellMarkup(false) : baseTechPlayModuleShellMarkupWithWeather(moduleKey); };
+const baseTechPlayModuleContextShellMarkupWithWeather = techPlayModuleContextShellMarkup;
+techPlayModuleContextShellMarkup = function techPlayModuleContextShellMarkupWithWeather(moduleKey) { return moduleKey === 'weather' ? weatherModuleShellMarkup(true) : baseTechPlayModuleContextShellMarkupWithWeather(moduleKey); };
+const baseHydrateTechPlayModuleWithWeather = hydrateTechPlayModule;
+hydrateTechPlayModule = async function hydrateTechPlayModuleWithWeather(root) { if (root?.dataset.moduleKey === 'weather') return hydrateWeatherModule(root); return baseHydrateTechPlayModuleWithWeather(root); };
+document.getElementById('content').addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); const action = target?.dataset.action; if (!target || !['weather-new', 'weather-edit', 'weather-delete', 'weather-preview'].includes(action)) return; event.preventDefault(); try { if (action === 'weather-new') return await openWeatherEditor(); if (action === 'weather-edit') return await openWeatherEditor(target.dataset.resourceId); if (action === 'weather-delete') { if (!confirm('Excluir esta previsão do tempo?')) return; await request(techPlayModulePath('weather', `/resources/${encodeURIComponent(target.dataset.resourceId)}`), { method: 'DELETE' }); toast('Previsão excluída.'); return await renderView(); } if (action === 'weather-preview') { const resource = (await requestCached(techPlayModulePath('weather'))).resources?.find((item) => item.id === target.dataset.resourceId); if (resource) infoModal(`Pré-visualização · ${resource.name}`, weatherPreviewMarkup(resource), 'weather-preview-modal'); } } catch (error) { toast(error.message, true); } });
+document.getElementById('content').addEventListener('submit', async (event) => { const form = event.target.closest('[data-weather-search-form]'); if (!form) return; event.preventDefault(); const root = form.closest('[data-techplay-module-view]'); if (!root) return; root.dataset.weatherSearch = String(form.querySelector('[data-weather-search]')?.value || '').trim(); root.dataset.techplayHydration = ''; await hydrateWeatherModule(root); });
+document.getElementById('modalRoot').addEventListener('click', async (event) => { const target = event.target.closest('[data-action="weather-geocode"]'); if (!target) return; const modal = target.closest('#activeModal'); const city = modal?.querySelector('[name="city"]')?.value.trim(); const country = modal?.querySelector('[name="country"]')?.value.trim(); const admin1 = modal?.querySelector('[name="admin1"]')?.value.trim(); if (!city) return toast('Informe a cidade para validar.', true); target.disabled = true; try { const params = new URLSearchParams({ city, country, admin1 }); const result = await request(`${techPlayModulePath('weather', `/geocode?${params.toString()}`)}`); const location = result.locations?.[0]; if (!location) throw new Error('Localização não encontrada.'); modal.querySelector('[name="country"]').value = location.country || country; modal.querySelector('[name="admin1"]').value = location.admin1 || admin1; modal.querySelector('[name="city"]').value = location.city || city; modal.querySelector('[name="countryCode"]').value = location.countryCode || ''; modal.querySelector('[name="latitude"]').value = location.latitude || ''; modal.querySelector('[name="longitude"]').value = location.longitude || ''; modal.querySelector('[name="timezone"]').value = location.timezone || ''; const status = modal.querySelector('[data-weather-location-status]'); if (status) status.textContent = location.label || 'Localização validada.'; } catch (error) { toast(error.message, true); } finally { target.disabled = false; } });
+document.getElementById('modalRoot').addEventListener('click', (event) => { const option = event.target.closest('[data-weather-template-option]'); if (!option) return; const picker = option.closest('[data-weather-template-picker]'); picker?.querySelectorAll('[data-weather-template-option]').forEach((node) => { const active = node === option; node.classList.toggle('is-selected', active); node.setAttribute('aria-pressed', String(active)); }); const input = picker?.querySelector('[name="templateKey"]'); if (input) input.value = option.dataset.templateKey || 'classic'; });
 
 
 

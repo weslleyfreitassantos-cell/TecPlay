@@ -131,9 +131,14 @@ test('Aplicativo Personalizado não é truncado no menu lateral', () => {
   assert.match(stylesSource, /\.nav-btn\[data-view="custom-app"\] span \{ max-width: none; overflow: visible; text-overflow: clip; white-space: normal;/);
 });
 
-test('Notícias na playlist usam uma ação única no topo e ampliam a biblioteca contextual', () => {
+test('Notícias na playlist usam uma ação única no topo e entram apenas por arraste', () => {
   assert.match(appSource, /data-news-playlist-source/);
   assert.match(appSource, /class="btn btn-secondary news-context-create"/);
+  assert.match(appSource, /title="Arraste para adicionar à playlist"/);
+  assert.match(appSource, /title="Editar notícia"/);
+  assert.match(appSource, /title="Excluir notícia"/);
+  assert.doesNotMatch(appSource, /data-action="playlist-add-news"/);
+  assert.doesNotMatch(appSource, /Notícia salva e adicionada à playlist/);
   assert.doesNotMatch(appSource, /news-source-library-hint/);
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="news"\] \.playlist-layout/);
   assert.match(serverSource, /app\.post\('\/api\/org\/news/);
@@ -149,6 +154,16 @@ test('Nova notícia abre seleção de templates antes do editor de conteúdo', (
   assert.match(serverSource, /key: 'clean'/);
   assert.match(serverSource, /key: 'amber'/);
   assert.match(stylesSource, /@keyframes news-wizard-open/);
+  assert.match(stylesSource, /\.news-wizard-modal \{[^}]*width: min\(1360px, 100%\)[^}]*max-height: min\(920px/);
+  assert.match(stylesSource, /\.news-form-row:not\(\.news-color-row\) \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(stylesSource, /\.news-builder-right \{[^}]*align-content: start/);
+  assert.match(appSource, /class="news-builder-right"><div class="news-builder-preview">/);
+  assert.match(appSource, /class="news-builder-settings">' \+ settingsFields/);
+  assert.match(stylesSource, /\.news-wizard-modal \{[^}]*display: flex; flex-direction: column/);
+  assert.match(stylesSource, /\.news-wizard-modal \.modal-body \{ flex: 1 1 auto; min-height: 0; overflow: auto; padding:/);
+  assert.match(stylesSource, /\.news-wizard-modal \.modal-footer \{ position: sticky; bottom: 0/);
+  assert.match(appSource, /openModal\('Escolha um template'.*'Avançar'/);
+  assert.match(appSource, /<span>Avançar<\/span>/);
 });
 
 test('Notícias usam título e imagem do canal, sem exigir campos manuais de título ou subtítulo', () => {
@@ -158,14 +173,93 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.doesNotMatch(appSource, /<label>Subtítulo<\/label>/);
   assert.doesNotMatch(appSource, /name="backgroundAssetId"/);
   assert.match(appSource, /data-news-rss-image-url/);
+  assert.match(appSource, /name="name" required maxlength="160"/);
+  assert.match(appSource, /Nome da notícia/);
+  assert.match(appSource, /data-news-search-form/);
+  assert.match(appSource, /data-news-search/);
+  assert.match(appSource, /action === 'news-search'/);
+  assert.match(appSource, /encodeURIComponent\(search\)/);
+  assert.match(appSource, /result\.content\?\.previewImageUrl \|\| result\.content\?\.previewImageDataUrl \|\| result\.content\?\.imageUrl/);
   assert.match(appSource, /news-preview-qr/);
+  assert.match(appSource, /name="layout" data-news-layout/);
+  assert.match(appSource, /data-news-movable="title"/);
+  assert.match(appSource, /data-news-movable="source"/);
+  assert.match(appSource, /data-news-movable="qr"/);
+  assert.match(appSource, /data-news-movable="logo"/);
+  assert.match(appSource, /data-news-movable="globe"/);
+  assert.match(appSource, /data-news-movable="date"/);
+  assert.match(appSource, /data-news-delete/);
+  assert.match(appSource, /data-news-resize/);
+  assert.match(appSource, /data-news-restore-elements/);
+  assert.match(appSource, /activeNewsResize/);
+  assert.match(appSource, /position\.hidden = true/);
+  assert.match(appSource, /addEventListener\('pointerdown'/);
+  assert.match(appSource, /addEventListener\('pointermove'/);
+  assert.match(appSource, /data-action="news-preview"/);
+  assert.match(appSource, /data-news-preview-url/);
+  assert.match(appSource, /const cardImageUrl = previewUrl \|\| \(item\.rss_image_url \? tabUrl\(item\.rss_image_url\) : ''\)/);
+  assert.match(appSource, /class="news-card-meta-row"/);
+  assert.match(appSource, /zoomable: true/);
   assert.match(appSource, /SAIBA MAIS/);
   assert.match(appSource, /news-template-qr/);
+  assert.match(appSource, /logoPreviewUrl/);
+  assert.match(appSource, /URL\.createObjectURL\(input\.files\[0\]\)/);
+  assert.match(appSource, /fetch\(tabUrl\('\/api\/org\/news\/logo'\)/);
+  assert.match(stylesSource, /\.news-preview-qr \{[^}]*right: auto[^}]*left: 10%/);
+  assert.match(stylesSource, /\.news-preview-title \{[^}]*left: 23%[^}]*right: auto[^}]*bottom: 4%/);
+  assert.match(stylesSource, /\.news-preview-copy strong \{[^}]*color: var\(--news-title-color, var\(--news-text\)\)/);
+  assert.match(stylesSource, /\.news-preview-logo \{[^}]*top: 3%[^}]*right: 2%[^}]*width: clamp\(32px, var\(--news-logo-size, 10%\), 112px\)[^}]*overflow: visible[^}]*border-radius: 4px/);
+  assert.match(stylesSource, /\.news-preview-logo img \{[^}]*border-radius: 0[^}]*object-fit: contain/);
+  assert.match(stylesSource, /\.news-preview-qr span \{[^}]*white-space: nowrap/);
+  assert.match(stylesSource, /\.news-preview-source \{[^}]*background: transparent[^}]*font-size: clamp\(6px, calc\(var\(--news-source-size, 1\.171875cqw\)/);
+  assert.match(stylesSource, /\.news-preview-movable\.is-dragging/);
+  assert.match(stylesSource, /\.news-selection-overlay \{/);
+  assert.match(stylesSource, /\.news-selection-resize \{/);
+  assert.match(stylesSource, /\.news-card-preview-trigger \{/);
+  assert.match(stylesSource, /-webkit-line-clamp: 2/);
+  assert.match(stylesSource, /\.news-card-preview \{[^}]*align-self: start/);
+  assert.match(stylesSource, /\.modal\.media-preview-modal\.is-zoomable \.modal-body/);
+  assert.match(stylesSource, /\.news-composer-preview \{[^}]*font-family: var\(--news-font/);
+  assert.match(serverSource, /ensureAlpha\(\)/);
+  assert.match(serverSource, /const logoSize = layout\.logo\?\.width \? Math\.max\(32, Math\.min\(640, Math\.round\(\(layout\.logo\.width \/ 100\) \* width\)\)\) : newsLogoSize\(fields\.logoSize\)/);
+  assert.match(serverSource, /const logoLeft = layout\.logo/);
+  assert.match(serverSource, /const logoTop = layout\.logo/);
+  assert.match(serverSource, /composites\.push\(\{ input: logoBuffer, left: logoLeft, top: logoTop \}\)/);
+  assert.match(serverSource, /function newsTitleLayout\(value, requestedSize\)/);
+  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, fields\.fontSize\)/);
+  assert.match(serverSource, /newsLines\(title, maxChars, 3\)/);
+  assert.match(serverSource, /font-size="' \+ titleLayout\.fontSize \+ '"/);
+  assert.match(appSource, /name="fontSize"/);
+  assert.match(appSource, /name="logoSize"/);
+  assert.match(appSource, /logoSize: fields\.logoSize\?\.value/);
+  assert.match(appSource, /function newsTitleScale\(/);
+  assert.match(appSource, /--news-title-scale:/);
+  assert.match(appSource, /A logo é opcional e, se não for escolhida, a notícia será criada sem logo/);
+  assert.match(appSource, /const logoMarkup = logoPreviewUrl \?/);
+  assert.match(serverSource, /const qrPosition = layout\.qr/);
+  assert.match(serverSource, /\['title', 'source', 'qr', 'logo', 'globe', 'date'\]/);
+  assert.match(serverSource, /position\.hidden === true/);
+  assert.match(serverSource, /qrImageSize = Math\.max/);
+  assert.match(serverSource, /layout: fields\.layout/);
+  assert.match(serverSource, /async function newsData\(orgId, search = ''\)/);
+  assert.match(serverSource, /n\.name LIKE/);
+  assert.match(serverSource, /name: row\.name \|\| row\.title/);
+  assert.doesNotMatch(serverSource, /blend: 'dest-in'/);
+  assert.match(serverSource, /const sourcePosition = layout\.source/);
+  assert.match(serverSource, /sourceMarkup = .*sourceX.*sourceY/);
+  assert.match(serverSource, /transparentCandidate\(file\.buffer, \{ preserveDarkForeground: true \}\)/);
+  assert.match(serverSource, /const nearRemovedBackground = removeMask\[p\]/);
+  assert.match(serverSource, /!preserveDarkForeground && tail <= total \* 0\.25/);
+  assert.match(serverSource, /ensureAlpha\(\)\.trim\(\{ background:/);
+  assert.match(serverSource, /file\.mimetype = 'image\/png'/);
   assert.match(serverSource, /loadExternalSourceContent/);
   assert.match(serverSource, /rssImageBuffer/);
   assert.match(serverSource, /rssImageUrl/);
   assert.match(serverSource, /newsFeedLink/);
   assert.match(serverSource, /createNewsQrCode/);
+  assert.match(serverSource, /articleUrl: items\[0\]\.articleUrl \|\| validExternalUrl\(sourceUrl\)/);
+  assert.match(serverSource, /validExternalUrl\(source\?\.url\)/);
+  assert.match(serverSource, /textLength=\"' \+ Math\.round\(116 \* qrScale\) \+ '\" lengthAdjust=\"spacingAndGlyphs\"/);
 });
 
 test('Logo da notícia é escolhida do computador e o canal é cadastrado em Informações externas', () => {
@@ -179,14 +273,27 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
   assert.match(serverSource, /newsLogoUpload/);
   assert.match(serverSource, /app\.get\('\/api\/org\/external-content\/sources\/:sourceId\/preview'/);
   assert.match(serverSource, /qrCodeDataUrl/);
+  assert.match(appSource, /data-action="external-source-preview"/);
+  assert.match(appSource, /function externalRssPreviewMarkup\(content, sourceName\)/);
+  assert.match(appSource, /modal-footer \[data-close-modal\]'\)\?\.remove\(\)/);
+  assert.match(appSource, /Ela também será removida das playlists onde foi inserida/);
+  assert.match(serverSource, /function newsFeedEntries\(xml, limit = 20\)/);
+  assert.match(serverSource, /preview-image\/:imageIndex/);
+  assert.match(serverSource, /previewImageDataUrl/);
+  assert.match(appSource, /previewImageUrl \|\| item\.imageUrl/);
+  assert.match(appSource, /previewImageDataUrl \|\| item\.previewImageUrl \|\| item\.imageUrl/);
+  assert.match(serverSource, /previewImageUrl: item\.imageUrl/);
+  assert.match(serverSource, /loadExternalPreviewImage/);
+  assert.match(serverSource, /if \(!rawCandidate\) continue/);
+  assert.match(serverSource, /items/);
 });
 
-test('Informações externas permanece somente dentro do modo de programação', () => {
+test('Informações externas aparece em Programação e Conteúdos', () => {
   assert.doesNotMatch(appSource, /items\.push\(\['external-content', 'Informações externas'\]\)/);
-  assert.doesNotMatch(appSource, /id === 'external-content' \? 'rss' : id/);
   assert.match(appSource, /data-playlist-section="external"/);
+  assert.match(appSource, /\['external', 'Informações externas', 'rss'\]/);
+  assert.match(appSource, /data-content-section="\$\{section\}"/);
   assert.match(appSource, /Informações externas/);
-  assert.doesNotMatch(appSource, /state\.view === 'external-content'/);
   assert.match(appSource, /data-action="external-source-new"[^>]*>.*Adicionar fonte e referência/);
   assert.doesNotMatch(appSource, /data-action="external-folder-new"/);
   assert.doesNotMatch(appSource, /<label>Pasta<\/label>/);
@@ -251,6 +358,9 @@ test('Google Drive associa a pasta inteira à playlist e sincroniza a associaç�
 
 test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário', () => {
   assert.match(appSource, /const driveImagePreloadCache = new Map\(\)/);
+  assert.match(appSource, /function preloadPlaylistLibraryThumbnails\(assets\)/);
+  assert.match(appSource, /preloadPlaylistLibraryThumbnails\(assets\)/);
+  assert.match(appSource, /assetIndex < 8/);
   assert.match(appSource, /preloadTecRedesDriveThumbnails\(data\.sources\)/);
   assert.match(appSource, /loading="\$\{options\.eager \? 'eager' : 'lazy'\}"/);
   assert.match(appSource, /data-drive-preview-target/);
@@ -263,7 +373,10 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(serverSource, /const versionQuery = version \? `\?v=/);
   assert.match(serverSource, /thumbnail\?width=320\$\{version \? `&v=/);
   assert.match(serverSource, /const version = String\(req\.query\.v \|\| ''\)/);
-  assert.match(indexSource, /app\.js\?v=20260920-editor-framing-v121/);
+  assert.match(appSource, /preload = 'none'/);
+  assert.match(appSource, /\/api\/org\/news\?summary=1/);
+  assert.match(appSource, /firstOnly=1/);
+  assert.match(indexSource, /app\.js\?v=20260930-domain-v185/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -296,8 +409,10 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260920-editor-framing-v80/);
-  assert.match(indexSource, /app\.js\?v=20260920-editor-framing-v121/);
+  assert.match(indexSource, /styles\.css\?v=20260930-domain-v123/);
+  assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
+  assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
+  assert.match(indexSource, /app\.js\?v=20260930-domain-v185/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {
@@ -310,6 +425,34 @@ test('Google Drive e playlist oferecem buscas independentes no editor', () => {
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="drive"\] \.playlist-layout/);
   assert.match(stylesSource, /\.google-drive-search-field/);
   assert.match(stylesSource, /\.google-drive-playlist-source \.google-drive-search-field \{ margin-inline: 0; \}/);
+  assert.match(appSource, /data-playlist-library-type-filter="IMAGE"/);
+  assert.match(appSource, /data-playlist-library-sort/);
+  assert.match(appSource, /sort === 'largest'/);
+  assert.match(stylesSource, /\.playlist-library-column > \.playlist-section-heading/);
+  assert.match(stylesSource, /\.playlist-library-filters/);
+});
+
+test('Editor mantém a playlist proporcional e fixa durante a rolagem da biblioteca', () => {
+  assert.match(stylesSource, /\.playlist-editor \{ padding: var\(--space-6\); overflow: visible; \}/);
+  assert.match(stylesSource, /\.playlist-layout \{[^}]*align-items: start/);
+  assert.match(stylesSource, /\.playlist-canvas-column \{ position: sticky; top: 20px/);
+  assert.match(stylesSource, /\.playlist-canvas-column \{[^}]*max-height: none; overflow: visible/);
+  assert.match(stylesSource, /\.playlist-items\.playlist-dropzone \{[^}]*flex: 0 0 auto/);
+  assert.match(stylesSource, /\.playlist-items\.playlist-dropzone \{[^}]*max-height: none[^}]*overflow-x: hidden; overflow-y: visible/);
+  assert.match(stylesSource, /\.playlist-library-column \.media-library \{[^}]*height: auto; max-height: none; min-height: 0; overflow: visible/);
+  assert.match(stylesSource, /\.google-drive-playlist-source \[data-google-drive-context-body\] \{[^}]*max-height: none; overflow: visible/);
+  assert.match(stylesSource, /\.playlist-items\.playlist-dropzone \.playlist-items-empty \{ min-height: 126px; \}/);
+  assert.match(stylesSource, /\.playlist-canvas-column \{ position: static; order: 1; max-height: none; overflow: visible; \}/);
+});
+
+test('Drag do editor usa o scroll principal perto das bordas', () => {
+  assert.match(appSource, /function keepPlaylistDragInViewport\(event\)/);
+  assert.match(appSource, /window\.scrollBy\(0, playlistDragAutoScrollY\)/);
+  assert.match(appSource, /addEventListener\('dragover', keepPlaylistDragInViewport, true\)/);
+  assert.match(appSource, /function stopPlaylistDragAutoScroll\(\)/);
+  assert.match(appSource, /addEventListener\('dragend', stopPlaylistDragAutoScroll, true\)/);
+  assert.match(appSource, /addEventListener\('drop', stopPlaylistDragAutoScroll, true\)/);
+  assert.doesNotMatch(appSource, /function keepPlaylistWheelInside\(event\)/);
 });
 
 test('Google Drive remove a linha repetida de ordem e atualização', () => {
@@ -445,6 +588,15 @@ test('Menu lateral mantém a rolagem do mouse sem exibir barra visual', () => {
   assert.match(stylesSource, /\.section-menu-panel::\-webkit-scrollbar \{[^}]*display: none/);
 });
 
+test('Modo aleatório reorganiza os itens da playlist e o loop restaura a ordem', () => {
+  assert.match(appSource, /const playlistLoopOrderSnapshots = new WeakMap\(\)/);
+  assert.match(appSource, /function playlistPreviewBlocks\(editor\)/);
+  assert.match(appSource, /function shufflePlaylistPreview\(editor\)/);
+  assert.match(appSource, /Math\.random\(\)/);
+  assert.match(appSource, /function restorePlaylistPreview\(editor\)/);
+  assert.match(appSource, /if \(mode === 'RANDOM'\) shufflePlaylistPreview\(editor\); else restorePlaylistPreview\(editor\)/);
+});
+
 test('Tech Player reaproveita ações e telas específicas dos módulos do Tech Hits', () => {
   assert.match(appSource, /const TECHPLAY_REFERENCE_ACTIONS/);
   assert.match(appSource, /youtube: \[/);
@@ -465,7 +617,7 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(appSource, /data-action="techplay-reference-open/);
   assert.match(stylesSource, /\.techplay-reference-quick-actions/);
   assert.match(stylesSource, /\.techplay-reference-modal/);
-  assert.match(indexSource, /Tech Player Studio/);
+  assert.match(indexSource, /Tec Player/);
 });
 
 test('Editor de playlist permite editar arquivos e trata pasta do Google Drive como item', () => {

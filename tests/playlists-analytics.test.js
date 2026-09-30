@@ -291,6 +291,28 @@ test('biblioteca permite excluir arquivo e remove referências de playlists apó
   assert.equal(result.body.playlist.items.length, 0);
 }));
 
+test('esvaziar biblioteca exclui somente arquivos sem uso e preserva playlists', () => withFixture(async ({ api, upload }) => {
+  const tenant = await login(api, 'admin@cocacola.local');
+  const standalone = (await upload(tenant, '/api/org/media', 'limpar.png', 'image/png', PNG_1X1)).body.assets[0];
+  const referenced = (await upload(tenant, '/api/org/media', 'preservar.mp4', 'video/mp4', Buffer.from('preserved fake mp4 payload'))).body.assets[0];
+  const playlist = await api(tenant, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Playlist preservada', items: [{ mediaAssetId: referenced.id, durationSeconds: 10 }] }) });
+  assert.equal(playlist.status, 200);
+
+  let result = await api(tenant, '/api/org/media/empty', { method: 'DELETE', body: JSON.stringify({}) });
+  assert.equal(result.status, 409);
+  result = await api(tenant, '/api/org/media/empty', { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.deletedCount, 1);
+  assert.equal(result.body.protectedCount, 1);
+
+  result = await api(tenant, '/api/org/media');
+  assert.ok(!result.body.assets.some((asset) => asset.id === standalone.id));
+  assert.ok(result.body.assets.some((asset) => asset.id === referenced.id));
+  result = await api(tenant, `/api/org/playlists/${playlist.body.playlist.id}`);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.playlist.items[0].media_asset_id, referenced.id);
+}));
+
 test('super admin consulta a biblioteca de todas as empresas ou de uma empresa selecionada', () => withFixture(async ({ api, upload }) => {
   const tenant = await login(api, 'admin@cocacola.local');
   const uploaded = await upload(tenant, '/api/org/media', 'escopo.png', 'image/png', PNG_1X1);
@@ -402,6 +424,10 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /readMediaViewMode/);
   assert.match(app, /persistMediaViewMode\(state\.mediaViewMode\)/);
   assert.match(app, /media-library-panel-tools/);
+  assert.match(app, /data-action="media-clear-files"/);
+  assert.match(app, /Esvaziar arquivos/);
+  assert.match(app, /\/media\/empty/);
+  assert.match(server, /MEDIA_ASSETS_CLEARED/);
   assert.match(app, /data-media-library-search/);
   assert.match(app, /data-media-type-filter/);
   assert.match(app, /applyMediaLibraryFilters/);
@@ -434,6 +460,7 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.media-library-card-actions \{ display: flex; align-items: center; justify-content: flex-end;/);
   assert.match(styles, /\.media-library-card-actions \.icon-btn \{ width: 32px; min-width: 32px;/);
   assert.match(styles, /media-library-panel-tools/);
+  assert.match(styles, /\.media-clear-files-button \{ white-space: nowrap; \}/);
   assert.match(app, /data-playlist-dropzone/);
   assert.match(app, /function updatePlaylistDropIndicator/);
   assert.match(app, /data-playlist-drop-indicator/);
@@ -441,6 +468,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /data-playlist-dropzone><div class="playlist-name-search-row"/);
   assert.match(app, /setData\('application\/x-tecplay-media', JSON\.stringify\(payload\)\)/);
   assert.match(app, /data-playlist-library-asset/);
+  assert.match(app, /data-action="media-delete"/);
+  assert.match(app, /media-library-row-delete/);
   assert.match(app, /includeFolders=1/);
   assert.match(app, /querySelector\('\[data-playlist-item\]'\) \|\| null, true/);
   assert.match(server, /sort_order=sort_order\+1/);
@@ -539,6 +568,10 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /loadDashboardMap\(admin\)/);
   assert.match(app, /dashboardMapViewState/);
   assert.match(app, /dashboardMapInstance/);
+  assert.match(app, /function enableDashboardMapInteractions\(map\)/);
+  assert.match(app, /map\?\.scrollZoom\?\.enable\?\.\(\)/);
+  assert.match(app, /map\?\.dragPan\?\.enable\?\.\(\)/);
+  assert.match(app, /enableDashboardMapInteractions\(map\)/);
   assert.match(app, /dashboardMapRoot/);
   assert.match(app, /root\.replaceWith\(dashboardMapRoot\)/);
   assert.match(app, /dashboardMapInstance\?\.resize/);
@@ -560,7 +593,7 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.playlist-dropzone/);
   assert.match(styles, /\.nav-subnav \{[^\n]*margin: 12px 0 14px/);
   assert.match(styles, /\.playlist-items\.playlist-dropzone \{[^\n]*place-items: stretch/);
-  assert.match(styles, /\.playlist-items\.playlist-dropzone \{[^\n]*overflow-y: auto/);
+  assert.match(styles, /\.playlist-items\.playlist-dropzone \{[^\n]*overflow-y: visible/);
   assert.match(styles, /\.playlist-drop-indicator \{/);
   assert.match(styles, /\.playlist-upload-button \{ display: none !important; \}/);
   assert.doesNotMatch(app, /event\.target\.closest\('\[data-playlist-dropzone\]'\).*playlist-upload/);
@@ -570,6 +603,10 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.playlist-card:focus-visible/);
   assert.match(app, /data-action="playlist-clear"/);
   assert.match(app, /Esvaziar playlist/);
+  assert.match(app, /data-action="playlist-remove-selected"/);
+  assert.match(app, /playlistSelectableRows/);
+  assert.match(app, /event\.shiftKey/);
+  assert.match(app, /event\.key\.toLowerCase\(\) !== 'a'/);
   assert.match(app, /playlistLibrarySource: 'files'/);
   assert.match(app, /playlistContextualSourceMarkup/);
   assert.match(app, /state\.view !== 'playlists' \|\| !state\.playlistId/);
@@ -580,6 +617,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.media-library-card \{[^\n]*min-height: 352px/);
   assert.match(styles, /\.media-library-card-preview \{[^\n]*height: 170px/);
   assert.match(styles, /\.media-add-button \.icon, \.media-delete-button \.icon/);
+  assert.match(styles, /\.playlist-item\.is-selected, \.playlist-folder-item\.is-selected/);
+  assert.match(styles, /\.media-library-row-delete/);
   assert.match(app, /function insertPlaylistAssetsAt/);
   assert.match(app, /data-playlist-library-search/);
   assert.match(app, /data-playlist-item-search/);
@@ -608,6 +647,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(server, /normalizePlaylistDuration/);
   assert.match(server, /duration === -1 \|\|/);
   assert.match(styles, /\.terminal-map-dashboard/);
+  assert.match(styles, /\.terminal-map-dashboard \.maplibregl-canvas-container \{ cursor: grab; \}/);
+  assert.match(styles, /\.terminal-map-dashboard \.maplibregl-canvas-container:active \{ cursor: grabbing; \}/);
   assert.match(styles, /\.stat-card::before/);
   assert.match(styles, /\.stat-card::before \{ display: none; \}/);
   assert.doesNotMatch(styles, /stat-card\.tone-(?:green|blue|purple|amber).*linear-gradient/);

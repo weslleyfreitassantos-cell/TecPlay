@@ -9,6 +9,7 @@ const os = require('node:os');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
+const dns = require('node:dns').promises;
 const { promisify } = require('node:util');
 const multer = require('multer');
 const sharp = require('sharp');
@@ -95,6 +96,24 @@ function clearTabSession(req, callback) {
 
 function id() { return crypto.randomUUID(); }
 function clean(value, max = 160) { return String(value ?? '').trim().slice(0, max); }
+function normalizeDomainHostname(value) {
+  let raw = String(value ?? '').trim().toLowerCase();
+  if (!raw) return '';
+  try {
+    if (!raw.includes('://')) raw = `https://${raw}`;
+    const parsed = new URL(raw);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.port) return '';
+    const hostname = parsed.hostname.replace(/\.$/, '');
+    const labels = hostname.split('.');
+    if (labels.length < 3 || hostname.length > 253 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label) || label.length > 63)) return '';
+    return hostname;
+  } catch (_) { return ''; }
+}
+function normalizeDnsHostname(value) { return String(value ?? '').trim().toLowerCase().replace(/\.$/, ''); }
+function platformCnameTarget() {
+  const configured = normalizeDomainHostname(process.env.TECPLAY_CNAME_TARGET || process.env.TEC_PLAY_CNAME_TARGET || process.env.PUBLIC_HOSTNAME || '');
+  return configured || 'app.tecplayer.com';
+}
 function email(value) { return clean(value, 160).toLowerCase(); }
 function normalizeDrivePlaylistPlaybackMode(value, fallback = 'ALL') {
   const normalized = String(value ?? fallback).trim().toUpperCase();
@@ -476,6 +495,8 @@ async function createApp(options = {}) {
     driveOwner: options.tecredesDriveOwner,
     fetchImpl: options.tecredesFetch
   });
+  const weatherFetch = options.weatherFetch || globalThis.fetch;
+  const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
 
   const app = express();
   app.disable('x-powered-by');
@@ -501,14 +522,16 @@ async function createApp(options = {}) {
   app.get('/player-simulator', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'player-simulator.html')));
   app.get('/health', (req, res) => ok(res, { app: 'Tech Play', status: 'ok', database: 'local-sqlite', timestamp: nowIso() }));
   app.get('/api/public/branding', async (req, res) => {
-    const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
-    return ok(res, { branding: publicStudioBranding(branding) });
+    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
+    const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.organization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
+    return ok(res, { branding });
   });
   app.get('/api/public/branding/assets/:kind', async (req, res) => {
     const kind = clean(req.params.kind, 20);
     if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
-    const resolved = studioBrandingActivePath(branding, kind);
+    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
+    const branding = tenantBranding?.branding || await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.organization.id) : studioBrandingActivePath(branding, kind);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     try {
       const stat = await fs.promises.stat(resolved);
@@ -608,11 +631,16 @@ async function createApp(options = {}) {
     playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at
       FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
-      pmr.created_at, pmr.updated_at, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status
+      pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
       FROM playlist_techplay_module_resources pmr
       JOIN techplay_module_resources r ON r.id=pmr.resource_id
       WHERE pmr.playlist_id=? AND pmr.organization_id=?
       ORDER BY pmr.sort_order, pmr.created_at`, [playlistId, orgId]);
+    for (const resource of playlist.module_resources) {
+      if (resource.module_key !== 'weather') continue;
+      try { await refreshWeatherResource(resource); } catch (error) { resource.weather_error = error.message; }
+      try { resource.config = JSON.parse(resource.config_json || '{}'); } catch (_) { resource.config = {}; }
+    }
     return playlist;
   }
   async function mediaRows(orgId, folderId = null, includeFolders = false) {
@@ -621,6 +649,7 @@ async function createApp(options = {}) {
     if (orgId) { clauses.push('ma.organization_id=?'); params.push(orgId); }
     if (folderId) { clauses.push('ma.folder_id=?'); params.push(folderId); }
     else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
+    clauses.push(`NOT EXISTS (SELECT 1 FROM news_items generated_news WHERE generated_news.rendered_asset_id=ma.id)`);
     const assets = await all(db, `SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
       (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
       FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
@@ -867,6 +896,13 @@ async function createApp(options = {}) {
   }
   const driveThumbnailCache = new Map();
   const driveThumbnailPending = new Map();
+  const externalContentCache = new Map();
+  const externalContentPending = new Map();
+  const externalPreviewImageCache = new Map();
+  const externalPreviewImagePending = new Map();
+  const mediaThumbnailCache = new Map();
+  const mediaThumbnailPending = new Map();
+  const newsRenderRepairLocks = new Map();
   async function proxyTecRedesDriveThumbnail(req, res, publicToken, fileId) {
     const requestedWidth = Number.parseInt(req.query.width, 10);
     const width = Number.isFinite(requestedWidth) ? Math.max(96, Math.min(640, requestedWidth)) : 320;
@@ -958,7 +994,38 @@ async function createApp(options = {}) {
   function mediaPublic(asset, prefix = '/api/org/media') {
     if (!asset) return null;
     const { remote_public_token: _remoteToken, remote_source_id: _remoteSourceId, remote_file_id: _remoteFileId, ...safeAsset } = asset;
-    return { ...safeAsset, url: `${prefix}/${encodeURIComponent(asset.id)}/file`, storage_key: undefined };
+    const version = encodeURIComponent(String(asset.updated_at || asset.created_at || ''));
+    return { ...safeAsset, url: `${prefix}/${encodeURIComponent(asset.id)}/file`, thumbnail_url: asset.media_type === 'IMAGE' ? `${prefix}/${encodeURIComponent(asset.id)}/thumbnail?width=320&v=${version}` : null, storage_key: undefined };
+  }
+  async function sendMediaThumbnail(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (asset.media_type !== 'IMAGE') return fail(res, 400, 'MEDIA_THUMBNAIL_UNSUPPORTED', 'Miniaturas estão disponíveis somente para imagens.');
+    if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveThumbnail(req, res, asset.remote_public_token, asset.remote_file_id);
+    const requestedWidth = Number.parseInt(req.query.width, 10);
+    const width = Number.isFinite(requestedWidth) ? Math.max(96, Math.min(640, requestedWidth)) : 320;
+    const cacheKey = `${asset.id}:${asset.updated_at || asset.created_at || ''}:${width}`;
+    const cached = mediaThumbnailCache.get(cacheKey);
+    if (cached) {
+      res.set({ 'Content-Type': 'image/webp', 'Content-Length': String(cached.length), 'Cache-Control': 'private, max-age=900, stale-while-revalidate=3600' });
+      return res.send(cached);
+    }
+    let pending = mediaThumbnailPending.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        const file = mediaStoragePath(asset.storage_key);
+        if (!file || !fs.existsSync(file)) return null;
+        const buffer = await sharp(file).rotate().resize({ width, height: Math.round(width * .75), fit: 'cover', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+        mediaThumbnailCache.set(cacheKey, buffer);
+        while (mediaThumbnailCache.size > 256) mediaThumbnailCache.delete(mediaThumbnailCache.keys().next().value);
+        return buffer;
+      })().finally(() => mediaThumbnailPending.delete(cacheKey));
+      mediaThumbnailPending.set(cacheKey, pending);
+    }
+    const thumbnail = await pending;
+    if (!thumbnail) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    res.set({ 'Content-Type': 'image/webp', 'Content-Length': String(thumbnail.length), 'Cache-Control': 'private, max-age=900, stale-while-revalidate=3600' });
+    return res.send(thumbnail);
   }
   function normalizePlaybackMode(value, fallback = 'LOOP') { return String(value || fallback).toUpperCase() === 'RANDOM' ? 'RANDOM' : 'LOOP'; }
   function normalizePlaylistDuration(mediaType, requestedDuration, fallback) {
@@ -1031,6 +1098,14 @@ async function createApp(options = {}) {
             for (const folder of folderInstances) await run(db, 'UPDATE playlist_google_drive_instances SET source_name=?,playback_mode=?,items_per_turn=?,muted=?,sort_order=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [folder.sourceName || 'Pasta do Google Drive', folder.playbackMode, folder.itemsPerTurn, folder.muted, folder.sortOrder, stamp, folder.id, playlistId, orgId]);
             if (folderIds.length) await run(db, `DELETE FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? AND id NOT IN (${folderIds.map(() => '?').join(',')})`, [playlistId, orgId, ...folderIds]);
             else await run(db, 'DELETE FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+            await run(db, `DELETE FROM playlist_items
+              WHERE playlist_id=? AND drive_folder_instance_id IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM playlist_google_drive_instances pgi
+                WHERE pgi.id=playlist_items.drive_folder_instance_id
+                  AND pgi.playlist_id=playlist_items.playlist_id
+                  AND pgi.organization_id=?
+              )`, [playlistId, orgId]);
           }
           await run(db, `DELETE FROM playlist_google_drive_sources
             WHERE playlist_id=? AND organization_id=?
@@ -1157,6 +1232,26 @@ async function createApp(options = {}) {
       await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_DELETED', null, { organizationId: orgId, name: folder.name, releasedAssets: Number(assets?.count || 0) });
     });
     return ok(res, { deleted: true, folderId });
+  }
+  async function emptyMediaLibrary(req, res, orgId) {
+    const confirmed = req.body?.confirm === true || String(req.body?.confirm || '').toLowerCase() === 'true';
+    if (!confirmed) return fail(res, 409, 'MEDIA_LIBRARY_CLEAR_CONFIRMATION_REQUIRED', 'Confirme o esvaziamento da biblioteca.');
+    const assets = await all(db, `SELECT ma.id, ma.storage_key
+      FROM media_assets ma
+      WHERE ma.organization_id=?
+        AND NOT EXISTS (SELECT 1 FROM playlist_items pi WHERE pi.media_asset_id=ma.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM news_items n
+          WHERE n.logo_asset_id=ma.id OR n.background_asset_id=ma.id OR n.rendered_asset_id=ma.id
+        )`, [orgId]);
+    const total = await get(db, 'SELECT COUNT(*) AS count FROM media_assets WHERE organization_id=?', [orgId]);
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      for (const asset of assets) await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [asset.id, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_LIBRARY', orgId, 'MEDIA_ASSETS_CLEARED', null, { organizationId: orgId, deletedCount: assets.length, protectedCount: Math.max(0, Number(total?.count || 0) - assets.length) });
+    });
+    await Promise.all(assets.map((asset) => { const file = mediaStoragePath(asset.storage_key); return file ? fs.promises.rm(file, { force: true }).catch(() => {}) : Promise.resolve(); }));
+    return ok(res, { deleted: true, deletedCount: assets.length, protectedCount: Math.max(0, Number(total?.count || 0) - assets.length), totalCount: Number(total?.count || 0) });
   }
   async function moveMediaAsset(req, res, orgId, assetId) {
     const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
@@ -1353,9 +1448,18 @@ async function createApp(options = {}) {
   }
   function organizationPathMiddleware(parameter = 'orgId') { return (req, res, next) => requireManageableOrganization(db, parameter)(req, res, () => req.session.user?.role === 'SUPER_ADMIN' ? next() : requireOrganizationRole('ADMIN', 'EDITOR')(req, res, next)); }
 
-  async function newsData(orgId) {
-    const [rows, media, external] = await Promise.all([
-      all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.organization_id=? ORDER BY n.favorite DESC, n.updated_at DESC', [orgId]),
+  async function newsData(orgId, search = '') {
+    const query = clean(search, 160);
+    const where = ['n.organization_id=?'];
+    const params = [orgId];
+    if (query) {
+      const pattern = `%${query}%`;
+      where.push('(n.name LIKE ? COLLATE NOCASE OR n.title LIKE ? COLLATE NOCASE OR s.name LIKE ? COLLATE NOCASE)');
+      params.push(pattern, pattern, pattern);
+    }
+    const rawRows = await all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE ' + where.join(' AND ') + ' ORDER BY n.favorite DESC, n.updated_at DESC', params);
+    const rows = await repairNewsRows(orgId, rawRows);
+    const [media, external] = await Promise.all([
       mediaRows(orgId, null, true),
       Promise.all([
         all(db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
@@ -1367,7 +1471,8 @@ async function createApp(options = {}) {
       news: rows.map(publicNews),
       assets: media.filter((asset) => !rows.some((row) => row.rendered_asset_id === asset.id)).map((asset) => mediaPublic(asset)),
       externalFolders: external[0],
-      externalSources: external[1]
+      externalSources: external[1],
+      search: query
     };
   }
   function newsHex(value, fallback) {
@@ -1387,9 +1492,40 @@ async function createApp(options = {}) {
     if (lines.length > maxLines) lines.splice(maxLines - 1, 1, lines[maxLines - 1] + '…');
     return lines.slice(0, maxLines);
   }
+  function newsTitleLayout(value, requestedSize) {
+    const title = String(value || '').trim();
+    let fontSize = newsFontSize(requestedSize);
+    let maxChars = Math.max(30, Math.round(36 * 38 / fontSize));
+    let lines = newsLines(title, maxChars, 3);
+    while (fontSize > 24 && lines.some(line => line.length > maxChars)) {
+      fontSize -= 1;
+      maxChars = Math.max(30, Math.round(36 * 38 / fontSize));
+      lines = newsLines(title, maxChars, 3);
+    }
+    if (lines.some(line => line.length > maxChars)) {
+      lines = lines.map((line, index) => index === lines.length - 1 && line.length > maxChars ? line.slice(0, Math.max(1, maxChars - 1)).trimEnd() + '…' : line);
+    }
+    return { fontSize, maxChars, lines };
+  }
   function newsFont(value) {
     const fonts = ['Arial', 'Roboto', 'Georgia', 'Trebuchet MS', 'Verdana'], candidate = clean(value, 40);
     return fonts.includes(candidate) ? candidate : 'Arial';
+  }
+  function newsFontSize(value) {
+    const candidate = Number(value);
+    return Number.isInteger(candidate) && candidate >= 24 && candidate <= 56 ? candidate : 38;
+  }
+  function newsSourceFontSize(value) {
+    const candidate = Number(value);
+    return Number.isInteger(candidate) && candidate >= 8 && candidate <= 30 ? candidate : 15;
+  }
+  function newsLogoSize(value) {
+    const candidate = Number(value);
+    return Number.isInteger(candidate) && candidate >= 32 && candidate <= 112 ? candidate : 48;
+  }
+  function newsQrSize(value, fallback = 138) {
+    const candidate = Number(value);
+    return Number.isInteger(candidate) && candidate >= 64 && candidate <= 240 ? candidate : fallback;
   }
   function validExternalUrl(value) {
     try { const parsed = new URL(String(value || '').trim()); return ['http:', 'https:'].includes(parsed.protocol) ? parsed.toString() : null; } catch (_) { return null; }
@@ -1419,10 +1555,11 @@ async function createApp(options = {}) {
     const match = String(block || '').match(new RegExp(`<${tagPattern}\\b[^>]*\\b${escapedAttribute}\\s*=\\s*["']([^"']+)["'][^>]*>`, 'i'));
     return newsDecodeXml(match?.[1] || '').trim();
   }
-  function firstNewsFeedEntry(xml) {
-    const match = String(xml || '').match(/<item\b[^>]*>[\s\S]*?<\/item>/i) || String(xml || '').match(/<entry\b[^>]*>[\s\S]*?<\/entry>/i);
-    return match?.[0] || '';
+  function newsFeedEntries(xml, limit = 20) {
+    const pattern = /<item\b[^>]*>[\s\S]*?<\/item\s*>|<entry\b[^>]*>[\s\S]*?<\/entry\s*>/gi;
+    return [...String(xml || '').matchAll(pattern)].map((match) => match[0]).slice(0, limit);
   }
+  function firstNewsFeedEntry(xml) { return newsFeedEntries(xml, 1)[0] || ''; }
   function newsFeedLink(block, sourceUrl) {
     const links = String(block || '').match(/<link\b[^>]*>[\s\S]*?<\/link\s*>/gi) || [];
     for (const linkTag of links) {
@@ -1442,9 +1579,7 @@ async function createApp(options = {}) {
     }
     return validExternalUrl(sourceUrl);
   }
-  function parseNewsFeed(xml, sourceUrl, fallbackTitle) {
-    const entry = firstNewsFeedEntry(xml);
-    if (!entry) return { title: clean(fallbackTitle, 240) || 'Notícia do canal', subtitle: null, imageUrl: null, articleUrl: validExternalUrl(sourceUrl) };
+  function parseNewsFeedEntry(entry, sourceUrl, fallbackTitle) {
     const title = clean(newsXmlTag(entry, ['title']) || fallbackTitle || 'Notícia do canal', 240);
     const imageCandidates = [
       newsXmlAttribute(entry, 'media:(?:content|thumbnail)'),
@@ -1454,10 +1589,18 @@ async function createApp(options = {}) {
     ];
     let imageUrl = null;
     for (const candidate of imageCandidates) {
-      const resolved = validExternalUrl(candidate) || (() => { try { return new URL(candidate, sourceUrl).toString(); } catch (_) { return null; } })();
+      const rawCandidate = String(candidate || '').trim();
+      if (!rawCandidate) continue;
+      const resolved = validExternalUrl(rawCandidate) || (() => { try { return new URL(rawCandidate, sourceUrl).toString(); } catch (_) { return null; } })();
       if (resolved) { imageUrl = resolved; break; }
     }
     return { title, subtitle: null, imageUrl, articleUrl: newsFeedLink(entry, sourceUrl) };
+  }
+  function parseNewsFeed(xml, sourceUrl, fallbackTitle) {
+    const entries = newsFeedEntries(xml);
+    if (!entries.length) return { title: clean(fallbackTitle, 240) || 'Notícia do canal', subtitle: null, imageUrl: null, articleUrl: validExternalUrl(sourceUrl), items: [] };
+    const items = entries.map((entry) => parseNewsFeedEntry(entry, sourceUrl, fallbackTitle));
+    return { ...items[0], articleUrl: items[0].articleUrl || validExternalUrl(sourceUrl), items };
   }
   async function fetchExternalText(sourceUrl) {
     const controller = new AbortController();
@@ -1472,11 +1615,25 @@ async function createApp(options = {}) {
   }
   async function loadExternalSourceContent(source) {
     const fallbackTitle = clean(source?.name, 240) || 'Notícia do canal';
-    if (!source?.url) return { title: fallbackTitle, subtitle: null, imageUrl: null, articleUrl: null };
-    const xml = await fetchExternalText(source.url);
-    return parseNewsFeed(xml, source.url, fallbackTitle);
+    if (!source?.url) return { title: fallbackTitle, subtitle: null, imageUrl: null, articleUrl: null, items: [] };
+    const cacheKey = `${source.id || ''}:${source.updated_at || ''}:${source.url}`;
+    const cached = externalContentCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return { ...cached.content, items: cached.content.items.map((item) => ({ ...item })) };
+    let pending = externalContentPending.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        const xml = await fetchExternalText(source.url);
+        const content = parseNewsFeed(xml, source.url, fallbackTitle);
+        externalContentCache.set(cacheKey, { content, expiresAt: Date.now() + (content.items.length ? 45_000 : 8_000) });
+        while (externalContentCache.size > 100) externalContentCache.delete(externalContentCache.keys().next().value);
+        return content;
+      })().finally(() => externalContentPending.delete(cacheKey));
+      externalContentPending.set(cacheKey, pending);
+    }
+    const content = await pending;
+    return { ...content, items: content.items.map((item) => ({ ...item })) };
   }
-  async function downloadNewsImage(imageUrl) {
+  async function downloadNewsImageAsset(imageUrl) {
     const sourceUrl = validExternalUrl(imageUrl);
     if (!sourceUrl) return null;
     const controller = new AbortController();
@@ -1488,9 +1645,38 @@ async function createApp(options = {}) {
       if (contentLength > 8 * 1024 * 1024) return null;
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length > 8 * 1024 * 1024) return null;
-      await sharp(buffer).metadata();
-      return buffer;
+      const metadata = await sharp(buffer).metadata();
+      const contentTypeByFormat = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', heif: 'image/avif' };
+      const contentType = contentTypeByFormat[metadata.format] || contentTypeByFormat[String(metadata.mediaType || '').replace(/^image\//, '')] || null;
+      if (!contentType) return null;
+      return { buffer, contentType };
     } catch (_) { return null; } finally { clearTimeout(timeout); }
+  }
+  async function loadExternalPreviewImage(source, imageIndex, imageUrl, quality = 'thumbnail') {
+    const highQuality = quality === 'full';
+    const cacheKey = `${source.id}:${source.updated_at || ''}:${imageIndex}:${highQuality ? 'full' : 'thumbnail'}:${imageUrl}`;
+    const cached = externalPreviewImageCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.image;
+    let pending = externalPreviewImagePending.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        const asset = await downloadNewsImageAsset(imageUrl);
+        if (!asset) return null;
+        try {
+          const buffer = await sharp(asset.buffer).resize({ width: highQuality ? 1280 : 640, height: highQuality ? 720 : 360, fit: 'cover', withoutEnlargement: true }).webp({ quality: highQuality ? 90 : 78 }).toBuffer();
+          const image = { buffer, contentType: 'image/webp' };
+          externalPreviewImageCache.set(cacheKey, { image, expiresAt: Date.now() + 300_000 });
+          while (externalPreviewImageCache.size > 128) externalPreviewImageCache.delete(externalPreviewImageCache.keys().next().value);
+          return image;
+        } catch (_) { return null; }
+      })().finally(() => externalPreviewImagePending.delete(cacheKey));
+      externalPreviewImagePending.set(cacheKey, pending);
+    }
+    return pending;
+  }
+  async function downloadNewsImage(imageUrl) {
+    const asset = await downloadNewsImageAsset(imageUrl);
+    return asset?.buffer || null;
   }
   async function createNewsQrCode(url, type = 'buffer') {
     const targetUrl = validExternalUrl(url);
@@ -1504,6 +1690,25 @@ async function createApp(options = {}) {
   function newsStoredConfig(row) {
     try { const value = JSON.parse(row?.config_json || '{}'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; }
   }
+  function normalizeNewsLayout(value) {
+    let candidate = value;
+    if (typeof candidate === 'string') {
+      try { candidate = JSON.parse(candidate); } catch (_) { candidate = null; }
+    }
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
+    const layout = {};
+    for (const key of ['title', 'source', 'qr', 'logo', 'globe', 'date']) {
+      const position = candidate[key];
+      if (!position || typeof position !== 'object') continue;
+      const x = Number(position.x), y = Number(position.y), width = Number(position.width);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const normalized = { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
+      if (Number.isFinite(width) && width > 0) normalized.width = Math.max(1, Math.min(100, width));
+      if (position.hidden === true) normalized.hidden = true;
+      layout[key] = normalized;
+    }
+    return Object.keys(layout).length ? layout : null;
+  }
   async function newsAssetForOrganization(orgId, assetId) {
     if (!assetId) return null;
     const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
@@ -1513,39 +1718,145 @@ async function createApp(options = {}) {
   async function renderNewsImage(fields) {
     const width = 1280, height = 720, backgroundColor = '#0B1320', composites = [];
     if (fields.rssImageBuffer) composites.push({ input: await sharp(fields.rssImageBuffer).resize(width, height, { fit: 'cover' }).toBuffer(), left: 0, top: 0 });
-    const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF');
+    const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF'), titleColor = newsHex(fields.titleColor, textColor), sourceColor = newsHex(fields.sourceColor, textColor);
     const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
-    const titleMarkup = newsLines(fields.title, 38, 3).map((line, index) => '<text x="260" y="' + (574 + index * 42) + '" fill="' + textColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="38" font-weight="700">' + newsXml(line) + '</text>').join('');
+    const layout = normalizeNewsLayout(fields.layout) || {};
+    const titleLayout = newsTitleLayout(fields.title, fields.fontSize), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
+    const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : 300;
+    const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : 568;
+    const titleMarkup = layout.title?.hidden ? '' : titleLayout.lines.map((line, index) => '<text x="' + titleX + '" y="' + (titleBaseline + index * titleLineGap) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + titleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
     const subtitle = String(fields.subtitle || '').trim();
-    const subtitleMarkup = subtitle ? '<text x="110" y="690" fill="' + textColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, 78, 1)[0]) + '</text>' : '';
+    const subtitleMarkup = subtitle ? '<text x="300" y="690" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, 48, 1)[0]) + '</text>' : '';
     const source = String(fields.sourceLabel || 'Fonte externa').trim();
-    const qrMarkup = fields.rssQrCodeBuffer ? '<rect x="114" y="539" width="142" height="25" rx="5" fill="' + accent + '" opacity=".94"/><text x="185" y="557" text-anchor="middle" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="14" font-weight="700">SAIBA MAIS</text><rect x="104" y="568" width="164" height="145" rx="5" fill="#FFFFFF" opacity=".98"/>' : '';
+    const qrSize = layout.qr?.width ? newsQrSize(Math.round((layout.qr.width / 100) * width), 138) : newsQrSize(fields.qrSize, 138);
+    const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : { x: 125, y: 530, width: qrSize };
+    const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
+    const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
+    const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
+    const sourcePosition = layout.source ? { x: Math.round((layout.source.x / 100) * width), y: Math.round((layout.source.y / 100) * height), width: Math.round(((layout.source.width || 24) / 100) * width) } : null;
+    const sourceX = sourcePosition ? sourcePosition.x + sourcePosition.width : 1230;
+    const sourceY = sourcePosition ? sourcePosition.y + 15 : 538;
+    const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="end" fill="' + sourceColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + newsSourceFontSize(fields.sourceFontSize) + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
+    const globePosition = layout.globe ? { x: Math.round((layout.globe.x / 100) * width), y: Math.round((layout.globe.y / 100) * height), width: Math.round(((layout.globe.width || 4.16) / 100) * width) } : { x: 19, y: 12, width: 44 };
+    const globeMarkup = layout.globe?.hidden ? '' : '<g transform="translate(' + globePosition.x + ' ' + globePosition.y + ') scale(' + (globePosition.width / 44).toFixed(4) + ')"><circle cx="22" cy="22" r="20" fill="none" stroke="#F6FFF7" stroke-width="4"/><path d="M0 22h44M22 0c-7 6-10 14-10 22s3 16 10 22M22 0c7 6 10 14 10 22s-3 16-10 22M5 10c10 4 24 4 34 0M5 34c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/></g>';
+    const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : { x: 0, y: 625, width: 82 };
+    const dateMarkup = layout.date?.hidden ? '' : '<g transform="translate(' + datePosition.x + ' ' + datePosition.y + ') scale(' + (datePosition.width / 82).toFixed(4) + ')"><text x="41" y="16" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text><text x="41" y="58" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text></g>';
     const overlay = [
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
       '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".58" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".96"/></linearGradient></defs>',
       '<rect width="' + width + '" height="' + height + '" fill="url(#shade)"/>',
       '<rect x="0" y="0" width="82" height="' + height + '" fill="' + accent + '"/>',
       '<rect x="82" y="0" width="5" height="' + height + '" fill="' + accent + '" opacity=".55"/>',
-      '<circle cx="41" cy="42" r="22" fill="none" stroke="#F6FFF7" stroke-width="4"/>',
-      '<path d="M19 42h44M41 20c-7 6-10 14-10 22s3 16 10 22M41 20c7 6 10 14 10 22s-3 16-10 22M24 30c10 4 24 4 34 0M24 54c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/>',
-      '<text x="41" y="640" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text>',
-      '<text x="41" y="682" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text>',
+      globeMarkup,
+      dateMarkup,
       qrMarkup,
-      '<rect x="104" y="512" width="1070" height="3" rx="2" fill="' + accent + '" opacity=".9"/>',
       titleMarkup, subtitleMarkup,
-      '<rect x="928" y="474" width="260" height="42" rx="21" fill="#F6FAFF" opacity=".94"/>',
-      '<text x="1058" y="501" text-anchor="middle" fill="#111827" font-family="' + newsXml(fields.fontFamily) + '" font-size="18" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>',
-      '<rect x="1090" y="474" width="98" height="42" rx="21" fill="' + accent + '"/>',
-      '<text x="1139" y="501" text-anchor="middle" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="16" font-weight="700">NOTÍCIA</text>',
+      sourceMarkup,
       '</svg>'
     ].join('');
     composites.push({ input: Buffer.from(overlay), left: 0, top: 0 });
-    if (fields.rssQrCodeBuffer) composites.push({ input: await sharp(fields.rssQrCodeBuffer).resize(140, 140, { fit: 'contain', background: '#FFFFFF' }).png().toBuffer(), left: 116, top: 570 });
-    if (fields.logoAsset) {
+    if (qrVisible) composites.push({ input: await sharp(fields.rssQrCodeBuffer).resize(qrImageSize, qrImageSize, { fit: 'contain', background: '#FFFFFF' }).png().toBuffer(), left: Math.round(qrPosition.x + 6 * qrScale), top: Math.round(qrPosition.y + 35 * qrScale) });
+    if (fields.logoAsset && !layout.logo?.hidden) {
       const logoPath = mediaStoragePath(fields.logoAsset.storage_key);
-      if (logoPath && fs.existsSync(logoPath)) composites.push({ input: await sharp(logoPath).resize({ width: 180, height: 92, fit: 'contain' }).png().toBuffer(), left: width - 222, top: 28 });
+      if (logoPath && fs.existsSync(logoPath)) {
+        const logoSize = layout.logo?.width ? Math.max(32, Math.min(640, Math.round((layout.logo.width / 100) * width))) : newsLogoSize(fields.logoSize);
+        const logoPadding = Math.max(3, Math.round(logoSize * 0.06));
+        const logoInnerSize = logoSize - (logoPadding * 2);
+        const logoBuffer = await sharp(logoPath).rotate().ensureAlpha().resize({ width: logoInnerSize, height: logoInnerSize, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).extend({ top: logoPadding, bottom: logoPadding, left: logoPadding, right: logoPadding, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+        const logoLeft = layout.logo ? Math.round((layout.logo.x / 100) * width) : width - logoSize - 14;
+        const logoTop = layout.logo ? Math.round((layout.logo.y / 100) * height) : 14;
+        composites.push({ input: logoBuffer, left: logoLeft, top: logoTop });
+      }
     }
     return sharp({ create: { width, height, channels: 4, background: backgroundColor } }).composite(composites).png().toBuffer();
+  }
+  async function ensureNewsRenderedAsset(orgId, row) {
+    if (!row || row.rendered_asset_id) return row;
+    const lockKey = `${orgId}:${row.id}`;
+    const existingLock = newsRenderRepairLocks.get(lockKey);
+    if (existingLock) return existingLock;
+    const repair = (async () => {
+      const current = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=? AND n.organization_id=?', [row.id, orgId]);
+      if (!current || current.rendered_asset_id) return current || row;
+      const storedConfig = newsStoredConfig(current);
+      const source = current.source_id ? await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [current.source_id, orgId]) : null;
+      let feedContent = {};
+      if (!storedConfig.rssImageUrl && source) feedContent = await loadExternalSourceContent(source);
+      const title = clean(current.title || storedConfig.rssTitle || feedContent.title || source?.name || current.source_name, 240) || 'Notícia do canal';
+      const sourceLabel = source?.name || current.source_name || 'Fonte externa';
+      const rssImageUrl = validExternalUrl(storedConfig.rssImageUrl) || validExternalUrl(feedContent.imageUrl) || null;
+      const rssArticleUrl = validExternalUrl(storedConfig.rssArticleUrl) || validExternalUrl(feedContent.articleUrl) || validExternalUrl(source?.url) || null;
+      const rssImageBuffer = await downloadNewsImage(rssImageUrl);
+      const rssQrCodeBuffer = await createNewsQrCode(rssArticleUrl);
+      let logoAsset = null;
+      if (current.logo_asset_id) {
+        try { logoAsset = await newsAssetForOrganization(orgId, current.logo_asset_id); } catch (_) { logoAsset = null; }
+      }
+      const template = NEWS_TEMPLATES.find((candidate) => candidate.key === current.template_key);
+      const fields = {
+        title,
+        sourceLabel,
+        fontFamily: newsFont(current.font_family || storedConfig.fontFamily),
+        fontSize: newsFontSize(current.font_size || storedConfig.fontSize),
+        sourceFontSize: newsSourceFontSize(storedConfig.sourceFontSize),
+        titleColor: newsHex(storedConfig.titleColor, newsHex(current.text_color, '#FFFFFF')),
+        sourceColor: newsHex(storedConfig.sourceColor, newsHex(current.text_color, '#FFFFFF')),
+        logoSize: newsLogoSize(current.logo_size || storedConfig.logoSize),
+        qrSize: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
+        accentColor: newsHex(current.accent_color, template?.defaultAccent || '#70B300'),
+        textColor: newsHex(current.text_color, '#FFFFFF'),
+        newsDate: storedConfig.newsDate || current.created_at || nowIso(),
+        rssImageBuffer,
+        rssQrCodeBuffer,
+        logoAsset,
+        layout: normalizeNewsLayout(storedConfig.layout)
+      };
+      const buffer = await renderNewsImage(fields);
+      const storageKey = `news/${orgId}/${current.id}.png`;
+      const filePath = mediaStoragePath(storageKey);
+      if (!filePath) throw new Error('Caminho de mídia inválido.');
+      const existingAsset = await get(db, 'SELECT id FROM media_assets WHERE organization_id=? AND storage_key=?', [orgId, storageKey]);
+      await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.promises.writeFile(filePath, buffer);
+      const assetId = existingAsset?.id || id(), stamp = nowIso(), digest = crypto.createHash('sha256').update(buffer).digest('hex');
+      const nextConfig = {
+        ...storedConfig,
+        templateKey: current.template_key,
+        newsName: storedConfig.newsName || current.name || title,
+        rssTitle: storedConfig.rssTitle || current.title || title,
+        rssImageUrl: storedConfig.rssImageUrl || rssImageUrl || '',
+        rssArticleUrl: storedConfig.rssArticleUrl || rssArticleUrl || '',
+        newsDate: storedConfig.newsDate || fields.newsDate,
+        fontSize: storedConfig.fontSize || fields.fontSize,
+        sourceFontSize: storedConfig.sourceFontSize || fields.sourceFontSize,
+        titleColor: storedConfig.titleColor || fields.titleColor,
+        sourceColor: storedConfig.sourceColor || fields.sourceColor,
+        logoSize: storedConfig.logoSize || fields.logoSize,
+        qrSize: storedConfig.qrSize || fields.qrSize,
+        layout: fields.layout
+      };
+      try {
+        await withTransaction(db, async () => {
+          if (existingAsset) {
+            await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', current.source_id ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, assetId, orgId]);
+          } else {
+            await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, current.source_id ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', storageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+          }
+          await run(db, 'UPDATE news_items SET rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=? AND (rendered_asset_id IS NULL OR rendered_asset_id=\'\')', [assetId, JSON.stringify(nextConfig), stamp, current.id, orgId]);
+        });
+      } catch (error) {
+        if (!existingAsset) await fs.promises.rm(filePath, { force: true }).catch(() => {});
+        throw error;
+      }
+      return { ...current, rendered_asset_id: assetId, config_json: JSON.stringify(nextConfig) };
+    })().finally(() => newsRenderRepairLocks.delete(lockKey));
+    newsRenderRepairLocks.set(lockKey, repair);
+    return repair;
+  }
+  async function repairNewsRows(orgId, rows) {
+    return Promise.all(rows.map(async (row) => {
+      try { return await ensureNewsRenderedAsset(orgId, row); } catch (_) { return row; }
+    }));
   }
   async function normalizeNewsInput(req, orgId, current = null) {
     const body = req.body || {}, templateKey = clean(body.templateKey ?? body.template_key ?? current?.template_key ?? 'editorial', 60);
@@ -1555,11 +1866,12 @@ async function createApp(options = {}) {
     const logoAsset = await newsAssetForOrganization(orgId, logoAssetId);
     const source = sourceId ? await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']) : null;
     if (sourceId && !source) throw Object.assign(new Error('Fonte externa fora do escopo da organização.'), { statusCode: 403, code: 'EXTERNAL_SOURCE_SCOPE_FORBIDDEN' });
-    const storedConfig = newsStoredConfig(current), feedContent = await loadExternalSourceContent(source);
-    const title = clean(feedContent.title || storedConfig.rssTitle || current?.title || source?.name || current?.source_name, 240) || 'Notícia do canal';
+    const storedConfig = newsStoredConfig(current), sourceChanged = Boolean(current) && String(sourceId || '') !== String(current.source_id || ''), previousRss = sourceChanged ? {} : storedConfig, layout = normalizeNewsLayout(body.layout ?? storedConfig.layout), feedContent = await loadExternalSourceContent(source);
+    const title = clean(feedContent.title || previousRss.rssTitle || (sourceChanged ? '' : current?.title) || source?.name || (sourceChanged ? '' : current?.source_name), 240) || 'Notícia do canal';
+    const name = clean(body.name ?? body.newsName ?? current?.name ?? storedConfig.newsName ?? '', 160) || title;
     const subtitle = null;
-    const rssImageUrl = validExternalUrl(feedContent.imageUrl) || validExternalUrl(storedConfig.rssImageUrl) || null;
-    const rssArticleUrl = validExternalUrl(feedContent.articleUrl) || validExternalUrl(storedConfig.rssArticleUrl) || null;
+    const rssImageUrl = validExternalUrl(feedContent.imageUrl) || validExternalUrl(previousRss.rssImageUrl) || null;
+    const rssArticleUrl = validExternalUrl(feedContent.articleUrl) || validExternalUrl(source?.url) || validExternalUrl(previousRss.rssArticleUrl) || null;
     const rssImageBuffer = await downloadNewsImage(rssImageUrl);
     const rssQrCodeBuffer = await createNewsQrCode(rssArticleUrl);
     const newsDate = storedConfig.newsDate || nowIso();
@@ -1567,24 +1879,30 @@ async function createApp(options = {}) {
     if (!Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > 86400) throw Object.assign(new Error('A duração deve estar entre 1 e 86400 segundos.'), { statusCode: 400, code: 'NEWS_DURATION_INVALID' });
     const favorite = body.favorite === undefined ? Boolean(current?.favorite) : body.favorite === true || body.favorite === 1 || body.favorite === 'true';
     return {
-      templateKey, title, subtitle, logoAssetId, sourceId, logoAsset, source, rssImageUrl, rssArticleUrl, rssImageBuffer, rssQrCodeBuffer, newsDate,
+      templateKey, name, title, subtitle, logoAssetId, sourceId, logoAsset, source, rssImageUrl, rssArticleUrl, rssImageBuffer, rssQrCodeBuffer, newsDate,
       sourceLabel: source?.name || current?.source_name || 'Fonte externa',
       fontFamily: newsFont(body.fontFamily ?? body.font_family ?? current?.font_family),
+      fontSize: newsFontSize(body.fontSize ?? body.font_size ?? current?.font_size),
+      sourceFontSize: newsSourceFontSize(body.sourceFontSize ?? body.source_font_size ?? storedConfig.sourceFontSize),
+      titleColor: newsHex(body.titleColor ?? body.title_color ?? storedConfig.titleColor ?? current?.text_color, '#FFFFFF'),
+      sourceColor: newsHex(body.sourceColor ?? body.source_color ?? storedConfig.sourceColor ?? current?.text_color, '#FFFFFF'),
+      logoSize: newsLogoSize(body.logoSize ?? body.logo_size ?? current?.logo_size),
+      qrSize: newsQrSize(body.qrSize ?? body.qr_size ?? storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
       accentColor: newsHex(body.accentColor ?? body.accent_color ?? current?.accent_color, NEWS_TEMPLATES.find((template) => template.key === templateKey)?.defaultAccent || '#70B300'),
       textColor: newsHex(body.textColor ?? body.text_color ?? current?.text_color, '#FFFFFF'),
-      durationSeconds, favorite
+      durationSeconds, favorite, layout
     };
   }
   function publicNews(row) {
     const storedConfig = newsStoredConfig(row);
     return {
-      id: row.id, template_key: row.template_key, title: row.title, subtitle: row.subtitle || '',
+      id: row.id, template_key: row.template_key, name: row.name || row.title || '', title: row.title, subtitle: row.subtitle || '',
       logo_asset_id: row.logo_asset_id || '', background_asset_id: row.background_asset_id || '',
       rss_title: storedConfig.rssTitle || row.title || '', rss_image_url: storedConfig.rssImageUrl || '', rss_article_url: storedConfig.rssArticleUrl || '', news_date: storedConfig.newsDate || row.created_at || '',
-      source_id: row.source_id || '', source_name: row.source_name || '', font_family: row.font_family,
-      accent_color: row.accent_color, text_color: row.text_color, duration_seconds: Number(row.duration_seconds || 10),
-      favorite: Boolean(row.favorite), rendered_asset_id: row.rendered_asset_id || '',
-      preview_url: row.rendered_asset_id ? '/api/org/media/' + encodeURIComponent(row.rendered_asset_id) + '/file' : null,
+      source_id: row.source_id || '', source_name: row.source_name || '', font_family: row.font_family, font_size: Number(row.font_size || 38), source_font_size: newsSourceFontSize(storedConfig.sourceFontSize), logo_size: Number(row.logo_size || 64), qr_size: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
+      accent_color: row.accent_color, text_color: row.text_color, title_color: newsHex(storedConfig.titleColor, newsHex(row.text_color, '#FFFFFF')), source_color: newsHex(storedConfig.sourceColor, newsHex(row.text_color, '#FFFFFF')), duration_seconds: Number(row.duration_seconds || 10),
+      favorite: Boolean(row.favorite), rendered_asset_id: row.rendered_asset_id || '', layout: normalizeNewsLayout(storedConfig.layout),
+      preview_url: row.rendered_asset_id ? '/api/org/media/' + encodeURIComponent(row.rendered_asset_id) + '/file?v=' + encodeURIComponent(row.updated_at || row.rendered_asset_id) : null,
       created_at: row.created_at, updated_at: row.updated_at
     };
   }
@@ -1597,7 +1915,7 @@ async function createApp(options = {}) {
       const assetId = id(), filename = 'noticia-' + slugify(fields.title) + '.png', digest = crypto.createHash('sha256').update(buffer).digest('hex');
       await withTransaction(db, async () => {
         await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', filename, storageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
-        await run(db, 'INSERT INTO news_items (id,organization_id,template_key,title,subtitle,logo_asset_id,background_asset_id,source_id,font_family,accent_color,text_color,duration_seconds,favorite,rendered_asset_id,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [newsId, orgId, fields.templateKey, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, assetId, JSON.stringify({ templateKey: fields.templateKey, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate }), stamp, stamp]);
+        await run(db, 'INSERT INTO news_items (id,organization_id,template_key,name,title,subtitle,logo_asset_id,background_asset_id,source_id,font_family,font_size,logo_size,accent_color,text_color,duration_seconds,favorite,rendered_asset_id,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [newsId, orgId, fields.templateKey, fields.name, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.fontSize, fields.logoSize, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, assetId, JSON.stringify({ templateKey: fields.templateKey, newsName: fields.name, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate, fontSize: fields.fontSize, sourceFontSize: fields.sourceFontSize, titleColor: fields.titleColor, sourceColor: fields.sourceColor, logoSize: fields.logoSize, qrSize: fields.qrSize, layout: fields.layout }), stamp, stamp]);
         await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_CREATED', null, { organizationId: orgId, renderedAssetId: assetId, sourceId: fields.sourceId });
       });
       const row = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=?', [newsId]);
@@ -1607,14 +1925,19 @@ async function createApp(options = {}) {
   async function updateNews(req, res, orgId, newsId) {
     const current = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=? AND n.organization_id=?', [newsId, orgId]);
     if (!current) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
-    const fields = await normalizeNewsInput(req, orgId, current), filePath = mediaStoragePath('news/' + orgId + '/' + newsId + '.png');
+    const fields = await normalizeNewsInput(req, orgId, current), renderedStorageKey = 'news/' + orgId + '/' + newsId + '.png', filePath = mediaStoragePath(renderedStorageKey);
     const buffer = await renderNewsImage(fields);
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     await fs.promises.writeFile(filePath, buffer);
-    const digest = crypto.createHash('sha256').update(buffer).digest('hex'), stamp = nowIso();
+    const existingRenderedAsset = current.rendered_asset_id ? null : await get(db, 'SELECT id FROM media_assets WHERE organization_id=? AND storage_key=?', [orgId, renderedStorageKey]);
+    const digest = crypto.createHash('sha256').update(buffer).digest('hex'), stamp = nowIso(), renderedAssetId = current.rendered_asset_id || existingRenderedAsset?.id || id();
     await withTransaction(db, async () => {
-      await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', fields.sourceId ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, current.rendered_asset_id, orgId]);
-      await run(db, 'UPDATE news_items SET template_key=?,title=?,subtitle=?,logo_asset_id=?,background_asset_id=?,source_id=?,font_family=?,accent_color=?,text_color=?,duration_seconds=?,favorite=?,config_json=?,updated_at=? WHERE id=? AND organization_id=?', [fields.templateKey, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, JSON.stringify({ templateKey: fields.templateKey, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate }), stamp, newsId, orgId]);
+      if (current.rendered_asset_id || existingRenderedAsset) {
+        await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', fields.sourceId ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, renderedAssetId, orgId]);
+      } else {
+        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [renderedAssetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', renderedStorageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+      }
+      await run(db, 'UPDATE news_items SET template_key=?,name=?,title=?,subtitle=?,logo_asset_id=?,background_asset_id=?,source_id=?,font_family=?,font_size=?,logo_size=?,accent_color=?,text_color=?,duration_seconds=?,favorite=?,rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=?', [fields.templateKey, fields.name, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.fontSize, fields.logoSize, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, renderedAssetId, JSON.stringify({ templateKey: fields.templateKey, newsName: fields.name, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate, fontSize: fields.fontSize, sourceFontSize: fields.sourceFontSize, titleColor: fields.titleColor, sourceColor: fields.sourceColor, logoSize: fields.logoSize, qrSize: fields.qrSize, layout: fields.layout }), stamp, newsId, orgId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_UPDATED', null, { organizationId: orgId, sourceId: fields.sourceId });
     });
     const row = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=?', [newsId]);
@@ -1623,9 +1946,35 @@ async function createApp(options = {}) {
   const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { files: 30 }, fileFilter: (req, file, callback) => { const extension = path.extname(file.originalname || '').toLowerCase(); const valid = mediaTypeForMime(file.mimetype) && ((file.mimetype === 'image/jpeg' && ['.jpg', '.jpeg'].includes(extension)) || (file.mimetype === 'image/png' && extension === '.png') || (file.mimetype === 'image/webp' && extension === '.webp') || (file.mimetype === 'video/mp4' && extension === '.mp4')); callback(null, Boolean(valid)); } });
   const newsLogoUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
-    try { return ok(res, await newsData(organizationId(req))); } catch (error) { return fail(res, 500, 'NEWS_LIST_FAILED', 'Não foi possível carregar as notícias.'); }
+    try {
+      const orgId = organizationId(req);
+      if (req.query.summary === '1') {
+        const rawRows = await all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.organization_id=? ORDER BY n.favorite DESC, n.updated_at DESC', [orgId]);
+        const rows = await repairNewsRows(orgId, rawRows);
+        const logoIds = new Set(rows.map((row) => row.logo_asset_id).filter(Boolean));
+        const assets = logoIds.size ? (await mediaRows(orgId, null, true)).filter((asset) => logoIds.has(asset.id)).map((asset) => mediaPublic(asset)) : [];
+        res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+        return ok(res, { news: rows.map(publicNews), assets });
+      }
+      return ok(res, await newsData(orgId, req.query.search));
+    } catch (error) { return fail(res, 500, 'NEWS_LIST_FAILED', 'Não foi possível carregar as notícias.'); }
   });
-  app.post('/api/org/news/logo', requireOrganizationRole('ADMIN', 'EDITOR'), (req, res, next) => newsLogoUpload.array('file', 1)(req, res, (error) => error ? fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Escolha uma imagem PNG, JPG ou WEBP de até 5 MB.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), '/api/org/media'));
+  app.post('/api/org/news/logo', requireOrganizationRole('ADMIN', 'EDITOR'), (req, res, next) => newsLogoUpload.array('file', 1)(req, res, (error) => error ? fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Escolha uma imagem PNG, JPG ou WEBP de até 5 MB.') : next()), async (req, res) => {
+    const file = req.files?.[0];
+    if (!file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem válida para a logo.');
+    try {
+      const analysis = await transparentCandidate(file.buffer, { preserveDarkForeground: true });
+      const normalizedBuffer = await sharp(analysis.buffer || file.buffer).ensureAlpha().trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 4 }).png().toBuffer();
+      const originalName = path.basename(file.originalname || 'logo').replace(/\.[^.]+$/, '') || 'logo';
+      file.buffer = normalizedBuffer;
+      file.size = normalizedBuffer.length;
+      file.mimetype = 'image/png';
+      file.originalname = `${originalName}.png`;
+      return await saveMediaUploads(req, res, organizationId(req), '/api/org/media');
+    } catch (_) {
+      return fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Não foi possível preparar a logo. Escolha uma imagem PNG, JPG ou WEBP válida.');
+    }
+  });
   app.post('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
     try { return await createNews(req, res, organizationId(req)); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'NEWS_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar a notícia.'); }
   });
@@ -1637,18 +1986,28 @@ async function createApp(options = {}) {
     const item = await get(db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
     if (!item) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
     const references = await all(db, 'SELECT DISTINCT playlist_id FROM playlist_items WHERE media_asset_id=?', [item.rendered_asset_id]);
+    const playlistIds = references.map((reference) => reference.playlist_id).filter(Boolean);
+    const renderedAsset = item.rendered_asset_id ? await get(db, 'SELECT storage_key FROM media_assets WHERE id=? AND organization_id=?', [item.rendered_asset_id, orgId]) : null;
+    const stamp = nowIso();
     await withTransaction(db, async () => {
+      if (playlistIds.length) {
+        const placeholders = playlistIds.map(() => '?').join(',');
+        await run(db, `DELETE FROM playlist_items WHERE media_asset_id=? AND playlist_id IN (${placeholders})`, [item.rendered_asset_id, ...playlistIds]);
+        await run(db, `UPDATE playlists SET version=version+1,updated_at=? WHERE organization_id=? AND id IN (${placeholders})`, [stamp, orgId, ...playlistIds]);
+      }
       await run(db, 'DELETE FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
-      if (!references.length) await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [item.rendered_asset_id, orgId]);
-      await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_DELETED', null, { organizationId: orgId, playlistCount: references.length });
+      if (item.rendered_asset_id) await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [item.rendered_asset_id, orgId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_DELETED', null, { organizationId: orgId, playlistCount: playlistIds.length, playlistItemsRemoved: playlistIds.length > 0 });
     });
-    if (!references.length) await fs.promises.rm(mediaStoragePath(item.storage_key || ('news/' + orgId + '/' + newsId + '.png')), { force: true }).catch(() => {});
-    return ok(res, { deleted: true, newsId });
+    if (renderedAsset?.storage_key) await fs.promises.rm(mediaStoragePath(renderedAsset.storage_key), { force: true }).catch(() => {});
+    return ok(res, { deleted: true, newsId, removedFromPlaylists: playlistIds.length });
   });
   app.post('/api/org/news/:newsId/add-to-playlist', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = organizationId(req), newsId = clean(req.params.newsId, 100);
-    const item = await get(db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
-    if (!item || !item.rendered_asset_id) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
+    let item = await get(db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
+    if (!item) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
+    if (!item.rendered_asset_id) item = await ensureNewsRenderedAsset(orgId, item);
+    if (!item.rendered_asset_id) return fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
     if (req.body?.durationSeconds === undefined) req.body.durationSeconds = item.duration_seconds;
     return addMediaAssetToPlaylist(req, res, orgId, item.rendered_asset_id);
   });
@@ -1665,8 +2024,52 @@ async function createApp(options = {}) {
     const source = await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']);
     if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
     const content = await loadExternalSourceContent(source);
-    content.qrCodeDataUrl = await createNewsQrCode(content.articleUrl, 'dataUrl');
+    const previewQuality = req.query.quality === 'full' ? 'full' : 'thumbnail';
+    if (req.query.firstOnly === '1') {
+      const first = content.items?.[0];
+      content.articleUrl = validExternalUrl(content.articleUrl) || validExternalUrl(source.url);
+      const version = encodeURIComponent(String(source.updated_at || ''));
+      const previewImageUrl = first?.imageUrl ? `/api/org/external-content/sources/${encodeURIComponent(sourceId)}/preview-image/0?v=${version}&quality=${previewQuality}` : null;
+      content.items = first ? [{ ...first, previewImageUrl, previewImageDataUrl: null }] : [];
+      content.previewImageUrl = previewImageUrl;
+      content.previewImageDataUrl = null;
+      content.qrCodeDataUrl = await createNewsQrCode(content.articleUrl, 'dataUrl');
+      res.set('Cache-Control', 'private, max-age=10, stale-while-revalidate=30');
+      return ok(res, { content });
+    }
+    content.articleUrl = validExternalUrl(content.articleUrl) || validExternalUrl(source.url);
+    const version = encodeURIComponent(String(source.updated_at || ''));
+    content.items = (content.items || []).map((item, index) => ({
+      ...item,
+      previewImageUrl: item.imageUrl ? `/api/org/external-content/sources/${encodeURIComponent(sourceId)}/preview-image/${index}?v=${version}&quality=${previewQuality}` : null,
+      previewImageDataUrl: null
+    }));
+    content.previewImageUrl = content.items[0]?.previewImageUrl || null;
+    content.previewImageDataUrl = null;
+    const qrCodeDataUrl = await createNewsQrCode(content.articleUrl, 'dataUrl');
+    if (req.query.rotate === '1') {
+      content.items = await Promise.all(content.items.map(async (item) => ({
+        ...item,
+        qrCodeDataUrl: await createNewsQrCode(item.articleUrl || content.articleUrl, 'dataUrl')
+      })));
+    }
+    content.qrCodeDataUrl = qrCodeDataUrl;
+    res.set('Cache-Control', 'private, max-age=10, stale-while-revalidate=30');
     return ok(res, { content });
+  });
+  app.get('/api/org/external-content/sources/:sourceId/preview-image/:imageIndex', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
+    const orgId = organizationId(req), sourceId = clean(req.params.sourceId, 100), imageIndex = Number(req.params.imageIndex);
+    if (!Number.isInteger(imageIndex) || imageIndex < 0) return fail(res, 400, 'EXTERNAL_PREVIEW_IMAGE_INVALID', 'Miniatura inválida.');
+    const source = await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']);
+    if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
+    const content = await loadExternalSourceContent(source);
+    if (imageIndex >= (content.items?.length || 0)) return fail(res, 400, 'EXTERNAL_PREVIEW_IMAGE_INVALID', 'Miniatura inválida.');
+    const item = content.items?.[imageIndex];
+    const previewQuality = req.query.quality === 'full' ? 'full' : 'thumbnail';
+    const image = item?.imageUrl ? await loadExternalPreviewImage(source, imageIndex, item.imageUrl, previewQuality) : null;
+    if (!image) return fail(res, 404, 'EXTERNAL_PREVIEW_IMAGE_NOT_FOUND', 'Miniatura não encontrada no RSS.');
+    res.set('Content-Type', image.contentType).set('Cache-Control', 'private, max-age=300, stale-while-revalidate=900');
+    return res.send(image.buffer);
   });
   app.post('/api/org/external-content/folders', requireOrganizationRole('ADMIN'), async (req, res) => {
     const orgId = organizationId(req), name = clean(req.body.name, 120);
@@ -1719,12 +2122,59 @@ async function createApp(options = {}) {
     return ok(res, { deleted: true, sourceId });
   });
 
-  function moduleResourceConfig(value) {
+  async function weatherJson(url) {
+    if (typeof weatherFetch !== 'function') throw Object.assign(new Error('A integração meteorológica não está disponível.'), { statusCode: 503, code: 'WEATHER_PROVIDER_UNAVAILABLE' });
+    const response = await weatherFetch(url, { headers: { accept: 'application/json' } });
+    if (!response?.ok) throw Object.assign(new Error('Não foi possível consultar os dados meteorológicos.'), { statusCode: 502, code: 'WEATHER_PROVIDER_ERROR' });
+    return response.json();
+  }
+  async function weatherGeocode({ city, country, admin1, countryCode } = {}) {
+    const name = clean(city, 120);
+    if (!name) throw Object.assign(new Error('Informe a cidade.'), { statusCode: 400, code: 'WEATHER_CITY_REQUIRED' });
+    const params = new URLSearchParams({ name, count: '12', language: 'pt', format: 'json' });
+    if (countryCode) params.set('countryCode', clean(countryCode, 4).toUpperCase());
+    const data = await weatherJson(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`);
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const normalizedCountry = String(country || '').trim().toLowerCase();
+    const normalizedAdmin1 = String(admin1 || '').trim().toLowerCase();
+    const match = results.find((result) => (!normalizedCountry || String(result.country || '').toLowerCase() === normalizedCountry) && (!normalizedAdmin1 || String(result.admin1 || '').toLowerCase() === normalizedAdmin1)) || results[0];
+    if (!match?.latitude || !match?.longitude) throw Object.assign(new Error('Cidade não encontrada. Confira país, estado e cidade.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' });
+    return { city: clean(match.name, 120), country: clean(match.country, 120), countryCode: clean(match.country_code, 4), admin1: clean(match.admin1, 120), latitude: Number(match.latitude), longitude: Number(match.longitude), timezone: clean(match.timezone, 80) || 'auto', label: [match.name, match.admin1, match.country].filter(Boolean).join(' · ') };
+  }
+  async function weatherForecast(location, unit = 'CELSIUS') {
+    const params = new URLSearchParams({ latitude: String(location.latitude), longitude: String(location.longitude), daily: 'weather_code,temperature_2m_max,temperature_2m_min', forecast_days: '3', timezone: location.timezone || 'auto', temperature_unit: String(unit).toUpperCase() === 'FAHRENHEIT' ? 'fahrenheit' : 'celsius' });
+    const data = await weatherJson(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
+    const daily = data?.daily || {};
+    const days = (daily.time || []).slice(0, 3).map((dateValue, index) => ({ date: dateValue, code: Number(daily.weather_code?.[index] ?? 0), max: Number(daily.temperature_2m_max?.[index] ?? 0), min: Number(daily.temperature_2m_min?.[index] ?? 0) }));
+    if (!days.length) throw Object.assign(new Error('O provedor não retornou a previsão para esta localização.'), { statusCode: 502, code: 'WEATHER_FORECAST_EMPTY' });
+    return { days, fetchedAt: nowIso() };
+  }
+  function parseModuleConfig(value) { try { return value && typeof value === 'string' ? JSON.parse(value || '{}') : (value && typeof value === 'object' ? value : {}); } catch (_) { return {}; } }
+  function moduleResourceConfig(value, moduleKey = '') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const allowed = ['displayMode', 'timezone', 'city', 'country', 'language', 'limit', 'accountType'];
-    return Object.fromEntries(allowed
-      .filter((key) => value[key] !== undefined && value[key] !== null)
-      .map((key) => [key, clean(value[key], 120)]));
+    const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
+    const output = {};
+    for (const key of allowed) {
+      if (value[key] === undefined || value[key] === null) continue;
+      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 3).map((day) => ({ date: clean(day.date, 30), code: Number(day.code || 0), max: Number(day.max || 0), min: Number(day.min || 0) })), fetchedAt: clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
+      if (['latitude', 'longitude'].includes(key)) { const number = Number(value[key]); if (Number.isFinite(number)) output[key] = number; continue; }
+      if (key === 'fontSize') { const number = Math.round(Number(value[key])); if (Number.isFinite(number)) output[key] = Math.max(14, Math.min(96, number)); continue; }
+      output[key] = clean(value[key], 240);
+    }
+    return output;
+  }
+  async function refreshWeatherResource(resource, force = false) {
+    if (!resource || resource.module_key !== 'weather') return resource;
+    const config = parseModuleConfig(resource.config_json);
+    let location = { city: config.city, country: config.country, countryCode: config.countryCode, admin1: config.admin1, latitude: Number(config.latitude), longitude: Number(config.longitude), timezone: config.timezone };
+    if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) location = await weatherGeocode(location);
+    const today = new Date().toISOString().slice(0, 10);
+    const isFresh = !force && config.forecast?.fetchedAt && String(config.forecast.fetchedAt).slice(0, 10) === today && Array.isArray(config.forecast.days) && config.forecast.days.length >= 3;
+    if (!isFresh) config.forecast = await weatherForecast(location, config.unit || 'CELSIUS');
+    Object.assign(config, { city: location.city, country: location.country, countryCode: location.countryCode, admin1: location.admin1, latitude: location.latitude, longitude: location.longitude, timezone: location.timezone || 'auto', geocodeLabel: location.label || config.geocodeLabel });
+    const serialized = JSON.stringify(moduleResourceConfig(config, 'weather'));
+    if (serialized !== String(resource.config_json || '{}')) { await run(db, 'UPDATE techplay_module_resources SET identifier=?,config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [location.city || resource.identifier || resource.name, serialized, nowIso(), resource.id, resource.organization_id, 'weather']); resource.config_json = serialized; resource.identifier = location.city || resource.identifier; }
+    return resource;
   }
   function moduleResourcePublic(resource) {
     if (!resource) return null;
@@ -1757,12 +2207,19 @@ async function createApp(options = {}) {
   async function moduleResourceRows(orgId, moduleKey, playlistId = '') {
     const module = techPlayModule(moduleKey);
     if (!module) return [];
-    const resources = await all(db, `SELECT r.*,
+    let resources = await all(db, `SELECT r.*,
       EXISTS (SELECT 1 FROM playlist_techplay_module_resources pmr WHERE pmr.resource_id=r.id AND pmr.playlist_id=?) AS attached,
       (SELECT COUNT(*) FROM playlist_techplay_module_resources pmr2 WHERE pmr2.resource_id=r.id) AS playlist_count
       FROM techplay_module_resources r
       WHERE r.organization_id=? AND r.module_key=?
       ORDER BY r.created_at DESC, r.name COLLATE NOCASE`, [playlistId || '', orgId, module.key]);
+    if (module.key === 'weather') {
+      const refreshed = [];
+      for (const resource of resources) {
+        try { refreshed.push(await refreshWeatherResource(resource)); } catch (error) { resource.weather_error = error.message; refreshed.push(resource); }
+      }
+      resources = refreshed;
+    }
     return resources.map((resource) => ({ ...resource, resource_type_label: moduleResourceType(module, resource.resource_type)?.label || resource.resource_type }));
   }
   const moduleViewer = [requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), requirePermission('content.view')];
@@ -1786,18 +2243,75 @@ async function createApp(options = {}) {
       const resources = await moduleResourceRows(orgId, module.key, playlistId);
       return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic) });
     });
+    app.get(`${prefix}/techplay/modules/weather/geocode`, ...viewerMiddleware, async (req, res) => {
+      try { return ok(res, { locations: [await weatherGeocode({ city: req.query.city, country: req.query.country, admin1: req.query.admin1, countryCode: req.query.countryCode })] }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
+    });
+    app.post(`${prefix}/techplay/modules/youtube/lives`, ...managerMiddleware, async (req, res) => {
+      const youtubeUrl = validExternalUrl(req.body.youtubeUrl || req.body.url);
+      if (!youtubeUrl || !/(?:youtube\.com|youtu\.be)\//i.test(youtubeUrl)) return fail(res, 400, 'INVALID_YOUTUBE_LIVE_URL', 'Informe um link válido de uma live do YouTube.');
+      const orgId = moduleRouteOrganizationId(req);
+      let remote;
+      try {
+        remote = await tecredes.convertLive(youtubeUrl);
+      } catch (error) {
+        return fail(res, error.statusCode || 502, error.code || 'TECREDES_LIVE_UNAVAILABLE', error.message || 'Não foi possível gerar a live no servidor do Tec Redes.');
+      }
+      if (!remote?.videoId || !remote?.serverUrl) return fail(res, 502, 'TECREDES_LIVE_INVALID_RESPONSE', 'O servidor do Tec Redes não retornou os dados da live.');
+      const metadata = remote.metadata && typeof remote.metadata === 'object' ? remote.metadata : {};
+      const resourceId = id(), stamp = nowIso();
+      const title = clean(metadata.title || remote.videoId, 160);
+      const channel = clean(metadata.channel, 160) || null;
+      const config = {
+        sourceUrl: youtubeUrl,
+        videoId: clean(remote.videoId, 120),
+        token: clean(remote.token, 240) || null,
+        serverUrl: validExternalUrl(remote.serverUrl) || null,
+        title,
+        channel,
+        status: clean(remote.status, 40) || 'active',
+        remoteOwner: tecredes.liveOwner,
+        remoteCreatedAt: clean(remote.createdAt, 80) || stamp,
+        persistenceOrder: remote.persistenceOrder ?? null
+      };
+      await run(db, `INSERT INTO techplay_module_resources
+        (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, 'youtube', 'live', title, youtubeUrl, config.videoId, JSON.stringify(config), 'ACTIVE', stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_YOUTUBE_LIVE_CREATED', null, { organizationId: orgId, videoId: config.videoId });
+      const resource = await moduleResourceRows(orgId, 'youtube').then((rows) => rows.find((row) => row.id === resourceId));
+      return ok(res, { resource: moduleResourcePublic(resource) });
+    });
+    app.post(`${prefix}/techplay/modules/youtube/lives/:resourceId/stop`, ...managerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND resource_type=? AND status=?', [resourceId, orgId, 'youtube', 'live', 'ACTIVE']);
+      if (!resource) return fail(res, 404, 'TECHPLAY_YOUTUBE_LIVE_NOT_FOUND', 'Live do YouTube não encontrada.');
+      let config = {};
+      try { config = JSON.parse(resource.config_json || '{}'); } catch (_) { config = {}; }
+      const videoId = clean(config.videoId || resource.identifier, 120);
+      if (!videoId) return fail(res, 400, 'TECHPLAY_YOUTUBE_LIVE_ID_MISSING', 'A live não possui um identificador válido.');
+      try {
+        await tecredes.stopLive(videoId);
+      } catch (error) {
+        return fail(res, error.statusCode || 502, error.code || 'TECREDES_LIVE_STOP_FAILED', error.message || 'Não foi possível finalizar a live no servidor do Tec Redes.');
+      }
+      const nextConfig = { ...config, status: 'stopped', stoppedAt: nowIso() };
+      await run(db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(nextConfig), nowIso(), resourceId, orgId, 'youtube']);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_YOUTUBE_LIVE_STOPPED', null, { organizationId: orgId, videoId });
+      const updated = await moduleResourceRows(orgId, 'youtube').then((rows) => rows.find((row) => row.id === resourceId));
+      return ok(res, { resource: moduleResourcePublic(updated) });
+    });
     app.post(`${prefix}/techplay/modules/:moduleKey/resources`, ...managerMiddleware, async (req, res) => {
       const module = techPlayModule(req.params.moduleKey);
       if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
       const name = clean(req.body.name, 160);
       const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, module.resourceTypes[0]?.key);
       const resourceUrl = req.body.url ? validExternalUrl(req.body.url) : null;
-      const identifier = clean(req.body.identifier || req.body.handle || req.body.city || req.body.code, 180) || null;
+      const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
+      const identifier = clean(req.body.identifier || req.body.handle || req.body.city || submittedConfig.city || req.body.code, 180) || null;
       if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe um nome, um tipo válido e uma URL HTTP ou HTTPS válida.');
       const resourceId = id(), stamp = nowIso(), orgId = moduleRouteOrganizationId(req);
       await run(db, `INSERT INTO techplay_module_resources
         (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(moduleResourceConfig(req.body.config)), 'ACTIVE', stamp, stamp]);
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(moduleResourceConfig(submittedConfig, module.key)), 'ACTIVE', stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_CREATED', null, { organizationId: orgId, moduleKey: module.key, resourceType: type.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
       return ok(res, { resource: moduleResourcePublic(resource) });
@@ -1811,10 +2325,11 @@ async function createApp(options = {}) {
       const name = clean(req.body.name ?? current.name, 160);
       const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, current.resource_type);
       const resourceUrl = req.body.url === undefined ? current.url : (req.body.url ? validExternalUrl(req.body.url) : null);
-      const identifier = req.body.identifier === undefined && req.body.handle === undefined ? current.identifier : clean(req.body.identifier || req.body.handle, 180) || null;
+      const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
+      const identifier = req.body.identifier === undefined && req.body.handle === undefined ? clean(submittedConfig.city || current.identifier, 180) || null : clean(req.body.identifier || req.body.handle, 180) || null;
       const status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : current.status;
       if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe uma alteração válida para o recurso.');
-      const config = req.body.config === undefined ? current.config_json : JSON.stringify(moduleResourceConfig(req.body.config));
+      const config = req.body.config === undefined ? current.config_json : JSON.stringify(moduleResourceConfig(submittedConfig, module.key));
       await run(db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, nowIso(), resourceId, orgId, module.key]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_UPDATED', null, { organizationId: orgId, moduleKey: module.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
@@ -2221,11 +2736,13 @@ async function createApp(options = {}) {
   app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
   app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
+  app.delete(`${currentPlaylistPrefix}/media/empty`, playlistManager, async (req, res) => emptyMediaLibrary(req, res, organizationId(req)));
   app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
   app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
+  app.get(`${currentPlaylistPrefix}/media/:assetId/thumbnail`, playlistViewer, async (req, res) => sendMediaThumbnail(req, res, organizationId(req), req.params.assetId));
   app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, max-age=60'); return res.type(asset.mime_type).sendFile(file); });
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/playlist`, playlistManager, async (req, res) => terminalAssignment(req, res, organizationId(req), req.params.terminalId));
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/location`, playlistManager, async (req, res) => saveTerminalLocation(req, res, organizationId(req), req.params.terminalId));
@@ -2246,11 +2763,13 @@ async function createApp(options = {}) {
   app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
   app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
+  app.delete('/api/organizations/:orgId/media/empty', organizationPathMiddleware(), async (req, res) => emptyMediaLibrary(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
   app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', organizationPathMiddleware(), async (req, res) => addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));
+  app.get('/api/organizations/:orgId/media/:assetId/thumbnail', organizationPathMiddleware(), async (req, res) => sendMediaThumbnail(req, res, req.params.orgId, req.params.assetId));
   app.get('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(file); });
   app.put('/api/organizations/:orgId/terminals/:terminalId/playlist', organizationPathMiddleware(), async (req, res) => terminalAssignment(req, res, req.params.orgId, req.params.terminalId));
   app.put('/api/organizations/:orgId/terminals/:terminalId/location', organizationPathMiddleware(), async (req, res) => saveTerminalLocation(req, res, req.params.orgId, req.params.terminalId));
@@ -2450,6 +2969,104 @@ async function createApp(options = {}) {
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576')
     };
   }
+  function organizationBrandingRoot(orgId) {
+    const base = path.resolve(process.env.ORGANIZATION_BRANDING_DATA_DIR || path.join(__dirname, '..', 'data', 'organization-branding'));
+    return path.resolve(base, String(orgId || '').replace(/[^A-Za-z0-9_-]/g, '_'));
+  }
+  function organizationBrandingAssetPath(stored, orgId) {
+    if (!stored) return null;
+    const root = organizationBrandingRoot(orgId);
+    const resolved = path.resolve(stored);
+    return resolved.startsWith(`${root}${path.sep}`) ? resolved : null;
+  }
+  function organizationBrandingActivePath(row, kind, orgId) {
+    if (!row) return null;
+    if (kind === 'login-background') return organizationBrandingAssetPath(row.login_background_image_path, orgId);
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const variant = row[`${prefix}_logo_active_variant`];
+    if (variant === 'TRANSPARENT') return organizationBrandingAssetPath(row[`${prefix}_logo_processed_path`], orgId);
+    if (variant === 'ORIGINAL') return organizationBrandingAssetPath(row[`${prefix}_logo_original_path`], orgId);
+    return null;
+  }
+  function organizationBrandingUrl(row, kind, orgId) {
+    return organizationBrandingActivePath(row, kind, orgId)
+      ? `/api/public/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
+      : null;
+  }
+  function organizationAdminBrandingUrl(row, kind, orgId) {
+    return organizationBrandingActivePath(row, kind, orgId)
+      ? `/api/studio/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
+      : null;
+  }
+  function organizationBackgroundConfig(row, orgId) {
+    const config = studioBackgroundConfig(row);
+    return { ...config, image_url: organizationBrandingUrl(row, 'login-background', orgId) };
+  }
+  function publicOrganizationBranding(row, orgId) {
+    return {
+      version: row?.updated_at || null,
+      login_logo_url: organizationBrandingUrl(row, 'login', orgId),
+      studio_logo_url: organizationBrandingUrl(row, 'studio', orgId),
+      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      login_background: organizationBackgroundConfig(row, orgId)
+    };
+  }
+  function adminOrganizationBranding(row, orgId) {
+    const background = organizationBackgroundConfig(row, orgId);
+    return {
+      ...publicOrganizationBranding(row, orgId),
+      login_logo_url: organizationAdminBrandingUrl(row, 'login', orgId),
+      studio_logo_url: organizationAdminBrandingUrl(row, 'studio', orgId),
+      login_background: { ...background, image_url: organizationAdminBrandingUrl(row, 'login-background', orgId) },
+      login_logo_active_variant: row?.login_logo_active_variant || 'DEFAULT',
+      login_logo_transparency_status: row?.login_logo_transparency_status || 'UNKNOWN',
+      login_logo_transparency_confidence: row?.login_logo_transparency_confidence ?? null,
+      login_logo_has_original: Boolean(row?.login_logo_original_path),
+      login_logo_has_processed: Boolean(row?.login_logo_processed_path),
+      studio_logo_active_variant: row?.studio_logo_active_variant || 'DEFAULT',
+      studio_logo_transparency_status: row?.studio_logo_transparency_status || 'UNKNOWN',
+      studio_logo_transparency_confidence: row?.studio_logo_transparency_confidence ?? null,
+      studio_logo_has_original: Boolean(row?.studio_logo_original_path),
+      studio_logo_has_processed: Boolean(row?.studio_logo_processed_path),
+      login_background_mode: background.mode,
+      login_background_color: background.color,
+      login_background_color2: background.color2,
+      login_background_direction: background.direction,
+      login_background_overlay_opacity: background.overlay_opacity,
+      login_background_has_image: Boolean(organizationBrandingAssetPath(row?.login_background_image_path, orgId)),
+      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576')
+    };
+  }
+  async function ensureOrganizationBranding(org) {
+    const existing = await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]);
+    if (existing) return existing;
+    const stamp = nowIso();
+    await run(db, `INSERT INTO organization_branding_settings (id,organization_id,updated_at) VALUES(?,?,?)`, [id(), org.id, stamp]);
+    return get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]);
+  }
+  async function verifiedOrganizationBrandingForHostname(hostname) {
+    const normalized = normalizeDomainHostname(hostname);
+    if (!normalized) return null;
+    const row = await get(db, `SELECT od.*, o.name AS organization_name, obs.*
+      FROM organization_domains od
+      JOIN organizations o ON o.id=od.organization_id
+      LEFT JOIN organization_branding_settings obs ON obs.organization_id=od.organization_id
+      WHERE od.hostname=? AND od.status='VERIFIED' AND o.status='ACTIVE'`, [normalized]);
+    if (!row?.organization_id || !row.id) return null;
+    return { organization: { id: row.organization_id, name: row.organization_name }, branding: row };
+  }
+  function publicOrganizationDomain(row) {
+    return {
+      hostname: row?.hostname || '',
+      target_host: row?.target_host || platformCnameTarget(),
+      status: row?.status || 'PENDING',
+      last_error: row?.last_error || null,
+      verified_at: row?.verified_at || null,
+      last_checked_at: row?.last_checked_at || null,
+      is_active: row?.status === 'VERIFIED',
+      access_url: row?.status === 'VERIFIED' && row?.hostname ? `https://${row.hostname}` : null
+    };
+  }
   async function ensureWhiteLabelProfile(org) {
     const existing = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     if (existing) return existing;
@@ -2474,7 +3091,8 @@ async function createApp(options = {}) {
     }
     throw new Error('Não foi possível reservar um Application ID único para a organização.');
   }
-  async function transparentCandidate(buffer) {
+  async function transparentCandidate(buffer, options = {}) {
+    const preserveDarkForeground = options.preserveDarkForeground === true;
     const metadata = await sharp(buffer).metadata();
     if (metadata.hasAlpha || metadata.channels === 4) {
       const alpha = await sharp(buffer).ensureAlpha().extractChannel(3).raw().toBuffer();
@@ -2561,7 +3179,7 @@ async function createApp(options = {}) {
         if (y > 0) { const n = p - fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
         if (y + 1 < fh) { const n = p + fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
       }
-      if (touchesEdge || tail <= total * 0.25) for (let i = 0; i < tail; i++) removeMask[queue[i]] = 1;
+      if (touchesEdge || (!preserveDarkForeground && tail <= total * 0.25)) for (let i = 0; i < tail; i++) removeMask[queue[i]] = 1;
       if (touchesEdge) externalPixels += tail;
     }
     if (externalPixels / total < 0.15) return { status: 'ORIGINAL', confidence: Math.max(0, 1 - (Math.max(maxDistance, cornerSpread) / 180)), buffer: null };
@@ -2574,13 +3192,15 @@ async function createApp(options = {}) {
       const color = [full.data[i], full.data[i + 1], full.data[i + 2]];
       const colorDistance = distance(color, background);
       let alpha = full.data[i + 3] / 255;
+      const nearRemovedBackground = removeMask[p] || (x > 0 && removeMask[p - 1]) || (x + 1 < fw && removeMask[p + 1]) || (y > 0 && removeMask[p - fw]) || (y + 1 < fh && removeMask[p + fw]);
       if (removeMask[p]) alpha = 0;
-      else if (colorDistance < softTolerance) alpha *= Math.max(0, Math.min(1, (colorDistance - hardTolerance) / (softTolerance - hardTolerance)));
+      else if (nearRemovedBackground && colorDistance < softTolerance) alpha *= Math.max(0, Math.min(1, (colorDistance - hardTolerance) / (softTolerance - hardTolerance)));
       if (alpha > 0.02 && alpha < 0.96 && colorDistance < softTolerance) {
         for (let channel = 0; channel < 3; channel++) full.data[i + channel] = Math.max(0, Math.min(255, Math.round((color[channel] - background[channel] * (1 - alpha)) / alpha)));
       }
       full.data[i + 3] = Math.round(alpha * 255);
     }
+    if (!preserveDarkForeground) {
     const foregroundDistance = new Uint16Array(total);
     foregroundDistance.fill(255);
     for (let p = 0; p < total; p++) {
@@ -2625,6 +3245,7 @@ async function createApp(options = {}) {
       else if (distanceToForeground === 4) full.data[i + 3] = Math.min(full.data[i + 3], 40);
       else if (distanceToForeground === 3) full.data[i + 3] = Math.min(full.data[i + 3], 80);
       else if (distanceToForeground === 2) full.data[i + 3] = Math.min(full.data[i + 3], 150);
+    }
     }
     const output = await sharp(full.data, { raw: { width: fw, height: fh, channels: fc } }).png().toBuffer();
     return { status: 'REMOVABLE', confidence: Math.max(0, Math.min(1, 1 - (Math.max(maxDistance, average * 2) / 120))), buffer: output };
@@ -2768,6 +3389,164 @@ async function createApp(options = {}) {
   }
   app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
   app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
+  app.get('/api/studio/domain', requirePrimaryTenantAdmin, async (req, res) => {
+    const domain = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget() });
+  });
+  app.put('/api/studio/domain', requirePrimaryTenantAdmin, async (req, res) => {
+    const hostname = normalizeDomainHostname(req.body?.hostname);
+    if (!hostname) return fail(res, 400, 'INVALID_SUBDOMAIN', 'Informe um subdomínio válido, como painel.suaempresa.com.');
+    const targetHost = platformCnameTarget();
+    const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    const conflict = await get(db, 'SELECT organization_id FROM organization_domains WHERE hostname=? AND organization_id<>?', [hostname, req.whiteLabelOrganization.id]);
+    if (conflict) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
+    const stamp = nowIso();
+    try {
+      await run(db, `INSERT INTO organization_domains
+        (id,organization_id,hostname,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(organization_id) DO UPDATE SET
+          hostname=excluded.hostname,
+          target_host=excluded.target_host,
+          status=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.status ELSE 'PENDING' END,
+          last_error=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_error ELSE NULL END,
+          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.verified_at ELSE NULL END,
+          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_checked_at ELSE NULL END,
+          updated_at=excluded.updated_at`,
+      [current?.id || id(), req.whiteLabelOrganization.id, hostname, targetHost, current?.hostname === hostname ? current.status : 'PENDING', current?.hostname === hostname ? current.last_error : null, current?.hostname === hostname ? current.verified_at : null, current?.hostname === hostname ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, 'DOMAIN_UPDATED', 'TENANT_DOMAIN', { hostname });
+      return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: targetHost });
+    } catch (error) {
+      if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
+      return fail(res, 500, 'DOMAIN_SAVE_FAILED', 'Não foi possível salvar o subdomínio.');
+    }
+  });
+  app.post('/api/studio/domain/verify', requirePrimaryTenantAdmin, async (req, res) => {
+    const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um subdomínio antes de validar.');
+    const checkedAt = nowIso();
+    let status = 'ERROR';
+    let lastError = 'O apontamento CNAME ainda não foi encontrado.';
+    try {
+      const answers = await resolveCname(current.hostname);
+      const normalizedAnswers = (answers || []).map(normalizeDnsHostname);
+      if (normalizedAnswers.includes(normalizeDnsHostname(current.target_host))) {
+        status = 'VERIFIED';
+        lastError = null;
+      } else if (normalizedAnswers.length) {
+        lastError = `O CNAME aponta para ${normalizedAnswers.join(', ')}, mas deve apontar para ${current.target_host}.`;
+      }
+    } catch (error) {
+      lastError = /ENOTFOUND|ENODATA|SERVFAIL|ETIMEOUT/i.test(error.code || '') ? 'Nenhum CNAME foi encontrado para este subdomínio.' : 'Não foi possível consultar o DNS agora.';
+    }
+    await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, req.whiteLabelOrganization.id]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'TENANT_DOMAIN', { hostname: current.hostname, status });
+    return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
+  });
+  async function saveOrganizationBrandingAsset(req, res, kind, org) {
+    if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
+    let metadata;
+    try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format) || !metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || metadata.width * metadata.height > 40000000) return fail(res, 400, 'INVALID_IMAGE', 'Formato ou dimensões de imagem inválidos.');
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const dir = path.join(organizationBrandingRoot(org.id), kind);
+    const stamp = `${Date.now()}-${crypto.randomUUID()}`;
+    const extension = metadata.format === 'jpeg' ? 'jpg' : metadata.format;
+    const originalPath = path.join(dir, `${stamp}-original.${extension}`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      await fs.promises.writeFile(originalPath, req.file.buffer);
+      const analysis = await transparentCandidate(req.file.buffer);
+      let processedPath = null;
+      if (analysis.status === 'REMOVABLE' && analysis.buffer) { processedPath = path.join(dir, `${stamp}-transparent.png`); await fs.promises.writeFile(processedPath, analysis.buffer); }
+      const current = await ensureOrganizationBranding(org);
+      await run(db, `INSERT INTO organization_branding_settings
+        (id,organization_id,${prefix}_logo_original_path,${prefix}_logo_processed_path,${prefix}_logo_active_variant,${prefix}_logo_transparency_status,${prefix}_logo_transparency_confidence,updated_at,updated_by_user_id)
+        VALUES(?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(organization_id) DO UPDATE SET
+          ${prefix}_logo_original_path=excluded.${prefix}_logo_original_path,
+          ${prefix}_logo_processed_path=excluded.${prefix}_logo_processed_path,
+          ${prefix}_logo_active_variant='ORIGINAL',
+          ${prefix}_logo_transparency_status=excluded.${prefix}_logo_transparency_status,
+          ${prefix}_logo_transparency_confidence=excluded.${prefix}_logo_transparency_confidence,
+          updated_at=excluded.updated_at,
+          updated_by_user_id=excluded.updated_by_user_id`,
+      [current.id, org.id, originalPath, processedPath, 'ORIGINAL', analysis.status, analysis.confidence, nowIso(), req.session.user.id]);
+      return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+    } catch (_) {
+      await fs.promises.rm(originalPath, { force: true }).catch(() => {});
+      return fail(res, 500, 'BRANDING_ASSET_PROCESSING_FAILED', 'Não foi possível processar a imagem.');
+    }
+  }
+  async function setOrganizationBrandingVariant(req, res, kind, variant, org) {
+    const prefix = kind === 'login' ? 'login' : 'studio';
+    const branding = await ensureOrganizationBranding(org);
+    if (variant === 'TRANSPARENT' && !organizationBrandingAssetPath(branding[`${prefix}_logo_processed_path`], org.id)) return fail(res, 409, 'BRANDING_PROCESSED_NOT_FOUND', 'Não existe uma versão processada para esta logo.');
+    if (variant === 'ORIGINAL' && !organizationBrandingAssetPath(branding[`${prefix}_logo_original_path`], org.id)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Logo original não encontrada.');
+    await run(db, `UPDATE organization_branding_settings SET ${prefix}_logo_active_variant=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [variant, nowIso(), req.session.user.id, org.id]);
+    return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+  }
+  async function saveOrganizationLoginBackground(req, res, org) {
+    if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
+    let metadata;
+    try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format) || !metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || metadata.width * metadata.height > 40000000) return fail(res, 400, 'INVALID_IMAGE', 'Formato ou dimensões de imagem inválidos.');
+    const dir = path.join(organizationBrandingRoot(org.id), 'login-background');
+    const stamp = `${Date.now()}-${crypto.randomUUID()}`;
+    const extension = metadata.format === 'jpeg' ? 'jpg' : metadata.format;
+    const originalPath = path.join(dir, `${stamp}-original.${extension}`);
+    const processedPath = path.join(dir, `${stamp}-processed.webp`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      await fs.promises.writeFile(originalPath, req.file.buffer);
+      await sharp(req.file.buffer).rotate().resize({ width: 4096, height: 4096, fit: 'inside', withoutEnlargement: true }).webp({ quality: 88 }).toFile(processedPath);
+      const current = await ensureOrganizationBranding(org);
+      const requestedMode = String(req.body?.mode || '').toUpperCase();
+      const mode = requestedMode === 'IMAGE_GRADIENT' ? 'IMAGE_GRADIENT' : 'IMAGE';
+      await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_image_original_path=?,login_background_image_path=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, originalPath, processedPath, nowIso(), req.session.user.id, org.id]);
+      return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+    } catch (_) {
+      await fs.promises.rm(originalPath, { force: true }).catch(() => {}); await fs.promises.rm(processedPath, { force: true }).catch(() => {});
+      return fail(res, 500, 'BRANDING_BACKGROUND_PROCESSING_FAILED', 'Não foi possível processar o fundo da tela de login.');
+    }
+  }
+  async function saveOrganizationLoginBackgroundConfig(req, res, org) {
+    const current = await ensureOrganizationBranding(org);
+    const mode = String(req.body?.mode || current.login_background_mode || 'SOLID').toUpperCase();
+    if (!['SOLID', 'IMAGE', 'IMAGE_GRADIENT'].includes(mode)) return fail(res, 400, 'INVALID_BACKGROUND_MODE', 'Modo de fundo inválido.');
+    const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(req.body?.direction) ? req.body.direction : (current.login_background_direction || 'to right');
+    const overlayOpacity = Number(req.body?.overlay_opacity ?? current.login_background_overlay_opacity ?? 0.35);
+    if (!Number.isFinite(overlayOpacity) || overlayOpacity < 0 || overlayOpacity > 1) return fail(res, 400, 'INVALID_BACKGROUND_OPACITY', 'A intensidade do degradê deve estar entre 0 e 1.');
+    if (mode !== 'SOLID' && !organizationBrandingAssetPath(current.login_background_image_path, org.id)) return fail(res, 409, 'BACKGROUND_IMAGE_REQUIRED', 'Envie uma imagem antes de escolher este modo.');
+    const color = safeStudioColor(req.body?.color, current.login_background_color || '#0A111E');
+    const color2 = safeStudioColor(req.body?.color2, current.login_background_color2 || '#101114');
+    const primary = safeStudioColor(req.body?.studio_primary_color, current.studio_primary_color || '#2BD576');
+    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, nowIso(), req.session.user.id, org.id]);
+    return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+  }
+  app.get('/api/studio/branding', requirePrimaryTenantAdmin, async (req, res) => ok(res, { branding: adminOrganizationBranding(await ensureOrganizationBranding(req.whiteLabelOrganization), req.whiteLabelOrganization.id) }));
+  app.get('/api/studio/branding/assets/:kind', requirePrimaryTenantAdmin, async (req, res) => {
+    const kind = clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const branding = await ensureOrganizationBranding(req.whiteLabelOrganization);
+    const resolved = organizationBrandingActivePath(branding, kind, req.whiteLabelOrganization.id);
+    if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try { res.set('Cache-Control', 'private, no-cache'); res.type(path.extname(resolved).slice(1)); return res.send(await fs.promises.readFile(resolved)); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+  for (const kind of ['login', 'studio']) {
+    app.post(`/api/studio/branding/${kind}`, requirePrimaryTenantAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/save`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/use-original`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/remove-background`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'TRANSPARENT', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/restore-default`, requirePrimaryTenantAdmin, async (req, res) => {
+      const prefix = kind === 'login' ? 'login' : 'studio';
+      await ensureOrganizationBranding(req.whiteLabelOrganization);
+      await run(db, `UPDATE organization_branding_settings SET ${prefix}_logo_original_path=NULL,${prefix}_logo_processed_path=NULL,${prefix}_logo_active_variant='DEFAULT',${prefix}_logo_transparency_status='UNKNOWN',${prefix}_logo_transparency_confidence=NULL,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
+      return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]), req.whiteLabelOrganization.id) });
+    });
+  }
+  app.post('/api/studio/branding/login-background', requirePrimaryTenantAdmin, (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
+  app.put('/api/studio/branding/login-background', requirePrimaryTenantAdmin, async (req, res) => saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
   async function composeDerivedIcon(source, backgroundColor) {
     const fill = backgroundColor || '#101114';
     const logo = await sharp(source).resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
@@ -3033,6 +3812,52 @@ async function createApp(options = {}) {
           VALUES (?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?)`, [licenseId, customer.id, number, validFrom, validUntil, licenseType, expiresAt, nowIso(), nowIso()]);
         await run(db, 'UPDATE licenses SET owner_organization_id = ?, allocated_organization_id = ? WHERE id = ?', [`customer-${customer.id}`, `customer-${customer.id}`, licenseId]);
         await audit(db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number });
+      }
+    });
+    return ok(res, { customer: (await customerSummary(db, 'c.id = ?', [customer.id]))[0] });
+  });
+
+  app.patch('/api/admin/customers/:id/licenses', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await getCustomer(db, req.params.id);
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    const hasTotal = req.body.totalLicenses !== null && req.body.totalLicenses !== undefined && String(req.body.totalLicenses).trim() !== '';
+    const totalLicenses = hasTotal ? Math.floor(Number(req.body.totalLicenses)) : null;
+    const additionalLicenses = Math.floor(Number(req.body.additionalLicenses || 0));
+    if (hasTotal && (!Number.isInteger(totalLicenses) || totalLicenses < 0 || totalLicenses > 100000)) return fail(res, 400, 'INVALID_TOTAL_LICENSES', 'O total deve estar entre 0 e 100.000.');
+    if (!hasTotal && (!Number.isInteger(additionalLicenses) || additionalLicenses < 1 || additionalLicenses > 500)) return fail(res, 400, 'INVALID_ADDITIONAL_LICENSES', 'A quantidade adicional deve estar entre 1 e 500.');
+    if (hasTotal && additionalLicenses > 0) return fail(res, 400, 'LICENSE_UPDATE_MODES_CONFLICT', 'Informe o total existente ou uma quantidade adicional, não os dois.');
+    const licenseType = String(req.body.type || req.body.licenseType || 'STANDARD').toUpperCase();
+    if (!['STANDARD', 'TRIAL'].includes(licenseType)) return fail(res, 400, 'INVALID_LICENSE_TYPE', 'Tipo de licença inválido.');
+    const validFrom = parseOptionalDate(req.body.validFrom) || nowIso();
+    const validUntil = parseOptionalDate(req.body.validUntil);
+    const expiresAt = licenseType === 'TRIAL' ? (parseOptionalDate(req.body.expiresAt) || validUntil) : null;
+    if (licenseType === 'TRIAL' && !expiresAt) return fail(res, 400, 'TRIAL_EXPIRY_REQUIRED', 'Licença TRIAL exige validade.');
+    if (validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) return fail(res, 400, 'INVALID_VALIDITY', 'A validade final deve ser posterior à data inicial.');
+    await withTransaction(db, async () => {
+      const current = await get(db, 'SELECT COUNT(*) AS total, SUM(CASE WHEN status != \'AVAILABLE\' THEN 1 ELSE 0 END) AS protected_total FROM licenses WHERE customer_id=?', [customer.id]);
+      const currentTotal = Number(current?.total || 0);
+      const protectedTotal = Number(current?.protected_total || 0);
+      const targetTotal = hasTotal ? totalLicenses : currentTotal + additionalLicenses;
+      if (targetTotal < protectedTotal) throw Object.assign(new Error(`O total não pode ser menor que ${protectedTotal}, pois existem licenças em uso ou com status protegido.`), { statusCode: 409, code: 'LICENSE_TOTAL_BELOW_PROTECTED' });
+      const toRemove = Math.max(0, currentTotal - targetTotal);
+      if (toRemove) {
+        const removable = await all(db, 'SELECT id FROM licenses WHERE customer_id=? AND status=\'AVAILABLE\' ORDER BY license_number DESC LIMIT ?', [customer.id, toRemove]);
+        if (removable.length !== toRemove) throw Object.assign(new Error('Não foi possível reduzir o total sem remover licenças protegidas.'), { statusCode: 409, code: 'LICENSE_REDUCTION_UNAVAILABLE' });
+        for (const license of removable) {
+          await run(db, 'DELETE FROM licenses WHERE id=? AND customer_id=? AND status=\'AVAILABLE\'', [license.id, customer.id]);
+          await audit(db, req.session.user.id, customer.id, 'LICENSE', license.id, 'LICENSE_DELETED', 'TOTAL_ADJUSTMENT', { reason: 'TOTAL_LICENSES_UPDATED' });
+        }
+      }
+      const toAdd = Math.max(0, targetTotal - currentTotal);
+      if (toAdd) {
+        const last = await get(db, `SELECT MAX(CAST(SUBSTR(license_number, INSTR(license_number, '-') + 1) AS INTEGER)) AS last_number FROM licenses WHERE customer_id = ?`, [customer.id]);
+        let next = Number(last?.last_number || 0) + 1;
+        for (let i = 0; i < toAdd; i += 1) {
+          const licenseId = id(); const number = `${customer.slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LIC'}-${String(next++).padStart(6, '0')}`; const stamp = nowIso();
+          await run(db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at) VALUES (?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?)`, [licenseId, customer.id, number, validFrom, validUntil, licenseType, expiresAt, stamp, stamp]);
+          await run(db, 'UPDATE licenses SET owner_organization_id=?, allocated_organization_id=? WHERE id=?', [`customer-${customer.id}`, `customer-${customer.id}`, licenseId]);
+          await audit(db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number, reason: hasTotal ? 'TOTAL_LICENSES_UPDATED' : 'ADDITIONAL_LICENSES' });
+        }
       }
     });
     return ok(res, { customer: (await customerSummary(db, 'c.id = ?', [customer.id]))[0] });

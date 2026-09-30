@@ -23,6 +23,7 @@ function errorFromResponse(status, body) {
 function createTecRedesClient(options = {}) {
   const baseUrl = normalizeBaseUrl(options.baseUrl || process.env.TECREDES_BASE_URL);
   const owner = normalizeOwner(options.driveOwner || process.env.TECREDES_DRIVE_OWNER);
+  const liveOwner = normalizeOwner(options.liveOwner || process.env.TECREDES_LIVE_OWNER || owner);
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new Error('O runtime não oferece fetch para integrar o Tec Redes.');
 
@@ -81,14 +82,25 @@ function createTecRedesClient(options = {}) {
     return request(`/api/drive/public-sources/${encodeURIComponent(sourceId)}${ownerQuery()}`, { method: 'DELETE' });
   }
 
+  async function convertLive(youtubeUrl) {
+    return request('/api/convert', { method: 'POST', body: { youtubeUrl, owner: liveOwner } });
+  }
+
+  async function stopLive(videoId) {
+    return request(`/api/monitor/stop/${encodeURIComponent(videoId)}`, { method: 'POST', body: { owner: liveOwner } });
+  }
+
   return {
     baseUrl,
     owner,
+    liveOwner,
     listPublicSources,
     createPublicSource,
     syncPublicSource,
     updatePublicSource,
     deletePublicSource,
+    convertLive,
+    stopLive,
     publicMediaUrl,
     publicFeedUrl,
     fetchPublicMedia
