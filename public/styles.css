@@ -944,10 +944,10 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-builder-settings .news-form-row > .field { min-width: 0; }
 .news-builder-settings .news-form-row > .field > label { font-size: 12px; }
 .news-builder-settings .news-form-row > .field > input, .news-builder-settings .news-form-row > .field > select { min-width: 0; min-height: 36px; padding: 8px 9px; }
-.news-pixel-size-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.news-pixel-size-control select { min-width: 0; }
-.news-pixel-size-control input { min-width: 0; }
-.news-pixel-size-control output { min-width: 44px; color: var(--muted); font-size: 11px; font-weight: 800; text-align: right; white-space: nowrap; }
+.news-pixel-size-control { position: relative; display: block; min-width: 0; }
+.news-pixel-size-control select, .news-pixel-size-control input { width: 100%; min-width: 0; padding-right: 58px; }
+.news-pixel-size-control output { position: absolute; top: 50%; right: 25px; min-width: 0; padding: 0 2px; transform: translateY(-50%); color: var(--muted); background: #090f1b; font-size: 11px; font-weight: 800; line-height: 1; text-align: right; white-space: nowrap; pointer-events: none; }
+:root[data-theme="light"] .news-pixel-size-control output { background: #ffffff; }
 .news-builder-settings .news-duration-field input { padding-inline: 8px; }
 .news-builder-settings .news-color-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .news-builder-settings .field small { font-size: 11px; }
