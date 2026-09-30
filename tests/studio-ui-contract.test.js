@@ -228,7 +228,7 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(serverSource, /const logoTop = layout\.logo/);
   assert.match(serverSource, /composites\.push\(\{ input: logoBuffer, left: logoLeft, top: logoTop \}\)/);
   assert.match(serverSource, /function newsTitleLayout\(value, requestedSize\)/);
-  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, fields\.fontSize\)/);
+  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, Number\(fields\.fontSize\) \* titleScale\)/);
   assert.match(serverSource, /newsLines\(title, maxChars, 3\)/);
   assert.match(serverSource, /font-size="' \+ titleLayout\.fontSize \+ '"/);
   assert.match(appSource, /name="fontSize"/);
@@ -378,7 +378,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20260930-domain-v186/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-layout-v187/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -411,10 +411,10 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260930-domain-v124/);
+  assert.match(indexSource, /styles\.css\?v=20260930-news-layout-v125/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20260930-domain-v186/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-layout-v187/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {

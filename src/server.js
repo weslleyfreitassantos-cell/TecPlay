@@ -1494,7 +1494,8 @@ async function createApp(options = {}) {
   }
   function newsTitleLayout(value, requestedSize) {
     const title = String(value || '').trim();
-    let fontSize = newsFontSize(requestedSize);
+    const numericRequestedSize = Number(requestedSize);
+    let fontSize = Number.isFinite(numericRequestedSize) ? Math.max(24, Math.min(96, Math.round(numericRequestedSize))) : newsFontSize(requestedSize);
     let maxChars = Math.max(30, Math.round(36 * 38 / fontSize));
     let lines = newsLines(title, maxChars, 3);
     while (fontSize > 24 && lines.some(line => line.length > maxChars)) {
@@ -1700,10 +1701,11 @@ async function createApp(options = {}) {
     for (const key of ['title', 'source', 'qr', 'logo', 'globe', 'date']) {
       const position = candidate[key];
       if (!position || typeof position !== 'object') continue;
-      const x = Number(position.x), y = Number(position.y), width = Number(position.width);
+      const x = Number(position.x), y = Number(position.y), width = Number(position.width), scale = Number(position.scale);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       const normalized = { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
       if (Number.isFinite(width) && width > 0) normalized.width = Math.max(1, Math.min(100, width));
+      if (['title', 'source'].includes(key) && Number.isFinite(scale) && scale > 0) normalized.scale = Math.max(.35, Math.min(2.5, scale));
       if (position.hidden === true) normalized.hidden = true;
       layout[key] = normalized;
     }
@@ -1721,7 +1723,8 @@ async function createApp(options = {}) {
     const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF'), titleColor = newsHex(fields.titleColor, textColor), sourceColor = newsHex(fields.sourceColor, textColor);
     const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
     const layout = normalizeNewsLayout(fields.layout) || {};
-    const titleLayout = newsTitleLayout(fields.title, fields.fontSize), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
+    const titleScale = Number.isFinite(Number(layout.title?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.title.scale))) : 1;
+    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
     const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : 300;
     const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : 568;
     const titleMarkup = layout.title?.hidden ? '' : titleLayout.lines.map((line, index) => '<text x="' + titleX + '" y="' + (titleBaseline + index * titleLineGap) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + titleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
@@ -1733,10 +1736,13 @@ async function createApp(options = {}) {
     const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
     const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
     const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
-    const sourcePosition = layout.source ? { x: Math.round((layout.source.x / 100) * width), y: Math.round((layout.source.y / 100) * height), width: Math.round(((layout.source.width || 24) / 100) * width) } : null;
-    const sourceX = sourcePosition ? sourcePosition.x + sourcePosition.width : 1230;
-    const sourceY = sourcePosition ? sourcePosition.y + 15 : 538;
-    const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="end" fill="' + sourceColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + newsSourceFontSize(fields.sourceFontSize) + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
+    const sourceScale = Number.isFinite(Number(layout.source?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.source.scale))) : 1;
+    const renderedSourceFontSize = Math.max(8, Math.min(56, Math.round(newsSourceFontSize(fields.sourceFontSize) * sourceScale)));
+    const sourcePosition = layout.source ? { x: Math.round((layout.source.x / 100) * width), y: Math.round((layout.source.y / 100) * height) } : null;
+    const sourceX = sourcePosition ? sourcePosition.x : 1230;
+    const sourceY = sourcePosition ? sourcePosition.y + renderedSourceFontSize : 538;
+    const sourceAnchor = sourcePosition ? 'start' : 'end';
+    const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="' + sourceAnchor + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
     const globePosition = layout.globe ? { x: Math.round((layout.globe.x / 100) * width), y: Math.round((layout.globe.y / 100) * height), width: Math.round(((layout.globe.width || 4.16) / 100) * width) } : { x: 19, y: 12, width: 44 };
     const globeMarkup = layout.globe?.hidden ? '' : '<g transform="translate(' + globePosition.x + ' ' + globePosition.y + ') scale(' + (globePosition.width / 44).toFixed(4) + ')"><circle cx="22" cy="22" r="20" fill="none" stroke="#F6FFF7" stroke-width="4"/><path d="M0 22h44M22 0c-7 6-10 14-10 22s3 16 10 22M22 0c7 6 10 14 10 22s-3 16-10 22M5 10c10 4 24 4 34 0M5 34c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/></g>';
     const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : { x: 0, y: 625, width: 82 };

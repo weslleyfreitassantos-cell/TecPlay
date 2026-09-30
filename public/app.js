@@ -3278,12 +3278,13 @@ function newsLayoutFromValue(value) {
   ['title', 'source', 'qr', 'logo', 'globe', 'date'].forEach((key) => {
     const position = candidate[key];
     if (!position || typeof position !== 'object') return;
-    const x = Number(position.x), y = Number(position.y), width = Number(position.width);
+    const x = Number(position.x), y = Number(position.y), width = Number(position.width), scale = Number(position.scale);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     layout[key] = { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
     // Título e fonte permanecem fluidos. Elementos gráficos e a data têm
     // largura própria para permitir o redimensionamento pelas alças.
     if (['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(width) && width > 0) layout[key].width = Math.max(1, Math.min(100, width));
+    if (['title', 'source'].includes(key) && Number.isFinite(scale) && scale > 0) layout[key].scale = Math.max(.35, Math.min(2.5, scale));
     if (position.hidden === true) layout[key].hidden = true;
   });
   return layout;
@@ -3294,8 +3295,9 @@ function newsMovableStyle(key, layout) {
   const x = Number(position.x).toFixed(3);
   const width = ['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(Number(position.width)) ? `width:${Number(position.width).toFixed(3)}%;` : '';
   const height = key === 'logo' && Number.isFinite(Number(position.width)) ? `height:${Number(position.width).toFixed(3)}%;` : '';
-  const scale = key === 'date' && Number.isFinite(Number(position.width)) ? `--news-date-scale:${(Number(position.width) / 6.4).toFixed(3)};` : '';
-  return `left:${x}%;top:${Number(position.y).toFixed(3)}%;right:auto;bottom:auto;--news-position-x:${x}%;${width}${height}${scale}`;
+  const dateScale = key === 'date' && Number.isFinite(Number(position.width)) ? `--news-date-scale:${(Number(position.width) / 6.4).toFixed(3)};` : '';
+  const textScale = ['title', 'source'].includes(key) && Number.isFinite(Number(position.scale)) ? `--news-element-scale:${Math.max(.35, Math.min(2.5, Number(position.scale))).toFixed(3)};` : '';
+  return `left:${x}%;top:${Number(position.y).toFixed(3)}%;right:auto;bottom:auto;--news-position-x:${x}%;${textScale}${width}${height}${dateScale}`;
 }
 function newsPreviewMarkup(config, assets, compact = false) {
   const logo = newsAssetById(assets, config.logoAssetId || config.logo_asset_id);
@@ -3685,7 +3687,7 @@ function updateNewsSelectionOverlay(canvas, element) {
   overlay.style.top = `${elementRect.top - canvasRect.top}px`;
   overlay.style.width = `${elementRect.width}px`;
   overlay.style.height = `${elementRect.height}px`;
-  overlay.classList.toggle('is-resizable', !['title', 'source'].includes(element.dataset.newsMovable));
+  overlay.classList.add('is-resizable');
 }
 function newsElementPosition(element, canvas) {
   const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
@@ -3702,6 +3704,11 @@ function applyNewsMovablePosition(element, position) {
   element.style.top = `${Number(position.y).toFixed(3)}%`;
   element.style.right = 'auto';
   element.style.bottom = 'auto';
+  if (['title', 'source'].includes(key)) {
+    const scale = Number(position.scale);
+    if (Number.isFinite(scale) && scale > 0) element.style.setProperty('--news-element-scale', Math.max(.35, Math.min(2.5, scale)).toFixed(3));
+    else element.style.removeProperty('--news-element-scale');
+  }
   if (Number.isFinite(Number(position.width)) && Number(position.width) > 0) {
     const width = Number(position.width);
     element.style.width = `${width.toFixed(3)}%`;
@@ -3778,13 +3785,17 @@ document.getElementById('modalRoot').addEventListener('pointerdown', (event) => 
   if (!canvasRect.width || !canvasRect.height) return;
   const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
   const key = element.dataset.newsMovable;
-  const resizable = !['title', 'source'].includes(key);
+  const textResizable = ['title', 'source'].includes(key);
+  const resizable = !textResizable;
   const position = layout[key] || {
     x: ((elementRect.left - canvasRect.left) / canvasRect.width) * 100,
     y: ((elementRect.top - canvasRect.top) / canvasRect.height) * 100
   };
   if (resizable) position.width = (Number.isFinite(Number(position.width)) && Number(position.width) > 0) ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
-  else delete position.width;
+  else {
+    delete position.width;
+    position.scale = (Number.isFinite(Number(position.scale)) && Number(position.scale) > 0) ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
+  }
   const size = { width: elementRect.width / canvasRect.width * 100, height: elementRect.height / canvasRect.height * 100 };
   layout[key] = position;
   updateNewsLayoutInput(form, layout);
@@ -3828,15 +3839,21 @@ document.getElementById('modalRoot').addEventListener('pointerdown', (event) => 
   if (!handle || !overlay || !canvas || !form) return;
   const key = overlay.dataset.newsSelectionKey;
   const element = canvas.querySelector(`[data-news-movable="${key}"]`);
-  if (!element || ['title', 'source'].includes(key)) return;
+  if (!element) return;
   const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
   if (!canvasRect.width || !canvasRect.height) return;
   const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
   const position = layout[key] || newsElementPosition(element, canvas);
-  position.width = Number(position.width) > 0 ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
+  const isText = ['title', 'source'].includes(key);
+  if (isText) {
+    delete position.width;
+    position.scale = Number(position.scale) > 0 ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
+  } else {
+    position.width = Number(position.width) > 0 ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
+  }
   layout[key] = position;
   updateNewsLayoutInput(form, layout);
-  activeNewsResize = { handle, element, form, canvas, key, layout, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startWidth: position.width, startPosition: { ...position } };
+  activeNewsResize = { handle, element, form, canvas, key, layout, isText, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startWidth: position.width, startScale: position.scale, startTextWidth: (elementRect.width / canvasRect.width) * 100, startPosition: { ...position } };
   handle.setPointerCapture?.(event.pointerId);
   event.preventDefault();
   event.stopPropagation();
@@ -3848,10 +3865,15 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   const deltaY = ((event.clientY - activeNewsResize.startY) / canvasRect.height) * 100;
   const diagonalDelta = Math.max(deltaX, deltaY * canvasRect.height / canvasRect.width);
   const position = activeNewsResize.layout[activeNewsResize.key];
-  const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
-  const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, date: 25 }[activeNewsResize.key] || 50;
-  const maximum = Math.max(minimum, Math.min(100 - Number(position.x || 0), productionMaximum));
-  position.width = Math.max(minimum, Math.min(maximum, activeNewsResize.startWidth + diagonalDelta));
+  if (activeNewsResize.isText) {
+    const scaleDelta = diagonalDelta / Math.max(activeNewsResize.startTextWidth, 8);
+    position.scale = Math.max(.35, Math.min(2.5, activeNewsResize.startScale * (1 + scaleDelta)));
+  } else {
+    const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
+    const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, date: 25 }[activeNewsResize.key] || 50;
+    const maximum = Math.max(minimum, Math.min(100 - Number(position.x || 0), productionMaximum));
+    position.width = Math.max(minimum, Math.min(maximum, activeNewsResize.startWidth + diagonalDelta));
+  }
   applyNewsMovablePosition(activeNewsResize.element, position);
   updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
   updateNewsLayoutInput(activeNewsResize.form, activeNewsResize.layout);
