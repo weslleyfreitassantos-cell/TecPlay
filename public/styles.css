@@ -1591,3 +1591,20 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-editor-drag-forecast { height: 34%; }
 .weather-template-option-preview .weather-template-blue-vertical, .weather-template-option-preview .weather-template-glass-vertical { max-height: 360px; }
 @media (max-width: 900px) { .weather-template-picker-grid { grid-template-columns: 1fr; } }
+
+.weather-blue-heading strong, .weather-glass-heading strong { color: var(--weather-title-color, var(--weather-text)); }
+.weather-blue-heading span, .weather-glass-heading span, .weather-preview-source { color: var(--weather-source-color, var(--weather-text)); }
+.weather-blue-heading > b { color: var(--weather-title-color, var(--weather-text)); }
+.weather-location-picker { display: grid; gap: 8px; }
+.weather-location-search-row { display: flex; align-items: stretch; gap: 8px; }
+.weather-location-search-row input { min-width: 0; flex: 1 1 220px; }
+.weather-location-search-row .btn { flex: 0 0 auto; white-space: nowrap; }
+.weather-location-results { display: grid; gap: 6px; max-height: 190px; overflow: auto; }
+.weather-location-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface-2) 82%, var(--blue)); color: var(--text); text-align: left; cursor: pointer; }
+.weather-location-option:hover, .weather-location-option:focus-visible { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2)); }
+.weather-location-option strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weather-location-option span { justify-self: end; color: var(--brand-primary); font-size: 11px; font-weight: 800; }
+.weather-location-option small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.weather-color-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.weather-color-control { width: 100%; box-sizing: border-box; }
+@media (max-width: 720px) { .weather-location-search-row { display: grid; grid-template-columns: 1fr 1fr; } .weather-location-search-row input { grid-column: 1 / -1; } .weather-location-search-row .btn { min-width: 0; } .weather-color-row { grid-template-columns: 1fr; } }

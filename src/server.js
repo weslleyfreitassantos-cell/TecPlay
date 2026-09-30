@@ -2164,22 +2164,45 @@ async function createApp(options = {}) {
 
   async function weatherJson(url) {
     if (typeof weatherFetch !== 'function') throw Object.assign(new Error('A integração meteorológica não está disponível.'), { statusCode: 503, code: 'WEATHER_PROVIDER_UNAVAILABLE' });
-    const response = await weatherFetch(url, { headers: { accept: 'application/json' } });
+    const response = await weatherFetch(url, { headers: { accept: 'application/json', 'user-agent': 'TechPlay/1.0 weather-location' } });
     if (!response?.ok) throw Object.assign(new Error('Não foi possível consultar os dados meteorológicos.'), { statusCode: 502, code: 'WEATHER_PROVIDER_ERROR' });
     return response.json();
   }
-  async function weatherGeocode({ city, country, admin1, countryCode } = {}) {
+  function weatherLocationFromResult(match) {
+    const latitude = Number(match?.latitude ?? match?.lat), longitude = Number(match?.longitude ?? match?.lon);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    const city = clean(match.name || match.city || match.town || match.village || match.municipality, 120);
+    const country = clean(match.country, 120);
+    const countryCode = clean(match.country_code || match.countryCode, 4).toUpperCase();
+    const admin1 = clean(match.admin1 || match.state, 120);
+    if (!city) return null;
+    return { city, country, countryCode, admin1, latitude, longitude, timezone: clean(match.timezone, 80) || 'auto', label: [city, admin1, country].filter(Boolean).join(' · ') };
+  }
+  async function weatherGeocodeLocations({ city, countryCode } = {}) {
     const name = clean(city, 120);
     if (!name) throw Object.assign(new Error('Informe a cidade.'), { statusCode: 400, code: 'WEATHER_CITY_REQUIRED' });
     const params = new URLSearchParams({ name, count: '12', language: 'pt', format: 'json' });
     if (countryCode) params.set('countryCode', clean(countryCode, 4).toUpperCase());
     const data = await weatherJson(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`);
-    const results = Array.isArray(data?.results) ? data.results : [];
+    return (Array.isArray(data?.results) ? data.results : []).map(weatherLocationFromResult).filter(Boolean);
+  }
+  async function weatherGeocode({ city, country, admin1, countryCode } = {}) {
+    const locations = await weatherGeocodeLocations({ city, countryCode });
     const normalizedCountry = String(country || '').trim().toLowerCase();
     const normalizedAdmin1 = String(admin1 || '').trim().toLowerCase();
-    const match = results.find((result) => (!normalizedCountry || String(result.country || '').toLowerCase() === normalizedCountry) && (!normalizedAdmin1 || String(result.admin1 || '').toLowerCase() === normalizedAdmin1)) || results[0];
-    if (!match?.latitude || !match?.longitude) throw Object.assign(new Error('Cidade não encontrada. Confira país, estado e cidade.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' });
-    return { city: clean(match.name, 120), country: clean(match.country, 120), countryCode: clean(match.country_code, 4), admin1: clean(match.admin1, 120), latitude: Number(match.latitude), longitude: Number(match.longitude), timezone: clean(match.timezone, 80) || 'auto', label: [match.name, match.admin1, match.country].filter(Boolean).join(' · ') };
+    const match = locations.find((location) => (!normalizedCountry || location.country.toLowerCase() === normalizedCountry) && (!normalizedAdmin1 || location.admin1.toLowerCase() === normalizedAdmin1)) || locations[0];
+    if (!match) throw Object.assign(new Error('Cidade não encontrada. Confira o nome informado.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' });
+    return match;
+  }
+  async function weatherReverseGeocode({ latitude, longitude } = {}) {
+    const lat = Number(latitude), lon = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) throw Object.assign(new Error('A localização do navegador é inválida.'), { statusCode: 400, code: 'WEATHER_LOCATION_INVALID' });
+    const params = new URLSearchParams({ format: 'jsonv2', zoom: '10', lat: String(lat), lon: String(lon), 'accept-language': 'pt-BR' });
+    const data = await weatherJson(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`);
+    const address = data?.address || {};
+    const location = weatherLocationFromResult({ name: address.city || address.town || address.village || address.municipality, country: address.country, country_code: address.country_code, state: address.state, latitude: data?.lat, longitude: data?.lon });
+    if (!location) throw Object.assign(new Error('Não foi possível identificar a cidade da sua localização.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' });
+    return location;
   }
   async function weatherForecast(location, unit = 'CELSIUS') {
     const params = new URLSearchParams({ latitude: String(location.latitude), longitude: String(location.longitude), daily: 'weather_code,temperature_2m_max,temperature_2m_min', forecast_days: '7', timezone: location.timezone || 'auto', temperature_unit: String(unit).toUpperCase() === 'FAHRENHEIT' ? 'fahrenheit' : 'celsius' });
@@ -2192,7 +2215,7 @@ async function createApp(options = {}) {
   function parseModuleConfig(value) { try { return value && typeof value === 'string' ? JSON.parse(value || '{}') : (value && typeof value === 'object' ? value : {}); } catch (_) { return {}; } }
   function moduleResourceConfig(value, moduleKey = '') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
+    const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
     const output = {};
     for (const key of allowed) {
       if (value[key] === undefined || value[key] === null) continue;
@@ -2284,7 +2307,10 @@ async function createApp(options = {}) {
       return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic) });
     });
     app.get(`${prefix}/techplay/modules/weather/geocode`, ...viewerMiddleware, async (req, res) => {
-      try { return ok(res, { locations: [await weatherGeocode({ city: req.query.city, country: req.query.country, admin1: req.query.admin1, countryCode: req.query.countryCode })] }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
+      try { const locations = await weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome informado.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ok(res, { locations }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
+    });
+    app.get(`${prefix}/techplay/modules/weather/reverse-geocode`, ...viewerMiddleware, async (req, res) => {
+      try { return ok(res, { location: await weatherReverseGeocode({ latitude: req.query.latitude, longitude: req.query.longitude }) }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_REVERSE_GEOCODE_FAILED', error.message); }
     });
     app.post(`${prefix}/techplay/modules/youtube/lives`, ...managerMiddleware, async (req, res) => {
       const youtubeUrl = validExternalUrl(req.body.youtubeUrl || req.body.url);
