@@ -1315,18 +1315,36 @@ function preloadPlaylistLibraryThumbnails(assets) {
   });
 }
 function preloadMediaLibraryThumbnails(assets) {
-  let imageIndex = 0;
+  const entries = [];
   const critical = [];
   (assets || []).forEach((asset) => {
     if (asset.media_type !== 'IMAGE') return;
-    const url = asset.thumbnail_url || asset.url;
-    if (!url) return;
-    const index = imageIndex++;
-    if (index >= 64) return;
-    const pending = preloadDriveImage(url, index < 8 ? 'high' : 'low');
-    if (index < 8) critical.push(pending);
+    const thumbnailUrl = asset.thumbnail_url || asset.url;
+    if (!thumbnailUrl || entries.length >= 64) return;
+    entries.push({ thumbnailUrl, fullUrl: asset.url || thumbnailUrl });
   });
-  return Promise.allSettled(critical);
+  const criticalCount = Math.min(8, entries.length);
+  if (!criticalCount) return Promise.resolve([]);
+  let cursor = 0;
+  let criticalCompleted = 0;
+  let resolveCritical;
+  const criticalReady = new Promise((resolve) => { resolveCritical = resolve; });
+  const worker = async () => {
+    while (cursor < entries.length) {
+      const index = cursor++;
+      const entry = entries[index];
+      let loaded = await preloadDriveImage(entry.thumbnailUrl, index < criticalCount ? 'high' : 'low');
+      if (!loaded && entry.fullUrl && entry.fullUrl !== entry.thumbnailUrl) loaded = await preloadDriveImage(entry.fullUrl, 'low');
+      if (index < criticalCount) {
+        critical[index] = loaded;
+        criticalCompleted += 1;
+        if (criticalCompleted === criticalCount) resolveCritical(critical);
+      }
+    }
+  };
+  const workerCount = Math.min(3, entries.length);
+  void Promise.all(Array.from({ length: workerCount }, () => worker())).catch(() => {});
+  return criticalReady;
 }
 function preloadPlaylistPreviewImages(playlists) {
   (playlists || []).forEach((playlist) => {

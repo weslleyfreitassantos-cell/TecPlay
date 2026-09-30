@@ -379,6 +379,8 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /function preloadMediaLibraryThumbnails\(assets\)/);
   assert.match(appSource, /await preloadMediaLibraryThumbnails\(assets\)/);
   assert.match(appSource, /const critical = \[\]/);
+  assert.match(appSource, /const workerCount = Math\.min\(3, entries\.length\)/);
+  assert.match(appSource, /entry\.fullUrl !== entry\.thumbnailUrl/);
   assert.match(appSource, /assetIndex < 8/);
   assert.match(appSource, /preloadTecRedesDriveThumbnails\(data\.sources\)/);
   assert.match(appSource, /loading="\$\{options\.eager \? 'eager' : 'lazy'\}"/);
