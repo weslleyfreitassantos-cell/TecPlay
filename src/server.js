@@ -2182,10 +2182,10 @@ async function createApp(options = {}) {
     return { city: clean(match.name, 120), country: clean(match.country, 120), countryCode: clean(match.country_code, 4), admin1: clean(match.admin1, 120), latitude: Number(match.latitude), longitude: Number(match.longitude), timezone: clean(match.timezone, 80) || 'auto', label: [match.name, match.admin1, match.country].filter(Boolean).join(' · ') };
   }
   async function weatherForecast(location, unit = 'CELSIUS') {
-    const params = new URLSearchParams({ latitude: String(location.latitude), longitude: String(location.longitude), daily: 'weather_code,temperature_2m_max,temperature_2m_min', forecast_days: '3', timezone: location.timezone || 'auto', temperature_unit: String(unit).toUpperCase() === 'FAHRENHEIT' ? 'fahrenheit' : 'celsius' });
+    const params = new URLSearchParams({ latitude: String(location.latitude), longitude: String(location.longitude), daily: 'weather_code,temperature_2m_max,temperature_2m_min', forecast_days: '7', timezone: location.timezone || 'auto', temperature_unit: String(unit).toUpperCase() === 'FAHRENHEIT' ? 'fahrenheit' : 'celsius' });
     const data = await weatherJson(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
     const daily = data?.daily || {};
-    const days = (daily.time || []).slice(0, 3).map((dateValue, index) => ({ date: dateValue, code: Number(daily.weather_code?.[index] ?? 0), max: Number(daily.temperature_2m_max?.[index] ?? 0), min: Number(daily.temperature_2m_min?.[index] ?? 0) }));
+    const days = (daily.time || []).slice(0, 7).map((dateValue, index) => ({ date: dateValue, code: Number(daily.weather_code?.[index] ?? 0), max: Number(daily.temperature_2m_max?.[index] ?? 0), min: Number(daily.temperature_2m_min?.[index] ?? 0) }));
     if (!days.length) throw Object.assign(new Error('O provedor não retornou a previsão para esta localização.'), { statusCode: 502, code: 'WEATHER_FORECAST_EMPTY' });
     return { days, fetchedAt: nowIso() };
   }
@@ -2196,7 +2196,7 @@ async function createApp(options = {}) {
     const output = {};
     for (const key of allowed) {
       if (value[key] === undefined || value[key] === null) continue;
-      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 3).map((day) => ({ date: clean(day.date, 30), code: Number(day.code || 0), max: Number(day.max || 0), min: Number(day.min || 0) })), fetchedAt: clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
+      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 7).map((day) => ({ date: clean(day.date, 30), code: Number(day.code || 0), max: Number(day.max || 0), min: Number(day.min || 0) })), fetchedAt: clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
       if (['latitude', 'longitude'].includes(key)) { const number = Number(value[key]); if (Number.isFinite(number)) output[key] = number; continue; }
       if (key === 'fontSize') { const number = Math.round(Number(value[key])); if (Number.isFinite(number)) output[key] = Math.max(14, Math.min(96, number)); continue; }
       output[key] = clean(value[key], 240);
@@ -2209,7 +2209,7 @@ async function createApp(options = {}) {
     let location = { city: config.city, country: config.country, countryCode: config.countryCode, admin1: config.admin1, latitude: Number(config.latitude), longitude: Number(config.longitude), timezone: config.timezone };
     if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) location = await weatherGeocode(location);
     const today = new Date().toISOString().slice(0, 10);
-    const isFresh = !force && config.forecast?.fetchedAt && String(config.forecast.fetchedAt).slice(0, 10) === today && Array.isArray(config.forecast.days) && config.forecast.days.length >= 3;
+    const isFresh = !force && config.forecast?.fetchedAt && String(config.forecast.fetchedAt).slice(0, 10) === today && Array.isArray(config.forecast.days) && config.forecast.days.length >= 7;
     if (!isFresh) config.forecast = await weatherForecast(location, config.unit || 'CELSIUS');
     Object.assign(config, { city: location.city, country: location.country, countryCode: location.countryCode, admin1: location.admin1, latitude: location.latitude, longitude: location.longitude, timezone: location.timezone || 'auto', geocodeLabel: location.label || config.geocodeLabel });
     const serialized = JSON.stringify(moduleResourceConfig(config, 'weather'));

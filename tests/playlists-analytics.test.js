@@ -372,6 +372,18 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /state\.programmingExpanded = !state\.programmingExpanded/);
   assert.match(app, /Notícias/);
   assert.match(app, /Previsão do tempo/);
+  assert.match(app, /blue-horizontal/);
+  assert.match(app, /blue-vertical/);
+  assert.match(app, /glass-horizontal/);
+  assert.match(app, /glass-vertical/);
+  assert.match(app, /Template horizontal/);
+  assert.match(app, /Template vertical/);
+  assert.match(app, /weather-sky-day/);
+  assert.match(app, /weather-glass-day/);
+  assert.match(styles, /\.weather-template-blue-vertical/);
+  assert.match(styles, /\.weather-template-glass-vertical/);
+  assert.match(server, /forecast_days: '7'/);
+  assert.match(server, /\.slice\(0, 7\)/);
   assert.match(app, /YouTube/);
   assert.match(app, /Google Drive/);
   assert.match(app, /Música/);
