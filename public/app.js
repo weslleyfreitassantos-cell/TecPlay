@@ -3264,7 +3264,8 @@ setHeader = function setHeaderWithExternalContent() {
 
 function newsAssetById(assets, assetId) { return (assets || []).find((asset) => asset.id === assetId) || null; }
 function newsTemplatePreviewMarkup(template, compact = false) {
-  const className = compact ? 'news-template-preview compact' : 'news-template-preview';
+  const vertical = String(template?.orientation || '').toLowerCase() === 'vertical' || /-vertical$/i.test(String(template?.key || ''));
+  const className = (compact ? 'news-template-preview compact' : 'news-template-preview') + (vertical ? ' news-template-preview-vertical' : '');
   const accent = template?.defaultAccent || ({ editorial: '#70B300', breaking: '#E05252', clean: '#3C9BDE', amber: '#E5A83B' }[template?.key] || '#70B300');
   return '<div class="' + className + '" data-news-template-key="' + escapeHtml(template?.key || 'editorial') + '" style="--news-accent:' + escapeHtml(accent) + '"><div class="news-template-art"><span class="news-template-bar"></span><span class="news-template-rail"><span class="news-template-globe"><i></i><b></b></span><span class="news-template-date"><b>JAN</b><b>30</b></span></span><span class="news-template-logo">LOGO</span><span class="news-template-source">FONTE</span><strong>Notícia em<br>destaque</strong><small>Imagem e título do RSS</small><span class="news-template-qr"><em>SAIBA MAIS</em><i></i></span></div></div>';
 }
@@ -3321,6 +3322,9 @@ function newsMovableStyle(key, layout) {
 }
 function newsPreviewMarkup(config, assets, compact = false) {
   const logo = newsAssetById(assets, config.logoAssetId || config.logo_asset_id);
+  const templateKey = String(config.templateKey || config.template_key || 'editorial');
+  const vertical = /-vertical$/i.test(templateKey);
+  const renderWidth = vertical ? 720 : 1280;
   const accent = /^#[0-9a-f]{6}$/i.test(String(config.accentColor || config.accent_color || '')) ? String(config.accentColor || config.accent_color) : '#70B300';
   const textColor = /^#[0-9a-f]{6}$/i.test(String(config.textColor || config.text_color || '')) ? String(config.textColor || config.text_color) : '#FFFFFF';
   const titleColor = /^#[0-9a-f]{6}$/i.test(String(config.titleColor || config.title_color || '')) ? String(config.titleColor || config.title_color) : textColor;
@@ -3344,10 +3348,10 @@ function newsPreviewMarkup(config, assets, compact = false) {
   const layout = newsLayoutFromValue(config.layout || config.news_layout);
   const manualSourceScale = Number.isFinite(Number(layout?.source?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.source.scale))) : 1;
   const proportionalScale = Math.max(.5, Math.min(2.5, (sourceFontSize / 15) * manualSourceScale));
-  const legacyQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * 1280) : 138;
+  const legacyQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * renderWidth) : 138;
   const qrSizeValue = Number(config.qrSize || config.qr_size || legacyQrSize);
   const qrSize = Number.isInteger(qrSizeValue) && qrSizeValue >= 64 && qrSizeValue <= 240 ? qrSizeValue : 138;
-  const effectiveQrSize = Math.max(64, Math.min(240, Math.round((Number.isFinite(Number(layout?.qr?.width)) ? Number(layout.qr.width) / 100 * 1280 : qrSize) * proportionalScale)));
+  const effectiveQrSize = Math.max(64, Math.min(240, Math.round((Number.isFinite(Number(layout?.qr?.width)) ? Number(layout.qr.width) / 100 * renderWidth : qrSize) * proportionalScale)));
   // Depois que o QR Code é redimensionado pela alça, a largura salva no
   // layout passa a ser a fonte da verdade do preview.
   const previewLayout = layout;
@@ -3369,9 +3373,9 @@ function newsPreviewMarkup(config, assets, compact = false) {
     const value = binding === 'source' ? 'Fonte: ' + source : binding === 'title' ? String(config.title || config.rssTitle || config.rss_title || 'Título da notícia') : binding === 'subtitle' ? (subtitleValue || String(config.title || config.rssTitle || config.rss_title || 'Título da notícia')) : (box.text || 'Caixa de texto');
     return '<div class="news-preview-text-box news-preview-movable" data-news-movable="' + escapeHtml(key) + '" style="' + escapeHtml(newsMovableStyle(key, layout)) + '" data-news-text-binding="' + escapeHtml(binding) + '">' + escapeHtml(value) + '</div>';
   }).join('');
-  const className = compact ? 'news-composer-preview compact' : 'news-composer-preview';
+  const className = (compact ? 'news-composer-preview compact' : 'news-composer-preview') + (vertical ? ' news-composer-preview-vertical' : '');
   const qrLabelSize = (effectiveQrSize / 1280 * 100 * .087).toFixed(4);
-  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + ';--news-title-color:' + escapeHtml(titleColor) + ';--news-source-color:' + escapeHtml(sourceColor) + ';--news-font:' + escapeHtml(fontFamily) + ';--news-title-size:' + (fontSize / 1280 * 100 * titleScale * proportionalScale).toFixed(4) + 'cqw;--news-title-scale:' + titleScale.toFixed(3) + ';--news-source-size:' + (sourceFontSize / 1280 * 100).toFixed(4) + 'cqw;--news-logo-size:' + (logoSize / 1280 * 100).toFixed(2) + '%;--news-qr-size:' + (effectiveQrSize / 1280 * 100).toFixed(3) + '%;--news-qr-label-size:' + qrLabelSize + 'cqw"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-alignment-guides" aria-hidden="true"><span class="news-alignment-guide news-alignment-guide-vertical" data-news-guide-vertical></span><span class="news-alignment-guide news-alignment-guide-horizontal" data-news-guide-horizontal></span></div><div class="news-preview-accent"></div><div class="news-preview-rail"></div>' + globeMarkup + extraElementMarkup + dateMarkup + (logoMarkup && !layout.logo?.hidden ? '<div class="news-preview-logo news-preview-movable" data-news-movable="logo" style="' + escapeHtml(newsMovableStyle('logo', layout)) + '">' + logoMarkup + '</div>' : '') + '<div class="news-preview-copy"><span class="news-preview-source news-preview-movable" data-news-movable="source" style="' + escapeHtml(newsMovableStyle('source', layout)) + '">Fonte: ' + source + '</span><strong class="news-preview-title news-preview-movable" data-news-movable="title" style="' + escapeHtml(newsMovableStyle('title', layout)) + '">' + title + '</strong>' + subtitle + '</div>' + textBoxMarkup + qrMarkup + '<div class="news-selection-overlay" data-news-selection-overlay hidden><button type="button" class="news-selection-delete" data-news-delete title="Excluir elemento" aria-label="Excluir elemento">' + icon('trash') + '</button><span class="news-selection-resize news-selection-resize-nw" data-news-resize data-news-resize-corner="nw" title="Redimensionar pelo canto superior esquerdo"></span><span class="news-selection-resize news-selection-resize-ne" data-news-resize data-news-resize-corner="ne" title="Redimensionar pelo canto superior direito"></span><span class="news-selection-resize news-selection-resize-sw" data-news-resize data-news-resize-corner="sw" title="Redimensionar pelo canto inferior esquerdo"></span><span class="news-selection-resize news-selection-resize-se" data-news-resize data-news-resize-corner="se" title="Redimensionar pelo canto inferior direito"></span></div></div>';
+  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + ';--news-title-color:' + escapeHtml(titleColor) + ';--news-source-color:' + escapeHtml(sourceColor) + ';--news-font:' + escapeHtml(fontFamily) + ';--news-title-size:' + (fontSize / renderWidth * 100 * titleScale * proportionalScale).toFixed(4) + 'cqw;--news-title-scale:' + titleScale.toFixed(3) + ';--news-source-size:' + (sourceFontSize / renderWidth * 100).toFixed(4) + 'cqw;--news-logo-size:' + (logoSize / renderWidth * 100).toFixed(2) + '%;--news-qr-size:' + (effectiveQrSize / renderWidth * 100).toFixed(3) + '%;--news-qr-label-size:' + qrLabelSize + 'cqw"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-alignment-guides" aria-hidden="true"><span class="news-alignment-guide news-alignment-guide-vertical" data-news-guide-vertical></span><span class="news-alignment-guide news-alignment-guide-horizontal" data-news-guide-horizontal></span></div><div class="news-preview-accent"></div><div class="news-preview-rail"></div>' + globeMarkup + extraElementMarkup + dateMarkup + (logoMarkup && !layout.logo?.hidden ? '<div class="news-preview-logo news-preview-movable" data-news-movable="logo" style="' + escapeHtml(newsMovableStyle('logo', layout)) + '">' + logoMarkup + '</div>' : '') + '<div class="news-preview-copy"><span class="news-preview-source news-preview-movable" data-news-movable="source" style="' + escapeHtml(newsMovableStyle('source', layout)) + '">Fonte: ' + source + '</span><strong class="news-preview-title news-preview-movable" data-news-movable="title" style="' + escapeHtml(newsMovableStyle('title', layout)) + '">' + title + '</strong>' + subtitle + '</div>' + textBoxMarkup + qrMarkup + '<div class="news-selection-overlay" data-news-selection-overlay hidden><button type="button" class="news-selection-delete" data-news-delete title="Excluir elemento" aria-label="Excluir elemento">' + icon('trash') + '</button><span class="news-selection-resize news-selection-resize-nw" data-news-resize data-news-resize-corner="nw" title="Redimensionar pelo canto superior esquerdo"></span><span class="news-selection-resize news-selection-resize-ne" data-news-resize data-news-resize-corner="ne" title="Redimensionar pelo canto superior direito"></span><span class="news-selection-resize news-selection-resize-sw" data-news-resize data-news-resize-corner="sw" title="Redimensionar pelo canto inferior esquerdo"></span><span class="news-selection-resize news-selection-resize-se" data-news-resize data-news-resize-corner="se" title="Redimensionar pelo canto inferior direito"></span></div></div>';
 }
 function fitNewsPreviewTitle(canvas) {
   if (!canvas || canvas.dataset.newsTitleFitBound === 'true') return;
@@ -3442,6 +3446,7 @@ function newsRssPreviewConfig(item, entry, content) {
     sourceColor: item.source_color,
     logoSize: item.logo_size,
     qrSize: item.qr_size,
+    templateKey: item.template_key,
     layout: newsSavedLayout(item)
   };
 }
@@ -3629,7 +3634,8 @@ function syncNewsPreview(form) {
   const layout = newsLayoutFromValue(layoutValue);
   const restore = form.querySelector('[data-news-restore-elements]');
   if (restore) restore.classList.toggle('hidden', !Object.values(layout).some((position) => position?.hidden));
-  preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, logoPreviewUrl: form.dataset.newsLogoPreviewUrl || '', rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.titleColor?.value, titleColor: fields.titleColor?.value, sourceColor: fields.sourceColor?.value, fontFamily: fields.fontFamily?.value, fontSize: fields.fontSize?.value, sourceFontSize: fields.sourceFontSize?.value, logoSize: fields.logoSize?.value, qrSize: fields.qrSize?.value, layout: layoutValue }, form.newsAssets || []);
+  preview.classList.toggle('news-live-preview-vertical', /-vertical$/i.test(String(fields.templateKey?.value || '')));
+  preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, logoPreviewUrl: form.dataset.newsLogoPreviewUrl || '', rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.titleColor?.value, titleColor: fields.titleColor?.value, sourceColor: fields.sourceColor?.value, fontFamily: fields.fontFamily?.value, fontSize: fields.fontSize?.value, sourceFontSize: fields.sourceFontSize?.value, logoSize: fields.logoSize?.value, qrSize: fields.qrSize?.value, templateKey: fields.templateKey?.value, layout: layoutValue }, form.newsAssets || []);
   fitNewsPreviewTitle(preview.querySelector('.news-composer-preview'));
 }
 async function loadNewsSourcePreview(form) {

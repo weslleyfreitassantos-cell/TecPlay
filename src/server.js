@@ -38,12 +38,24 @@ const STATUS = {
 };
 
 const NEWS_TEMPLATES = Object.freeze([
-  { key: 'editorial', name: 'Verde editorial', description: 'Faixa verde, fonte destacada e chamada principal.', aspectRatio: '16:9', defaultAccent: '#70B300' },
-  { key: 'breaking', name: 'Alerta urgente', description: 'Visual de alto contraste para notícias importantes.', aspectRatio: '16:9', defaultAccent: '#E05252' },
-  { key: 'clean', name: 'Notícia clean', description: 'Composição leve para textos informativos.', aspectRatio: '16:9', defaultAccent: '#3C9BDE' },
-  { key: 'amber', name: 'Radar', description: 'Destaque dourado para avisos e atualizações.', aspectRatio: '16:9', defaultAccent: '#E5A83B' }
+  { key: 'editorial', name: 'Verde editorial · horizontal', description: 'Template horizontal · faixa verde, fonte destacada e chamada principal.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#70B300' },
+  { key: 'editorial-vertical', name: 'Verde editorial · vertical', description: 'Template vertical · o mesmo layout editorial adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'editorial', defaultAccent: '#70B300' },
+  { key: 'breaking', name: 'Alerta urgente · horizontal', description: 'Template horizontal · visual de alto contraste para notícias importantes.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#E05252' },
+  { key: 'breaking-vertical', name: 'Alerta urgente · vertical', description: 'Template vertical · alerta de alto contraste adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'breaking', defaultAccent: '#E05252' },
+  { key: 'clean', name: 'Notícia clean · horizontal', description: 'Template horizontal · composição leve para textos informativos.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#3C9BDE' },
+  { key: 'clean-vertical', name: 'Notícia clean · vertical', description: 'Template vertical · composição clean adaptada para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'clean', defaultAccent: '#3C9BDE' },
+  { key: 'amber', name: 'Radar · horizontal', description: 'Template horizontal · destaque dourado para avisos e atualizações.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#E5A83B' },
+  { key: 'amber-vertical', name: 'Radar · vertical', description: 'Template vertical · destaque dourado adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'amber', defaultAccent: '#E5A83B' }
 ]);
 const NEWS_MONTHS = Object.freeze(['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']);
+
+function isVerticalNewsTemplate(templateKey) {
+  return /-vertical$/i.test(String(templateKey || ''));
+}
+
+function newsRenderDimensions(templateKey) {
+  return isVerticalNewsTemplate(templateKey) ? { width: 720, height: 1280 } : { width: 1280, height: 720 };
+}
 
 const AUDIT_ACTION_GROUPS = Object.freeze({
   insertions: ['CUSTOMER_CREATED', 'LICENSE_CREATED', 'LICENSE_ALLOCATED', 'MEMBERSHIP_CREATED', 'ORGANIZATION_CREATED', 'TERMINAL_CREATED', 'DEVICE_ACTIVATED', 'ACTIVATION_REQUEST_CREATED', 'MEDIA_ASSET_UPLOADED', 'PLAYLIST_CREATED', 'WHITE_LABEL_ASSET_UPLOADED', 'ANDROID_BUILD_QUEUED'],
@@ -1492,15 +1504,16 @@ async function createApp(options = {}) {
     if (lines.length > maxLines) lines.splice(maxLines - 1, 1, lines[maxLines - 1] + '…');
     return lines.slice(0, maxLines);
   }
-  function newsTitleLayout(value, requestedSize) {
+  function newsTitleLayout(value, requestedSize, charsBase = 36) {
     const title = String(value || '').trim();
     const numericRequestedSize = Number(requestedSize);
     let fontSize = Number.isFinite(numericRequestedSize) ? Math.max(24, Math.min(96, Math.round(numericRequestedSize))) : newsFontSize(requestedSize);
-    let maxChars = Math.max(30, Math.round(36 * 38 / fontSize));
+    const minimumChars = charsBase < 36 ? 22 : 30;
+    let maxChars = Math.max(minimumChars, Math.round(charsBase * 38 / fontSize));
     let lines = newsLines(title, maxChars, 3);
     while (fontSize > 24 && lines.some(line => line.length > maxChars)) {
       fontSize -= 1;
-      maxChars = Math.max(30, Math.round(36 * 38 / fontSize));
+      maxChars = Math.max(minimumChars, Math.round(charsBase * 38 / fontSize));
       lines = newsLines(title, maxChars, 3);
     }
     if (lines.some(line => line.length > maxChars)) {
@@ -1735,7 +1748,7 @@ async function createApp(options = {}) {
     return asset;
   }
   async function renderNewsImage(fields) {
-    const width = 1280, height = 720, backgroundColor = '#0B1320', composites = [];
+    const dimensions = newsRenderDimensions(fields.templateKey), width = dimensions.width, height = dimensions.height, vertical = isVerticalNewsTemplate(fields.templateKey), backgroundColor = '#0B1320', composites = [];
     if (fields.rssImageBuffer) composites.push({ input: await sharp(fields.rssImageBuffer).resize(width, height, { fit: 'cover' }).toBuffer(), left: 0, top: 0 });
     const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF'), titleColor = newsHex(fields.titleColor, textColor), sourceColor = newsHex(fields.sourceColor, textColor);
     const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
@@ -1743,27 +1756,27 @@ async function createApp(options = {}) {
     const sourceScale = Number.isFinite(Number(layout.source?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.source.scale))) : 1;
     const proportionalScale = Math.max(.5, Math.min(2.5, (newsSourceFontSize(fields.sourceFontSize) / 15) * sourceScale));
     const titleScale = Number.isFinite(Number(layout.title?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.title.scale))) : 1;
-    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
-    const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : 300;
-    const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : 568;
+    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, vertical ? 28 : 36), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
+    const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : vertical ? 150 : 300;
+    const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : vertical ? height - 138 : 568;
     const titleMarkup = layout.title?.hidden ? '' : titleLayout.lines.map((line, index) => '<text x="' + titleX + '" y="' + (titleBaseline + index * titleLineGap) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + titleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
     const subtitle = String(fields.subtitle || '').trim();
-    const subtitleMarkup = subtitle ? '<text x="300" y="690" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, 48, 1)[0]) + '</text>' : '';
+    const subtitleMarkup = subtitle ? '<text x="' + (vertical ? 150 : 300) + '" y="' + (vertical ? height - 32 : 690) + '" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, vertical ? 28 : 48, 1)[0]) + '</text>' : '';
     const source = String(fields.sourceLabel || 'Fonte externa').trim();
     const qrSize = layout.qr?.width ? newsQrSize(Math.round((layout.qr.width / 100) * width * proportionalScale), 138) : newsQrSize(Math.round(Number(fields.qrSize || 138) * proportionalScale), 138);
-    const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : { x: 125, y: 530, width: qrSize };
+    const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : vertical ? { x: width - qrSize - 28, y: Math.round(height * .08), width: qrSize } : { x: 125, y: 530, width: qrSize };
     const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
     const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
     const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
     const renderedSourceFontSize = Math.max(8, Math.min(56, Math.round(newsSourceFontSize(fields.sourceFontSize) * sourceScale)));
     const sourcePosition = layout.source ? { x: Math.round((layout.source.x / 100) * width), y: Math.round((layout.source.y / 100) * height) } : null;
-    const sourceX = sourcePosition ? sourcePosition.x : 1230;
-    const sourceY = sourcePosition ? sourcePosition.y + renderedSourceFontSize : 538;
+    const sourceX = sourcePosition ? sourcePosition.x : vertical ? width - 28 : 1230;
+    const sourceY = sourcePosition ? sourcePosition.y + renderedSourceFontSize : vertical ? height - 300 : 538;
     const sourceAnchor = sourcePosition ? 'start' : 'end';
     const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="' + sourceAnchor + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
-    const globePosition = layout.globe ? { x: Math.round((layout.globe.x / 100) * width), y: Math.round((layout.globe.y / 100) * height), width: Math.round(((layout.globe.width || 4.16) / 100) * width) } : { x: 19, y: 12, width: 44 };
+    const globePosition = layout.globe ? { x: Math.round((layout.globe.x / 100) * width), y: Math.round((layout.globe.y / 100) * height), width: Math.round(((layout.globe.width || 4.16) / 100) * width) } : vertical ? { x: 26, y: 26, width: 56 } : { x: 19, y: 12, width: 44 };
     const globeMarkup = layout.globe?.hidden ? '' : '<g transform="translate(' + globePosition.x + ' ' + globePosition.y + ') scale(' + (globePosition.width / 44).toFixed(4) + ')"><circle cx="22" cy="22" r="20" fill="none" stroke="#F6FFF7" stroke-width="4"/><path d="M0 22h44M22 0c-7 6-10 14-10 22s3 16 10 22M22 0c7 6 10 14 10 22s-3 16-10 22M5 10c10 4 24 4 34 0M5 34c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/></g>';
-    const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : { x: 0, y: 625, width: 82 };
+    const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : vertical ? { x: 0, y: height - 115, width: 96 } : { x: 0, y: 625, width: 82 };
     const dateMarkup = layout.date?.hidden ? '' : '<g transform="translate(' + datePosition.x + ' ' + datePosition.y + ') scale(' + (datePosition.width / 82).toFixed(4) + ')"><text x="41" y="16" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text><text x="41" y="58" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text></g>';
     const additionalElementMarkup = ['phone', 'sport'].map((key) => {
       if (!layout[key] || layout[key].hidden) return '';
@@ -1783,8 +1796,8 @@ async function createApp(options = {}) {
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
       '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".58" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".96"/></linearGradient></defs>',
       '<rect width="' + width + '" height="' + height + '" fill="url(#shade)"/>',
-      '<rect x="0" y="0" width="82" height="' + height + '" fill="' + accent + '"/>',
-      '<rect x="82" y="0" width="5" height="' + height + '" fill="' + accent + '" opacity=".55"/>',
+      '<rect x="0" y="0" width="' + (vertical ? 96 : 82) + '" height="' + height + '" fill="' + accent + '"/>',
+      '<rect x="' + (vertical ? 96 : 82) + '" y="0" width="5" height="' + height + '" fill="' + accent + '" opacity=".55"/>',
       globeMarkup,
       additionalElementMarkup,
       dateMarkup,
@@ -1802,8 +1815,8 @@ async function createApp(options = {}) {
         const logoPadding = Math.max(3, Math.round(logoSize * 0.06));
         const logoInnerSize = logoSize - (logoPadding * 2);
         const logoBuffer = await sharp(logoPath).rotate().ensureAlpha().resize({ width: logoInnerSize, height: logoInnerSize, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).extend({ top: logoPadding, bottom: logoPadding, left: logoPadding, right: logoPadding, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-        const logoLeft = layout.logo ? Math.round((layout.logo.x / 100) * width) : width - logoSize - 14;
-        const logoTop = layout.logo ? Math.round((layout.logo.y / 100) * height) : 14;
+        const logoLeft = layout.logo ? Math.round((layout.logo.x / 100) * width) : width - logoSize - (vertical ? 20 : 14);
+        const logoTop = layout.logo ? Math.round((layout.logo.y / 100) * height) : vertical ? 20 : 14;
         composites.push({ input: logoBuffer, left: logoLeft, top: logoTop });
       }
     }
@@ -1832,7 +1845,9 @@ async function createApp(options = {}) {
         try { logoAsset = await newsAssetForOrganization(orgId, current.logo_asset_id); } catch (_) { logoAsset = null; }
       }
       const template = NEWS_TEMPLATES.find((candidate) => candidate.key === current.template_key);
+      const renderDimensions = newsRenderDimensions(current.template_key);
       const fields = {
+        templateKey: current.template_key,
         title,
         sourceLabel,
         fontFamily: newsFont(current.font_family || storedConfig.fontFamily),
@@ -1841,7 +1856,7 @@ async function createApp(options = {}) {
         titleColor: newsHex(storedConfig.titleColor, newsHex(current.text_color, '#FFFFFF')),
         sourceColor: newsHex(storedConfig.sourceColor, newsHex(current.text_color, '#FFFFFF')),
         logoSize: newsLogoSize(current.logo_size || storedConfig.logoSize),
-        qrSize: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
+        qrSize: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * renderDimensions.width) : 138),
         accentColor: newsHex(current.accent_color, template?.defaultAccent || '#70B300'),
         textColor: newsHex(current.text_color, '#FFFFFF'),
         newsDate: storedConfig.newsDate || current.created_at || nowIso(),
@@ -1877,9 +1892,9 @@ async function createApp(options = {}) {
       try {
         await withTransaction(db, async () => {
           if (existingAsset) {
-            await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', current.source_id ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, assetId, orgId]);
+            await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', current.source_id ? 'RSS' : 'OTHER', buffer.length, digest, renderDimensions.width, renderDimensions.height, stamp, assetId, orgId]);
           } else {
-            await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, current.source_id ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', storageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+            await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, current.source_id ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', storageKey, 'image/png', buffer.length, digest, renderDimensions.width, renderDimensions.height, null, stamp, stamp]);
           }
           await run(db, 'UPDATE news_items SET rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=? AND (rendered_asset_id IS NULL OR rendered_asset_id=\'\')', [assetId, JSON.stringify(nextConfig), stamp, current.id, orgId]);
         });
@@ -1926,7 +1941,7 @@ async function createApp(options = {}) {
       titleColor: newsHex(body.titleColor ?? body.title_color ?? storedConfig.titleColor ?? current?.text_color, '#FFFFFF'),
       sourceColor: newsHex(body.sourceColor ?? body.source_color ?? storedConfig.sourceColor ?? current?.text_color, '#FFFFFF'),
       logoSize: newsLogoSize(body.logoSize ?? body.logo_size ?? current?.logo_size),
-      qrSize: newsQrSize(body.qrSize ?? body.qr_size ?? storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
+      qrSize: newsQrSize(body.qrSize ?? body.qr_size ?? storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * newsRenderDimensions(templateKey).width) : 138),
       accentColor: newsHex(body.accentColor ?? body.accent_color ?? current?.accent_color, NEWS_TEMPLATES.find((template) => template.key === templateKey)?.defaultAccent || '#70B300'),
       textColor: newsHex(body.textColor ?? body.text_color ?? current?.text_color, '#FFFFFF'),
       durationSeconds, favorite, layout
@@ -1938,7 +1953,7 @@ async function createApp(options = {}) {
       id: row.id, template_key: row.template_key, name: row.name || row.title || '', title: row.title, subtitle: row.subtitle || '',
       logo_asset_id: row.logo_asset_id || '', background_asset_id: row.background_asset_id || '',
       rss_title: storedConfig.rssTitle || row.title || '', rss_image_url: storedConfig.rssImageUrl || '', rss_article_url: storedConfig.rssArticleUrl || '', news_date: storedConfig.newsDate || row.created_at || '',
-      source_id: row.source_id || '', source_name: row.source_name || '', font_family: row.font_family, font_size: Number(row.font_size || 38), source_font_size: newsSourceFontSize(storedConfig.sourceFontSize), logo_size: Number(row.logo_size || 64), qr_size: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * 1280) : 138),
+      source_id: row.source_id || '', source_name: row.source_name || '', font_family: row.font_family, font_size: Number(row.font_size || 38), source_font_size: newsSourceFontSize(storedConfig.sourceFontSize), logo_size: Number(row.logo_size || 64), qr_size: newsQrSize(storedConfig.qrSize, storedConfig.layout?.qr?.width ? Math.round((storedConfig.layout.qr.width / 100) * newsRenderDimensions(row.template_key).width) : 138),
       accent_color: row.accent_color, text_color: row.text_color, title_color: newsHex(storedConfig.titleColor, newsHex(row.text_color, '#FFFFFF')), source_color: newsHex(storedConfig.sourceColor, newsHex(row.text_color, '#FFFFFF')), duration_seconds: Number(row.duration_seconds || 10),
       favorite: Boolean(row.favorite), rendered_asset_id: row.rendered_asset_id || '', layout: normalizeNewsLayout(storedConfig.layout),
       preview_url: row.rendered_asset_id ? '/api/org/media/' + encodeURIComponent(row.rendered_asset_id) + '/file?v=' + encodeURIComponent(row.updated_at || row.rendered_asset_id) : null,
@@ -1953,7 +1968,8 @@ async function createApp(options = {}) {
       await fs.promises.writeFile(filePath, buffer);
       const assetId = id(), filename = 'noticia-' + slugify(fields.title) + '.png', digest = crypto.createHash('sha256').update(buffer).digest('hex');
       await withTransaction(db, async () => {
-        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', filename, storageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+        const dimensions = newsRenderDimensions(fields.templateKey);
+        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', filename, storageKey, 'image/png', buffer.length, digest, dimensions.width, dimensions.height, null, stamp, stamp]);
         await run(db, 'INSERT INTO news_items (id,organization_id,template_key,name,title,subtitle,logo_asset_id,background_asset_id,source_id,font_family,font_size,logo_size,accent_color,text_color,duration_seconds,favorite,rendered_asset_id,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [newsId, orgId, fields.templateKey, fields.name, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.fontSize, fields.logoSize, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, assetId, JSON.stringify({ templateKey: fields.templateKey, newsName: fields.name, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate, fontSize: fields.fontSize, sourceFontSize: fields.sourceFontSize, titleColor: fields.titleColor, sourceColor: fields.sourceColor, logoSize: fields.logoSize, qrSize: fields.qrSize, layout: fields.layout }), stamp, stamp]);
         await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_CREATED', null, { organizationId: orgId, renderedAssetId: assetId, sourceId: fields.sourceId });
       });
@@ -1972,9 +1988,11 @@ async function createApp(options = {}) {
     const digest = crypto.createHash('sha256').update(buffer).digest('hex'), stamp = nowIso(), renderedAssetId = current.rendered_asset_id || existingRenderedAsset?.id || id();
     await withTransaction(db, async () => {
       if (current.rendered_asset_id || existingRenderedAsset) {
-        await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', fields.sourceId ? 'RSS' : 'OTHER', buffer.length, digest, 1280, 720, stamp, renderedAssetId, orgId]);
+        const dimensions = newsRenderDimensions(fields.templateKey);
+        await run(db, 'UPDATE media_assets SET original_filename=?,source_type=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?', ['noticia-' + slugify(fields.title) + '.png', fields.sourceId ? 'RSS' : 'OTHER', buffer.length, digest, dimensions.width, dimensions.height, stamp, renderedAssetId, orgId]);
       } else {
-        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [renderedAssetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', renderedStorageKey, 'image/png', buffer.length, digest, 1280, 720, null, stamp, stamp]);
+        const dimensions = newsRenderDimensions(fields.templateKey);
+        await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [renderedAssetId, orgId, fields.sourceId ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', renderedStorageKey, 'image/png', buffer.length, digest, dimensions.width, dimensions.height, null, stamp, stamp]);
       }
       await run(db, 'UPDATE news_items SET template_key=?,name=?,title=?,subtitle=?,logo_asset_id=?,background_asset_id=?,source_id=?,font_family=?,font_size=?,logo_size=?,accent_color=?,text_color=?,duration_seconds=?,favorite=?,rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=?', [fields.templateKey, fields.name, fields.title, fields.subtitle, fields.logoAssetId, null, fields.sourceId, fields.fontFamily, fields.fontSize, fields.logoSize, fields.accentColor, fields.textColor, fields.durationSeconds, fields.favorite ? 1 : 0, renderedAssetId, JSON.stringify({ templateKey: fields.templateKey, newsName: fields.name, rssTitle: fields.title, rssImageUrl: fields.rssImageUrl, rssArticleUrl: fields.rssArticleUrl, newsDate: fields.newsDate, fontSize: fields.fontSize, sourceFontSize: fields.sourceFontSize, titleColor: fields.titleColor, sourceColor: fields.sourceColor, logoSize: fields.logoSize, qrSize: fields.qrSize, layout: fields.layout }), stamp, newsId, orgId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'NEWS', newsId, 'NEWS_UPDATED', null, { organizationId: orgId, sourceId: fields.sourceId });

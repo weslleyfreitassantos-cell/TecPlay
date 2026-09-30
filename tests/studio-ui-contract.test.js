@@ -239,8 +239,8 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(serverSource, /const logoLeft = layout\.logo/);
   assert.match(serverSource, /const logoTop = layout\.logo/);
   assert.match(serverSource, /composites\.push\(\{ input: logoBuffer, left: logoLeft, top: logoTop \}\)/);
-  assert.match(serverSource, /function newsTitleLayout\(value, requestedSize\)/);
-  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, Number\(fields\.fontSize\) \* titleScale \* proportionalScale\)/);
+  assert.match(serverSource, /function newsTitleLayout\(value, requestedSize, charsBase = 36\)/);
+  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, Number\(fields\.fontSize\) \* titleScale \* proportionalScale, vertical \? 28 : 36\)/);
   assert.match(serverSource, /newsLines\(title, maxChars, 3\)/);
   assert.match(serverSource, /font-size="' \+ titleLayout\.fontSize \+ '"/);
   assert.match(appSource, /name="fontSize"/);
