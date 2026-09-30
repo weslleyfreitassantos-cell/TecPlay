@@ -119,6 +119,8 @@ test('Troca de logo analisa automaticamente, aplica transparência confiável e 
 
 test('Aplicativo Personalizado aparece somente no cliente principal', () => {
   assert.match(appSource, /\['custom-app', 'Aplicativo Personalizado'\]/);
+  assert.match(appSource, /\['tenant-personalization', 'Personalização'\]/);
+  assert.match(appSource, /id === 'tenant-personalization' \? 'personalization' : id/);
   assert.match(appSource, /state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'/);
   assert.match(appSource, /data-view="custom-app"/);
   assert.match(appSource, /\/api\/studio\/white-label/);
@@ -376,7 +378,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20260930-domain-v185/);
+  assert.match(indexSource, /app\.js\?v=20260930-domain-v186/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -412,7 +414,7 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(indexSource, /styles\.css\?v=20260930-domain-v124/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20260930-domain-v185/);
+  assert.match(indexSource, /app\.js\?v=20260930-domain-v186/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {
