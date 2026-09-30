@@ -1274,7 +1274,7 @@ async function loadMediaLibrary() {
   const allOrganizations = orgId === 'all'; const base = allOrganizations ? '/api/admin' : playlistBase(orgId); const folderQuery = state.mediaFolderId ? `?folderId=${encodeURIComponent(state.mediaFolderId)}` : '';
   const [folderData, mediaData] = await Promise.all([requestCached(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), requestCached(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
   const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || []).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
-  await preloadMediaLibraryThumbnails(assets);
+  void preloadMediaLibraryThumbnails(assets);
   const organizationPicker = state.user.role === 'SUPER_ADMIN' ? `<select class="media-library-organization" data-media-organization aria-label="Organização"><option value="all" ${allOrganizations ? 'selected' : ''}>Todas as empresas</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${`customer-${customer.id}` === orgId ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : '';
   const folderChips = folders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
   const viewModeButtons = [['large', 'Ícones grandes'], ['small', 'Ícones pequenos'], ['list', 'Lista']].map(([mode, label]) => `<button class="media-view-mode ${state.mediaViewMode === mode ? 'active' : ''}" data-action="media-view-mode" data-mode="${mode}">${label}</button>`).join('');
