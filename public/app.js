@@ -3627,8 +3627,9 @@ function newsFormMarkup(data, item, templateKey, options = {}) {
   const colorFields = '<div class="news-form-row news-color-row"><div class="field"><label>Cor de destaque</label><div class="news-color-control"><input class="news-color-input" name="accentColor" type="color" value="' + accentColor + '" aria-label="Escolher cor de destaque"><output class="news-color-value" data-news-color-value="accentColor">' + accentColor + '</output></div><small class="muted-copy">Destaque e data.</small></div><div class="field"><label>Cor do título</label><div class="news-color-control"><input class="news-color-input" name="titleColor" type="color" value="' + titleColor + '" aria-label="Escolher cor do título"><output class="news-color-value" data-news-color-value="titleColor">' + titleColor + '</output></div><small class="muted-copy">Título da notícia.</small></div><div class="field"><label>Cor da fonte</label><div class="news-color-control"><input class="news-color-input" name="sourceColor" type="color" value="' + sourceColor + '" aria-label="Escolher cor da fonte"><output class="news-color-value" data-news-color-value="sourceColor">' + sourceColor + '</output></div><small class="muted-copy">Nome do canal.</small></div></div>';
   const logoSizeField = '<div class="field"><label>Tamanho da logo</label><select name="logoSize">' + [32, 40, 48, 56, 64, 72, 80, 96, 112].map((size) => '<option value="' + size + '" ' + (logoSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Ajusta sem cortar.</small></div>';
   const qrSizeField = '<div class="field"><label>Tamanho do QR Code</label><div class="news-pixel-size-control"><input name="qrSize" type="number" min="64" max="240" step="1" value="' + escapeHtml(qrSize) + '" inputmode="numeric" aria-label="Tamanho do QR Code em pixels"><output data-news-qr-pixel-output>' + escapeHtml(qrSize) + ' px</output></div><small class="muted-copy">O valor acompanha o redimensionamento manual.</small></div>';
-  const sourceFontSizeField = '<div class="field"><label>Tamanho da fonte</label><select name="sourceFontSize">' + [8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30].map((size) => '<option value="' + size + '" ' + (sourceFontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Fonte da notícia.</small></div>';
-  const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Tamanho do título</label><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Controla o tamanho do título.</small></div>' + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields;
+  const titleSizeField = '<div class="field"><label>Tamanho do título</label><div class="news-pixel-size-control"><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><output data-news-title-pixel-output>' + escapeHtml(fontSize) + ' px</output></div><small class="muted-copy">O valor acompanha o redimensionamento manual.</small></div>';
+  const sourceFontSizeField = '<div class="field"><label>Tamanho da fonte</label><div class="news-pixel-size-control"><select name="sourceFontSize">' + [8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30].map((size) => '<option value="' + size + '" ' + (sourceFontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><output data-news-source-pixel-output>' + escapeHtml(sourceFontSize) + ' px</output></div><small class="muted-copy">O valor acompanha o redimensionamento manual.</small></div>';
+  const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div>' + titleSizeField + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields;
   const favoriteField = '<label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label>';
   const elementTools = '<div class="news-element-tools"><button type="button" class="btn btn-secondary" data-news-elements-toggle>' + icon('plus') + '<span>Elementos</span></button><div class="news-elements-panel hidden" data-news-elements-panel><strong>Adicionar elemento</strong><div class="news-element-actions"><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="globe">Globo</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="phone">Telefone</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="sport">Esporte</button></div><label class="news-element-text-label"><span>Caixa de texto</span><select data-news-text-binding><option value="free">Texto livre</option><option value="source">Fonte</option><option value="title">Título</option><option value="subtitle">Subtítulo</option></select></label><input type="text" data-news-text-value maxlength="240" placeholder="Digite o texto da caixa"><button type="button" class="btn btn-primary" data-news-add-text-box>Adicionar caixa</button></div></div>';
   const layoutValue = escapeHtml(JSON.stringify(current.layout || {}));
@@ -3659,6 +3660,19 @@ function updateNewsQrLayoutFromField(form) {
   layout.qr.width = (pixelSize / newsRenderWidthForTemplate(fields.templateKey?.value || 'editorial')) * 100;
   updateNewsLayoutInput(form, layout);
 }
+function syncNewsTextPixelFields(form, layout = {}) {
+  const fields = form?.elements || form?.closest('form')?.elements || {};
+  const titleBase = Number(fields.fontSize?.value);
+  const sourceBase = Number(fields.sourceFontSize?.value);
+  const titleScale = Number(layout?.title?.scale);
+  const sourceScale = Number(layout?.source?.scale);
+  const titlePixels = Math.max(1, Math.round((Number.isFinite(titleBase) ? titleBase : 38) * (Number.isFinite(titleScale) && titleScale > 0 ? titleScale : 1)));
+  const sourcePixels = Math.max(1, Math.round((Number.isFinite(sourceBase) ? sourceBase : 15) * (Number.isFinite(sourceScale) && sourceScale > 0 ? sourceScale : 1)));
+  const titleOutput = form.querySelector('[data-news-title-pixel-output]');
+  const sourceOutput = form.querySelector('[data-news-source-pixel-output]');
+  if (titleOutput) titleOutput.textContent = `${titlePixels} px`;
+  if (sourceOutput) sourceOutput.textContent = `${sourcePixels} px`;
+}
 function syncNewsPreview(form) {
   if (!form) return;
   const fields = form.elements || form.closest('form')?.elements || {};
@@ -3675,6 +3689,7 @@ function syncNewsPreview(form) {
   const layoutValue = form.querySelector('[data-news-layout]')?.value || '{}';
   const layout = newsLayoutFromValue(layoutValue);
   syncNewsQrPixelField(form, layout);
+  syncNewsTextPixelFields(form, layout);
   const restore = form.querySelector('[data-news-restore-elements]');
   if (restore) restore.classList.toggle('hidden', !Object.values(layout).some((position) => position?.hidden));
   preview.classList.toggle('news-live-preview-vertical', /-vertical$/i.test(String(fields.templateKey?.value || '')));
@@ -3777,6 +3792,26 @@ function updateNewsSelectionOverlay(canvas, element) {
   overlay.style.top = `${elementRect.top - canvasRect.top}px`;
   overlay.style.width = `${elementRect.width}px`;
   overlay.style.height = `${elementRect.height}px`;
+  const deleteButton = overlay.querySelector('[data-news-delete]');
+  if (deleteButton) {
+    const buttonWidth = deleteButton.offsetWidth || 27, buttonHeight = deleteButton.offsetHeight || 27, gap = 6;
+    const elementBox = { left: elementRect.left - canvasRect.left, top: elementRect.top - canvasRect.top, right: elementRect.right - canvasRect.left, bottom: elementRect.bottom - canvasRect.top };
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const overlaps = (box) => box.left < elementBox.right && box.right > elementBox.left && box.top < elementBox.bottom && box.bottom > elementBox.top;
+    const candidates = [
+      { left: elementBox.right + gap, top: elementBox.top - buttonHeight - gap },
+      { left: elementBox.left - buttonWidth - gap, top: elementBox.top },
+      { left: elementBox.left, top: elementBox.bottom + gap },
+      { left: elementBox.right - buttonWidth, top: elementBox.top - buttonHeight - gap }
+    ].map((candidate) => ({
+      left: clamp(candidate.left, 4, Math.max(4, canvasRect.width - buttonWidth - 4)),
+      top: clamp(candidate.top, 4, Math.max(4, canvasRect.height - buttonHeight - 4))
+    }));
+    const placement = candidates.find((candidate) => !overlaps({ ...candidate, right: candidate.left + buttonWidth, bottom: candidate.top + buttonHeight })) || candidates[0];
+    deleteButton.style.left = `${(placement.left - elementBox.left).toFixed(2)}px`;
+    deleteButton.style.top = `${(placement.top - elementBox.top).toFixed(2)}px`;
+    deleteButton.style.right = 'auto';
+  }
   overlay.classList.add('is-resizable');
 }
 function newsElementPosition(element, canvas) {
@@ -3923,6 +3958,7 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   setNewsAlignmentGuides(activeNewsMove.canvas, snapped.vertical, snapped.horizontal);
   updateNewsLayoutInput(activeNewsMove.form, activeNewsMove.layout);
   syncNewsQrPixelField(activeNewsMove.form, activeNewsMove.layout);
+  syncNewsTextPixelFields(activeNewsMove.form, activeNewsMove.layout);
   event.preventDefault();
 });
 document.getElementById('modalRoot').addEventListener('pointerup', (event) => { if (activeNewsMove && event.pointerId === activeNewsMove.pointerId) finishNewsMove(); });
@@ -3986,6 +4022,7 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
   updateNewsLayoutInput(activeNewsResize.form, activeNewsResize.layout);
   syncNewsQrPixelField(activeNewsResize.form, activeNewsResize.layout);
+  syncNewsTextPixelFields(activeNewsResize.form, activeNewsResize.layout);
   event.preventDefault();
 });
 function finishNewsResize() {

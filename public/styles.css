@@ -945,6 +945,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-builder-settings .news-form-row > .field > label { font-size: 12px; }
 .news-builder-settings .news-form-row > .field > input, .news-builder-settings .news-form-row > .field > select { min-width: 0; min-height: 36px; padding: 8px 9px; }
 .news-pixel-size-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.news-pixel-size-control select { min-width: 0; }
 .news-pixel-size-control input { min-width: 0; }
 .news-pixel-size-control output { min-width: 44px; color: var(--muted); font-size: 11px; font-weight: 800; text-align: right; white-space: nowrap; }
 .news-builder-settings .news-duration-field input { padding-inline: 8px; }
@@ -1007,7 +1008,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-preview-source { position: absolute; right: 3%; bottom: 27%; left: auto; width: max-content; max-width: calc(99% - var(--news-position-x, 0%)); padding: 0; border-radius: 0; background: transparent; color: var(--news-source-color, var(--news-text)); font-family: inherit; font-size: clamp(6px, calc(var(--news-source-size, 1.171875cqw) * var(--news-source-fit-scale, 1) * var(--news-element-scale, 1)), 56px); font-weight: 700; line-height: 1; text-align: right; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.72); pointer-events: auto; cursor: move; touch-action: none; }
 .news-preview-movable.is-dragging, .news-preview-movable.is-selected { outline: 2px dashed color-mix(in srgb, var(--brand-primary) 82%, white); outline-offset: 3px; }
 .news-selection-overlay { position: absolute; z-index: 9; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--brand-primary) 92%, white); pointer-events: none; }
-.news-selection-delete { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 27px; height: 27px; padding: 5px; border: 1px solid #ff9b9b; border-radius: 6px; color: #fff; background: #e05252; opacity: 1; box-shadow: 0 3px 10px rgba(0,0,0,.45); pointer-events: auto; cursor: pointer; }
+.news-selection-delete { position: absolute; top: -33px; left: auto; right: auto; display: grid; place-items: center; width: 27px; height: 27px; padding: 5px; border: 1px solid #ff9b9b; border-radius: 6px; color: #fff; background: #e05252; opacity: 1; box-shadow: 0 3px 10px rgba(0,0,0,.45); pointer-events: auto; cursor: pointer; }
 .news-selection-delete:hover { background: #c93636; }
 .news-selection-delete .icon { width: 15px; height: 15px; }
 .news-selection-resize { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 3px; background: var(--brand-primary); pointer-events: auto; }
