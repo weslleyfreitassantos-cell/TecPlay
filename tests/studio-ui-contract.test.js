@@ -190,6 +190,11 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(appSource, /data-news-movable="logo"/);
   assert.match(appSource, /data-news-movable="globe"/);
   assert.match(appSource, /data-news-movable="date"/);
+  assert.match(appSource, /data-news-elements-toggle/);
+  assert.match(appSource, /data-news-add-element="phone"/);
+  assert.match(appSource, /data-news-add-element="sport"/);
+  assert.match(appSource, /data-news-add-text-box/);
+  assert.match(appSource, /data-news-text-binding/);
   assert.match(appSource, /data-news-delete/);
   assert.match(appSource, /data-news-resize-corner="nw"/);
   assert.match(appSource, /data-news-resize-corner="ne"/);
@@ -222,6 +227,8 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(stylesSource, /\.news-preview-movable\.is-dragging/);
   assert.match(stylesSource, /\.news-selection-overlay \{/);
   assert.match(stylesSource, /\.news-selection-resize \{/);
+  assert.match(stylesSource, /\.news-selection-delete \{[^}]*background: #e05252[^}]*opacity: 1/);
+  assert.match(stylesSource, /\.news-elements-panel \{[^}]*bottom: calc\(100% \+ 8px\)/);
   assert.match(stylesSource, /\.news-card-preview-trigger \{/);
   assert.match(stylesSource, /-webkit-line-clamp: 2/);
   assert.match(stylesSource, /\.news-card-preview \{[^}]*align-self: start/);
@@ -233,7 +240,7 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(serverSource, /const logoTop = layout\.logo/);
   assert.match(serverSource, /composites\.push\(\{ input: logoBuffer, left: logoLeft, top: logoTop \}\)/);
   assert.match(serverSource, /function newsTitleLayout\(value, requestedSize\)/);
-  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, Number\(fields\.fontSize\) \* titleScale\)/);
+  assert.match(serverSource, /const titleLayout = newsTitleLayout\(fields\.title, Number\(fields\.fontSize\) \* titleScale \* proportionalScale\)/);
   assert.match(serverSource, /newsLines\(title, maxChars, 3\)/);
   assert.match(serverSource, /font-size="' \+ titleLayout\.fontSize \+ '"/);
   assert.match(appSource, /name="fontSize"/);
@@ -385,7 +392,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20260930-news-elements-v190/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-proportional-v191/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -418,10 +425,10 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260930-news-elements-v127/);
+  assert.match(indexSource, /styles\.css\?v=20260930-news-proportional-v128/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20260930-news-elements-v190/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-proportional-v191/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {
