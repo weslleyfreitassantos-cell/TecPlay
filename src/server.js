@@ -675,18 +675,29 @@ async function createApp(options = {}) {
       (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
       FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
       ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
-    for (const asset of assets) {
-      if (asset.media_type !== 'VIDEO' || (asset.width && asset.height)) continue;
-      const file = mediaStoragePath(asset.storage_key);
-      if (!file || !fs.existsSync(file)) continue;
-      const metadata = await readVideoMetadata(file);
-      if (!metadata.width || !metadata.height) continue;
-      asset.width = metadata.width;
-      asset.height = metadata.height;
-      if (metadata.duration) asset.duration = metadata.duration;
-      await run(db, 'UPDATE media_assets SET width=?,height=?,duration=?,updated_at=? WHERE id=?', [asset.width, asset.height, asset.duration || null, nowIso(), asset.id]);
-    }
+    // Metadata de vídeos antigos não bloqueia mais a abertura da biblioteca.
+    // O preenchimento é concluído em segundo plano depois que a grade aparece.
+    assets.filter((asset) => asset.media_type === 'VIDEO' && !(asset.width && asset.height)).forEach((asset) => {
+      if (videoMetadataPending.has(asset.id)) return;
+      videoMetadataPending.add(asset.id);
+      void (async () => {
+        const file = mediaStoragePath(asset.storage_key);
+        if (!file || !fs.existsSync(file)) return;
+        const metadata = await readVideoMetadata(file);
+        if (!metadata.width || !metadata.height) return;
+        await run(db, 'UPDATE media_assets SET width=?,height=?,duration=?,updated_at=? WHERE id=?', [metadata.width, metadata.height, metadata.duration || null, nowIso(), asset.id]);
+      })().catch(() => {}).finally(() => videoMetadataPending.delete(asset.id));
+    });
     return assets;
+  }
+  async function mediaAssetsByIds(orgId, assetIds) {
+    const ids = [...new Set((assetIds || []).map((value) => clean(value, 100)).filter(Boolean))];
+    if (!ids.length) return [];
+    const placeholders = ids.map(() => '?').join(',');
+    return all(db, `SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
+      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
+      FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
+      WHERE ma.organization_id=? AND ma.id IN (${placeholders})`, [orgId, ...ids]);
   }
   function driveFileMediaType(file) {
     return mediaTypeForMime(String(file?.mimeType || file?.mime_type || '').toLowerCase());
@@ -923,6 +934,7 @@ async function createApp(options = {}) {
   const externalPreviewImagePending = new Map();
   const mediaThumbnailCache = new Map();
   const mediaThumbnailPending = new Map();
+  const videoMetadataPending = new Set();
   const newsRenderRepairLocks = new Map();
   async function proxyTecRedesDriveThumbnail(req, res, publicToken, fileId) {
     const requestedWidth = Number.parseInt(req.query.width, 10);
@@ -1479,9 +1491,12 @@ async function createApp(options = {}) {
       params.push(pattern, pattern, pattern);
     }
     const rawRows = await all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE ' + where.join(' AND ') + ' ORDER BY n.favorite DESC, n.updated_at DESC', params);
-    const rows = await repairNewsRows(orgId, rawRows);
+    // A listagem precisa responder com os metadados já salvos. A reparação de
+    // renders legados fica para o fluxo de playlist/summary, evitando que a
+    // abertura de Notícias baixe RSS e gere PNGs antes de mostrar a tela.
+    const rows = rawRows;
     const [media, external] = await Promise.all([
-      mediaRows(orgId, null, true),
+      mediaAssetsByIds(orgId, rows.map((row) => row.logo_asset_id).filter(Boolean)),
       Promise.all([
         all(db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
         all(db, 'SELECT s.*, f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'), s.name COLLATE NOCASE', [orgId])
@@ -1494,6 +1509,27 @@ async function createApp(options = {}) {
       externalFolders: external[0],
       externalSources: external[1],
       search: query
+    };
+  }
+  async function newsEditorData(orgId, newsId = '') {
+    const selectedId = clean(newsId, 100);
+    const rows = selectedId
+      ? await all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.organization_id=? AND n.id=?', [orgId, selectedId])
+      : [];
+    const logoIds = rows.map((row) => row.logo_asset_id).filter(Boolean);
+    const [assets, external] = await Promise.all([
+      mediaAssetsByIds(orgId, logoIds),
+      Promise.all([
+        all(db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
+        all(db, 'SELECT s.*, f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'), s.name COLLATE NOCASE', [orgId])
+      ])
+    ]);
+    return {
+      templates: NEWS_TEMPLATES,
+      news: rows.map(publicNews),
+      assets: assets.map((asset) => mediaPublic(asset)),
+      externalFolders: external[0],
+      externalSources: external[1]
     };
   }
   function newsHex(value, fallback) {
@@ -1772,7 +1808,9 @@ async function createApp(options = {}) {
     const subtitle = String(fields.subtitle || '').trim();
     const subtitleMarkup = subtitle ? '<text x="' + (vertical ? 150 : 300) + '" y="' + (vertical ? height - 32 : 690) + '" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, vertical ? 28 : 48, 1)[0]) + '</text>' : '';
     const source = String(fields.sourceLabel || 'Fonte externa').trim();
-    const qrSize = layout.qr?.width ? newsQrSize(Math.round((layout.qr.width / 100) * width * proportionalScale), 138) : newsQrSize(Math.round(Number(fields.qrSize || 138) * proportionalScale), 138);
+    // O QR Code tem escala própria e mantém o tamanho solicitado mesmo quando
+    // a fonte ou o título são ampliados.
+    const qrSize = layout.qr?.width ? newsQrSize(Math.round((layout.qr.width / 100) * width), 138) : newsQrSize(Number(fields.qrSize || 138), 138);
     const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : family !== 'standard' ? { x: width - qrSize - 28, y: vertical ? Math.round(height * .055) : 18, width: qrSize } : vertical ? { x: width - qrSize - 28, y: Math.round(height * .08), width: qrSize } : { x: 125, y: 530, width: qrSize };
     const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
     const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
@@ -2055,11 +2093,14 @@ async function createApp(options = {}) {
   app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
     try {
       const orgId = organizationId(req);
+      if (req.query.editor === '1') {
+        return ok(res, await newsEditorData(orgId, req.query.newsId));
+      }
       if (req.query.summary === '1') {
         const rawRows = await all(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.organization_id=? ORDER BY n.favorite DESC, n.updated_at DESC', [orgId]);
         const rows = await repairNewsRows(orgId, rawRows);
         const logoIds = new Set(rows.map((row) => row.logo_asset_id).filter(Boolean));
-        const assets = logoIds.size ? (await mediaRows(orgId, null, true)).filter((asset) => logoIds.has(asset.id)).map((asset) => mediaPublic(asset)) : [];
+        const assets = logoIds.size ? (await mediaAssetsByIds(orgId, [...logoIds])).map((asset) => mediaPublic(asset)) : [];
         res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
         return ok(res, { news: rows.map(publicNews), assets });
       }

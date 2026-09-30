@@ -1311,7 +1311,7 @@ function preloadPlaylistLibraryThumbnails(assets) {
     if (asset.media_type !== 'IMAGE') return;
     const url = asset.thumbnail_url || asset.url;
     if (!url) return;
-    if (imageIndex++ < 8) void preloadDriveImage(url, 'high');
+    if (imageIndex++ < 16) void preloadDriveImage(url, 'high');
   });
 }
 function preloadMediaLibraryThumbnails(assets) {
@@ -1320,7 +1320,7 @@ function preloadMediaLibraryThumbnails(assets) {
     if (asset.media_type !== 'IMAGE') return;
     const url = asset.thumbnail_url || asset.url;
     if (!url) return;
-    if (imageIndex++ < 8) void preloadDriveImage(url, 'high');
+    if (imageIndex++ < 16) void preloadDriveImage(url, 'high');
   });
 }
 function preloadPlaylistPreviewImages(playlists) {
@@ -1741,7 +1741,7 @@ async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; 
 
 async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await request('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const actions = [...new Set(data.audit.map((item) => item.action))].sort(); const filters = `<div class="filters audit-filters"><select data-audit-filter="customerId"><option value="">Todos os clientes</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select><select data-audit-filter="actionGroup"><option value="">Todas as ações</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">Ação específica</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></div>`; return `<div class="view-header"><div><h2>Auditoria</h2><p>Registro das ações administrativas</p></div></div><section class="panel"><div class="panel-header"><div><h3>Eventos</h3><small>Filtre por cliente, categoria ou ação específica</small></div><small>${data.audit.length} registros</small></div>${filters}${data.audit.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Cliente</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>${data.audit.map((a) => `<tr><td>${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td>${escapeHtml(a.actor_name || 'Player')}</td><td>${escapeHtml(a.reason || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para este filtro.</div>'}</section>`; }
 
-async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); const contentRoot = document.getElementById('content'); contentRoot.innerHTML = html; bindVideoThumbnails(contentRoot); if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(contentRoot); } if (state.view === 'playlists' && state.playlistId) { syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); } if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
+async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); const contentRoot = document.getElementById('content'); contentRoot.innerHTML = html; bindImageThumbnails(contentRoot); bindVideoThumbnails(contentRoot); if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(contentRoot); } if (state.view === 'playlists' && state.playlistId) { syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); } if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
 
 function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') { const root = document.getElementById('modalRoot'); root.innerHTML = `<div class="modal-backdrop" data-close-modal><form class="modal ${escapeHtml(modalClass)}" id="activeModal"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ${submitTone}">${escapeHtml(submitLabel)}</button></div></form></div>`; root.querySelector('.modal-backdrop').addEventListener('click', (event) => { if (event.target.dataset.closeModal !== undefined) root.innerHTML = ''; }); root.querySelector('#activeModal').addEventListener('submit', async (event) => { event.preventDefault(); const button = event.currentTarget.querySelector('button[type=submit]'); button.disabled = true; try { const result = await onSubmit(new FormData(event.currentTarget)); if (result === false) { button.disabled = false; return; } root.innerHTML = ''; await renderView(); } catch (error) { toast(error.message, true); button.disabled = false; } }); }
 function customerForm() { return `<div class="field"><label>Nome do cliente</label><input name="name" required placeholder="Coca-Cola"></div><div class="field"><label>Nome do administrador (opcional)</label><input name="adminName" placeholder="Administrador"></div><div class="field"><label>E-mail do administrador (opcional)</label><input name="adminEmail" type="email" placeholder="admin@cliente.local"></div><div class="field"><label>Senha inicial</label><input name="adminPassword" type="password" minlength="8" placeholder="mínimo 8 caracteres"></div>`; }
@@ -3358,7 +3358,8 @@ function newsPreviewMarkup(config, assets, compact = false) {
   const legacyQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * renderWidth) : 138;
   const qrSizeValue = Number(config.qrSize || config.qr_size || legacyQrSize);
   const qrSize = Number.isInteger(qrSizeValue) && qrSizeValue >= 64 && qrSizeValue <= 240 ? qrSizeValue : 138;
-  const effectiveQrSize = Math.max(64, Math.min(240, Math.round((Number.isFinite(Number(layout?.qr?.width)) ? Number(layout.qr.width) / 100 * renderWidth : qrSize) * proportionalScale)));
+  // O QR Code tem escala própria: mudar a fonte/título não deve alterar seus pixels.
+  const effectiveQrSize = Math.max(64, Math.min(240, Math.round(Number.isFinite(Number(layout?.qr?.width)) ? Number(layout.qr.width) / 100 * renderWidth : qrSize)));
   // Depois que o QR Code é redimensionado pela alça, a largura salva no
   // layout passa a ser a fonte da verdade do preview.
   const previewLayout = layout;
@@ -3625,13 +3626,38 @@ function newsFormMarkup(data, item, templateKey, options = {}) {
   const accentColor = escapeHtml(current.accent_color || '#70B300'), textColor = escapeHtml(current.text_color || '#FFFFFF'), titleColor = escapeHtml(current.title_color || current.text_color || '#FFFFFF'), sourceColor = escapeHtml(current.source_color || current.text_color || '#FFFFFF'), fontSize = Number(current.font_size || 38), sourceFontSize = Math.min(30, Math.max(8, Number.isInteger(Number(current.source_font_size)) ? Number(current.source_font_size) : 15)), savedLogoSize = Number(current.logo_size || 48), logoSize = Math.min(112, Math.max(32, Number.isInteger(savedLogoSize) ? savedLogoSize : 48)), savedQrSize = Number(current.qr_size || 138), qrSize = Math.min(240, Math.max(64, Number.isInteger(savedQrSize) ? savedQrSize : 138));
   const colorFields = '<div class="news-form-row news-color-row"><div class="field"><label>Cor de destaque</label><div class="news-color-control"><input class="news-color-input" name="accentColor" type="color" value="' + accentColor + '" aria-label="Escolher cor de destaque"><output class="news-color-value" data-news-color-value="accentColor">' + accentColor + '</output></div><small class="muted-copy">Destaque e data.</small></div><div class="field"><label>Cor do título</label><div class="news-color-control"><input class="news-color-input" name="titleColor" type="color" value="' + titleColor + '" aria-label="Escolher cor do título"><output class="news-color-value" data-news-color-value="titleColor">' + titleColor + '</output></div><small class="muted-copy">Título da notícia.</small></div><div class="field"><label>Cor da fonte</label><div class="news-color-control"><input class="news-color-input" name="sourceColor" type="color" value="' + sourceColor + '" aria-label="Escolher cor da fonte"><output class="news-color-value" data-news-color-value="sourceColor">' + sourceColor + '</output></div><small class="muted-copy">Nome do canal.</small></div></div>';
   const logoSizeField = '<div class="field"><label>Tamanho da logo</label><select name="logoSize">' + [32, 40, 48, 56, 64, 72, 80, 96, 112].map((size) => '<option value="' + size + '" ' + (logoSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Ajusta sem cortar.</small></div>';
-  const qrSizeField = '<div class="field"><label>Tamanho do QR Code</label><select name="qrSize">' + [64, 80, 96, 112, 128, 138, 152, 176, 200, 224, 240].map((size) => '<option value="' + size + '" ' + (qrSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Tamanho do QR Code.</small></div>';
+  const qrSizeField = '<div class="field"><label>Tamanho do QR Code</label><div class="news-pixel-size-control"><input name="qrSize" type="number" min="64" max="240" step="1" value="' + escapeHtml(qrSize) + '" inputmode="numeric" aria-label="Tamanho do QR Code em pixels"><output data-news-qr-pixel-output>' + escapeHtml(qrSize) + ' px</output></div><small class="muted-copy">O valor acompanha o redimensionamento manual.</small></div>';
   const sourceFontSizeField = '<div class="field"><label>Tamanho da fonte</label><select name="sourceFontSize">' + [8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30].map((size) => '<option value="' + size + '" ' + (sourceFontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Fonte da notícia.</small></div>';
   const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Tamanho do título</label><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Controla o tamanho do título.</small></div>' + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields;
   const favoriteField = '<label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label>';
   const elementTools = '<div class="news-element-tools"><button type="button" class="btn btn-secondary" data-news-elements-toggle>' + icon('plus') + '<span>Elementos</span></button><div class="news-elements-panel hidden" data-news-elements-panel><strong>Adicionar elemento</strong><div class="news-element-actions"><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="globe">Globo</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="phone">Telefone</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="sport">Esporte</button></div><label class="news-element-text-label"><span>Caixa de texto</span><select data-news-text-binding><option value="free">Texto livre</option><option value="source">Fonte</option><option value="title">Título</option><option value="subtitle">Subtítulo</option></select></label><input type="text" data-news-text-value maxlength="240" placeholder="Digite o texto da caixa"><button type="button" class="btn btn-primary" data-news-add-text-box>Adicionar caixa</button></div></div>';
   const layoutValue = escapeHtml(JSON.stringify(current.layout || {}));
   return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><input type="hidden" name="layout" data-news-layout value="' + layoutValue + '"><div class="news-builder-fields">' + templateField + newsNameField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo é opcional e, se não for escolhida, a notícia será criada sem logo.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre em Informações externas.</small></div>' + logoPicker + elementTools + favoriteField + '</div><div class="news-builder-right"><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem principal vem do RSS.</small><small class="muted-copy news-preview-move-hint" data-news-layout-status>Arraste, redimensione ou selecione um elemento para excluir.</small><button type="button" class="btn btn-ghost news-layout-restore hidden" data-news-restore-elements>Restaurar elementos excluídos</button></div><div class="news-builder-settings">' + settingsFields + '</div></div></div>';
+}
+function newsRenderWidthForTemplate(templateKey) { return /-vertical$/i.test(String(templateKey || '')) ? 720 : 1280; }
+function syncNewsQrPixelField(form, layout = {}) {
+  const fields = form?.elements || form?.closest('form')?.elements || {};
+  const field = fields.qrSize;
+  if (!field) return;
+  const templateKey = fields.templateKey?.value || 'editorial';
+  const renderWidth = newsRenderWidthForTemplate(templateKey);
+  const layoutWidth = Number(layout?.qr?.width);
+  const configured = Number(field.value);
+  const pixelSize = Math.max(64, Math.min(240, Math.round(Number.isFinite(layoutWidth) && layoutWidth > 0 ? (layoutWidth / 100) * renderWidth : (Number.isFinite(configured) ? configured : 138))));
+  if (String(field.value) !== String(pixelSize)) field.value = String(pixelSize);
+  const output = form.querySelector('[data-news-qr-pixel-output]');
+  if (output) output.textContent = `${pixelSize} px`;
+}
+function updateNewsQrLayoutFromField(form) {
+  const fields = form?.elements || form?.closest('form')?.elements || {};
+  const field = fields.qrSize;
+  if (!field) return;
+  const layoutInput = form.querySelector('[data-news-layout]');
+  const layout = newsLayoutFromValue(layoutInput?.value || '{}');
+  if (!layout.qr) return;
+  const pixelSize = Math.max(64, Math.min(240, Number(field.value) || 138));
+  layout.qr.width = (pixelSize / newsRenderWidthForTemplate(fields.templateKey?.value || 'editorial')) * 100;
+  updateNewsLayoutInput(form, layout);
 }
 function syncNewsPreview(form) {
   if (!form) return;
@@ -3648,6 +3674,7 @@ function syncNewsPreview(form) {
   });
   const layoutValue = form.querySelector('[data-news-layout]')?.value || '{}';
   const layout = newsLayoutFromValue(layoutValue);
+  syncNewsQrPixelField(form, layout);
   const restore = form.querySelector('[data-news-restore-elements]');
   if (restore) restore.classList.toggle('hidden', !Object.values(layout).some((position) => position?.hidden));
   preview.classList.toggle('news-live-preview-vertical', /-vertical$/i.test(String(fields.templateKey?.value || '')));
@@ -3693,7 +3720,8 @@ async function loadNewsSourcePreview(form) {
   }
 }
 async function openNewsEditor(newsId = null, templateKey = 'editorial') {
-  const data = await request('/api/org/news');
+  const editorQuery = newsId ? `?editor=1&newsId=${encodeURIComponent(newsId)}` : '?editor=1';
+  const data = await request('/api/org/news' + editorQuery);
   const item = newsId ? (data.news || []).find((entry) => entry.id === newsId) : null;
   const saveNews = async (formData) => {
     const modal = document.getElementById('activeModal');
@@ -3894,6 +3922,7 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   updateNewsSelectionOverlay(activeNewsMove.canvas, activeNewsMove.element);
   setNewsAlignmentGuides(activeNewsMove.canvas, snapped.vertical, snapped.horizontal);
   updateNewsLayoutInput(activeNewsMove.form, activeNewsMove.layout);
+  syncNewsQrPixelField(activeNewsMove.form, activeNewsMove.layout);
   event.preventDefault();
 });
 document.getElementById('modalRoot').addEventListener('pointerup', (event) => { if (activeNewsMove && event.pointerId === activeNewsMove.pointerId) finishNewsMove(); });
@@ -3936,7 +3965,8 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   const position = activeNewsResize.layout[activeNewsResize.key];
   const startWidth = activeNewsResize.startWidth || activeNewsResize.startTextWidth;
   const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
-  const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, phone: 25, sport: 25, date: 25 }[activeNewsResize.key] || 70;
+  const renderWidth = newsRenderWidthForTemplate(activeNewsResize.form.closest('[data-news-form]')?.querySelector('[name="templateKey"]')?.value || 'editorial');
+  const productionMaximum = { qr: (240 / renderWidth) * 100, logo: (640 / renderWidth) * 100, globe: 25, phone: 25, sport: 25, date: 25 }[activeNewsResize.key] || 70;
   if (activeNewsResize.isText) {
     const scaleDelta = diagonalDelta / Math.max(activeNewsResize.startTextWidth, 8);
     position.scale = Math.max(.35, Math.min(2.5, activeNewsResize.startScale * (1 + scaleDelta)));
@@ -3955,6 +3985,7 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   applyNewsMovablePosition(activeNewsResize.element, position);
   updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
   updateNewsLayoutInput(activeNewsResize.form, activeNewsResize.layout);
+  syncNewsQrPixelField(activeNewsResize.form, activeNewsResize.layout);
   event.preventDefault();
 });
 function finishNewsResize() {
@@ -4053,8 +4084,8 @@ async function openExternalSourceEditor(sourceId = null) {
   const body = '<div class="field"><label>Nome da fonte</label><input name="name" required maxlength="140" value="' + escapeHtml(source?.name || '') + '" placeholder="G1"></div><div class="field"><label>Link da referência</label><input name="url" type="url" required value="' + escapeHtml(source?.url || '') + '" placeholder="https://exemplo.com/feed.xml"></div>';
   openModal(source ? 'Editar fonte e referência' : 'Adicionar fonte e referência', body, 'Salvar', async (form) => { await request(source ? '/api/org/external-content/sources/' + encodeURIComponent(source.id) : '/api/org/external-content/sources', { method: source ? 'PATCH' : 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Fonte e referência salvas.'); });
 }
-document.getElementById('modalRoot').addEventListener('input', (event) => { const form = event.target.closest('[data-news-form]'); if (form) syncNewsPreview(form); });
-document.getElementById('modalRoot').addEventListener('change', (event) => { const form = event.target.closest('[data-news-form]'); if (form) syncNewsPreview(form); });
+document.getElementById('modalRoot').addEventListener('input', (event) => { const form = event.target.closest('[data-news-form]'); if (form) { if (event.target.matches('[name="qrSize"]')) updateNewsQrLayoutFromField(form); syncNewsPreview(form); } });
+document.getElementById('modalRoot').addEventListener('change', (event) => { const form = event.target.closest('[data-news-form]'); if (form) { if (event.target.matches('[name="qrSize"]')) updateNewsQrLayoutFromField(form); syncNewsPreview(form); } });
 document.getElementById('modalRoot').addEventListener('change', (event) => {
   const sourceSelect = event.target.closest('[data-news-form] [name="sourceId"]');
   if (sourceSelect) void loadNewsSourcePreview(sourceSelect.closest('[data-news-form]'));
