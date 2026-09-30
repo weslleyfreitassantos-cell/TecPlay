@@ -415,15 +415,15 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .wl-identity-panel .split-grid { align-items: start; }
 .wl-identity-panel .split-grid > .field { align-self: start; }
 .studio-branding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
-.tenant-domain-panel { max-width: 980px; }
+.tenant-domain-panel { width: min(1180px, 100%); max-width: none; }
 .tenant-domain-grid { align-items: start; }
 .tenant-domain-instructions { display: grid; gap: 9px; padding: 16px; border: 1px solid rgba(88,185,255,.18); border-radius: 10px; background: rgba(88,185,255,.05); }
 .tenant-domain-instructions p { margin: 0; color: var(--muted); line-height: 1.5; }
 .tenant-dns-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px; }
 .tenant-dns-row span { color: var(--muted); font-size: 12px; font-weight: 700; }
 .tenant-dns-row code { min-width: 0; overflow-wrap: anywhere; padding: 9px 11px; border: 1px solid rgba(135,164,198,.18); border-radius: 7px; color: var(--text); background: var(--bg); font-size: 12px; }
-.tenant-domain-actions { margin-top: var(--space-5); }
-.tenant-domain-message { margin: var(--space-4) 0 0; color: var(--muted); line-height: 1.5; }
+.tenant-domain-actions { margin: var(--space-5) 26px 0; }
+.tenant-domain-message { margin: var(--space-4) 26px 24px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .tenant-domain-message.is-success { color: var(--green); }
 .tenant-domain-message.is-error { color: var(--red); }
 .studio-branding-card { margin: 0; }
