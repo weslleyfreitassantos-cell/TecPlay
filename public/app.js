@@ -3388,12 +3388,16 @@ function newsSavedLayout(item) {
   return newsLayoutFromValue(item?.layout || item?.news_layout || item?.config?.layout || {});
 }
 function newsRssPreviewConfig(item, entry, content) {
+  const articleUrl = entry?.articleUrl || content?.articleUrl || item.rss_article_url || '';
+  const itemQrCode = entry?.qrCodeDataUrl || '';
+  const fallbackQrCode = !entry?.articleUrl || entry.articleUrl === content?.articleUrl ? (content?.qrCodeDataUrl || '') : '';
   return {
     title: entry?.title || item.title || item.name || 'Notícia do RSS',
     sourceName: item.source_name || 'Fonte externa',
     logoAssetId: item.logo_asset_id,
     rssImageUrl: entry?.previewImageUrl || entry?.previewImageDataUrl || entry?.imageUrl || item.rss_image_url || '',
-    rssQrCodeDataUrl: entry?.qrCodeDataUrl || content?.qrCodeDataUrl || '',
+    rssArticleUrl: articleUrl,
+    rssQrCodeDataUrl: itemQrCode || fallbackQrCode,
     newsDate: item.news_date,
     accentColor: item.accent_color,
     textColor: item.text_color,

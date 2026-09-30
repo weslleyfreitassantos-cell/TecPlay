@@ -1578,6 +1578,8 @@ async function createApp(options = {}) {
       const resolved = validExternalUrl(href) || (() => { try { return new URL(href, sourceUrl).toString(); } catch (_) { return null; } })();
       if (resolved) return resolved;
     }
+    const identifier = newsXmlTag(block, ['guid', 'id']);
+    if (validExternalUrl(identifier)) return validExternalUrl(identifier);
     return validExternalUrl(sourceUrl);
   }
   function parseNewsFeedEntry(entry, sourceUrl, fallbackTitle) {
@@ -2047,6 +2049,7 @@ async function createApp(options = {}) {
     const version = encodeURIComponent(String(source.updated_at || ''));
     content.items = (content.items || []).map((item, index) => ({
       ...item,
+      articleUrl: validExternalUrl(item.articleUrl) || content.articleUrl || validExternalUrl(source.url),
       previewImageUrl: item.imageUrl ? `/api/org/external-content/sources/${encodeURIComponent(sourceId)}/preview-image/${index}?v=${version}&quality=${previewQuality}` : null,
       previewImageDataUrl: null
     }));

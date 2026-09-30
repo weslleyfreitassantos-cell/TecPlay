@@ -199,6 +199,8 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(appSource, /addEventListener\('pointermove'/);
   assert.match(appSource, /data-action="news-preview"/);
   assert.match(appSource, /data-news-preview-url/);
+  assert.match(appSource, /const itemQrCode = entry\?\.qrCodeDataUrl/);
+  assert.match(appSource, /rssArticleUrl: articleUrl/);
   assert.match(appSource, /const cardImageUrl = previewUrl \|\| \(item\.rss_image_url \? tabUrl\(item\.rss_image_url\) : ''\)/);
   assert.match(appSource, /class="news-card-meta-row"/);
   assert.match(appSource, /zoomable: true/);
@@ -259,6 +261,8 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(serverSource, /rssImageUrl/);
   assert.match(serverSource, /newsFeedLink/);
   assert.match(serverSource, /createNewsQrCode/);
+  assert.match(serverSource, /articleUrl: validExternalUrl\(item\.articleUrl\) \|\| content\.articleUrl/);
+  assert.match(serverSource, /qrCodeDataUrl: await createNewsQrCode\(item\.articleUrl \|\| content\.articleUrl/);
   assert.match(serverSource, /articleUrl: items\[0\]\.articleUrl \|\| validExternalUrl\(sourceUrl\)/);
   assert.match(serverSource, /validExternalUrl\(source\?\.url\)/);
   assert.match(serverSource, /textLength=\"' \+ Math\.round\(116 \* qrScale\) \+ '\" lengthAdjust=\"spacingAndGlyphs\"/);
@@ -378,7 +382,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20260930-news-layout-v187/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-qr-v188/);
 });
 
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
@@ -414,7 +418,7 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(indexSource, /styles\.css\?v=20260930-news-layout-v125/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20260930-news-layout-v187/);
+  assert.match(indexSource, /app\.js\?v=20260930-news-qr-v188/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {

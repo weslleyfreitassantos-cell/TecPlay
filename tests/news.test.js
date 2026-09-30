@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const http = require('node:http');
 const test = require('node:test');
 const { createApp } = require('../src/server');
 const { run } = require('../src/db');
@@ -16,6 +17,15 @@ async function createFixture() {
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
   return { runtime, api, close: () => new Promise((resolve) => server.close(async () => { await runtime.close(); resolve(); })) };
+}
+
+async function createFeedFixture() {
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+    response.end(`<?xml version="1.0"?><rss><channel><title>Canal de teste</title><item><title>Primeira matéria</title><link>https://example.com/primeira</link><guid>https://example.com/primeira</guid></item><item><title>Segunda matéria</title><link>https://example.com/segunda</link><guid>https://example.com/segunda</guid></item></channel></rss>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { url: 'http://127.0.0.1:' + server.address().port + '/feed.xml', close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playlist', async () => {
@@ -87,5 +97,29 @@ test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playli
     assert.equal(result.body.playlist.items.length, 0);
   } finally {
     await fixture.close();
+  }
+});
+
+test('pré-visualização RSS gera um QR Code para cada matéria exibida', async () => {
+  const fixture = await createFixture();
+  const feed = await createFeedFixture();
+  try {
+    let result = await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
+    assert.equal(result.status, 200);
+    result = await fixture.api('/api/org/external-content/folders', { method: 'POST', body: JSON.stringify({ name: 'RSS QR' }) });
+    assert.equal(result.status, 200);
+    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'Canal QR', url: feed.url, folderId: result.body.folder.id }) });
+    assert.equal(result.status, 200);
+    result = await fixture.api('/api/org/external-content/sources/' + result.body.source.id + '/preview?rotate=1');
+    assert.equal(result.status, 200);
+    const items = result.body.content.items;
+    assert.equal(items.length, 2);
+    assert.deepEqual(items.map((item) => item.articleUrl), ['https://example.com/primeira', 'https://example.com/segunda']);
+    assert.match(items[0].qrCodeDataUrl, /^data:image\/png;base64,/);
+    assert.match(items[1].qrCodeDataUrl, /^data:image\/png;base64,/);
+    assert.notEqual(items[0].qrCodeDataUrl, items[1].qrCodeDataUrl);
+  } finally {
+    await fixture.close();
+    await feed.close();
   }
 });
