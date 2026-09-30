@@ -45,12 +45,21 @@ const NEWS_TEMPLATES = Object.freeze([
   { key: 'clean', name: 'Notícia clean · horizontal', description: 'Template horizontal · composição leve para textos informativos.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#3C9BDE' },
   { key: 'clean-vertical', name: 'Notícia clean · vertical', description: 'Template vertical · composição clean adaptada para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'clean', defaultAccent: '#3C9BDE' },
   { key: 'amber', name: 'Radar · horizontal', description: 'Template horizontal · destaque dourado para avisos e atualizações.', aspectRatio: '16:9', orientation: 'horizontal', defaultAccent: '#E5A83B' },
-  { key: 'amber-vertical', name: 'Radar · vertical', description: 'Template vertical · destaque dourado adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'amber', defaultAccent: '#E5A83B' }
+  { key: 'amber-vertical', name: 'Radar · vertical', description: 'Template vertical · destaque dourado adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'amber', defaultAccent: '#E5A83B' },
+  { key: 'auto-sport', name: 'Auto Esporte · horizontal', description: 'Template horizontal · faixa inferior escura, selo Auto Esporte e QR Code no topo.', aspectRatio: '16:9', orientation: 'horizontal', family: 'auto-sport', defaultAccent: '#FFE34F' },
+  { key: 'auto-sport-vertical', name: 'Auto Esporte · vertical', description: 'Template vertical · Auto Esporte adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'auto-sport', family: 'auto-sport', defaultAccent: '#FFE34F' },
+  { key: 'veja', name: 'Veja · horizontal', description: 'Template horizontal · faixa preta, detalhe rosa, selo Veja e QR Code.', aspectRatio: '16:9', orientation: 'horizontal', family: 'veja', defaultAccent: '#E96FBE' },
+  { key: 'veja-vertical', name: 'Veja · vertical', description: 'Template vertical · modelo Veja adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'veja', family: 'veja', defaultAccent: '#E96FBE' }
 ]);
 const NEWS_MONTHS = Object.freeze(['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']);
 
 function isVerticalNewsTemplate(templateKey) {
   return /-vertical$/i.test(String(templateKey || ''));
+}
+
+function newsTemplateFamily(templateKey) {
+  const baseKey = String(templateKey || '').replace(/-vertical$/i, '');
+  return ['auto-sport', 'veja'].includes(baseKey) ? baseKey : 'standard';
 }
 
 function newsRenderDimensions(templateKey) {
@@ -1748,7 +1757,7 @@ async function createApp(options = {}) {
     return asset;
   }
   async function renderNewsImage(fields) {
-    const dimensions = newsRenderDimensions(fields.templateKey), width = dimensions.width, height = dimensions.height, vertical = isVerticalNewsTemplate(fields.templateKey), backgroundColor = '#0B1320', composites = [];
+    const dimensions = newsRenderDimensions(fields.templateKey), width = dimensions.width, height = dimensions.height, vertical = isVerticalNewsTemplate(fields.templateKey), family = newsTemplateFamily(fields.templateKey), backgroundColor = '#0B1320', composites = [];
     if (fields.rssImageBuffer) composites.push({ input: await sharp(fields.rssImageBuffer).resize(width, height, { fit: 'cover' }).toBuffer(), left: 0, top: 0 });
     const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF'), titleColor = newsHex(fields.titleColor, textColor), sourceColor = newsHex(fields.sourceColor, textColor);
     const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
@@ -1764,7 +1773,7 @@ async function createApp(options = {}) {
     const subtitleMarkup = subtitle ? '<text x="' + (vertical ? 150 : 300) + '" y="' + (vertical ? height - 32 : 690) + '" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, vertical ? 28 : 48, 1)[0]) + '</text>' : '';
     const source = String(fields.sourceLabel || 'Fonte externa').trim();
     const qrSize = layout.qr?.width ? newsQrSize(Math.round((layout.qr.width / 100) * width * proportionalScale), 138) : newsQrSize(Math.round(Number(fields.qrSize || 138) * proportionalScale), 138);
-    const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : vertical ? { x: width - qrSize - 28, y: Math.round(height * .08), width: qrSize } : { x: 125, y: 530, width: qrSize };
+    const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : family !== 'standard' ? { x: width - qrSize - 28, y: vertical ? Math.round(height * .055) : 18, width: qrSize } : vertical ? { x: width - qrSize - 28, y: Math.round(height * .08), width: qrSize } : { x: 125, y: 530, width: qrSize };
     const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
     const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
     const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
@@ -1792,6 +1801,47 @@ async function createApp(options = {}) {
       const lines = newsLines(value, Math.max(12, Math.round(boxWidth / Math.max(8, fontSize * .55))), 4);
       return lines.map((line, index) => '<text x="' + boxX + '" y="' + (boxY + fontSize + index * Math.round(fontSize * 1.12)) + '" fill="' + (binding === 'source' ? sourceColor : titleColor) + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
     }).join('');
+    if (family !== 'standard') {
+      const specialTitleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, vertical ? 25 : 50);
+      const specialTitleX = layout.title ? Math.round((layout.title.x / 100) * width) : vertical ? 34 : 48;
+      const specialTitleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + specialTitleLayout.fontSize * .95) : vertical ? height - 170 : height - 64;
+      const specialTitleMarkup = layout.title?.hidden ? '' : specialTitleLayout.lines.map((line, index) => '<text x="' + specialTitleX + '" y="' + (specialTitleBaseline + index * Math.round(specialTitleLayout.fontSize * 1.08)) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + specialTitleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
+      const specialCategory = newsXml(source.toUpperCase() || (family === 'auto-sport' ? 'AUTOS' : 'VEJA'));
+      const categoryY = vertical ? Math.round(height * .69) + Math.round(renderedSourceFontSize * 1.2) : Math.round(height * .70) + Math.round(renderedSourceFontSize * 1.2);
+      const categoryMarkup = family === 'auto-sport' && !layout.source?.hidden ? '<text x="' + (layout.source ? Math.round((layout.source.x / 100) * width) : (vertical ? 34 : 48)) + '" y="' + (layout.source ? Math.round((layout.source.y / 100) * height + renderedSourceFontSize) : categoryY) + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + specialCategory + '</text>' : '';
+      const publishedLabel = 'Publicado em: ' + safeDate.toLocaleString('pt-BR', { hour12: false }).replace(',', '');
+      const brandX = vertical ? width - 146 : width - 142, brandY = vertical ? height - 142 : height - 112;
+      const brandMarkup = family === 'auto-sport'
+        ? '<circle cx="' + (brandX + 62) + '" cy="' + (brandY + 62) + '" r="54" fill="#6F8FBF" stroke="#C9D8F1" stroke-width="3"/><text x="' + (brandX + 62) + '" y="' + (brandY + 56) + '" text-anchor="middle" fill="#18243A" font-family="Arial" font-size="24" font-weight="900">AUTO</text><text x="' + (brandX + 62) + '" y="' + (brandY + 82) + '" text-anchor="middle" fill="#E9F0FF" font-family="Arial" font-size="18" font-weight="900">ESPORTE</text>'
+        : '<circle cx="' + (brandX + 58) + '" cy="' + (brandY + 58) + '" r="53" fill="#EE302B"/><text x="' + (brandX + 58) + '" y="' + (brandY + 70) + '" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif" font-size="34" font-weight="700">veja</text>';
+      const logoPath = fields.logoAsset && !layout.logo?.hidden ? mediaStoragePath(fields.logoAsset.storage_key) : null;
+      const specialBandY = family === 'auto-sport' ? Math.round(height * (vertical ? .68 : .70)) : Math.round(height * .64);
+      const specialOverlay = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
+        '<defs><linearGradient id="specialShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".60" stop-color="#000" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient></defs>',
+        '<rect width="' + width + '" height="' + height + '" fill="url(#specialShade)"/>',
+        '<rect x="0" y="' + specialBandY + '" width="' + width + '" height="' + (height - specialBandY) + '" fill="#050608" fill-opacity="' + (family === 'auto-sport' ? '.82' : '.94') + '"/>',
+        family === 'auto-sport' ? '<rect x="0" y="' + specialBandY + '" width="' + (vertical ? 18 : 22) + '" height="' + (height - specialBandY) + '" fill="' + accent + '"/>' : '<rect x="' + (vertical ? 24 : 8) + '" y="' + (height - (vertical ? 22 : 12)) + '" width="' + (width - (vertical ? 48 : 16)) + '" height="' + (vertical ? 10 : 8) + '" fill="' + accent + '"/>',
+        qrMarkup,
+        categoryMarkup,
+        specialTitleMarkup,
+        family === 'veja' && !layout.source?.hidden ? '<text x="' + (vertical ? 34 : 48) + '" y="' + (height - (vertical ? 48 : 26)) + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(12, Math.round(renderedSourceFontSize * .78)) + '">' + newsXml(publishedLabel) + '</text>' : '',
+        !logoPath && !layout.logo?.hidden ? brandMarkup : '',
+        '</svg>'
+      ].join('');
+      composites.push({ input: Buffer.from(specialOverlay), left: 0, top: 0 });
+      if (qrVisible) composites.push({ input: await sharp(fields.rssQrCodeBuffer).resize(qrImageSize, qrImageSize, { fit: 'contain', background: '#FFFFFF' }).png().toBuffer(), left: Math.round(qrPosition.x + 6 * qrScale), top: Math.round(qrPosition.y + 35 * qrScale) });
+      if (logoPath && fs.existsSync(logoPath)) {
+        const logoSize = layout.logo?.width ? Math.max(32, Math.min(640, Math.round((layout.logo.width / 100) * width))) : Math.max(newsLogoSize(fields.logoSize), vertical ? 84 : 76);
+        const logoPadding = Math.max(3, Math.round(logoSize * 0.06));
+        const logoInnerSize = logoSize - (logoPadding * 2);
+        const logoBuffer = await sharp(logoPath).rotate().ensureAlpha().resize({ width: logoInnerSize, height: logoInnerSize, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).extend({ top: logoPadding, bottom: logoPadding, left: logoPadding, right: logoPadding, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+        const logoLeft = layout.logo ? Math.round((layout.logo.x / 100) * width) : width - logoSize - (vertical ? 18 : 22);
+        const logoTop = layout.logo ? Math.round((layout.logo.y / 100) * height) : height - logoSize - (vertical ? 22 : 18);
+        composites.push({ input: logoBuffer, left: logoLeft, top: logoTop });
+      }
+      return sharp({ create: { width, height, channels: 4, background: backgroundColor } }).composite(composites).png().toBuffer();
+    }
     const overlay = [
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
       '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".58" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".96"/></linearGradient></defs>',
