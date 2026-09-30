@@ -1337,7 +1337,7 @@ function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = 
   thumbnailUrl = tabUrl(thumbnailUrl);
   const image = mediaType === 'IMAGE';
   const preview = image
-    ? `<img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(name)}" loading="${options.eager ? 'eager' : 'lazy'}"${options.eager ? ' fetchpriority="high"' : ''} decoding="async" data-media-thumbnail-image>`
+    ? `<img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(name)}" loading="${options.eager ? 'eager' : 'lazy'}"${options.eager ? ' fetchpriority="high"' : ''} decoding="async" data-media-thumbnail-image data-media-full-url="${escapeHtml(url)}">`
     : `<video class="media-thumb-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video><span class="media-thumb-play">${icon('play')}</span>`;
   return `<button class="media-preview-trigger${options.drive ? ' drive-preview-trigger' : ''}" type="button" title="${image ? 'Ampliar imagem' : 'Pré-visualizar vídeo'}" data-action="playlist-preview-asset" data-media-url="${escapeHtml(url)}" data-media-thumbnail="${image ? escapeHtml(thumbnailUrl) : ''}" data-media-type="${escapeHtml(mediaType)}" data-media-name="${escapeHtml(name)}"${options.drive ? ' data-drive-preview-target' : ''}><span class="media-thumb${image ? '' : ' media-thumb-video-wrap'}">${preview}</span></button>`;
 }
@@ -1346,6 +1346,11 @@ function bindImageThumbnails(scope = document) {
     if (image.dataset.thumbnailBound) return;
     image.dataset.thumbnailBound = '1';
     image.addEventListener('error', () => {
+      if (!image.dataset.thumbnailFullRetried && image.dataset.mediaFullUrl) {
+        image.dataset.thumbnailFullRetried = '1';
+        image.src = tabUrl(image.dataset.mediaFullUrl);
+        return;
+      }
       if (!image.dataset.thumbnailRetried) {
         image.dataset.thumbnailRetried = '1';
         window.setTimeout(() => {
@@ -3275,7 +3280,7 @@ function newsLayoutFromValue(value) {
   }
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return {};
   const layout = {};
-  ['title', 'source', 'qr', 'logo', 'globe', 'date'].forEach((key) => {
+  ['title', 'source', 'qr', 'logo', 'globe', 'phone', 'sport', 'date'].forEach((key) => {
     const position = candidate[key];
     if (!position || typeof position !== 'object') return;
     const x = Number(position.x), y = Number(position.y), width = Number(position.width), scale = Number(position.scale);
@@ -3283,9 +3288,24 @@ function newsLayoutFromValue(value) {
     layout[key] = { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
     // Título e fonte permanecem fluidos. Elementos gráficos e a data têm
     // largura própria para permitir o redimensionamento pelas alças.
-    if (['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(width) && width > 0) layout[key].width = Math.max(1, Math.min(100, width));
+    if (['qr', 'logo', 'globe', 'phone', 'sport', 'date'].includes(key) && Number.isFinite(width) && width > 0) layout[key].width = Math.max(1, Math.min(100, width));
     if (['title', 'source'].includes(key) && Number.isFinite(scale) && scale > 0) layout[key].scale = Math.max(.35, Math.min(2.5, scale));
     if (position.hidden === true) layout[key].hidden = true;
+  });
+  Object.keys(candidate).filter((key) => /^textBox[1-9][0-9]*$/.test(key)).slice(0, 12).forEach((key) => {
+    const box = candidate[key];
+    if (!box || typeof box !== 'object') return;
+    const x = Number(box.x), y = Number(box.y), width = Number(box.width), scale = Number(box.scale);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    layout[key] = {
+      x: Math.max(0, Math.min(100, x)),
+      y: Math.max(0, Math.min(100, y)),
+      width: Number.isFinite(width) && width > 0 ? Math.max(4, Math.min(90, width)) : 28,
+      scale: Number.isFinite(scale) && scale > 0 ? Math.max(.35, Math.min(2.5, scale)) : 1,
+      text: String(box.text || '').slice(0, 240),
+      binding: ['free', 'source', 'title', 'subtitle'].includes(box.binding) ? box.binding : 'free',
+      ...(box.hidden === true ? { hidden: true } : {})
+    };
   });
   return layout;
 }
@@ -3293,10 +3313,10 @@ function newsMovableStyle(key, layout) {
   const position = layout?.[key];
   if (!position) return '';
   const x = Number(position.x).toFixed(3);
-  const width = ['qr', 'logo', 'globe', 'date'].includes(key) && Number.isFinite(Number(position.width)) ? `width:${Number(position.width).toFixed(3)}%;` : '';
+  const width = (['qr', 'logo', 'globe', 'phone', 'sport', 'date'].includes(key) || /^textBox[1-9][0-9]*$/.test(key)) && Number.isFinite(Number(position.width)) ? `width:${Number(position.width).toFixed(3)}%;` : '';
   const height = key === 'logo' && Number.isFinite(Number(position.width)) ? `height:${Number(position.width).toFixed(3)}%;` : '';
   const dateScale = key === 'date' && Number.isFinite(Number(position.width)) ? `--news-date-scale:${(Number(position.width) / 6.4).toFixed(3)};` : '';
-  const textScale = ['title', 'source'].includes(key) && Number.isFinite(Number(position.scale)) ? `--news-element-scale:${Math.max(.35, Math.min(2.5, Number(position.scale))).toFixed(3)};` : '';
+  const textScale = (['title', 'source'].includes(key) || /^textBox[1-9][0-9]*$/.test(key)) && Number.isFinite(Number(position.scale)) ? `--news-element-scale:${Math.max(.35, Math.min(2.5, Number(position.scale))).toFixed(3)};` : '';
   return `left:${x}%;top:${Number(position.y).toFixed(3)}%;right:auto;bottom:auto;--news-position-x:${x}%;${textScale}${width}${height}${dateScale}`;
 }
 function newsPreviewMarkup(config, assets, compact = false) {
@@ -3334,10 +3354,22 @@ function newsPreviewMarkup(config, assets, compact = false) {
   const qrCodeUrl = config.rssQrCodeDataUrl || config.rss_qr_code_data_url || '';
   const qrMarkup = qrCodeUrl && !layout.qr?.hidden ? '<div class="news-preview-qr news-preview-movable" data-news-movable="qr" style="' + escapeHtml(newsMovableStyle('qr', previewLayout)) + '"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';
   const globeMarkup = layout.globe?.hidden ? '' : '<div class="news-preview-globe news-preview-movable" data-news-movable="globe" style="' + escapeHtml(newsMovableStyle('globe', layout)) + '" aria-hidden="true"><span></span><i></i><b></b></div>';
+  const extraElementMarkup = ['phone', 'sport'].map((key) => {
+    if (!layout[key] || layout[key].hidden) return '';
+    const glyph = key === 'phone' ? '☎' : '⚽';
+    const label = key === 'phone' ? 'Telefone' : 'Esporte';
+    return '<div class="news-preview-element news-preview-' + key + ' news-preview-movable" data-news-movable="' + key + '" style="' + escapeHtml(newsMovableStyle(key, layout)) + '" aria-label="' + label + '">' + glyph + '</div>';
+  }).join('');
+  const textBoxMarkup = Object.keys(layout).filter((key) => /^textBox[1-9][0-9]*$/.test(key) && !layout[key]?.hidden).map((key) => {
+    const box = layout[key];
+    const binding = box.binding || 'free';
+    const value = binding === 'source' ? 'Fonte: ' + source : binding === 'title' ? String(config.title || config.rssTitle || config.rss_title || 'Título da notícia') : binding === 'subtitle' ? (subtitleValue || String(config.title || config.rssTitle || config.rss_title || 'Título da notícia')) : (box.text || 'Caixa de texto');
+    return '<div class="news-preview-text-box news-preview-movable" data-news-movable="' + escapeHtml(key) + '" style="' + escapeHtml(newsMovableStyle(key, layout)) + '" data-news-text-binding="' + escapeHtml(binding) + '">' + escapeHtml(value) + '</div>';
+  }).join('');
   const className = compact ? 'news-composer-preview compact' : 'news-composer-preview';
   const effectiveQrSize = Number.isFinite(Number(layout?.qr?.width)) ? Math.round(Number(layout.qr.width) / 100 * 1280) : qrSize;
   const qrLabelSize = (effectiveQrSize / 1280 * 100 * .087).toFixed(4);
-  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + ';--news-title-color:' + escapeHtml(titleColor) + ';--news-source-color:' + escapeHtml(sourceColor) + ';--news-font:' + escapeHtml(fontFamily) + ';--news-title-size:' + (fontSize / 1280 * 100 * titleScale).toFixed(4) + 'cqw;--news-title-scale:' + titleScale.toFixed(3) + ';--news-source-size:' + (sourceFontSize / 1280 * 100).toFixed(4) + 'cqw;--news-logo-size:' + (logoSize / 1280 * 100).toFixed(2) + '%;--news-qr-size:' + (qrSize / 1280 * 100).toFixed(3) + '%;--news-qr-label-size:' + qrLabelSize + 'cqw"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-alignment-guides" aria-hidden="true"><span class="news-alignment-guide news-alignment-guide-vertical" data-news-guide-vertical></span><span class="news-alignment-guide news-alignment-guide-horizontal" data-news-guide-horizontal></span></div><div class="news-preview-accent"></div><div class="news-preview-rail"></div>' + globeMarkup + dateMarkup + (logoMarkup && !layout.logo?.hidden ? '<div class="news-preview-logo news-preview-movable" data-news-movable="logo" style="' + escapeHtml(newsMovableStyle('logo', layout)) + '">' + logoMarkup + '</div>' : '') + '<div class="news-preview-copy"><span class="news-preview-source news-preview-movable" data-news-movable="source" style="' + escapeHtml(newsMovableStyle('source', layout)) + '">Fonte: ' + source + '</span><strong class="news-preview-title news-preview-movable" data-news-movable="title" style="' + escapeHtml(newsMovableStyle('title', layout)) + '">' + title + '</strong>' + subtitle + '</div>' + qrMarkup + '<div class="news-selection-overlay" data-news-selection-overlay hidden><button type="button" class="news-selection-delete" data-news-delete title="Excluir elemento" aria-label="Excluir elemento">' + icon('trash') + '</button><span class="news-selection-resize" data-news-resize title="Redimensionar"></span></div></div>';
+  return '<div class="' + className + '" style="--news-accent:' + escapeHtml(accent) + ';--news-text:' + escapeHtml(textColor) + ';--news-title-color:' + escapeHtml(titleColor) + ';--news-source-color:' + escapeHtml(sourceColor) + ';--news-font:' + escapeHtml(fontFamily) + ';--news-title-size:' + (fontSize / 1280 * 100 * titleScale).toFixed(4) + 'cqw;--news-title-scale:' + titleScale.toFixed(3) + ';--news-source-size:' + (sourceFontSize / 1280 * 100).toFixed(4) + 'cqw;--news-logo-size:' + (logoSize / 1280 * 100).toFixed(2) + '%;--news-qr-size:' + (qrSize / 1280 * 100).toFixed(3) + '%;--news-qr-label-size:' + qrLabelSize + 'cqw"><div class="news-preview-background">' + backgroundMarkup + '</div><div class="news-preview-shade"></div><div class="news-alignment-guides" aria-hidden="true"><span class="news-alignment-guide news-alignment-guide-vertical" data-news-guide-vertical></span><span class="news-alignment-guide news-alignment-guide-horizontal" data-news-guide-horizontal></span></div><div class="news-preview-accent"></div><div class="news-preview-rail"></div>' + globeMarkup + extraElementMarkup + dateMarkup + (logoMarkup && !layout.logo?.hidden ? '<div class="news-preview-logo news-preview-movable" data-news-movable="logo" style="' + escapeHtml(newsMovableStyle('logo', layout)) + '">' + logoMarkup + '</div>' : '') + '<div class="news-preview-copy"><span class="news-preview-source news-preview-movable" data-news-movable="source" style="' + escapeHtml(newsMovableStyle('source', layout)) + '">Fonte: ' + source + '</span><strong class="news-preview-title news-preview-movable" data-news-movable="title" style="' + escapeHtml(newsMovableStyle('title', layout)) + '">' + title + '</strong>' + subtitle + '</div>' + textBoxMarkup + qrMarkup + '<div class="news-selection-overlay" data-news-selection-overlay hidden><button type="button" class="news-selection-delete" data-news-delete title="Excluir elemento" aria-label="Excluir elemento">' + icon('trash') + '</button><span class="news-selection-resize news-selection-resize-nw" data-news-resize data-news-resize-corner="nw" title="Redimensionar pelo canto superior esquerdo"></span><span class="news-selection-resize news-selection-resize-ne" data-news-resize data-news-resize-corner="ne" title="Redimensionar pelo canto superior direito"></span><span class="news-selection-resize news-selection-resize-sw" data-news-resize data-news-resize-corner="sw" title="Redimensionar pelo canto inferior esquerdo"></span><span class="news-selection-resize news-selection-resize-se" data-news-resize data-news-resize-corner="se" title="Redimensionar pelo canto inferior direito"></span></div></div>';
 }
 function fitNewsPreviewTitle(canvas) {
   if (!canvas || canvas.dataset.newsTitleFitBound === 'true') return;
@@ -3572,9 +3604,11 @@ function newsFormMarkup(data, item, templateKey, options = {}) {
   const logoSizeField = '<div class="field"><label>Tamanho da logo</label><select name="logoSize">' + [32, 40, 48, 56, 64, 72, 80, 96, 112].map((size) => '<option value="' + size + '" ' + (logoSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Ajusta sem cortar.</small></div>';
   const qrSizeField = '<div class="field"><label>Tamanho do QR Code</label><select name="qrSize">' + [64, 80, 96, 112, 128, 138, 152, 176, 200, 224, 240].map((size) => '<option value="' + size + '" ' + (qrSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Tamanho do QR Code.</small></div>';
   const sourceFontSizeField = '<div class="field"><label>Tamanho da fonte</label><select name="sourceFontSize">' + [8, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30].map((size) => '<option value="' + size + '" ' + (sourceFontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Fonte da notícia.</small></div>';
-  const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Tamanho do título</label><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Controla o tamanho do título.</small></div>' + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields + '<label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label>';
+  const settingsFields = '<div class="news-form-row"><div class="field"><label>Fonte</label><select name="fontFamily"><option ' + (current.font_family === 'Arial' || !current.font_family ? 'selected' : '') + '>Arial</option><option ' + (current.font_family === 'Roboto' ? 'selected' : '') + '>Roboto</option><option ' + (current.font_family === 'Georgia' ? 'selected' : '') + '>Georgia</option><option ' + (current.font_family === 'Trebuchet MS' ? 'selected' : '') + '>Trebuchet MS</option><option ' + (current.font_family === 'Verdana' ? 'selected' : '') + '>Verdana</option></select></div><div class="field"><label>Tamanho do título</label><select name="fontSize">' + [24, 28, 32, 36, 38, 42, 46, 50, 56].map((size) => '<option value="' + size + '" ' + (fontSize === size ? 'selected' : '') + '>' + size + ' px</option>').join('') + '</select><small class="muted-copy">Controla o tamanho do título.</small></div>' + qrSizeField + sourceFontSizeField + '<div class="field news-duration-field"><label>Duração (s)</label><input name="durationSeconds" type="number" min="1" max="86400" value="' + escapeHtml(current.duration_seconds || 10) + '"></div>' + logoSizeField + '</div>' + colorFields;
+  const favoriteField = '<label class="news-favorite-field"><input name="favorite" type="checkbox" ' + (current.favorite ? 'checked' : '') + '> <span>Salvar como template favorito</span></label>';
+  const elementTools = '<div class="news-element-tools"><button type="button" class="btn btn-secondary" data-news-elements-toggle>' + icon('plus') + '<span>Elementos</span></button><div class="news-elements-panel hidden" data-news-elements-panel><strong>Adicionar elemento</strong><div class="news-element-actions"><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="globe">Globo</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="phone">Telefone</button><button type="button" class="btn btn-ghost" draggable="true" data-news-add-element="sport">Esporte</button></div><label class="news-element-text-label"><span>Caixa de texto</span><select data-news-text-binding><option value="free">Texto livre</option><option value="source">Fonte</option><option value="title">Título</option><option value="subtitle">Subtítulo</option></select></label><input type="text" data-news-text-value maxlength="240" placeholder="Digite o texto da caixa"><button type="button" class="btn btn-primary" data-news-add-text-box>Adicionar caixa</button></div></div>';
   const layoutValue = escapeHtml(JSON.stringify(current.layout || {}));
-  return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><input type="hidden" name="layout" data-news-layout value="' + layoutValue + '"><div class="news-builder-fields">' + templateField + newsNameField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo é opcional e, se não for escolhida, a notícia será criada sem logo.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre em Informações externas.</small></div>' + logoPicker + '</div><div class="news-builder-right"><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem principal vem do RSS.</small><small class="muted-copy news-preview-move-hint" data-news-layout-status>Arraste, redimensione ou selecione um elemento para excluir.</small><button type="button" class="btn btn-ghost news-layout-restore hidden" data-news-restore-elements>Restaurar elementos excluídos</button></div><div class="news-builder-settings">' + settingsFields + '</div></div></div>';
+  return '<div class="news-builder" data-news-form data-news-date="' + escapeHtml(current.news_date || '') + '" data-news-rss-title="' + escapeHtml(rssTitle) + '" data-news-rss-image-url="' + escapeHtml(rssImageUrl) + '" data-news-rss-qr-code-url=""><input type="hidden" name="layout" data-news-layout value="' + layoutValue + '"><div class="news-builder-fields">' + templateField + newsNameField + '<div class="news-auto-content-note"><strong>Conteúdo automático do RSS</strong><span>O título, a data e a imagem principal virão da primeira publicação do canal selecionado. O QR Code abrirá o link dessa notícia. A logo é opcional e, se não for escolhida, a notícia será criada sem logo.</span><small class="muted-copy" data-news-rss-status>Selecione uma fonte RSS para carregar a notícia.</small></div><div class="field"><label>Canal de conteúdo</label><select name="sourceId">' + sourceOptions + '</select><small class="muted-copy">Cadastre em Informações externas.</small></div>' + logoPicker + elementTools + favoriteField + '</div><div class="news-builder-right"><div class="news-builder-preview"><div class="news-preview-label">Pré-visualização</div><div class="news-live-preview"></div><small class="muted-copy">A imagem principal vem do RSS.</small><small class="muted-copy news-preview-move-hint" data-news-layout-status>Arraste, redimensione ou selecione um elemento para excluir.</small><button type="button" class="btn btn-ghost news-layout-restore hidden" data-news-restore-elements>Restaurar elementos excluídos</button></div><div class="news-builder-settings">' + settingsFields + '</div></div></div>';
 }
 function syncNewsPreview(form) {
   if (!form) return;
@@ -3708,7 +3742,7 @@ function applyNewsMovablePosition(element, position) {
   element.style.top = `${Number(position.y).toFixed(3)}%`;
   element.style.right = 'auto';
   element.style.bottom = 'auto';
-  if (['title', 'source'].includes(key)) {
+  if (['title', 'source'].includes(key) || /^textBox[1-9][0-9]*$/.test(key)) {
     const scale = Number(position.scale);
     if (Number.isFinite(scale) && scale > 0) element.style.setProperty('--news-element-scale', Math.max(.35, Math.min(2.5, scale)).toFixed(3));
     else element.style.removeProperty('--news-element-scale');
@@ -3789,15 +3823,20 @@ document.getElementById('modalRoot').addEventListener('pointerdown', (event) => 
   if (!canvasRect.width || !canvasRect.height) return;
   const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
   const key = element.dataset.newsMovable;
-  const textResizable = ['title', 'source'].includes(key);
+  const textResizable = ['title', 'source'].includes(key) || /^textBox[1-9][0-9]*$/.test(key);
+  const textBox = /^textBox[1-9][0-9]*$/.test(key);
   const resizable = !textResizable;
   const position = layout[key] || {
     x: ((elementRect.left - canvasRect.left) / canvasRect.width) * 100,
     y: ((elementRect.top - canvasRect.top) / canvasRect.height) * 100
   };
   if (resizable) position.width = (Number.isFinite(Number(position.width)) && Number(position.width) > 0) ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
-  else {
+  else if (!textBox) {
     delete position.width;
+    position.scale = (Number.isFinite(Number(position.scale)) && Number(position.scale) > 0) ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
+  }
+  if (textBox) {
+    position.width = (Number.isFinite(Number(position.width)) && Number(position.width) > 0) ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
     position.scale = (Number.isFinite(Number(position.scale)) && Number(position.scale) > 0) ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
   }
   const size = { width: elementRect.width / canvasRect.width * 100, height: elementRect.height / canvasRect.height * 100 };
@@ -3844,20 +3883,22 @@ document.getElementById('modalRoot').addEventListener('pointerdown', (event) => 
   const key = overlay.dataset.newsSelectionKey;
   const element = canvas.querySelector(`[data-news-movable="${key}"]`);
   if (!element) return;
+  const corner = handle.dataset.newsResizeCorner || 'se';
   const canvasRect = canvas.getBoundingClientRect(), elementRect = element.getBoundingClientRect();
   if (!canvasRect.width || !canvasRect.height) return;
   const layout = newsLayoutFromValue(form.querySelector('[data-news-layout]')?.value || '{}');
   const position = layout[key] || newsElementPosition(element, canvas);
-  const isText = ['title', 'source'].includes(key);
-  if (isText) {
+  const isText = ['title', 'source'].includes(key) || /^textBox[1-9][0-9]*$/.test(key);
+  if (isText && !/^textBox[1-9][0-9]*$/.test(key)) {
     delete position.width;
     position.scale = Number(position.scale) > 0 ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
   } else {
     position.width = Number(position.width) > 0 ? Number(position.width) : (elementRect.width / canvasRect.width) * 100;
+    if (isText) position.scale = Number(position.scale) > 0 ? Math.max(.35, Math.min(2.5, Number(position.scale))) : 1;
   }
   layout[key] = position;
   updateNewsLayoutInput(form, layout);
-  activeNewsResize = { handle, element, form, canvas, key, layout, isText, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startWidth: position.width, startScale: position.scale, startTextWidth: (elementRect.width / canvasRect.width) * 100, startPosition: { ...position } };
+  activeNewsResize = { handle, element, form, canvas, key, layout, isText, corner, cornerX: corner.includes('w') ? -1 : 1, cornerY: corner.includes('n') ? -1 : 1, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startWidth: position.width || (elementRect.width / canvasRect.width) * 100, startScale: position.scale, startTextWidth: (elementRect.width / canvasRect.width) * 100, startHeight: (elementRect.height / canvasRect.height) * 100, startPosition: { ...position } };
   handle.setPointerCapture?.(event.pointerId);
   event.preventDefault();
   event.stopPropagation();
@@ -3867,17 +3908,26 @@ document.getElementById('modalRoot').addEventListener('pointermove', (event) => 
   const canvasRect = activeNewsResize.canvas.getBoundingClientRect();
   const deltaX = ((event.clientX - activeNewsResize.startX) / canvasRect.width) * 100;
   const deltaY = ((event.clientY - activeNewsResize.startY) / canvasRect.height) * 100;
-  const diagonalDelta = Math.max(deltaX, deltaY * canvasRect.height / canvasRect.width);
+  const diagonalDelta = (activeNewsResize.cornerX * deltaX + activeNewsResize.cornerY * deltaY * canvasRect.height / canvasRect.width) / 2;
   const position = activeNewsResize.layout[activeNewsResize.key];
+  const startWidth = activeNewsResize.startWidth || activeNewsResize.startTextWidth;
+  const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
+  const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, phone: 25, sport: 25, date: 25 }[activeNewsResize.key] || 70;
   if (activeNewsResize.isText) {
     const scaleDelta = diagonalDelta / Math.max(activeNewsResize.startTextWidth, 8);
     position.scale = Math.max(.35, Math.min(2.5, activeNewsResize.startScale * (1 + scaleDelta)));
   } else {
-    const minimum = activeNewsResize.key === 'date' ? 3 : activeNewsResize.key === 'globe' ? 2 : 4;
-    const productionMaximum = { qr: (240 / 1280) * 100, logo: (640 / 1280) * 100, globe: 25, date: 25 }[activeNewsResize.key] || 50;
-    const maximum = Math.max(minimum, Math.min(100 - Number(position.x || 0), productionMaximum));
-    position.width = Math.max(minimum, Math.min(maximum, activeNewsResize.startWidth + diagonalDelta));
+    const anchorMaximum = activeNewsResize.cornerX < 0 ? Number(activeNewsResize.startPosition.x || 0) + startWidth : 100 - Number(activeNewsResize.startPosition.x || 0);
+    const maximum = Math.max(minimum, Math.min(anchorMaximum, productionMaximum));
+    position.width = Math.max(minimum, Math.min(maximum, startWidth + diagonalDelta));
   }
+  const widthRatio = activeNewsResize.isText ? position.scale / activeNewsResize.startScale : position.width / startWidth;
+  const nextWidth = (activeNewsResize.isText ? activeNewsResize.startTextWidth : startWidth) * widthRatio;
+  const nextHeight = activeNewsResize.startHeight * widthRatio;
+  const rightAnchor = Number(activeNewsResize.startPosition.x || 0) + (activeNewsResize.isText ? activeNewsResize.startTextWidth : startWidth);
+  const bottomAnchor = Number(activeNewsResize.startPosition.y || 0) + activeNewsResize.startHeight;
+  position.x = Math.max(0, Math.min(100 - nextWidth, activeNewsResize.cornerX < 0 ? rightAnchor - nextWidth : Number(activeNewsResize.startPosition.x || 0)));
+  position.y = Math.max(0, Math.min(100 - nextHeight, activeNewsResize.cornerY < 0 ? bottomAnchor - nextHeight : Number(activeNewsResize.startPosition.y || 0)));
   applyNewsMovablePosition(activeNewsResize.element, position);
   updateNewsSelectionOverlay(activeNewsResize.canvas, activeNewsResize.element);
   updateNewsLayoutInput(activeNewsResize.form, activeNewsResize.layout);
@@ -3926,6 +3976,53 @@ document.getElementById('modalRoot').addEventListener('pointerdown', (event) => 
   const canvas = event.target.closest('.news-composer-preview');
   if (!canvas || event.target.closest('[data-news-movable]') || event.target.closest('[data-news-selection-overlay]')) return;
   clearNewsSelection(canvas);
+});
+function addNewsBuilderElement(form, key, dropPoint = null) {
+  if (!form || !key) return;
+  const input = form.querySelector('[data-news-layout]');
+  const layout = newsLayoutFromValue(input?.value || '{}');
+  const defaults = { globe: { x: 2, y: 4, width: 4.16 }, phone: { x: 12, y: 24, width: 7 }, sport: { x: 12, y: 36, width: 7 } };
+  if (key === 'textBox') {
+    const indexes = Object.keys(layout).filter((name) => /^textBox[1-9][0-9]*$/.test(name)).map((name) => Number(name.slice(7))).filter(Number.isFinite);
+    const nextKey = 'textBox' + (Math.max(0, ...indexes) + 1);
+    const binding = form.querySelector('[data-news-text-binding]')?.value || 'free';
+    const text = form.querySelector('[data-news-text-value]')?.value || '';
+    const position = dropPoint || { x: 27 + (indexes.length % 3) * 4, y: 52 + (indexes.length % 3) * 7 };
+    layout[nextKey] = { x: Math.max(0, Math.min(70, Number(position.x) || 27)), y: Math.max(0, Math.min(90, Number(position.y) || 52)), width: 38, scale: 1, text: text.slice(0, 240), binding };
+    const textInput = form.querySelector('[data-news-text-value]');
+    if (textInput) textInput.value = '';
+  } else {
+    const position = layout[key] || { ...(defaults[key] || { x: 12, y: 20, width: 7 }) };
+    delete position.hidden;
+    if (dropPoint) { position.x = Math.max(0, Math.min(100 - (position.width || 7), Number(dropPoint.x) || position.x)); position.y = Math.max(0, Math.min(100 - (position.width || 7), Number(dropPoint.y) || position.y)); }
+    layout[key] = position;
+  }
+  updateNewsLayoutInput(form, layout);
+  syncNewsPreview(form);
+}
+document.getElementById('modalRoot').addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-news-elements-toggle]');
+  if (toggle) { toggle.closest('[data-news-element-tools]')?.querySelector('[data-news-elements-panel]')?.classList.toggle('hidden'); return; }
+  const addButton = event.target.closest('[data-news-add-element]');
+  if (addButton) { addNewsBuilderElement(addButton.closest('[data-news-form]'), addButton.dataset.newsAddElement); return; }
+  const addText = event.target.closest('[data-news-add-text-box]');
+  if (addText) { addNewsBuilderElement(addText.closest('[data-news-form]'), 'textBox'); return; }
+});
+document.getElementById('modalRoot').addEventListener('dragstart', (event) => {
+  const button = event.target.closest('[data-news-add-element]');
+  if (!button) return;
+  event.dataTransfer.setData('application/x-techplay-news-element', button.dataset.newsAddElement || 'globe');
+  event.dataTransfer.effectAllowed = 'copy';
+});
+document.getElementById('modalRoot').addEventListener('dragover', (event) => { if (event.target.closest('.news-composer-preview')) event.preventDefault(); });
+document.getElementById('modalRoot').addEventListener('drop', (event) => {
+  const canvas = event.target.closest('.news-composer-preview');
+  if (!canvas) return;
+  const key = event.dataTransfer.getData('application/x-techplay-news-element');
+  if (!key) return;
+  const form = canvas.closest('[data-news-form]'), rect = canvas.getBoundingClientRect();
+  addNewsBuilderElement(form, key, { x: ((event.clientX - rect.left) / rect.width) * 100, y: ((event.clientY - rect.top) / rect.height) * 100 });
+  event.preventDefault();
 });
 async function openExternalSourceEditor(sourceId = null) {
   const data = await request('/api/org/external-content'), source = sourceId ? (data.sources || []).find((entry) => entry.id === sourceId) : null;

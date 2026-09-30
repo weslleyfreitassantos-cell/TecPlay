@@ -1666,7 +1666,7 @@ async function createApp(options = {}) {
         const asset = await downloadNewsImageAsset(imageUrl);
         if (!asset) return null;
         try {
-          const buffer = await sharp(asset.buffer).resize({ width: highQuality ? 1280 : 640, height: highQuality ? 720 : 360, fit: 'cover', withoutEnlargement: true }).webp({ quality: highQuality ? 90 : 78 }).toBuffer();
+          const buffer = await sharp(asset.buffer).resize({ width: highQuality ? 1920 : 640, height: highQuality ? 1080 : 360, fit: 'cover', withoutEnlargement: true }).webp({ quality: highQuality ? 92 : 78 }).toBuffer();
           const image = { buffer, contentType: 'image/webp' };
           externalPreviewImageCache.set(cacheKey, { image, expiresAt: Date.now() + 300_000 });
           while (externalPreviewImageCache.size > 128) externalPreviewImageCache.delete(externalPreviewImageCache.keys().next().value);
@@ -1700,7 +1700,7 @@ async function createApp(options = {}) {
     }
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
     const layout = {};
-    for (const key of ['title', 'source', 'qr', 'logo', 'globe', 'date']) {
+    for (const key of ['title', 'source', 'qr', 'logo', 'globe', 'phone', 'sport', 'date']) {
       const position = candidate[key];
       if (!position || typeof position !== 'object') continue;
       const x = Number(position.x), y = Number(position.y), width = Number(position.width), scale = Number(position.scale);
@@ -1711,6 +1711,21 @@ async function createApp(options = {}) {
       if (position.hidden === true) normalized.hidden = true;
       layout[key] = normalized;
     }
+    Object.keys(candidate).filter((key) => /^textBox[1-9][0-9]*$/.test(key)).slice(0, 12).forEach((key) => {
+      const box = candidate[key];
+      if (!box || typeof box !== 'object') return;
+      const x = Number(box.x), y = Number(box.y), width = Number(box.width), scale = Number(box.scale);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      layout[key] = {
+        x: Math.max(0, Math.min(100, x)),
+        y: Math.max(0, Math.min(100, y)),
+        width: Number.isFinite(width) && width > 0 ? Math.max(4, Math.min(90, width)) : 28,
+        scale: Number.isFinite(scale) && scale > 0 ? Math.max(.35, Math.min(2.5, scale)) : 1,
+        text: clean(box.text, 240),
+        binding: ['free', 'source', 'title', 'subtitle'].includes(box.binding) ? box.binding : 'free',
+        ...(box.hidden === true ? { hidden: true } : {})
+      };
+    });
     return Object.keys(layout).length ? layout : null;
   }
   async function newsAssetForOrganization(orgId, assetId) {
@@ -1749,6 +1764,20 @@ async function createApp(options = {}) {
     const globeMarkup = layout.globe?.hidden ? '' : '<g transform="translate(' + globePosition.x + ' ' + globePosition.y + ') scale(' + (globePosition.width / 44).toFixed(4) + ')"><circle cx="22" cy="22" r="20" fill="none" stroke="#F6FFF7" stroke-width="4"/><path d="M0 22h44M22 0c-7 6-10 14-10 22s3 16 10 22M22 0c7 6 10 14 10 22s-3 16-10 22M5 10c10 4 24 4 34 0M5 34c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/></g>';
     const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : { x: 0, y: 625, width: 82 };
     const dateMarkup = layout.date?.hidden ? '' : '<g transform="translate(' + datePosition.x + ' ' + datePosition.y + ') scale(' + (datePosition.width / 82).toFixed(4) + ')"><text x="41" y="16" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text><text x="41" y="58" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text></g>';
+    const additionalElementMarkup = ['phone', 'sport'].map((key) => {
+      if (!layout[key] || layout[key].hidden) return '';
+      const position = layout[key] || { x: 12, y: key === 'phone' ? 24 : 36, width: 7 };
+      const x = Math.round((position.x / 100) * width), y = Math.round((position.y / 100) * height), size = Math.max(28, Math.round(((position.width || 7) / 100) * width));
+      const glyph = key === 'phone' ? '☎' : '⚽';
+      return '<g transform="translate(' + x + ' ' + y + ')"><rect width="' + size + '" height="' + size + '" rx="' + Math.max(5, Math.round(size * .14)) + '" fill="' + accent + '" fill-opacity=".82" stroke="#FFFFFF" stroke-opacity=".72" stroke-width="2"/><text x="' + Math.round(size / 2) + '" y="' + Math.round(size * .68) + '" text-anchor="middle" fill="#FFFFFF" font-family="Arial" font-size="' + Math.round(size * .58) + '">' + glyph + '</text></g>';
+    }).join('');
+    const textBoxMarkup = Object.keys(layout).filter((key) => /^textBox[1-9][0-9]*$/.test(key) && !layout[key]?.hidden).map((key) => {
+      const box = layout[key], binding = box.binding || 'free';
+      const value = binding === 'source' ? 'Fonte: ' + source : binding === 'title' ? fields.title : binding === 'subtitle' ? (subtitle || fields.title) : (box.text || 'Caixa de texto');
+      const boxX = Math.round((box.x / 100) * width), boxY = Math.round((box.y / 100) * height), boxWidth = Math.max(120, Math.round(((box.width || 38) / 100) * width)), fontSize = Math.max(12, Math.min(72, Math.round(28 * (box.scale || 1))));
+      const lines = newsLines(value, Math.max(12, Math.round(boxWidth / Math.max(8, fontSize * .55))), 4);
+      return lines.map((line, index) => '<text x="' + boxX + '" y="' + (boxY + fontSize + index * Math.round(fontSize * 1.12)) + '" fill="' + (binding === 'source' ? sourceColor : titleColor) + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
+    }).join('');
     const overlay = [
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">',
       '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".04"/><stop offset=".58" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".96"/></linearGradient></defs>',
@@ -1756,9 +1785,10 @@ async function createApp(options = {}) {
       '<rect x="0" y="0" width="82" height="' + height + '" fill="' + accent + '"/>',
       '<rect x="82" y="0" width="5" height="' + height + '" fill="' + accent + '" opacity=".55"/>',
       globeMarkup,
+      additionalElementMarkup,
       dateMarkup,
       qrMarkup,
-      titleMarkup, subtitleMarkup,
+      titleMarkup, subtitleMarkup, textBoxMarkup,
       sourceMarkup,
       '</svg>'
     ].join('');
