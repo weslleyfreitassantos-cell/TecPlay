@@ -3387,7 +3387,7 @@ function newsPreviewMarkup(config, assets, compact = false) {
   // layout passa a ser a fonte da verdade do preview.
   const previewLayout = layout;
   const logoMarkup = logoPreviewUrl ? '<img src="' + escapeHtml(tabUrl(logoPreviewUrl)) + '" alt="Logo selecionada">' : logo ? '<img src="' + escapeHtml(tabUrl(logo.url)) + '" alt="Logo selecionada">' : '';
-  const date = new Date(config.newsDate || config.news_date || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const safeDate = new Date(), months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
   const dateMarkup = layout.date?.hidden ? '' : '<div class="news-preview-date news-preview-movable" data-news-movable="date" style="' + escapeHtml(newsMovableStyle('date', layout)) + '"><span class="news-preview-date-month">' + months[safeDate.getMonth()] + '</span><strong class="news-preview-date-day">' + String(safeDate.getDate()).padStart(2, '0') + '</strong></div>';
   const qrCodeUrl = config.rssQrCodeDataUrl || config.rss_qr_code_data_url || '';
   const qrMarkup = qrCodeUrl && !layout.qr?.hidden ? '<div class="news-preview-qr news-preview-movable" data-news-movable="qr" style="' + escapeHtml(newsMovableStyle('qr', previewLayout) + 'width:' + (effectiveQrSize / renderWidth * 100).toFixed(3) + '%;') + '"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';

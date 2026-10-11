@@ -21,6 +21,11 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
   assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ display: block; width: auto !important; max-width: 100% !important; height: min\(48vh, 460px\) !important/);
 });
 
+test('Pré-visualização de notícia usa a data atual com mês abreviado', () => {
+  assert.match(appSource, /const safeDate = new Date\(\), months = \['JAN', 'FEV', 'MAR'/);
+  assert.match(appSource, /news-preview-date-month/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);
