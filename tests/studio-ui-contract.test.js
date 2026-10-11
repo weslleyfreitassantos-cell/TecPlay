@@ -43,8 +43,15 @@ test('Notícia vertical preserva a imagem inteira acima e centraliza o título a
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: clamp\(16px, 5cqw, 32px\)/);
 });
 
+test('Miniatura e visualização rápida respeitam a orientação vertical salva', () => {
+  assert.match(appSource, /function newsTemplateKeyFromItem\(item\)/);
+  assert.match(appSource, /news-card-preview-vertical/);
+  assert.match(appSource, /templateKey: newsTemplateKeyFromItem\(item\)/);
+  assert.match(stylesSource, /\.news-card-preview\.news-card-preview-vertical \{ width: 92px; flex: 0 0 92px; aspect-ratio: 9 \/ 16/);
+});
+
 test('Visualização rápida reaproveita o template vertical salvo e sua escala', () => {
-  assert.match(appSource, /templateKey: item\.template_key \|\| item\.config\?\.templateKey \|\| item\.config\?\.template_key/);
+  assert.match(appSource, /templateKey: newsTemplateKeyFromItem\(item\)/);
   assert.match(stylesSource, /\.news-rss-preview-stage \.news-composer-preview-vertical \{ width: min\(100%, 420px\); max-height: min\(72vh, 720px\)/);
 });
 

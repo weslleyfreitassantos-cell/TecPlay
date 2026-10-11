@@ -3465,6 +3465,13 @@ function clearNewsRssPreviewTimer() { if (newsRssPreviewTimer) { clearInterval(n
 function newsSavedLayout(item) {
   return newsLayoutFromValue(item?.layout || item?.news_layout || item?.config?.layout || {});
 }
+function newsTemplateKeyFromItem(item) {
+  let config = item?.config;
+  if (typeof config === 'string') {
+    try { config = JSON.parse(config); } catch (_) { config = {}; }
+  }
+  return String(item?.template_key || item?.templateKey || config?.templateKey || config?.template_key || 'editorial');
+}
 function newsRssPreviewConfig(item, entry, content) {
   const articleUrl = entry?.articleUrl || content?.articleUrl || item.rss_article_url || '';
   const itemQrCode = entry?.qrCodeDataUrl || '';
@@ -3486,7 +3493,7 @@ function newsRssPreviewConfig(item, entry, content) {
     sourceColor: item.source_color,
     logoSize: item.logo_size,
     qrSize: item.qr_size,
-    templateKey: item.template_key || item.config?.templateKey || item.config?.template_key || 'editorial',
+    templateKey: newsTemplateKeyFromItem(item),
     layout: newsSavedLayout(item)
   };
 }
@@ -3544,7 +3551,9 @@ function newsCardMarkup(item, context = false) {
   const cardImageUrl = previewUrl || (item.rss_image_url ? tabUrl(item.rss_image_url) : '');
   const cardImage = cardImageUrl ? '<img src="' + escapeHtml(cardImageUrl) + '" alt="Imagem da notícia" loading="eager" decoding="async">' : '<span class="news-card-preview-missing">Imagem do RSS indisponível</span>';
   const previewAction = previewUrl ? ' title="Ampliar pré-visualização" aria-label="Ampliar pré-visualização da notícia" data-action="news-preview" data-news-preview-url="' + escapeHtml(previewUrl) + '" data-news-preview-name="' + escapeHtml(item.title) + '"' : ' disabled aria-label="Imagem da notícia"';
-  const preview = '<button class="news-card-preview news-card-preview-trigger" type="button"' + previewAction + '>' + cardImage + '</button>';
+  const templateKey = newsTemplateKeyFromItem(item);
+  const previewOrientation = /-vertical$/i.test(templateKey) ? ' news-card-preview-vertical' : '';
+  const preview = '<button class="news-card-preview news-card-preview-trigger' + previewOrientation + '" data-news-template-key="' + escapeHtml(templateKey) + '" type="button"' + previewAction + '>' + cardImage + '</button>';
   const editAction = '<button class="btn btn-ghost icon-btn" title="Editar notícia" aria-label="Editar notícia" data-action="news-edit" data-news-id="' + escapeHtml(item.id) + '">' + icon('edit') + '</button>';
   const rssPreviewAction = '<button class="btn btn-ghost icon-btn" title="Pré-visualizar notícias do RSS" aria-label="Pré-visualizar notícias do RSS" data-action="news-rss-preview" data-news-id="' + escapeHtml(item.id) + '">' + icon('eye') + '</button>';
   const deleteAction = '<button class="btn btn-danger icon-btn" title="Excluir notícia" aria-label="Excluir notícia" data-action="news-delete" data-news-id="' + escapeHtml(item.id) + '">' + icon('trash') + '</button>';
