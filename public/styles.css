@@ -1059,6 +1059,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .external-rss-preview-card figcaption { display: grid; gap: 5px; min-height: 70px; padding: 8px 9px 10px; color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .external-rss-preview-card figcaption strong { font: inherit; }
 .external-rss-preview-date { color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.25; }
+.external-rss-preview-channel-date { color: var(--muted); font-size: 11px; }
 .external-source-list { display: grid; gap: 8px; margin-top: 14px; }
 .external-source-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .external-source-row strong, .external-source-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

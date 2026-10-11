@@ -404,7 +404,10 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
 test('pré-visualização do RSS preserva e exibe data e horário do XML', () => {
   assert.match(serverSource, /newsXmlTag\(entry, \['pubDate', 'published', 'updated', 'dc:date', 'date'\]\)/);
   assert.match(serverSource, /updatedAt: parsedDate/);
+  assert.match(serverSource, /lastBuildDate/);
+  assert.match(serverSource, /channelUpdatedAt/);
   assert.match(appSource, /external-rss-preview-date/);
+  assert.match(appSource, /external-rss-preview-channel-date/);
   assert.match(appSource, /Atualizado em/);
   assert.match(stylesSource, /\.external-rss-preview-date/);
 });

@@ -1661,9 +1661,12 @@ async function createApp(options = {}) {
   }
   function parseNewsFeed(xml, sourceUrl, fallbackTitle) {
     const entries = newsFeedEntries(xml);
-    if (!entries.length) return { title: clean(fallbackTitle, 240) || 'Notícia do canal', subtitle: null, imageUrl: null, articleUrl: validExternalUrl(sourceUrl), items: [] };
+    const channelXml = String(xml || '').replace(/<item\b[^>]*>[\s\S]*?<\/item\s*>|<entry\b[^>]*>[\s\S]*?<\/entry\s*>/gi, '');
+    const channelDateValue = newsXmlTag(channelXml, ['lastBuildDate', 'updated', 'pubDate', 'dc:date', 'date']);
+    const channelUpdatedAt = channelDateValue && !Number.isNaN(Date.parse(channelDateValue)) ? new Date(channelDateValue).toISOString() : null;
+    if (!entries.length) return { title: clean(fallbackTitle, 240) || 'Notícia do canal', subtitle: null, imageUrl: null, articleUrl: validExternalUrl(sourceUrl), updatedAt: channelUpdatedAt, items: [] };
     const items = entries.map((entry) => parseNewsFeedEntry(entry, sourceUrl, fallbackTitle));
-    return { ...items[0], articleUrl: items[0].articleUrl || validExternalUrl(sourceUrl), items };
+    return { ...items[0], articleUrl: items[0].articleUrl || validExternalUrl(sourceUrl), updatedAt: items[0].updatedAt || channelUpdatedAt, channelUpdatedAt, items };
   }
   async function fetchExternalText(sourceUrl) {
     const controller = new AbortController();
