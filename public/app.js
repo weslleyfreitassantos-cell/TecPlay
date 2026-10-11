@@ -3558,12 +3558,13 @@ function newsCardMarkup(item, context = false) {
   const secondaryMarkup = secondary ? '<p title="' + escapeHtml(secondary) + '">' + escapeHtml(secondary) + '</p>' : '';
   return '<article class="news-card"' + draggable + '>' + preview + '<div class="news-card-main"><div><h3 title="' + escapeHtml(name) + '">' + escapeHtml(name) + '</h3>' + secondaryMarkup + '</div>' + metaMarkup + '</div></article>';
 }
+function newsNumberedSort(items) { return [...(items || [])].sort((left, right) => { const leftName = String(left?.name || left?.title || ''), rightName = String(right?.name || right?.title || ''), leftMatch = leftName.match(/(\d+)\s*$/), rightMatch = rightName.match(/(\d+)\s*$/); if (leftMatch && rightMatch && Number(leftMatch[1]) !== Number(rightMatch[1])) return Number(leftMatch[1]) - Number(rightMatch[1]); if (leftMatch && !rightMatch) return -1; if (!leftMatch && rightMatch) return 1; return leftName.localeCompare(rightName, 'pt-BR', { numeric: true, sensitivity: 'base' }); }); }
 function newsManagerMarkup(data) {
-  const news = data.news || [], assets = data.assets || [], search = String(data.search || '').trim();
+  const news = newsNumberedSort(data.news), assets = data.assets || [], search = String(data.search || '').trim();
   return '<section class="panel news-templates-panel"><div class="panel-header"><div><h3>Templates disponíveis</h3><small>Escolha um layout pronto para criar uma notícia</small></div></div><div class="news-template-grid">' + newsTemplateCards(data.templates || []) + '</div></section><section class="panel news-items-panel"><div class="panel-header"><div><h3>Minhas notícias</h3><small>' + (search ? 'Resultados para “' + escapeHtml(search) + '”' : 'Conteúdos criados para esta organização') + '</small></div><small>' + news.length + ' ' + (news.length === 1 ? 'notícia' : 'notícias') + '</small></div><div class="news-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item)).join('') : '<div class="empty"><strong>' + (search ? 'Nenhuma notícia encontrada' : 'Nenhuma notícia criada') + '</strong>' + (search ? 'Tente buscar por outro nome ou canal.' : 'Use um template acima para começar.') + '</div>') + '</div></section>';
 }
 function newsPlaylistSourceMarkup(data) {
-  const news = data.news || [];
+  const news = newsNumberedSort(data.news);
   return '<div class="news-card-list news-playlist-card-list">' + (news.length ? news.map((item) => newsCardMarkup(item, true)).join('') : '<div class="empty"><strong>Nenhuma notícia criada</strong>Crie uma notícia para adicioná-la nesta playlist.</div>') + '</div>';
 }
 function externalReferenceCardMarkup(source) {

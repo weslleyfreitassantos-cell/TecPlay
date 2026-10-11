@@ -31,6 +31,11 @@ test('Alças de redimensionamento da notícia são pequenas e indicam a direçã
   assert.match(stylesSource, /\.news-selection-resize::after \{ content: '↘'/);
 });
 
+test('Notícias numeradas são exibidas automaticamente em ordem crescente', () => {
+  assert.match(appSource, /function newsNumberedSort\(items\)/);
+  assert.match(appSource, /const news = newsNumberedSort\(data\.news\)/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);
