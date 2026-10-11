@@ -22,7 +22,8 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
 });
 
 test('Pré-visualização de notícia usa a data atual com mês abreviado', () => {
-  assert.match(appSource, /const safeDate = new Date\(\), months = \['JAN', 'FEV', 'MAR'/);
+  assert.match(appSource, /const configuredDate = config\.previewDate/);
+  assert.match(appSource, /const safeDate = parsedDate/);
   assert.match(appSource, /news-preview-date-month/);
 });
 
@@ -253,12 +254,12 @@ test('Notícias usam título e imagem do canal, sem exigir campos manuais de tí
   assert.match(appSource, /addEventListener\('pointerdown'/);
   assert.match(appSource, /addEventListener\('pointermove'/);
   assert.match(appSource, /data-action="news-preview"/);
-  assert.match(appSource, /data-news-preview-url/);
+  assert.match(appSource, /data-news-id=/);
   assert.match(appSource, /const itemQrCode = entry\?\.qrCodeDataUrl/);
   assert.match(appSource, /rssArticleUrl: articleUrl/);
   assert.match(appSource, /const cardImageUrl = previewUrl \|\| \(item\.rss_image_url \? tabUrl\(item\.rss_image_url\) : ''\)/);
   assert.match(appSource, /class="news-card-meta-row"/);
-  assert.match(appSource, /zoomable: true/);
+  assert.match(appSource, /openConfiguredNewsPreview/);
   assert.match(appSource, /SAIBA MAIS/);
   assert.match(appSource, /news-template-qr/);
   assert.match(appSource, /logoPreviewUrl/);

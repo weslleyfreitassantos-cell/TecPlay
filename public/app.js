@@ -3387,7 +3387,9 @@ function newsPreviewMarkup(config, assets, compact = false) {
   // layout passa a ser a fonte da verdade do preview.
   const previewLayout = layout;
   const logoMarkup = logoPreviewUrl ? '<img src="' + escapeHtml(tabUrl(logoPreviewUrl)) + '" alt="Logo selecionada">' : logo ? '<img src="' + escapeHtml(tabUrl(logo.url)) + '" alt="Logo selecionada">' : '';
-  const safeDate = new Date(), months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const configuredDate = config.previewDate || config.preview_date || '';
+  const parsedDate = configuredDate ? new Date(configuredDate) : null;
+  const safeDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : new Date(), months = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
   const dateMarkup = layout.date?.hidden ? '' : '<div class="news-preview-date news-preview-movable" data-news-movable="date" style="' + escapeHtml(newsMovableStyle('date', layout)) + '"><span class="news-preview-date-month">' + months[safeDate.getMonth()] + '</span><strong class="news-preview-date-day">' + String(safeDate.getDate()).padStart(2, '0') + '</strong></div>';
   const qrCodeUrl = config.rssQrCodeDataUrl || config.rss_qr_code_data_url || '';
   const qrMarkup = qrCodeUrl && !layout.qr?.hidden ? '<div class="news-preview-qr news-preview-movable" data-news-movable="qr" style="' + escapeHtml(newsMovableStyle('qr', previewLayout) + 'width:' + (effectiveQrSize / renderWidth * 100).toFixed(3) + '%;') + '"><span>SAIBA MAIS</span><img src="' + escapeHtml(qrCodeUrl) + '" alt="QR Code para abrir a notícia"></div>' : '';
@@ -3538,6 +3540,30 @@ async function openNewsRssPreview(newsId) {
     if (body) body.innerHTML = '<div class="news-rss-preview-loading"><strong>Não foi possível carregar o RSS.</strong><span>' + escapeHtml(error.message || 'Tente novamente.') + '</span></div>';
   }
 }
+async function openConfiguredNewsPreview(newsId) {
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = '<div class="modal-backdrop news-rss-preview-backdrop"><section class="modal news-rss-preview-modal" role="dialog" aria-modal="true"><div class="modal-header"><h3>Pré-visualização da notícia</h3><button class="btn btn-ghost icon-btn" type="button" data-news-rss-preview-close aria-label="Fechar">' + icon('close') + '</button></div><div class="modal-body"><div class="news-rss-preview-loading"><strong>Carregando configuração…</strong></div></div></section></div>';
+  const backdrop = root.querySelector('.news-rss-preview-backdrop');
+  const close = () => { root.innerHTML = ''; };
+  backdrop.querySelector('[data-news-rss-preview-close]')?.addEventListener('click', close);
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  try {
+    const data = await request('/api/org/news?summary=1');
+    const item = (data.news || []).find((entry) => entry.id === newsId);
+    if (!item) throw new Error('Notícia não encontrada.');
+    const assets = data.assets || [];
+    const config = newsRssPreviewConfig(item, { title: item.title || item.name, previewImageUrl: item.rss_image_url || '', articleUrl: item.rss_article_url || '' }, {});
+    config.previewDate = item.news_date || '';
+    const body = backdrop.querySelector('.modal-body');
+    body.innerHTML = '<div class="news-rss-preview-rotation"><div class="news-rss-preview-stage" data-news-configured-stage></div></div>';
+    const stage = body.querySelector('[data-news-configured-stage]');
+    stage.innerHTML = newsPreviewMarkup(config, assets);
+    fitNewsPreviewTitle(stage.querySelector('.news-composer-preview'));
+  } catch (error) {
+    const body = backdrop.querySelector('.modal-body');
+    if (body) body.innerHTML = '<div class="news-rss-preview-loading"><strong>Não foi possível carregar a notícia.</strong><span>' + escapeHtml(error.message || 'Tente novamente.') + '</span></div>';
+  }
+}
 function newsTemplateCards(templates) {
   return (templates || []).map((template) => '<article class="news-template-card"><div class="news-template-card-preview">' + newsTemplatePreviewMarkup(template) + '</div><div class="news-template-card-body"><div><h3>' + escapeHtml(template.name) + '</h3><p>' + escapeHtml(template.description) + '</p></div><button class="btn btn-primary" data-action="news-use-template" data-template-key="' + escapeHtml(template.key) + '">' + icon('edit') + '<span>Usar template</span></button></div></article>').join('');
 }
@@ -3550,7 +3576,7 @@ function newsCardMarkup(item, context = false) {
   const previewUrl = item.preview_url ? tabUrl(item.preview_url) : '';
   const cardImageUrl = previewUrl || (item.rss_image_url ? tabUrl(item.rss_image_url) : '');
   const cardImage = cardImageUrl ? '<img src="' + escapeHtml(cardImageUrl) + '" alt="Imagem da notícia" loading="eager" decoding="async">' : '<span class="news-card-preview-missing">Imagem do RSS indisponível</span>';
-  const previewAction = previewUrl ? ' title="Ampliar pré-visualização" aria-label="Ampliar pré-visualização da notícia" data-action="news-preview" data-news-preview-url="' + escapeHtml(previewUrl) + '" data-news-preview-name="' + escapeHtml(item.title) + '"' : ' disabled aria-label="Imagem da notícia"';
+  const previewAction = ' title="Visualizar notícia configurada" aria-label="Visualizar notícia configurada" data-action="news-preview" data-news-id="' + escapeHtml(item.id) + '"';
   const templateKey = newsTemplateKeyFromItem(item);
   const previewOrientation = /-vertical$/i.test(templateKey) ? ' news-card-preview-vertical' : '';
   const preview = '<button class="news-card-preview news-card-preview-trigger' + previewOrientation + '" data-news-template-key="' + escapeHtml(templateKey) + '" type="button"' + previewAction + '>' + cardImage + '</button>';
@@ -4237,6 +4263,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     if (action === 'news-search') { event.preventDefault(); return await applyNewsSearch(target.closest('[data-news-search-form]')?.querySelector('[data-news-search]')); }
     if (action === 'news-create' || action === 'news-use-template') return await openNewsEditor(null, target.dataset.templateKey || 'editorial');
     if (action === 'news-edit') return await openNewsEditor(target.dataset.newsId, 'editorial', false);
+    if (action === 'news-preview') return await openConfiguredNewsPreview(target.dataset.newsId);
     if (action === 'news-rss-preview') return await openNewsRssPreview(target.dataset.newsId);
     if (action === 'news-toggle-favorite') {
       const data = await request('/api/org/news'), item = (data.news || []).find((entry) => entry.id === target.dataset.newsId);
