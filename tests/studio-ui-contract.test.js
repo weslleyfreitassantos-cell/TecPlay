@@ -36,6 +36,11 @@ test('Notícias numeradas são exibidas automaticamente em ordem crescente', () 
   assert.match(appSource, /const news = newsNumberedSort\(data\.news\)/);
 });
 
+test('Notícia vertical preserva a imagem inteira acima e centraliza o título abaixo', () => {
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: 62%; object-fit: contain; object-position: center top/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 5%; left: 18%; width: auto; max-width: none; text-align: center; \}/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);
