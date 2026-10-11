@@ -17,6 +17,8 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
   assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-details \{ justify-items: center; width: 84%; text-align: center; \}/);
   assert.match(appSource, /weather-editor-stage-\$\{escapeHtml\(templateKey\)\}/);
   assert.match(stylesSource, /\.weather-editor-stage-blue-vertical[^}]*aspect-ratio: 9 \/ 16/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \{ width: 100%; min-width: 0; \}/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ width: min\(100%, 420px\); max-width: 420px/);
 });
 
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
