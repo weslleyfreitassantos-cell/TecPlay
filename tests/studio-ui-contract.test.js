@@ -401,6 +401,14 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(indexSource, /app\.js\?v=20260930-/);
 });
 
+test('pré-visualização do RSS preserva e exibe data e horário do XML', () => {
+  assert.match(serverSource, /newsXmlTag\(entry, \['pubDate', 'published', 'updated', 'dc:date', 'date'\]\)/);
+  assert.match(serverSource, /updatedAt: parsedDate/);
+  assert.match(appSource, /external-rss-preview-date/);
+  assert.match(appSource, /Atualizado em/);
+  assert.match(stylesSource, /\.external-rss-preview-date/);
+});
+
 test('Google Drive não derruba o servidor quando o streaming remoto expira', () => {
   assert.match(serverSource, /const reader = remote\.body\.getReader\(\)/);
   assert.match(serverSource, /await reader\.read\(\)/);

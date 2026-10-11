@@ -1642,6 +1642,8 @@ async function createApp(options = {}) {
   }
   function parseNewsFeedEntry(entry, sourceUrl, fallbackTitle) {
     const title = clean(newsXmlTag(entry, ['title']) || fallbackTitle || 'Notícia do canal', 240);
+    const xmlDate = newsXmlTag(entry, ['pubDate', 'published', 'updated', 'dc:date', 'date']);
+    const parsedDate = xmlDate && !Number.isNaN(Date.parse(xmlDate)) ? new Date(xmlDate).toISOString() : null;
     const imageCandidates = [
       newsXmlAttribute(entry, 'media:(?:content|thumbnail)'),
       newsXmlAttribute(entry, 'enclosure'),
@@ -1655,7 +1657,7 @@ async function createApp(options = {}) {
       const resolved = validExternalUrl(rawCandidate) || (() => { try { return new URL(rawCandidate, sourceUrl).toString(); } catch (_) { return null; } })();
       if (resolved) { imageUrl = resolved; break; }
     }
-    return { title, subtitle: null, imageUrl, articleUrl: newsFeedLink(entry, sourceUrl) };
+    return { title, subtitle: null, imageUrl, articleUrl: newsFeedLink(entry, sourceUrl), updatedAt: parsedDate };
   }
   function parseNewsFeed(xml, sourceUrl, fallbackTitle) {
     const entries = newsFeedEntries(xml);
