@@ -164,6 +164,7 @@ test('Nova notícia abre seleção de templates antes do editor de conteúdo', (
   assert.match(stylesSource, /\.news-wizard-modal \{[^}]*display: flex; flex-direction: column/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-body \{ flex: 1 1 auto; min-height: 0; overflow: auto; padding:/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-footer \{ position: sticky; bottom: 0/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ width: min\(100%, 420px\)/);
   assert.match(appSource, /openModal\('Escolha um template'.*'Avançar'/);
   assert.match(appSource, /<span>Avançar<\/span>/);
 });
