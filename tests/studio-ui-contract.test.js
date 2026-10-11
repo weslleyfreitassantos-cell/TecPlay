@@ -9,6 +9,14 @@ const stylesSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'style
 const serverSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
 const dbSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'db.js'), 'utf8');
 
+test('Previsão do tempo oferece somente os modelos azuis na criação e centraliza o vertical', () => {
+  assert.match(appSource, /WEATHER_CREATION_TEMPLATES = Object\.freeze/);
+  assert.match(appSource, /WEATHER_CREATION_TEMPLATES\.map/);
+  assert.match(appSource, /\['blue-horizontal', 'blue-vertical'\]/);
+  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-heading \{ justify-items: center; text-align: center; \}/);
+  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-details \{ justify-items: center; width: 84%; text-align: center; \}/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);

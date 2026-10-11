@@ -1564,11 +1564,14 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-sky-day b { font-size: clamp(10px, calc(var(--weather-size, 34px) * .35), 18px); font-weight: 500; white-space: nowrap; }
 .weather-template-blue-vertical { aspect-ratio: 9 / 16 !important; min-height: 340px !important; }
 .weather-template-blue-vertical .weather-blue-heading { left: 5% !important; top: 4% !important; width: 90% !important; display: grid; gap: 5px; }
-.weather-template-blue-vertical .weather-blue-heading > b { justify-self: end; }
+.weather-template-blue-vertical .weather-blue-heading { justify-items: center; text-align: center; }
+.weather-template-blue-vertical .weather-blue-heading > div { justify-items: center; width: 100%; }
+.weather-template-blue-vertical .weather-blue-heading > b { justify-self: center; }
 .weather-template-blue-vertical .weather-blue-details { left: 8%; top: 24%; max-width: 84%; }
+.weather-template-blue-vertical .weather-blue-details { justify-items: center; width: 84%; text-align: center; }
 .weather-template-blue-vertical .weather-blue-hero-icon { left: 50%; top: 33%; transform: translateX(-50%); }
 .weather-template-blue-vertical .weather-blue-days { left: 7% !important; top: 53% !important; width: 86% !important; grid-template-columns: 1fr; gap: 4px; }
-.weather-template-blue-vertical .weather-sky-day { grid-template-columns: 34px minmax(0, 1fr) auto; justify-items: start; align-items: center; padding: 5px 8px; text-align: left; }
+.weather-template-blue-vertical .weather-sky-day { grid-template-columns: 34px minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 5px 8px; text-align: center; }
 .weather-template-blue-vertical .weather-sky-day i { grid-row: 1 / span 2; }
 .weather-template-blue-vertical .weather-sky-day span { letter-spacing: .04em; }
 .weather-template-blue-vertical .weather-sky-day b { justify-self: end; }
