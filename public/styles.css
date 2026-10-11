@@ -1499,9 +1499,10 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-layout-day span { color: var(--weather-accent); font-size: 20px; }
 .weather-layout-day b { color: #ffb26e; font-size: 12px; }
 .weather-layout-day small { color: #8bd5ff; font-size: 10px; }
-.weather-editor-modal { width: min(1360px, 100%); max-height: min(920px, calc(100dvh - 20px)); overflow: hidden; }
-.weather-editor-modal .modal-body { min-height: 0; overflow: auto; }
-.weather-editor-grid { grid-template-columns: minmax(380px, .92fr) minmax(560px, 1.08fr); }
+.weather-editor-modal { display: flex; width: min(1360px, calc(100vw - 24px)); max-height: min(920px, calc(100dvh - 20px)); overflow: hidden; flex-direction: column; }
+.weather-editor-modal .modal-body { min-height: 0; overflow: auto; flex: 1 1 auto; }
+.weather-editor-modal .modal-footer { flex: 0 0 auto; }
+.weather-editor-grid { grid-template-columns: minmax(360px, .88fr) minmax(520px, 1.12fr); align-items: start; }
 .weather-editor-preview-column { min-width: 0; }
 .weather-layout-stage { min-height: 0; aspect-ratio: 16 / 9; }
 .weather-preview-modal { width: min(960px, calc(100vw - 32px)); }

@@ -21,6 +21,13 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
   assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ display: block; width: auto !important; max-width: 100% !important; height: min\(48vh, 460px\) !important/);
 });
 
+test('Editor de previsão mantém salvar/cancelar visíveis e suporta os dois formatos', () => {
+  assert.match(stylesSource, /\.weather-editor-modal \{ display: flex; width: min\(1360px, calc\(100vw - 24px\)\)/);
+  assert.match(stylesSource, /\.weather-editor-modal \.modal-body \{ min-height: 0; overflow: auto; flex: 1 1 auto; \}/);
+  assert.match(appSource, /weatherEditorMarkup\(resource, selectedTemplate\)/);
+  assert.match(appSource, /templateKey: String\(formData\.get\('templateKey'\)/);
+});
+
 test('Pré-visualização de notícia usa a data atual com mês abreviado', () => {
   assert.match(appSource, /const configuredDate = config\.previewDate/);
   assert.match(appSource, /const safeDate = parsedDate/);
