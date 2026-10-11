@@ -1660,6 +1660,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-composer-preview-vertical .news-preview-shade { top: 42%; background: linear-gradient(180deg, transparent, rgba(4, 8, 15, .82) 13%, rgba(4, 8, 15, .97)); }
 .news-composer-preview-vertical .news-preview-accent { top: 42%; right: 0; bottom: auto; left: 0; z-index: 3; width: 100%; height: 8%; }
 .news-composer-preview-vertical .news-preview-rail { display: none; }
+.news-composer-preview-vertical .news-preview-copy { z-index: 4; }
+.news-composer-preview-vertical .news-preview-source, .news-composer-preview-vertical .news-preview-title { z-index: 5; }
 .news-composer-preview-vertical .news-preview-globe { left: 3%; }
 .news-composer-preview-vertical .news-preview-date { left: 3%; width: 12%; }
 .news-composer-preview-vertical .news-preview-source { right: 8%; bottom: 31%; text-align: center; }
