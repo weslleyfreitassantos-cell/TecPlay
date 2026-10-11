@@ -909,6 +909,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-card-actions { display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
 .news-card-actions .icon-btn.active { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 55%, var(--line)); background: color-mix(in srgb, var(--amber) 12%, transparent); }
 .playlist-source-heading .btn { flex: 0 0 auto; }
+.news-context-actions { display: flex; align-items: end; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.news-context-actions .news-search-form label { min-width: 220px; }
 .news-source-body { display: grid; gap: 12px; }
 .news-source-library-hint { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .news-context-create { flex: 0 0 auto; }

@@ -3265,7 +3265,7 @@ loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section
 const basePlaylistContextualSourceMarkupWithNews = playlistContextualSourceMarkup;
 playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews(source) {
   if (source !== 'news') return basePlaylistContextualSourceMarkupWithNews(source);
-  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie uma notícia e arraste-a para a playlist quando quiser adicioná-la.</small></div><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
+  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie uma notícia e arraste-a para a playlist quando quiser adicioná-la.</small></div><div class="news-context-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícias</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar notícias por nome ou canal"></label><button class="btn btn-secondary" type="submit" data-action="news-search">' + icon('search') + '<span>Buscar</span></button></form><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
 };
 const baseRenderNavWithExternalContent = renderNav;
 renderNav = function renderNavWithExternalContent() {
@@ -3639,16 +3639,17 @@ async function hydrateNewsView(root) {
   try { const query = search ? '?search=' + encodeURIComponent(search) : ''; root.innerHTML = newsManagerMarkup(await request('/api/org/news' + query)); root.dataset.newsHydration = 'ready'; } catch (error) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as notícias.</div></div>'; root.dataset.newsHydration = 'error'; }
 }
 async function applyNewsSearch(input) {
-  const root = document.querySelector('[data-news-view]');
+  const root = input?.closest('[data-news-view], [data-news-playlist-source]') || document.querySelector('[data-news-view]');
   if (!root) return;
   root.dataset.newsSearch = String(input?.value || '').trim();
   root.dataset.newsHydration = '';
-  await hydrateNewsView(root);
+  if (root.matches('[data-news-playlist-source]')) await hydratePlaylistNews(root);
+  else await hydrateNewsView(root);
 }
 async function hydratePlaylistNews(root) {
   if (root.dataset.newsHydration) return;
   root.dataset.newsHydration = 'loading';
-  try { const data = await requestCached('/api/org/news?summary=1'); const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = newsPlaylistSourceMarkup(data); root.dataset.newsHydration = 'ready'; } catch (_) { const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = '<div class="empty">Não foi possível carregar as notícias.</div>'; root.dataset.newsHydration = 'error'; }
+  try { const search = String(root.dataset.newsSearch || '').trim(); const query = search ? '?search=' + encodeURIComponent(search) : '?summary=1'; const data = await requestCached('/api/org/news' + query); const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = newsPlaylistSourceMarkup(data); root.dataset.newsHydration = 'ready'; } catch (_) { const body = root.querySelector('[data-news-source-body]'); if (body) body.innerHTML = '<div class="empty">Não foi possível carregar as notícias.</div>'; root.dataset.newsHydration = 'error'; }
 }
 async function hydrateExternalContent(root) {
   if (root.dataset.externalHydration) return;
