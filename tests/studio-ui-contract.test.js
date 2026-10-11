@@ -37,8 +37,9 @@ test('Notícias numeradas são exibidas automaticamente em ordem crescente', () 
 });
 
 test('Notícia vertical preserva a imagem inteira acima e centraliza o título abaixo', () => {
-  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: 42%; object-fit: contain; object-position: center top/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: 42%; object-fit: cover; object-position: center top/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-accent \{ top: 42%; right: 0; bottom: auto; left: 0; z-index: 3; width: 100%; height: 8%; \}/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-rail \{ display: none; \}/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: clamp\(16px, 5cqw, 32px\)/);
 });
 
