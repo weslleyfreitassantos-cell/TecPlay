@@ -17,8 +17,8 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
   assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-details \{ justify-items: center; width: 84%; text-align: center; \}/);
   assert.match(appSource, /weather-editor-stage-\$\{escapeHtml\(templateKey\)\}/);
   assert.match(stylesSource, /\.weather-editor-stage-blue-vertical[^}]*aspect-ratio: 9 \/ 16/);
-  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \{ width: 100%; min-width: 0; \}/);
-  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ width: min\(100%, 420px\); max-width: 420px/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \{ display: block; width: 100% !important; min-width: 0; \}/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ display: block; width: min\(100%, 420px\) !important; max-width: 100% !important/);
 });
 
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
@@ -176,7 +176,7 @@ test('Nova notícia abre seleção de templates antes do editor de conteúdo', (
   assert.match(stylesSource, /\.news-wizard-modal \{[^}]*display: flex; flex-direction: column/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-body \{ flex: 1 1 auto; min-height: 0; overflow: auto; padding:/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-footer \{ position: sticky; bottom: 0/);
-  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ width: min\(100%, 420px\)/);
+  assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ display: block; width: min\(100%, 420px\) !important/);
   assert.match(appSource, /openModal\('Escolha um template'.*'Avançar'/);
   assert.match(appSource, /<span>Avançar<\/span>/);
 });
