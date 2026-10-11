@@ -26,6 +26,11 @@ test('Pré-visualização de notícia usa a data atual com mês abreviado', () =
   assert.match(appSource, /news-preview-date-month/);
 });
 
+test('Alças de redimensionamento da notícia são pequenas e indicam a direção', () => {
+  assert.match(stylesSource, /\.news-selection-resize \{ position: absolute;[^}]*width: 11px; height: 11px;[^}]*border-radius: 50%/);
+  assert.match(stylesSource, /\.news-selection-resize::after \{ content: '↘'/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);
