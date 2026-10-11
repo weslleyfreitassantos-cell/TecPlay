@@ -51,6 +51,7 @@ const NEWS_TEMPLATES = Object.freeze([
   { key: 'veja', name: 'Veja · horizontal', description: 'Template horizontal · faixa preta, detalhe rosa, selo Veja e QR Code.', aspectRatio: '16:9', orientation: 'horizontal', family: 'veja', defaultAccent: '#E96FBE' },
   { key: 'veja-vertical', name: 'Veja · vertical', description: 'Template vertical · modelo Veja adaptado para telas 9:16.', aspectRatio: '9:16', orientation: 'vertical', baseKey: 'veja', family: 'veja', defaultAccent: '#E96FBE' }
 ]);
+const NEWS_CREATION_TEMPLATES = Object.freeze(NEWS_TEMPLATES.filter((template) => ['editorial', 'editorial-vertical'].includes(template.key)));
 const NEWS_MONTHS = Object.freeze(['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']);
 
 function isVerticalNewsTemplate(templateKey) {
@@ -1503,7 +1504,7 @@ async function createApp(options = {}) {
       ])
     ]);
     return {
-      templates: NEWS_TEMPLATES,
+      templates: NEWS_CREATION_TEMPLATES,
       news: rows.map(publicNews),
       assets: media.filter((asset) => !rows.some((row) => row.rendered_asset_id === asset.id)).map((asset) => mediaPublic(asset)),
       externalFolders: external[0],
@@ -1525,7 +1526,7 @@ async function createApp(options = {}) {
       ])
     ]);
     return {
-      templates: NEWS_TEMPLATES,
+      templates: selectedId ? NEWS_TEMPLATES : NEWS_CREATION_TEMPLATES,
       news: rows.map(publicNews),
       assets: assets.map((asset) => mediaPublic(asset)),
       externalFolders: external[0],

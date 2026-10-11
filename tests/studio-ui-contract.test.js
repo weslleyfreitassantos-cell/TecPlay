@@ -152,9 +152,9 @@ test('Nova notícia abre seleção de templates antes do editor de conteúdo', (
   assert.match(appSource, /wizardStep/);
   assert.match(appSource, /Personalizar notícia/);
   assert.match(appSource, /news-wizard-modal/);
-  assert.match(serverSource, /key: 'breaking'/);
-  assert.match(serverSource, /key: 'clean'/);
-  assert.match(serverSource, /key: 'amber'/);
+  assert.match(serverSource, /NEWS_CREATION_TEMPLATES/);
+  assert.match(serverSource, /\['editorial', 'editorial-vertical'\]/);
+  assert.match(serverSource, /selectedId \? NEWS_TEMPLATES : NEWS_CREATION_TEMPLATES/);
   assert.match(stylesSource, /@keyframes news-wizard-open/);
   assert.match(stylesSource, /\.news-wizard-modal \{[^}]*width: min\(1360px, 100%\)[^}]*max-height: min\(920px/);
   assert.match(stylesSource, /\.news-form-row:not\(\.news-color-row\) \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
