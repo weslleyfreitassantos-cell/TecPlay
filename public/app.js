@@ -3486,7 +3486,7 @@ function newsRssPreviewConfig(item, entry, content) {
     sourceColor: item.source_color,
     logoSize: item.logo_size,
     qrSize: item.qr_size,
-    templateKey: item.template_key,
+    templateKey: item.template_key || item.config?.templateKey || item.config?.template_key || 'editorial',
     layout: newsSavedLayout(item)
   };
 }

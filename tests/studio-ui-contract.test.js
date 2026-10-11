@@ -42,6 +42,11 @@ test('Notícia vertical preserva a imagem inteira acima e centraliza o título a
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: clamp\(16px, 5cqw, 32px\)/);
 });
 
+test('Visualização rápida reaproveita o template vertical salvo e sua escala', () => {
+  assert.match(appSource, /templateKey: item\.template_key \|\| item\.config\?\.templateKey \|\| item\.config\?\.template_key/);
+  assert.match(stylesSource, /\.news-rss-preview-stage \.news-composer-preview-vertical \{ width: min\(100%, 420px\); max-height: min\(72vh, 720px\)/);
+});
+
 test('Studio oferece tema claro/escuro com preferência persistida e contraste dedicado', () => {
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);

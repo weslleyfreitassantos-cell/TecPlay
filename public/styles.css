@@ -1666,6 +1666,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-live-preview-vertical .news-composer-preview { width: min(100%, 292px); height: auto !important; aspect-ratio: 9 / 16 !important; }
 .news-wizard-modal .news-builder-preview .news-live-preview-vertical .news-composer-preview { display: block; width: auto !important; max-width: 100% !important; height: min(48vh, 460px) !important; aspect-ratio: 9 / 16 !important; margin-inline: auto; }
 .news-rss-preview-stage .news-composer-preview-vertical { width: min(100%, 620px); margin-inline: auto; }
+.news-rss-preview-stage .news-composer-preview-vertical { width: min(100%, 420px); max-height: min(72vh, 720px); margin-inline: auto; }
 @media (max-width: 700px) { .news-live-preview-vertical .news-composer-preview { width: min(100%, 250px); } .news-rss-preview-stage .news-composer-preview-vertical { width: min(100%, 420px); } }
 
 .news-template-family-auto-sport .news-template-art { background: linear-gradient(145deg, #36552f 0%, #152319 54%, #080b0a 100%); }
