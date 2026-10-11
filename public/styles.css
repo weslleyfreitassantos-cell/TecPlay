@@ -1599,6 +1599,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-editor-stage { position: relative; overflow: hidden; }
 .weather-editor-live-preview { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .weather-editor-live-preview > .weather-preview { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; aspect-ratio: auto !important; }
+.weather-editor-stage-vertical, .weather-editor-stage-blue-vertical, .weather-editor-stage-glass-vertical { width: min(100%, 420px); aspect-ratio: 9 / 16 !important; min-height: 0; margin-inline: auto; }
+.weather-editor-stage-blue-vertical .weather-editor-live-preview > .weather-preview, .weather-editor-stage-glass-vertical .weather-editor-live-preview > .weather-preview { width: 100%; height: 100%; }
 .weather-editor-drag-layer { position: absolute; z-index: 3; box-sizing: border-box; min-height: 20px; border: 1px dashed transparent; cursor: grab; touch-action: none; }
 .weather-editor-drag-layer:hover, .weather-editor-stage.is-dragging .weather-editor-drag-layer { border-color: rgba(255,255,255,.72); background: rgba(255,255,255,.04); }
 .weather-editor-drag-layer:active { cursor: grabbing; }
