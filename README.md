@@ -1,4 +1,4 @@
-# Tech Play
+# Tec Player
 
 POC local da base administrativa e de licenciamento do futuro Tech Play Android Player. Esta fase nao cria APK nem integra conteudo, video, RSS, playlists ou qualquer servico do TecLive-Monitor.
 
