@@ -1,0 +1,37 @@
+services:
+  techplay:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+    image: grupotec/techplay:production
+    container_name: grupotec-techplay
+    restart: unless-stopped
+    init: true
+    env_file:
+      - /srv/grupotec/techplay/.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3100
+      DATABASE_PATH: /data/techplay.db
+      MEDIA_DATA_DIR: /data/media
+      WHITE_LABEL_DATA_DIR: /data/white-label
+      STUDIO_BRANDING_DATA_DIR: /data/studio-branding
+      ORGANIZATION_BRANDING_DATA_DIR: /data/organization-branding
+      TECPLAY_ROOT: /app
+    ports:
+      - "127.0.0.1:4310:3100"
+    volumes:
+      - /srv/grupotec/techplay/data:/data
+      - /srv/grupotec/techplay/artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

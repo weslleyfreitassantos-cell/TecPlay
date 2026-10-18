@@ -1,0 +1,18 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+data
+artifacts
+docs
+tests
+*.md
+ChatGPT Image *.png
+server-local.*.log
+techplay-local*.log
+*.log
+TecPlayer/.gradle
+TecPlayer/.kotlin
+TecPlayer/app/build
+TecPlayer/artifacts

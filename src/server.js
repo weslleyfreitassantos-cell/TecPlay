@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const session = require('express-session');
+const SQLiteStore = require('connect-sqlite3')(session);
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
@@ -522,11 +523,19 @@ async function createApp(options = {}) {
 
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
   app.use(express.json({ limit: '100kb' }));
   app.use(session({
     secret: options.sessionSecret || process.env.TECHPLAY_SESSION_SECRET || 'techplay-local-only',
+    ...(process.env.NODE_ENV === 'production' ? {
+      store: new SQLiteStore({
+        dir: path.dirname(path.resolve(process.env.DATABASE_PATH || './data/techplay.db')),
+        db: 'techplay-sessions.sqlite',
+        table: 'sessions',
+      }),
+    } : {}),
     resave: false, saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 8 * 60 * 60 * 1000 }
+    cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8 * 60 * 60 * 1000 }
   }));
   app.use(bindTabSession);
   app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
@@ -1916,22 +1925,23 @@ async function createApp(options = {}) {
     }
     return sharp({ create: { width, height, channels: 4, background: backgroundColor } }).composite(composites).png().toBuffer();
   }
-  async function ensureNewsRenderedAsset(orgId, row) {
-    if (!row || row.rendered_asset_id) return row;
+  async function ensureNewsRenderedAsset(orgId, row, force = false) {
+    if (!row || (row.rendered_asset_id && !force)) return row;
     const lockKey = `${orgId}:${row.id}`;
     const existingLock = newsRenderRepairLocks.get(lockKey);
     if (existingLock) return existingLock;
     const repair = (async () => {
       const current = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=? AND n.organization_id=?', [row.id, orgId]);
-      if (!current || current.rendered_asset_id) return current || row;
+      if (!current || (current.rendered_asset_id && !force)) return current || row;
       const storedConfig = newsStoredConfig(current);
       const source = current.source_id ? await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [current.source_id, orgId]) : null;
       let feedContent = {};
-      if (!storedConfig.rssImageUrl && source) feedContent = await loadExternalSourceContent(source);
-      const title = clean(current.title || storedConfig.rssTitle || feedContent.title || source?.name || current.source_name, 240) || 'Notícia do canal';
+      if (source) feedContent = await loadExternalSourceContent(source);
+      const title = clean(feedContent.title || current.title || storedConfig.rssTitle || source?.name || current.source_name, 240) || 'Notícia do canal';
       const sourceLabel = source?.name || current.source_name || 'Fonte externa';
-      const rssImageUrl = validExternalUrl(storedConfig.rssImageUrl) || validExternalUrl(feedContent.imageUrl) || null;
-      const rssArticleUrl = validExternalUrl(storedConfig.rssArticleUrl) || validExternalUrl(feedContent.articleUrl) || validExternalUrl(source?.url) || null;
+      const firstFeedItem = feedContent.items?.[0] || {};
+      const rssImageUrl = validExternalUrl(firstFeedItem.imageUrl) || validExternalUrl(feedContent.imageUrl) || validExternalUrl(storedConfig.rssImageUrl) || null;
+      const rssArticleUrl = validExternalUrl(firstFeedItem.articleUrl) || validExternalUrl(feedContent.articleUrl) || validExternalUrl(storedConfig.rssArticleUrl) || validExternalUrl(source?.url) || null;
       const rssImageBuffer = await downloadNewsImage(rssImageUrl);
       const rssQrCodeBuffer = await createNewsQrCode(rssArticleUrl);
       let logoAsset = null;
@@ -1990,7 +2000,7 @@ async function createApp(options = {}) {
           } else {
             await run(db, 'INSERT INTO media_assets (id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)', [assetId, orgId, current.source_id ? 'RSS' : 'OTHER', 'IMAGE', 'noticia-' + slugify(fields.title) + '.png', storageKey, 'image/png', buffer.length, digest, renderDimensions.width, renderDimensions.height, null, stamp, stamp]);
           }
-          await run(db, 'UPDATE news_items SET rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=? AND (rendered_asset_id IS NULL OR rendered_asset_id=\'\')', [assetId, JSON.stringify(nextConfig), stamp, current.id, orgId]);
+          await run(db, 'UPDATE news_items SET rendered_asset_id=?,config_json=?,updated_at=? WHERE id=? AND organization_id=?', [assetId, JSON.stringify(nextConfig), stamp, current.id, orgId]);
         });
       } catch (error) {
         if (!existingAsset) await fs.promises.rm(filePath, { force: true }).catch(() => {});
@@ -2001,9 +2011,9 @@ async function createApp(options = {}) {
     newsRenderRepairLocks.set(lockKey, repair);
     return repair;
   }
-  async function repairNewsRows(orgId, rows) {
+  async function repairNewsRows(orgId, rows, force = false) {
     return Promise.all(rows.map(async (row) => {
-      try { return await ensureNewsRenderedAsset(orgId, row); } catch (_) { return row; }
+      try { return await ensureNewsRenderedAsset(orgId, row, force); } catch (_) { return row; }
     }));
   }
   async function normalizeNewsInput(req, orgId, current = null) {
@@ -2924,7 +2934,7 @@ async function createApp(options = {}) {
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
   app.get(`${currentPlaylistPrefix}/media/:assetId/thumbnail`, playlistViewer, async (req, res) => sendMediaThumbnail(req, res, organizationId(req), req.params.assetId));
-  app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, max-age=60'); return res.type(asset.mime_type).sendFile(file); });
+  app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(asset.mime_type).sendFile(file); });
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/playlist`, playlistManager, async (req, res) => terminalAssignment(req, res, organizationId(req), req.params.terminalId));
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/location`, playlistManager, async (req, res) => saveTerminalLocation(req, res, organizationId(req), req.params.terminalId));
 
