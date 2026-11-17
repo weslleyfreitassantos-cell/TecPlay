@@ -30,6 +30,7 @@ function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark';
 const LANGUAGE_STORAGE_KEY = 'tecplay-language';
 const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
 const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
+const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: 'Español' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
     'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Continuar com Apple': 'Continue with Apple', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
@@ -375,6 +376,64 @@ function updateLanguagePicker(select) {
   const trigger = picker.querySelector('.language-picker-trigger');
   if (trigger) trigger.setAttribute('title', LANGUAGE_NAMES[value] || value);
 }
+function updateHeaderLanguagePicker(language = 'pt') {
+  const picker = document.querySelector('[data-header-language-picker]');
+  if (!picker) return;
+  const value = LANGUAGE_NAMES[language] ? language : 'pt';
+  const flag = picker.querySelector('[data-header-language-flag]');
+  if (flag) flag.className = `language-flag flag-${value}`;
+  const label = picker.querySelector('[data-header-language-name]');
+  if (label) label.textContent = LANGUAGE_DISPLAY_NAMES[value];
+  const select = picker.querySelector('#languageSelect');
+  if (select) select.value = value;
+  picker.querySelectorAll('[data-header-language-option]').forEach(option => {
+    const active = option.dataset.headerLanguageOption === value;
+    option.classList.toggle('is-active', active);
+    option.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+}
+function bindHeaderLanguagePicker() {
+  const picker = document.querySelector('[data-header-language-picker]');
+  const trigger = picker?.querySelector('#headerLanguageTrigger');
+  if (!picker || !trigger) return;
+  const close = (restoreFocus = false) => {
+    picker.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus();
+  };
+  trigger.addEventListener('click', event => {
+    event.stopPropagation();
+    const open = picker.classList.toggle('is-open');
+    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) picker.querySelector('[data-header-language-option].is-active')?.focus();
+  });
+  picker.querySelectorAll('[data-header-language-option]').forEach(option => option.addEventListener('click', event => {
+    event.stopPropagation();
+    applyLanguage(option.dataset.headerLanguageOption);
+    close(true);
+  }));
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && picker.classList.contains('is-open')) {
+      event.preventDefault();
+      close(true);
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const options = [...picker.querySelectorAll('[data-header-language-option]')];
+    const current = options.indexOf(document.activeElement);
+    if (document.activeElement === trigger && event.key === 'ArrowDown') {
+      event.preventDefault();
+      picker.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      picker.querySelector('[data-header-language-option].is-active')?.focus();
+    } else if (current >= 0) {
+      event.preventDefault();
+      options[(current + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus();
+    }
+  });
+  document.addEventListener('click', event => { if (!picker.contains(event.target)) close(); });
+  picker.querySelector('#languageSelect')?.addEventListener('change', event => applyLanguage(event.target.value));
+}
 function ensureLanguagePicker(select) {
   let picker = select.closest('[data-language-picker]');
   select.setAttribute('aria-hidden', 'true');
@@ -457,12 +516,14 @@ function applyLanguage(language) {
   document.documentElement.lang = value === 'pt' ? 'pt-BR' : value;
   compactLanguageSelectors();
   document.querySelectorAll('[data-language-select]').forEach(select => { select.value = value; updateLanguagePicker(select); });
+  updateHeaderLanguagePicker(value);
   translateRenderedUi(document);
   if (state.user) { const role = state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN'; document.getElementById('userRole').textContent = translateText(role); setHeader(); renderNav(); }
   applyTheme(readThemePreference() || document.documentElement.dataset.theme || 'dark');
   translateRenderedUi(document);
 }
 applyLanguage(readLanguagePreference() || 'pt');
+bindHeaderLanguagePicker();
 applyTheme(readThemePreference() || 'dark');
 const languageObserver = new MutationObserver(() => window.queueMicrotask(() => translateRenderedUi(document)));
 languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -1153,7 +1214,7 @@ function renderDashboard(data, analytics, map, admin) {
     ? `${dashboardMetricCard('Clientes ativos', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} cadastrados`)}`
     : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'green', 'terminals', `${totalTerminals} cadastrados`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
   const adminChart = admin ? `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por cliente</h3><small>Dados atuais da operação</small></div></div>${analytics?.organizations?.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : '<div class="empty compact-empty">Nenhum cliente com licenças para exibir.</div>'}</section>` : '';
-  return `<div class="view-header dashboard-overview-header"><div><p class="eyebrow">PAINEL DE CONTROLE</p><h2>Visão Geral</h2><p>${subtitle}</p></div><button class="btn btn-primary" type="button" data-view="terminals">${icon('terminals')}<span>Ver terminais</span></button></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}</aside></div>${adminChart}`;
+  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}</aside></div>${adminChart}`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
