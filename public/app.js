@@ -223,6 +223,12 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Todas as empresas': 'Todas las empresas', 'Imagens': 'Imágenes', 'imagens': 'imágenes', 'Vídeos': 'Vídeos', 'vídeos': 'vídeos', 'Mídia': 'Contenido', 'Organização': 'Organización', 'Filtrar licenças por cliente': 'Filtrar licencias por cliente', 'Formato do relatório': 'Formato del informe', 'Biblioteca de imagens e vídeos': 'Biblioteca de imágenes y vídeos', 'Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.': 'Estas imágenes pertenecen a Studio/web y son independientes del White Label de los APK de Android.', 'Salvar background': 'Guardar fondo', 'HEX da cor de fundo': 'HEX del color de fondo', 'HEX da cor do degradê': 'HEX del color del degradado', 'HEX da cor do fundo do login': 'HEX del color de fondo del inicio de sesión', 'Configure as notícias que serão exibidas nos terminais.': 'Configura las noticias que se mostrarán en los terminales.', 'A área de notícias está pronta para receber sua configuração.': 'El área de noticias está lista para tu configuración.', 'Configure a previsão do tempo que será exibida nos terminais.': 'Configura el pronóstico del tiempo que se mostrará en los terminales.', 'A área de previsão do tempo está pronta para receber sua configuração.': 'El área del pronóstico del tiempo está lista para tu configuración.', 'Configure conteúdos do YouTube para os terminais.': 'Configura contenido de YouTube para los terminales.', 'A área do YouTube está pronta para receber sua configuração.': 'El área de YouTube está lista para tu configuración.', 'Configure arquivos do Google Drive para os terminais.': 'Configura archivos de Google Drive para los terminales.', 'A área do Google Drive está pronta para receber sua configuração.': 'El área de Google Drive está lista para tu configuración.', 'Configure conteúdos musicais para os terminais.': 'Configura contenido musical para los terminales.', 'A área de música está pronta para receber sua configuração.': 'El área de música está lista para tu configuración.', 'Configure conteúdos do TikTok para os terminais.': 'Configura contenido de TikTok para los terminales.', 'A área do TikTok está pronta para receber sua configuração.': 'El área de TikTok está lista para tu configuración.', 'Não foi possível enviar os arquivos.': 'No se pudieron subir los archivos.', 'Desativar este terminal? O dispositivo será revogado e a licença poderá ser reutilizada.': '¿Desactivar este terminal? El dispositivo será revocado y la licencia podrá reutilizarse.', 'Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.': '¿Eliminar esta playlist? Los archivos multimedia seguirán disponibles para otras playlists.', 'Excluir esta tentativa de build?\\n\\nEsta ação removerá apenas o registro desta tentativa com falha.': '¿Eliminar este intento de build?\\n\\nSolo se eliminará el registro de este intento fallido.', 'Restaurar a identidade visual padrão do Tec Play para este cliente?': '¿Restaurar la identidad visual predeterminada de Tec Play para este cliente?', 'Suspender esta licença?': '¿Suspender esta licencia?', 'Reativar este cliente?': '¿Reactivar este cliente?', 'Licença expirada': 'Licencia expirada', 'Licença reativada': 'Licencia reactivada', 'Licença suspensa': 'Licencia suspendida', 'Licenças alocadas': 'Licencias asignadas', 'Usuário criado': 'Usuario creado', 'Usuário atualizado': 'Usuario actualizado', 'Dispositivo substituído': 'Dispositivo reemplazado', 'Playlist excluída': 'Playlist eliminada', 'Cliente selecionado:': 'Cliente seleccionado:', 'players': 'players', 'Arquivo': 'Archivo', 'Vídeo': 'Vídeo'
 });
+LANGUAGE_TRANSLATIONS.en['WORKSPACE'] = 'WORKSPACE';
+LANGUAGE_TRANSLATIONS.es['WORKSPACE'] = 'ESPACIO DE TRABAJO';
+LANGUAGE_TRANSLATIONS.en['OPERAÇÃO'] = 'OPERATIONS';
+LANGUAGE_TRANSLATIONS.es['OPERAÇÃO'] = 'OPERACIÓN';
+LANGUAGE_TRANSLATIONS.en['ADMINISTRAÇÃO'] = 'ADMINISTRATION';
+LANGUAGE_TRANSLATIONS.es['ADMINISTRAÇÃO'] = 'ADMINISTRACIÓN';
 function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_STORAGE_KEY); } catch (_) { return null; } }
 [
   ['PAINEL DE CONTROLE', 'CONTROL PANEL', 'PANEL DE CONTROL'],
@@ -926,7 +932,45 @@ function syncProgrammingScroll(section) {
   window.scrollTo({ top: pageTop, behavior: 'smooth' });
 }
 function sectionMenuMarkup(type) { const programming = type === 'programming'; const title = programming ? 'Programação' : 'Conteúdos'; const closeAttribute = programming ? 'data-programming-close' : 'data-contents-close'; const closeLabel = programming ? 'Fechar menu de programação' : 'Fechar menu de conteúdos'; const menu = programming ? programmingSubnavMarkup() : contentsSubnavMarkup(); return `<div class="section-menu-panel" data-${programming ? 'programming' : 'contents'}-menu role="dialog" aria-label="Menu de ${programming ? 'programação' : 'conteúdos'}"><div class="section-menu-panel-header"><div><strong>${title}</strong><small>Escolha uma área para continuar</small></div><button type="button" class="btn btn-ghost icon-btn" ${closeAttribute} title="${closeLabel}" aria-label="${closeLabel}">${icon('close')}</button></div>${menu}</div>`; }
-function renderNav() { const expandedMenu = state.programmingExpanded ? sectionMenuMarkup('programming') : state.contentsExpanded ? sectionMenuMarkup('contents') : navItems().map(([id, label]) => { const isProgramming = id === 'playlists'; const isContents = id === 'contents'; const iconName = id === 'tenant-personalization' ? 'personalization' : id; return isProgramming ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-programming-toggle aria-expanded="false" aria-controls="programmingSubnav">${icon(id)}<span>${label}</span></button>` : isContents ? `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}" data-contents-toggle aria-expanded="false" aria-controls="contentsSubnav">${icon('folderOpen')}<span>${label}</span></button>` : `<button class="nav-btn ${state.view === id ? 'active' : ''}" data-view="${id}">${icon(iconName)}<span>${label}</span></button>`; }).join(''); const nav = document.getElementById('mainNav'); nav.innerHTML = expandedMenu; syncProgrammingRail(); }
+function renderNav() {
+  const expandedMenu = state.programmingExpanded
+    ? sectionMenuMarkup('programming')
+    : state.contentsExpanded
+      ? sectionMenuMarkup('contents')
+      : '';
+  const nav = document.getElementById('mainNav');
+  if (expandedMenu) {
+    nav.innerHTML = expandedMenu;
+    syncProgrammingRail();
+    return;
+  }
+
+  const items = navItems();
+  const groups = [
+    ['WORKSPACE', new Set(['overview'])],
+    ['OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'playlists', 'contents', 'activations', 'reports'])],
+    ['ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain'])],
+  ];
+  const renderButton = ([id, label]) => {
+    const active = state.view === id;
+    const programming = id === 'playlists';
+    const contents = id === 'contents';
+    const iconName = id === 'tenant-personalization' ? 'personalization' : id;
+    const attrs = programming
+      ? 'data-programming-toggle aria-expanded="false" aria-controls="programmingSubnav"'
+      : contents
+        ? 'data-contents-toggle aria-expanded="false" aria-controls="contentsSubnav"'
+        : '';
+    const symbol = contents ? 'folderOpen' : iconName;
+    return `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" ${attrs} ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${label}</span></button>`;
+  };
+  nav.innerHTML = groups.map(([label, ids]) => {
+    const groupItems = items.filter(([id]) => ids.has(id));
+    if (!groupItems.length) return '';
+    return `<div class="nav-group-block" role="group" aria-label="${label}"><p class="nav-group-label">${label}</p><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></div>`;
+  }).join('');
+  syncProgrammingRail();
+}
 function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
 
