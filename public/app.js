@@ -15,7 +15,15 @@ function tabUrl(url) { if (!url || !url.startsWith('/')) return url; return `${u
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const NAV_GROUP_STORAGE_KEY = 'tecplay-nav-group-expanded';
+function readNavGroupExpanded() {
+  const defaults = { workspace: true, operations: true, administration: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
+    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
+  } catch (_) { return defaults; }
+}
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
 function restoreViewState() { try { const saved = JSON.parse(localStorage.getItem(VIEW_STATE_STORAGE_KEY) || 'null'); if (!saved || !['overview', 'customers', 'organizations', 'licenses', 'terminals', 'news', 'contents', 'playlists', 'activations', 'personalization', 'reports', 'audit'].includes(saved.view)) return; state.view = saved.activeModule === 'news' && saved.playlistId ? 'playlists' : saved.activeModule === 'weather' ? 'contents' : saved.view; if (saved.playlistId) state.playlistId = String(saved.playlistId); if (['playlists', 'external', 'news', 'youtube', 'tiktok', 'weather', 'music'].includes(saved.playlistSection)) state.playlistSection = saved.activeModule === 'news' ? 'news' : saved.playlistSection; if (['files', 'news', 'youtube', 'tiktok', 'weather', 'music'].includes(saved.contentSection)) state.contentSection = saved.contentSection; } catch (_) {} }
 function persistViewState() { try { const activeModule = state.view === 'news' || document.querySelector('[data-news-playlist-source]') ? 'news' : state.contentSection === 'weather' || document.querySelector('[data-techplay-module-view][data-module-key="weather"]') ? 'weather' : ''; localStorage.setItem(VIEW_STATE_STORAGE_KEY, JSON.stringify({ view: state.view, playlistId: state.playlistId, playlistSection: activeModule === 'news' && state.playlistId ? 'news' : state.playlistSection, contentSection: state.contentSection, activeModule })); } catch (_) {} }
@@ -947,9 +955,9 @@ function renderNav() {
 
   const items = navItems();
   const groups = [
-    ['WORKSPACE', new Set(['overview'])],
-    ['OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'playlists', 'contents', 'activations', 'reports'])],
-    ['ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain'])],
+    ['workspace', 'WORKSPACE', new Set(['overview'])],
+    ['operations', 'OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'playlists', 'contents', 'activations', 'reports'])],
+    ['administration', 'ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain'])],
   ];
   const renderButton = ([id, label]) => {
     const active = state.view === id;
@@ -964,11 +972,16 @@ function renderNav() {
     const symbol = contents ? 'folderOpen' : iconName;
     return `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" ${attrs} ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${label}</span></button>`;
   };
-  nav.innerHTML = groups.map(([label, ids]) => {
+  nav.innerHTML = groups.map(([key, label, ids]) => {
     const groupItems = items.filter(([id]) => ids.has(id));
     if (!groupItems.length) return '';
-    return `<div class="nav-group-block" role="group" aria-label="${label}"><p class="nav-group-label">${label}</p><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></div>`;
+    const open = state.navGroupExpanded[key] !== false;
+    return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></details>`;
   }).join('');
+  nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
+    state.navGroupExpanded[group.dataset.navGroup] = group.open;
+    try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
+  }));
   syncProgrammingRail();
 }
 function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
