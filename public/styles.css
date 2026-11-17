@@ -174,7 +174,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .nav-btn { min-height: 42px; padding: 10px 12px; }
 .nav-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
 .nav-btn:hover { transform: translateX(2px); }
-.nav-btn.active { box-shadow: inset 3px 0 0 var(--brand-primary); }
 .header-language-picker { position: relative; z-index: 100; flex: 0 0 auto; }
 .header-language-trigger { display: inline-flex; align-items: center; gap: 10px; min-width: 245px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--surface-2); cursor: pointer; touch-action: manipulation; text-align: left; transition: border-color .16s, background .16s, box-shadow .16s; }
 .header-language-trigger:hover, .header-language-picker.is-open .header-language-trigger { border-color: color-mix(in srgb, var(--brand-primary) 55%, var(--line)); background: var(--surface); }
