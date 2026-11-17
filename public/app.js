@@ -223,6 +223,42 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Todas as empresas': 'Todas las empresas', 'Imagens': 'Imágenes', 'imagens': 'imágenes', 'Vídeos': 'Vídeos', 'vídeos': 'vídeos', 'Mídia': 'Contenido', 'Organização': 'Organización', 'Filtrar licenças por cliente': 'Filtrar licencias por cliente', 'Formato do relatório': 'Formato del informe', 'Biblioteca de imagens e vídeos': 'Biblioteca de imágenes y vídeos', 'Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.': 'Estas imágenes pertenecen a Studio/web y son independientes del White Label de los APK de Android.', 'Salvar background': 'Guardar fondo', 'HEX da cor de fundo': 'HEX del color de fondo', 'HEX da cor do degradê': 'HEX del color del degradado', 'HEX da cor do fundo do login': 'HEX del color de fondo del inicio de sesión', 'Configure as notícias que serão exibidas nos terminais.': 'Configura las noticias que se mostrarán en los terminales.', 'A área de notícias está pronta para receber sua configuração.': 'El área de noticias está lista para tu configuración.', 'Configure a previsão do tempo que será exibida nos terminais.': 'Configura el pronóstico del tiempo que se mostrará en los terminales.', 'A área de previsão do tempo está pronta para receber sua configuração.': 'El área del pronóstico del tiempo está lista para tu configuración.', 'Configure conteúdos do YouTube para os terminais.': 'Configura contenido de YouTube para los terminales.', 'A área do YouTube está pronta para receber sua configuração.': 'El área de YouTube está lista para tu configuración.', 'Configure arquivos do Google Drive para os terminais.': 'Configura archivos de Google Drive para los terminales.', 'A área do Google Drive está pronta para receber sua configuração.': 'El área de Google Drive está lista para tu configuración.', 'Configure conteúdos musicais para os terminais.': 'Configura contenido musical para los terminales.', 'A área de música está pronta para receber sua configuração.': 'El área de música está lista para tu configuración.', 'Configure conteúdos do TikTok para os terminais.': 'Configura contenido de TikTok para los terminales.', 'A área do TikTok está pronta para receber sua configuração.': 'El área de TikTok está lista para tu configuración.', 'Não foi possível enviar os arquivos.': 'No se pudieron subir los archivos.', 'Desativar este terminal? O dispositivo será revogado e a licença poderá ser reutilizada.': '¿Desactivar este terminal? El dispositivo será revocado y la licencia podrá reutilizarse.', 'Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.': '¿Eliminar esta playlist? Los archivos multimedia seguirán disponibles para otras playlists.', 'Excluir esta tentativa de build?\\n\\nEsta ação removerá apenas o registro desta tentativa com falha.': '¿Eliminar este intento de build?\\n\\nSolo se eliminará el registro de este intento fallido.', 'Restaurar a identidade visual padrão do Tec Play para este cliente?': '¿Restaurar la identidad visual predeterminada de Tec Play para este cliente?', 'Suspender esta licença?': '¿Suspender esta licencia?', 'Reativar este cliente?': '¿Reactivar este cliente?', 'Licença expirada': 'Licencia expirada', 'Licença reativada': 'Licencia reactivada', 'Licença suspensa': 'Licencia suspendida', 'Licenças alocadas': 'Licencias asignadas', 'Usuário criado': 'Usuario creado', 'Usuário atualizado': 'Usuario actualizado', 'Dispositivo substituído': 'Dispositivo reemplazado', 'Playlist excluída': 'Playlist eliminada', 'Cliente selecionado:': 'Cliente seleccionado:', 'players': 'players', 'Arquivo': 'Archivo', 'Vídeo': 'Vídeo'
 });
 function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_STORAGE_KEY); } catch (_) { return null; } }
+[
+  ['PAINEL DE CONTROLE', 'CONTROL PANEL', 'PANEL DE CONTROL'],
+  ['Clientes ativos', 'Active customers', 'Clientes activos'],
+  ['Licenças contratadas', 'Purchased licenses', 'Licencias contratadas'],
+  ['Licenças utilizadas', 'Used licenses', 'Licencias utilizadas'],
+  ['Terminais online', 'Online terminals', 'Terminales en línea'],
+  ['Resumo da operação de clientes, licenças e terminais.', 'Customer, license, and terminal operation summary.', 'Resumen de clientes, licencias y terminales.'],
+  ['Ver terminais', 'View terminals', 'Ver terminales'],
+  ['REDE', 'NETWORK', 'RED'],
+  ['Mapa de terminais', 'Terminal map', 'Mapa de terminales'],
+  ['Terminais com coordenadas registradas', 'Terminals with saved coordinates', 'Terminales con coordenadas registradas'],
+  ['Saúde da frota', 'Fleet health', 'Estado de la flota'],
+  ['terminais cadastrados', 'registered terminals', 'terminales registrados'],
+  ['Online', 'Online', 'En línea'],
+  ['Offline', 'Offline', 'Sin conexión'],
+  ['Suspensos', 'Suspended', 'Suspendidos'],
+  ['Sem localização', 'No location', 'Sin ubicación'],
+  ['ATALHOS', 'SHORTCUTS', 'ACCESOS DIRECTOS'],
+  ['Ações rápidas', 'Quick actions', 'Acciones rápidas'],
+  ['Consultar organizações', 'View organizations', 'Consultar organizaciones'],
+  ['Acompanhar uso e disponibilidade', 'Track usage and availability', 'Consultar uso y disponibilidad'],
+  ['Consultar conexão dos players', 'Check player connections', 'Consultar conexión de los players'],
+  ['Acompanhar conexão e localização', 'Track connection and location', 'Consultar conexión y ubicación'],
+  ['Organizar o conteúdo dos players', 'Organize player content', 'Organizar el contenido de los players'],
+  ['Consultar as licenças da organização', 'View organization licenses', 'Consultar las licencias de la organización'],
+  ['Em terminais ativos', 'On active terminals', 'En terminales activos'],
+  ['Prontas para editar e publicar', 'Ready to edit and publish', 'Listas para editar y publicar'],
+  ['LICENÇAS', 'LICENSES', 'LICENCIAS'],
+  ['Licenças por cliente', 'Licenses by customer', 'Licencias por cliente'],
+  ['Dados atuais da operação', 'Current operation data', 'Datos actuales de la operación'],
+  ['Nenhum cliente com licenças para exibir.', 'No customers with licenses to display.', 'No hay clientes con licencias para mostrar.'],
+].forEach(([source, english, spanish]) => {
+  LANGUAGE_TRANSLATIONS.en[source] = english;
+  LANGUAGE_TRANSLATIONS.es[source] = spanish;
+});
+
 function currentLanguage() { const value = readLanguagePreference(); return Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, value) ? value : 'pt'; }
 const languageTextSources = new WeakMap();
 const languageAttributeSources = new WeakMap();
@@ -231,6 +267,16 @@ function translateText(value) {
   const lang = currentLanguage();
   if (lang === 'pt') return text;
   const trimmed = text.trim();
+  let countMatch = trimmed.match(/^(\d+) (?:terminal|terminais) com localização$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? `terminal${countMatch[1] === '1' ? '' : 's'} with location` : `terminal${countMatch[1] === '1' ? '' : 'es'} con ubicación`}`);
+  countMatch = trimmed.match(/^(\d+) (?:terminal sem localização|terminais sem localização)$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? `terminal${countMatch[1] === '1' ? '' : 's'} without location` : `terminal${countMatch[1] === '1' ? '' : 'es'} sin ubicación`}`);
+  countMatch = trimmed.match(/^(\d+) disponíveis$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'available' : 'disponibles'}`);
+  countMatch = trimmed.match(/^(\d+) cadastrados$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'registered' : 'registrados'}`);
+  countMatch = trimmed.match(/^(\d+) suspensos?$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'suspended' : `suspendido${countMatch[1] === '1' ? '' : 's'}`}`);
   const direct = LANGUAGE_TRANSLATIONS[lang][trimmed];
   if (direct) return text.replace(trimmed, direct);
   let match = trimmed.match(/^(\d+) registros$/);
@@ -823,6 +869,46 @@ function renderNav() { const expandedMenu = state.programmingExpanded ? sectionM
 function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas vinculadas', 'Organizações do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview' && !state.organizationId); }
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
 
+function dashboardMetricCard(label, value, tone, symbol, detail) {
+  return `<article class="stat-card tone-${tone} dashboard-stat-card"><div class="dashboard-stat-head"><span class="stat-label">${escapeHtml(label)}</span><span class="dashboard-stat-icon dashboard-stat-icon-${tone}">${icon(symbol)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></article>`;
+}
+
+function dashboardOnlineTerminalCount(analytics) {
+  return (analytics?.organizations || []).reduce((sum, organization) => sum + Number(organization.online_terminals || 0), 0);
+}
+
+function dashboardMapPanel(map, totalTerminals) {
+  const located = Number(map?.terminals?.length || 0);
+  const missing = Math.max(0, Number(totalTerminals || 0) - located);
+  return `<section class="panel dashboard-map-card"><div class="panel-header dashboard-map-panel-header"><div class="dashboard-map-heading"><p class="eyebrow">REDE</p><h3>Mapa de terminais</h3><small>Terminais com coordenadas registradas</small></div><span class="dashboard-map-count">${located} ${located === 1 ? 'terminal com localização' : 'terminais com localização'}</span></div><div id="terminalMap" class="terminal-map terminal-map-dashboard" data-map-provider="MapLibre GL JS"><div class="map-loading" aria-label="Carregando mapa"></div></div><div class="dashboard-map-footer"><span>${missing} ${missing === 1 ? 'terminal sem localização' : 'terminais sem localização'}</span><button class="btn btn-ghost" type="button" data-view="terminals">Ver terminais</button></div></section>`;
+}
+
+function dashboardFleetPanel(analytics) {
+  const summary = analytics?.summary || {};
+  const total = Math.max(0, Number(summary.terminals || summary.active_terminals || 0));
+  const active = Math.min(total, Math.max(0, Number(summary.active_terminals ?? total)));
+  const online = Math.min(active, dashboardOnlineTerminalCount(analytics));
+  const offline = Math.max(0, active - online);
+  const suspended = Math.max(0, total - active);
+  const located = Math.min(total, Math.max(0, Number(summary.located_terminals || 0)));
+  const missing = Math.max(0, total - located);
+  const width = (count) => total ? `${Math.min(100, count / total * 100)}%` : '0%';
+  const rows = [
+    ['Online', online, 'online'],
+    ['Offline', offline, 'offline'],
+    ['Suspensos', suspended, 'suspended'],
+  ].map(([label, count, tone]) => `<div class="dashboard-fleet-row"><span><i class="dashboard-fleet-dot is-${tone}"></i>${label}</span><strong>${count}</strong></div>`).join('');
+  return `<section class="panel dashboard-overview-panel dashboard-fleet-panel"><div class="panel-header"><div><p class="eyebrow">REDE</p><h3>Saúde da frota</h3></div></div><div class="dashboard-fleet-total"><strong>${total}</strong><span>terminais cadastrados</span></div><div class="dashboard-fleet-bar" role="img" aria-label="${online} online, ${offline} offline e ${suspended} suspensos"><span class="is-online" style="width:${width(online)}"></span><span class="is-offline" style="width:${width(offline)}"></span><span class="is-suspended" style="width:${width(suspended)}"></span></div><div class="dashboard-fleet-rows">${rows}</div><div class="dashboard-fleet-location"><span>Sem localização</span><strong>${missing}</strong></div></section>`;
+}
+
+function dashboardQuickActions(admin) {
+  const actions = admin
+    ? [['customers', 'customers', 'Clientes', 'Consultar organizações'], ['licenses', 'licenses', 'Licenças', 'Acompanhar uso e disponibilidade'], ['terminals', 'terminals', 'Terminais', 'Consultar conexão dos players']]
+    : [['terminals', 'terminals', 'Terminais', 'Acompanhar conexão e localização'], ['playlists', 'playlists', 'Playlists', 'Organizar o conteúdo dos players'], ['licenses', 'licenses', 'Licenças', 'Consultar as licenças da organização']];
+  const rows = actions.map(([view, symbol, title, description]) => `<button class="dashboard-quick-action" type="button" data-view="${view}"><span class="dashboard-quick-action-icon">${icon(symbol)}</span><span><strong>${title}</strong><small>${description}</small></span></button>`).join('');
+  return `<section class="panel dashboard-overview-panel dashboard-quick-panel"><div class="panel-header"><div><p class="eyebrow">ATALHOS</p><h3>Ações rápidas</h3></div></div><div class="dashboard-quick-actions">${rows}</div></section>`;
+}
+
 let studioBrandingData = null;
 let studioBackgroundDirty = false;
 let studioBackgroundPendingFile = null;
@@ -1054,17 +1140,20 @@ async function loadDashboardMap(admin) {
   dashboardMapShouldFit = true;
   return map;
 }
-function dashboardMapPanel() {
-  return '<section class="panel dashboard-map-card"><div id="terminalMap" class="terminal-map terminal-map-dashboard" data-map-provider="MapLibre GL JS"><div class="map-loading" aria-label="Carregando mapa"></div></div></section>';
-}
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
-  const locationsMissing = Math.max(0, Number(s.terminals || s.active_terminals || 0) - Number(s.located_terminals || 0));
-  const subtitle = admin ? '' : `Operação da organização ${escapeHtml(data.customer?.name || '')}`;
+  const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
+  const onlineTerminals = dashboardOnlineTerminalCount(analytics);
+  const licenses = Math.max(0, Number(s.licenses ?? s.total_licenses ?? data.summary?.total_licenses ?? 0));
+  const usedLicenses = Math.max(0, Number(s.used_licenses ?? data.summary?.used_licenses ?? 0));
+  const availableLicenses = Math.max(0, Number(s.available_licenses ?? data.summary?.available_licenses ?? Math.max(0, licenses - usedLicenses)));
+  const playlists = Math.max(0, Number(s.playlists ?? data.summary?.total_playlists ?? 0));
+  const subtitle = admin ? 'Resumo da operação de clientes, licenças e terminais.' : `Operação da organização ${escapeHtml(data.customer?.name || '')}`;
   const cards = admin
-    ? `${statCard('Clientes ativos', data.summary?.active_customers || 0, 'green', 'customers')}${statCard('Licenças contratadas', s.total_licenses || data.summary?.total_licenses || 0, 'blue', 'licenses')}${statCard('Licenças utilizadas', s.used_licenses || data.summary?.used_licenses || 0, 'purple', 'terminals')}${statCard('Terminais', s.terminals || data.summary?.active_terminals || 0, 'amber', 'terminals')}`
-    : `${statCard('Licenças contratadas', s.licenses || data.summary?.total_licenses || 0, 'blue', 'licenses')}${statCard('Licenças utilizadas', s.used_licenses || data.summary?.used_licenses || 0, 'purple', 'terminals')}${statCard('Terminais online', (analytics?.organizations?.[0]?.online_terminals || 0), 'green', 'terminals')}`;
-  return `<div class="view-header"><div><h2>Visão Geral</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel()}<section class="panel dashboard-chart-card"><div class="panel-header"><div><h3>${admin ? 'Licenças por cliente' : 'Operação atual'}</h3><small>dados reais do ambiente</small></div></div>${admin && analytics?.organizations?.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : `<div class="detail-list">${detailRow('Online', analytics?.organizations?.[0]?.online_terminals || 0)}${detailRow('Offline', Math.max(0, Number(s.terminals || 0) - Number(analytics?.organizations?.[0]?.online_terminals || 0)))}${detailRow('Sem localização', locationsMissing)}</div>`}</section></div>`;
+    ? `${dashboardMetricCard('Clientes ativos', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} cadastrados`)}`
+    : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'green', 'terminals', `${totalTerminals} cadastrados`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
+  const adminChart = admin ? `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por cliente</h3><small>Dados atuais da operação</small></div></div>${analytics?.organizations?.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : '<div class="empty compact-empty">Nenhum cliente com licenças para exibir.</div>'}</section>` : '';
+  return `<div class="view-header dashboard-overview-header"><div><p class="eyebrow">PAINEL DE CONTROLE</p><h2>Visão Geral</h2><p>${subtitle}</p></div><button class="btn btn-primary" type="button" data-view="terminals">${icon('terminals')}<span>Ver terminais</span></button></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}</aside></div>${adminChart}`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
