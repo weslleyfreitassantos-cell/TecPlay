@@ -1052,12 +1052,12 @@ function resetStudioBackgroundDraft() {
   loginCustomizationState.pendingImageUrl = '';
   loginCustomizationState.dirty = false;
 }
-function applyFavicon() {
+function applyFavicon(branding = {}) {
   const link = document.getElementById('siteFavicon');
   if (!link) return;
-  link.href = '/techplay-favicon.png?v=20261018-transparent-tp-max';
-  link.type = 'image/png';
-  link.sizes = '64x64';
+  const logoUrl = branding.login_logo_url || branding.studio_logo_url || '/favicon.svg';
+  link.href = logoUrl;
+  link.type = logoUrl === '/favicon.svg' ? 'image/svg+xml' : '';
 }
 async function loadPublicBranding() {
   const controller = new AbortController();
