@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 504" role="img" aria-label="Brasil">
-  <rect width="720" height="504" fill="#009b3a"/>
-  <path d="M360 42 677 252 360 462 43 252Z" fill="#ffdf00"/>
-  <circle cx="360" cy="252" r="112" fill="#002776"/>
-  <path d="M258 232c58-24 137-20 204 12" fill="none" stroke="#fff" stroke-width="15"/>
-  <g fill="#fff"><circle cx="299" cy="215" r="4"/><circle cx="326" cy="190" r="4"/><circle cx="358" cy="177" r="4"/><circle cx="390" cy="183" r="4"/><circle cx="420" cy="201" r="4"/><circle cx="447" cy="226" r="4"/><circle cx="333" cy="246" r="4"/><circle cx="382" cy="238" r="4"/><circle cx="409" cy="265" r="4"/><circle cx="350" cy="285" r="4"/><circle cx="398" cy="300" r="4"/></g>
-</svg>
