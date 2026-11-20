@@ -1055,9 +1055,9 @@ function resetStudioBackgroundDraft() {
 function applyFavicon() {
   const link = document.getElementById('siteFavicon');
   if (!link) return;
-  link.href = '/techplay-favicon.png?v=20261018-transparent-tp-max';
+  link.href = '/techplay-favicon.png?v=20261120-favicon-max';
   link.type = 'image/png';
-  link.sizes = '64x64';
+  link.sizes = '512x512';
 }
 async function loadPublicBranding() {
   const controller = new AbortController();
