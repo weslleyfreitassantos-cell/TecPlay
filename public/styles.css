@@ -205,9 +205,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .language-picker-option:hover, .language-picker-option:focus-visible { border-color: color-mix(in srgb, var(--studio-primary) 45%, transparent); background: var(--green-soft); outline: none; }
 .language-picker-option.is-active { border-color: transparent; background: transparent; }
 .language-flag { position: relative; display: block; width: 18px; height: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,.28); border-radius: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-.flag-pt { background: #009c3b url('https://flagcdn.com/br.svg') center / cover no-repeat; }
-.flag-en { background: #3c3b6e url('https://flagcdn.com/us.svg') center / cover no-repeat; }
-.flag-es { background: #aa151b url('https://flagcdn.com/es.svg') center / cover no-repeat; }
+.flag-pt { background: #009c3b url('/assets/flags/br.svg') center / 100% 100% no-repeat; }
+.flag-en { background: #3c3b6e url('/assets/flags/us.svg') center / 100% 100% no-repeat; }
+.flag-es { background: #aa151b url('/assets/flags/es.svg') center / 100% 100% no-repeat; }
 .flag-pt::after, .flag-en::before { display: none; }
 .login-language-tools > label { display: none; }
 .login-language-tools { position: relative; top: -8px; display: flex; align-items: center; justify-content: flex-end; gap: 9px; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 700; }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 500" role="img" aria-label="España">
+  <rect width="750" height="500" fill="#c60b1e"/>
+  <rect y="125" width="750" height="250" fill="#ffc400"/>
+  <g fill="#ad1519"><path d="M166 205h32v102h-32z"/><path d="M150 210h64v12h-64zm0 82h64v12h-64z"/></g>
+</svg>
