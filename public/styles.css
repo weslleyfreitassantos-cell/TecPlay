@@ -119,6 +119,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .nav-btn { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); background: transparent; cursor: pointer; text-align: left; touch-action: manipulation; transition: gap .28s ease, padding .28s ease, color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }
 .nav-btn span { max-width: 190px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: max-width .26s ease, opacity .2s ease, transform .26s ease; }
 .nav-btn[data-view="custom-app"] span { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.25; }
+.nav-btn[data-view="install-app"] span { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
 .nav-btn:hover, .nav-btn.active { color: var(--text); border-color: color-mix(in srgb, var(--brand-primary) 25%, transparent); background: var(--green-soft); }
 .nav-btn.active .icon { color: var(--green); }
 .nav-subnav { display: grid; gap: 6px; margin: 12px 0 14px 18px; padding-left: 12px; border-left: 1px solid color-mix(in srgb, var(--brand-primary) 28%, transparent); }
