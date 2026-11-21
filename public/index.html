@@ -11,7 +11,7 @@
   </script>
   <title>Tec Player</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="512x512" href="/techplay-favicon.png?v=20261121-favicon-large">
-  <link rel="stylesheet" href="/styles.css?v=20261121-profile-name-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261121-company-picker-v2">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -51,8 +51,8 @@
         <div class="topbar-search" role="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Buscar telas, terminais, campanhas, templates e playlists" aria-label="Buscar no sistema"><kbd>Ctrl K</kbd></div>
         <div class="user-tools">
           <button type="button" class="topbar-division-picker" data-action="open-company-picker" aria-label="Abrir divisão geral">
-            <span class="sidebar-division-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h3v3H8zm5 0h3v3h-3zM8 13h3v3H8zm5 0h3v3h-3z"/></svg></span>
-            <span class="sidebar-division-copy"><small>Divisão geral</small><strong data-division-current>Empresas vinculadas</strong></span>
+            <span class="sidebar-division-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3"/></svg></span>
+            <span class="sidebar-division-copy"><small>Empresa</small><strong data-division-current>Empresas</strong></span>
             <span class="sidebar-division-arrow" aria-hidden="true">↗</span>
           </button>
           <div class="header-language-picker" data-header-language-picker>
@@ -80,6 +80,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261121-profile-name-v1"></script>
+  <script src="/app.js?v=20261121-company-picker-v2"></script>
 </body>
 </html>
