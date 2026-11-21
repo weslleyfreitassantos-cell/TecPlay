@@ -280,7 +280,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar.overview-clean .user-profile-trigger .user-avatar { order: 1; }
 .topbar.overview-clean .user-profile-trigger .user-label { order: 2; }
 .topbar.overview-clean .user-avatar { width: 36px; height: 36px; border-radius: 8px; font-size: 12px; }
-.topbar.overview-clean .user-label strong { font-size: 16px; }
+.topbar.overview-clean .user-label strong { font-size: 14px; font-weight: 500; }
 .nav-group { min-width: 0; }
 .nav-group + .nav-group { margin-top: 7px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent); }
 .nav-group-toggle { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 9px; border-radius: 8px; color: var(--muted); cursor: pointer; list-style: none; touch-action: manipulation; transition: color .16s ease, background .16s ease; }
