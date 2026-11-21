@@ -1075,7 +1075,7 @@ function resetStudioBackgroundDraft() {
 function applyFavicon() {
   const link = document.getElementById('siteFavicon');
   if (!link) return;
-  link.href = '/techplay-favicon.png?v=20261120-favicon-final';
+  link.href = '/techplay-favicon.png?v=20261121-favicon-large';
   link.type = 'image/png';
   link.sizes = '512x512';
 }
