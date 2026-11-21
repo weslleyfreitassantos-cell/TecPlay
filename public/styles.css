@@ -260,7 +260,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar.overview-clean #themeToggle { order: 2; margin-left: 0; }
 .topbar.overview-clean #logoutBtn { order: 3; margin-left: 0; }
 .topbar.overview-clean .user-profile-wrap { margin-left: auto; }
-.topbar.overview-clean .user-profile-trigger { gap: 10px; }
+.topbar.overview-clean .user-profile-trigger { gap: 18px; }
 .topbar.overview-clean .user-avatar { width: 78px; height: 78px; border-radius: 10px; font-size: 18px; }
 .topbar.overview-clean .user-label strong { font-size: 16px; }
 .nav-group { min-width: 0; }
