@@ -1459,7 +1459,9 @@ async function createApp(options = {}) {
     const events = await all(db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,ma.original_filename,ma.media_type,pe.playlist_id,p.name AS playlist_name,pe.terminal_id,t.name AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
       FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id JOIN playlists p ON p.id=pe.playlist_id JOIN terminals t ON t.id=pe.terminal_id
       WHERE ${where} ORDER BY pe.played_at DESC LIMIT ?`, [...params, limit]);
-    return { summary: { ...summary, total_plays: Number(summary?.total_plays || 0), unique_assets: Number(summary?.unique_assets || 0), unique_terminals: Number(summary?.unique_terminals || 0) }, content, events, filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null } };
+    const terminals = await all(db, `SELECT pe.terminal_id, t.name AS terminal_name, COUNT(*) AS play_count, MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
+      FROM playback_events pe JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,t.name ORDER BY play_count DESC`, params);
+    return { summary: { ...summary, total_plays: Number(summary?.total_plays || 0), unique_assets: Number(summary?.unique_assets || 0), unique_terminals: Number(summary?.unique_terminals || 0) }, content, events, terminals, filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null } };
   }
   async function terminalAssignment(req, res, orgId, terminalId) {
     const terminal = await get(db, 'SELECT t.*, c.id AS customer_id FROM terminals t JOIN customers c ON c.id=t.customer_id WHERE t.id=? AND t.organization_id=?', [terminalId, orgId]);
