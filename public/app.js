@@ -5917,6 +5917,16 @@ document.getElementById('content')?.addEventListener('input', (event) => { const
 document.getElementById('content')?.addEventListener('click', (event) => { if (event.target.closest('[data-action="refresh-organizations"]')) { void renderView(); } });
 document.addEventListener('click', (event) => { const toggle = event.target.closest('[data-action="toggle-sidebar"]'); if (!toggle) return; const shell = document.getElementById('appShell'); if (!shell) return; const collapsed = shell.classList.toggle('sidebar-collapsed'); localStorage.setItem('tecplay-sidebar-collapsed', collapsed ? '1' : '0'); toggle.setAttribute('aria-label', collapsed ? 'Expandir menu' : 'Recolher menu'); toggle.title = collapsed ? 'Expandir menu' : 'Recolher menu'; });
 if (localStorage.getItem('tecplay-sidebar-collapsed') === '1') document.getElementById('appShell')?.classList.add('sidebar-collapsed');
+const baseShowAppWithCompanyPicker = showApp;
+showApp = async function showAppWithCompanyPicker() {
+  if (state.user && !state.organizationId) {
+    try {
+      const linked = await request('/api/org/children');
+      if ((linked.organizations || []).length > 0) state.view = 'organizations';
+    } catch (_) { /* a failed optional lookup must not block login */ }
+  }
+  return baseShowAppWithCompanyPicker();
+};
 
 
 
