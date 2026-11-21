@@ -1576,6 +1576,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-editor-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr); gap: 18px; }
 .weather-editor-fields { display: grid; align-content: start; gap: 12px; }
 .weather-location-grid, .weather-form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.weather-location-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .weather-geocode-button { justify-self: start; }
 .weather-location-status { min-height: 18px; }
 .weather-editor-preview-column { display: grid; align-content: start; gap: 8px; min-width: 0; }
