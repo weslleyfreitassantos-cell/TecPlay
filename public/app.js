@@ -741,6 +741,8 @@ const ICONS = {
   'custom-app': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6M9 17h6M12 7v6M9 10h6"/>',
   domain: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z"/>',
   reports: '<path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 20h18"/>',
+  database: '<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
   news: '<path d="M4 5h16v14H4z"/><path d="M7 9h10M7 13h7M7 16h5"/>',
   rss: '<path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/>',
   star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
@@ -1026,6 +1028,13 @@ function dashboardQuickActions(admin) {
   const rows = actions.map(([view, symbol, title, description]) => `<button class="dashboard-quick-action" type="button" data-view="${view}"><span class="dashboard-quick-action-icon">${icon(symbol)}</span><span><strong>${title}</strong><small>${description}</small></span></button>`).join('');
   return `<section class="panel dashboard-overview-panel dashboard-quick-panel"><div class="panel-header"><div><p class="eyebrow">ATALHOS</p><h3>Ações rápidas</h3></div></div><div class="dashboard-quick-actions">${rows}</div></section>`;
 }
+function dashboardStoragePanel(summary) {
+  const used = Math.max(0, Number(summary?.storage_used_bytes || 0));
+  const limit = Math.max(1, Number(summary?.storage_limit_bytes || 500 * 1024 * 1024));
+  const percent = Math.min(100, used / limit * 100);
+  const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB` : `${Math.round(bytes / 1024)} KB`;
+  return `<section class="panel dashboard-overview-panel dashboard-storage-panel"><div class="dashboard-storage-heading"><span class="dashboard-storage-icon">${icon('database')}</span><strong>Armazenamento</strong><span class="dashboard-storage-info" title="Espaço usado pela mídia da organização">i</span><b>${Math.round(percent)}%</b></div><div class="dashboard-storage-total"><strong>${formatBytes(used)}</strong><span>de ${formatBytes(limit)}</span></div><div class="dashboard-storage-track" role="progressbar" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent}%"></span></div><div class="dashboard-storage-thresholds"><span>70%</span><span>90%</span></div><div class="dashboard-storage-empty">${used ? `Você está usando ${formatBytes(used)} do armazenamento disponível.` : `${icon('check')}<span>Nenhum conteúdo parado ocupando espaço.</span>`}</div></section>`;
+}
 
 let studioBrandingData = null;
 let studioBackgroundDirty = false;
@@ -1271,7 +1280,7 @@ function renderDashboard(data, analytics, map, admin) {
     ? `${dashboardMetricCard('Clientes ativos', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} cadastrados`)}`
     : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'green', 'terminals', `${totalTerminals} cadastrados`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
   const adminChart = admin ? `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por cliente</h3><small>Dados atuais da operação</small></div></div>${analytics?.organizations?.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : '<div class="empty compact-empty">Nenhum cliente com licenças para exibir.</div>'}</section>` : '';
-  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}</aside></div>${adminChart}`;
+  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}${admin ? '' : dashboardStoragePanel(data.summary)}</aside></div>${adminChart}`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }

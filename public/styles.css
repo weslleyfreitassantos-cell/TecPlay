@@ -661,6 +661,21 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .dashboard-quick-action > span:last-child { display: grid; min-width: 0; gap: 3px; }
 .dashboard-quick-action strong { font-size: 12px; }
 .dashboard-quick-action small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-storage-panel { padding-bottom: 18px; }
+.dashboard-storage-heading { display: flex; align-items: center; gap: 9px; padding: 18px 20px 10px; }
+.dashboard-storage-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: #ff7043; background: #fff0ea; }
+.dashboard-storage-icon .icon { width: 17px; height: 17px; }
+.dashboard-storage-heading strong { font-size: 13px; }
+.dashboard-storage-info { display: grid; width: 14px; height: 14px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 9px; font-weight: 800; }
+.dashboard-storage-heading b { margin-left: auto; padding: 5px 9px; border-radius: 999px; color: #268354; background: #e8f6ee; font-size: 11px; }
+.dashboard-storage-total { display: flex; align-items: baseline; gap: 7px; padding: 0 20px 12px; }
+.dashboard-storage-total strong { color: var(--text); font-size: 30px; line-height: 1; }
+.dashboard-storage-total span { color: var(--muted); font-size: 12px; }
+.dashboard-storage-track { height: 8px; margin: 0 20px; overflow: hidden; border-radius: 3px; background: var(--surface-3); }
+.dashboard-storage-track span { display: block; height: 100%; border-radius: inherit; background: var(--brand-primary); }
+.dashboard-storage-thresholds { display: flex; justify-content: space-between; padding: 3px 28px 0 68%; color: var(--muted); font-size: 10px; }
+.dashboard-storage-empty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 20px 0; color: var(--muted); font-size: 12px; text-align: center; }
+.dashboard-storage-empty .icon { width: 22px; height: 22px; color: #168b48; }
 .dashboard-map-heading-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--brand-primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand-primary) 16%, transparent), 0 0 18px color-mix(in srgb, var(--brand-primary) 55%, transparent); }
 .dashboard-map-meta { display: flex; flex-wrap: wrap; gap: 7px 16px; color: rgba(194,211,230,.72); }
 .dashboard-map-meta span { position: relative; }
