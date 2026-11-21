@@ -532,7 +532,7 @@ function applyLanguage(language) {
   document.querySelectorAll('[data-language-select]').forEach(select => { select.value = value; updateLanguagePicker(select); });
   updateHeaderLanguagePicker(value);
   translateRenderedUi(document);
-  if (state.user) { const role = state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN'; document.getElementById('userRole').textContent = translateText(role); setHeader(); renderNav(); }
+  if (state.user) { const role = state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'ADMINISTRADOR DA EMPRESA'; document.getElementById('userRole').textContent = translateText(role); setHeader(); renderNav(); }
   applyTheme(readThemePreference() || document.documentElement.dataset.theme || 'dark');
   translateRenderedUi(document);
 }
@@ -2437,7 +2437,7 @@ async function showApp() {
   loginScreen.classList.add('hidden', 'branding-pending');
   await loadPublicBranding();
   document.getElementById('userName').textContent = state.user.name;
-  document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'TENANT ADMIN');
+  document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'ADMINISTRADOR DA EMPRESA');
   applyLanguage(currentLanguage());
   try { await renderView(); } catch (error) { console.warn('[TechPlay] Não foi possível carregar a tela inicial.', error); document.getElementById('content').innerHTML = `<div class="panel"><div class="empty"><strong>Não foi possível carregar a tela.</strong><br>${escapeHtml(error.message || 'Tente atualizar a página.')}</div></div>`; }
   void preloadProgrammingData(state.lastPlaylistId || '');
