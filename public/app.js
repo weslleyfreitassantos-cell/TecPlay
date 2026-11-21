@@ -5925,8 +5925,14 @@ showApp = async function showAppWithCompanyPicker() {
       if ((linked.organizations || []).length > 0) state.view = 'organizations';
     } catch (_) { /* a failed optional lookup must not block login */ }
   }
+  document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId);
   return baseShowAppWithCompanyPicker();
 };
+document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
+document.addEventListener('click', (event) => { if (!event.target.closest('.user-profile-wrap')) { document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); } const action = event.target.closest('[data-action]')?.dataset.action; if (action === 'profile-logout') document.getElementById('logoutBtn')?.click(); if (action === 'edit-profile') toast('A edição do perfil será disponibilizada nesta área.'); });
+document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
+const baseRenderViewWithPickerShell = renderView;
+renderView = async function renderViewWithPickerShell() { document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId); return baseRenderViewWithPickerShell(); };
 
 
 

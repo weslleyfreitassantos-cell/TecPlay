@@ -11,7 +11,7 @@
   </script>
   <title>Tec Player</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="512x512" href="/techplay-favicon.png?v=20261121-favicon-large">
-  <link rel="stylesheet" href="/styles.css?v=20261121-company-picker-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261121-company-picker-v3">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -63,7 +63,7 @@
             </div>
             <select id="languageSelect" class="header-language-native" aria-label="Selecionar idioma" tabindex="-1" aria-hidden="true"><option value="pt">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></select>
           </div>
-          <button id="themeToggle" class="btn btn-ghost theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><div class="user-label"><strong id="userName"></strong><small id="userRole"></small></div><button id="logoutBtn" class="btn btn-ghost icon-btn" title="Sair" aria-label="Sair"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 1-1 1v14a1 1 0 0 1 1 1h5"/><path d="M14 16l4-4-4-4M18 12H8"/></svg></button>
+          <button id="themeToggle" class="btn btn-ghost theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><div class="user-profile-wrap"><button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span></button><div class="user-profile-menu" id="userProfileMenu" role="menu"><button type="button" data-action="edit-profile">Perfil</button><button type="button" class="user-profile-logout" data-action="profile-logout">Sair</button></div></div><button id="logoutBtn" class="btn btn-ghost icon-btn legacy-logout-button" title="Sair" aria-label="Sair" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 1-1 1v14a1 1 0 0 1 1 1h5"/><path d="M14 16l4-4-4-4M18 12H8"/></svg></button>
         </div>
       </header>
       <div id="content" class="content"></div>
@@ -74,6 +74,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261121-company-picker-v2"></script>
+  <script src="/app.js?v=20261121-company-picker-v3"></script>
 </body>
 </html>
