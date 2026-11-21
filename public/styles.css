@@ -130,8 +130,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .user-profile-menu .user-profile-logout { color: var(--red); }
 .user-profile-menu .user-profile-logout:hover { color: #fff; background: var(--red); }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--space-7); min-width: 0; padding: 24px 16px; border-right: 1px solid var(--line); background: #0a111e; transition: padding .32s cubic-bezier(.2,.8,.2,1), border-color .32s ease; }
-.sidebar-collapse-button { align-self: flex-end; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: transparent; font-size: 24px; line-height: 1; transition: transform .25s ease, color .18s ease, border-color .18s ease; }
-.sidebar-collapse-button:hover { color: var(--text); border-color: var(--blue); }
+.sidebar-collapse-button { align-self: flex-end; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 0; color: var(--muted); background: transparent; font-size: 24px; line-height: 1; transition: transform .25s ease, color .18s ease; }
+.sidebar-collapse-button:hover { color: var(--text); }
 .sidebar-collapsed .sidebar { padding-inline: 10px; gap: 20px; }
 .sidebar-collapsed .sidebar-collapse-button { align-self: center; transform: rotate(180deg); }
 .sidebar-collapsed .studio-sidebar-brand { min-height: 52px; padding-inline: 0 !important; }
