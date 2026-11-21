@@ -146,7 +146,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .sidebar-division-copy small { color: #d7e5f1; font-size: 10px; }
 .sidebar-division-copy strong { overflow: hidden; color: #fff; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-division-arrow { margin-left: auto; color: #dbe8f7; font-size: 18px; }
-.topbar-division-picker { display: flex; align-items: center; gap: 10px; min-width: 210px; min-height: 54px; margin-right: auto; padding: 8px 12px; border: 1px solid rgba(126, 178, 220, .38); border-radius: 4px; color: var(--text); background: linear-gradient(135deg, rgba(62, 100, 132, .85), rgba(33, 57, 79, .92)); text-align: left; cursor: pointer; }
+.topbar-division-picker { display: flex; align-items: center; gap: 10px; min-width: 210px; min-height: 54px; margin-right: auto; padding: 8px 12px; border: 1px solid rgba(126, 178, 220, .38); border-radius: 14px; color: var(--text); background: linear-gradient(135deg, rgba(62, 100, 132, .85), rgba(33, 57, 79, .92)); text-align: left; cursor: pointer; }
 .topbar-division-picker:hover { border-color: var(--blue); background: linear-gradient(135deg, rgba(72, 116, 151, .9), rgba(39, 67, 91, .96)); }
 .topbar-division-picker .sidebar-division-icon { width: 34px; height: 34px; }
 .topbar-division-picker .sidebar-division-copy { text-align: left; }
@@ -272,7 +272,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar.overview-clean .user-label { display: grid; gap: 2px; text-align: left; }
 .topbar.overview-clean .user-profile-trigger .user-label small { display: block; color: #b9cadd; font-size: 10px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
 .topbar.overview-clean .language-picker { order: 1; }
-.topbar.overview-clean #themeToggle { order: 1; margin-left: 0; border: 0; background: transparent; box-shadow: none; }
+.topbar.overview-clean #themeToggle { order: 1; margin-left: 0; border: 1px solid color-mix(in srgb, var(--line) 72%, transparent); border-radius: 10px; background: transparent; box-shadow: none; }
 .topbar.overview-clean .header-language-picker { order: 2; }
 .topbar.overview-clean #logoutBtn { order: 3; margin-left: 0; }
 .topbar.overview-clean .user-profile-wrap { order: 3; margin-left: 0; }
