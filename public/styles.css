@@ -241,8 +241,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .sidebar-footer { margin-top: auto; color: var(--muted); font-size: 12px; line-height: 1.5; padding: 0 10px; }
 .main { min-width: 0; transition: padding-left .32s cubic-bezier(.2,.8,.2,1); }
 .topbar { display: none; align-items: center; justify-content: space-between; gap: 16px; min-height: 74px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: rgba(8,13,24,.86); }
-.topbar.overview-clean { position: relative; z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-items: center; min-height: 86px; padding: 12px 32px; border-bottom: 0; background: #0d2034; box-shadow: inset 0 -2px 0 rgba(117, 145, 170, .16); overflow: visible; }
-.topbar.overview-clean::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; content: ''; background: color-mix(in srgb, var(--blue) 20%, transparent); }
+.topbar.overview-clean { position: relative; z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-items: center; min-height: 102px; padding: 12px 32px 18px; border-bottom: 0; background: #0d2034; box-shadow: inset 0 -2px 0 rgba(117, 145, 170, .10); overflow: visible; }
+.topbar.overview-clean::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; content: ''; background: color-mix(in srgb, var(--blue) 12%, transparent); }
 .topbar.overview-clean > div:first-child { display: none; }
 .topbar-search { display: none; align-items: center; gap: 9px; min-width: 0; padding: 9px 13px; border: 1px solid rgba(151, 181, 210, .38); border-radius: 999px; color: #b9cce0; background: rgba(255,255,255,.10); }
 .topbar.overview-clean .topbar-search { display: none; }
@@ -261,7 +261,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar.overview-clean #logoutBtn { order: 3; margin-left: 0; }
 .topbar.overview-clean .user-profile-wrap { margin-left: auto; }
 .topbar.overview-clean .user-profile-trigger { gap: 10px; }
-.topbar.overview-clean .user-avatar { width: 68px; height: 68px; border-radius: 10px; font-size: 16px; }
+.topbar.overview-clean .user-avatar { width: 78px; height: 78px; border-radius: 10px; font-size: 18px; }
 .topbar.overview-clean .user-label strong { font-size: 16px; }
 .nav-group { min-width: 0; }
 .nav-group + .nav-group { margin-top: 7px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent); }
