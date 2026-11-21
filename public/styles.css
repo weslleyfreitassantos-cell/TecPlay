@@ -238,17 +238,21 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .sidebar-footer { margin-top: auto; color: var(--muted); font-size: 12px; line-height: 1.5; padding: 0 10px; }
 .main { min-width: 0; transition: padding-left .32s cubic-bezier(.2,.8,.2,1); }
 .topbar { display: none; align-items: center; justify-content: space-between; gap: 16px; min-height: 74px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: rgba(8,13,24,.86); }
-.topbar.overview-clean { position: relative; z-index: 40; display: flex; justify-content: flex-start; overflow: visible; }
-.topbar.overview-clean > div:first-child { display: none; }
+.topbar.overview-clean { position: relative; z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; min-height: 148px; padding: 18px 32px 22px; border-bottom: 0; background: transparent; overflow: visible; }
+.topbar.overview-clean > div:first-child { display: block; grid-column: 1; grid-row: 2; }
 .topbar h1 { margin: 0; font-size: 23px; }
 .topbar p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .user-tools { display: flex; align-items: center; gap: 12px; }
-.topbar.overview-clean .user-tools { position: relative; z-index: 41; width: 100%; justify-content: flex-end; }
+.topbar.overview-clean .user-tools { position: relative; z-index: 41; grid-column: 1; grid-row: 1; width: 100%; justify-content: flex-start; }
 .topbar.overview-clean .user-label { display: none; }
 .topbar.overview-clean .language-picker { order: 1; }
 .topbar.overview-clean .header-language-picker { order: 1; }
 .topbar.overview-clean #themeToggle { order: 2; margin-left: 0; }
 .topbar.overview-clean #logoutBtn { order: 3; margin-left: 0; }
+.topbar.overview-clean .user-profile-wrap { margin-left: auto; }
+.topbar.overview-clean .user-profile-trigger { gap: 14px; }
+.topbar.overview-clean .user-avatar { width: 72px; height: 72px; border-radius: 12px; font-size: 18px; }
+.topbar.overview-clean .user-label strong { font-size: 16px; }
 .nav-group { min-width: 0; }
 .nav-group + .nav-group { margin-top: 7px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent); }
 .nav-group-toggle { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 9px; border-radius: 8px; color: var(--muted); cursor: pointer; list-style: none; touch-action: manipulation; transition: color .16s ease, background .16s ease; }
