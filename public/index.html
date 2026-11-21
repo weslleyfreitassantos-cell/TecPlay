@@ -11,7 +11,7 @@
   </script>
   <title>Tec Player</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="512x512" href="/techplay-favicon.png?v=20261121-favicon-large">
-  <link rel="stylesheet" href="/styles.css?v=20261121-profile-greeting-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261121-topbar-reference-v1">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -48,6 +48,7 @@
     <main class="main">
       <header class="topbar">
         <div><h1 id="pageTitle">Visão Geral</h1><p id="pageSubtitle">Controle de licenças e dispositivos</p></div>
+        <div class="topbar-search" role="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Buscar telas, terminais, campanhas, templates e playlists" aria-label="Buscar no sistema"><kbd>Ctrl K</kbd></div>
         <div class="user-tools">
           <div class="header-language-picker" data-header-language-picker>
             <button id="headerLanguageTrigger" class="header-language-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="headerLanguageMenu" aria-label="Selecionar idioma">
@@ -74,6 +75,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261121-profile-greeting-v1"></script>
+  <script src="/app.js?v=20261121-topbar-reference-v1"></script>
 </body>
 </html>
