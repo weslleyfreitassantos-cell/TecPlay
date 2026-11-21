@@ -958,12 +958,6 @@ function renderNav() {
       ? sectionMenuMarkup('contents')
       : '';
   const nav = document.getElementById('mainNav');
-  if (expandedMenu) {
-    nav.innerHTML = expandedMenu;
-    syncProgrammingRail();
-    return;
-  }
-
   const items = navItems();
   const groups = [
     ['workspace', 'WORKSPACE', new Set(['overview'])],
@@ -991,6 +985,7 @@ function renderNav() {
     const open = state.navGroupExpanded[key] !== false;
     return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></details>`;
   }).join('');
+  if (expandedMenu) nav.insertAdjacentHTML('afterbegin', expandedMenu);
   nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
     state.navGroupExpanded[group.dataset.navGroup] = group.open;
     try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
