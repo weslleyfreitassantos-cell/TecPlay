@@ -664,6 +664,39 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .dashboard-map-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 18px; border-top: 1px solid rgba(135,164,198,.18); color: var(--muted); font-size: 12px; }
 .dashboard-map-footer .btn { min-height: 34px; padding: 7px 11px; }
 .dashboard-overview-rail { display: grid; grid-template-rows: minmax(160px, 1fr) minmax(220px, 1.25fr) minmax(180px, 1fr); align-content: stretch; gap: 12px; min-width: 0; height: 100%; }
+.content-report-page { max-width: 1440px; margin: 0 auto; padding: 28px 34px 40px; color: var(--text); }
+.content-report-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+.content-report-header h2 { margin: 3px 0 0; font-size: 28px; }
+.content-report-export { display: flex; gap: 8px; }
+.content-report-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
+.content-report-filters { display: grid; gap: 10px; padding: 18px; background: var(--surface); }
+.content-report-filters > strong { font-size: 11px; letter-spacing: .08em; }
+.content-report-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.content-report-dates input { min-width: 0; }
+.content-report-presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+.content-report-presets button, .content-report-filter-row { min-height: 34px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface-2); cursor: pointer; }
+.content-report-presets .is-active { border-color: var(--brand-primary); color: var(--brand-primary); }
+.content-report-filter-title { margin-top: 12px; padding-top: 15px; border-top: 1px solid var(--line); }
+.content-report-filter-row { display: flex; align-items: center; gap: 10px; padding: 10px; border-width: 0 0 1px; border-radius: 0; background: transparent; text-align: left; }
+.content-report-filter-row span { flex: 1; font-weight: 700; }
+.content-report-clear { justify-self: start; margin-top: 12px; border: 0; color: var(--brand-primary); background: transparent; cursor: pointer; }
+.content-report-main { display: grid; gap: 16px; min-width: 0; }
+.content-report-status { padding: 12px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface); font-size: 12px; }
+.content-report-status i { display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: #159447; }
+.content-report-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.content-report-metric { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.content-report-metric > span { grid-row: span 2; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); }
+.content-report-metric strong { font-size: 20px; line-height: 1; }
+.content-report-metric small { color: var(--muted); }
+.content-report-chart-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
+.content-report-chart { min-height: 340px; }
+.content-report-chart .panel-header, .content-report-ranking .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.content-report-chart .panel-header h3, .content-report-ranking .panel-header h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.content-report-chart .panel-header small, .content-report-ranking .panel-header small { color: var(--muted); font-size: 10px; letter-spacing: .08em; }
+.content-report-empty { display: grid; min-height: 250px; place-items: center; align-content: center; gap: 10px; padding: 30px; color: var(--muted); text-align: center; }
+.content-report-empty > .icon { width: 26px; height: 26px; opacity: .55; }
+.content-report-ranking { min-height: 190px; }
+@media (max-width: 900px) { .content-report-page { padding: 20px; } .content-report-layout, .content-report-chart-grid { grid-template-columns: 1fr; } .content-report-metrics { grid-template-columns: repeat(2, 1fr); } }
 .dashboard-overview-panel { min-height: 0; margin: 0; overflow: hidden; }
 .dashboard-overview-panel .panel-header { padding: 13px 18px; }
 .dashboard-overview-panel .panel-header h3 { margin: 0; }
