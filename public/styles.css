@@ -480,7 +480,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .wl-identity-panel .split-grid { align-items: start; }
 .wl-identity-panel .split-grid > .field { align-self: start; }
 .studio-branding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
-.tenant-domain-panel { width: min(1180px, 100%); max-width: none; }
+.tenant-domain-panel { width: 100%; max-width: none; }
 .tenant-domain-grid { align-items: start; }
 .tenant-domain-instructions { display: grid; gap: 9px; padding: 16px; border: 1px solid rgba(88,185,255,.18); border-radius: 10px; background: rgba(88,185,255,.05); }
 .tenant-domain-instructions p { margin: 0; color: var(--muted); line-height: 1.5; }
