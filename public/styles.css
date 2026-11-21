@@ -119,6 +119,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .company-picker-mode .topbar { padding-inline: clamp(20px, 4vw, 64px); }
 .company-picker-mode .content { width: min(1180px, 100%); margin-inline: auto; }
 .user-profile-wrap { position: relative; }
+.header-language-picker { order: 1; }
+.theme-toggle { order: 2; }
+.user-profile-wrap { order: 3; }
 .user-profile-trigger { display: inline-flex; align-items: center; gap: 10px; padding: 3px 4px 3px 8px; border: 0; border-radius: 999px; color: var(--text); background: transparent; text-align: left; }
 .user-profile-trigger:hover { background: var(--surface-3); }
 .user-avatar { display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); border-radius: 10px; color: #fff; background: linear-gradient(135deg, #345b80, #14283e); font-size: 14px; font-weight: 800; }
