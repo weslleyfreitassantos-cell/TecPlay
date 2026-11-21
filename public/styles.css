@@ -655,7 +655,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .dashboard-stat-icon-amber { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, var(--surface)); }
 .dashboard-stat-card .stat-value { margin: 2px 0 0; font-size: 31px; line-height: 1.05; }
 .dashboard-stat-card > small { color: var(--muted); font-size: 12px; line-height: 1.35; }
-.dashboard-map-card { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: min(68vh, 660px); min-height: 500px; margin: 0; }
+.dashboard-map-card { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: min(78vh, 720px); min-height: 560px; margin: 0; }
 .dashboard-map-panel-header { min-height: 94px; }
 .dashboard-map-heading { display: grid; gap: 6px; }
 .dashboard-map-heading h3 { display: flex; align-items: center; gap: 9px; margin: 0; }
