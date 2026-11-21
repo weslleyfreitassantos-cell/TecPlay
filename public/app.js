@@ -5921,13 +5921,21 @@ showApp = async function showAppWithCompanyPicker() {
     } catch (_) { /* a failed optional lookup must not block login */ }
   }
   document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId);
-  return baseShowAppWithCompanyPicker();
+  const result = await baseShowAppWithCompanyPicker();
+  refreshUserProfileHeader();
+  return result;
 };
 document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
 document.addEventListener('click', (event) => { if (!event.target.closest('.user-profile-wrap')) { document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); } const action = event.target.closest('[data-action]')?.dataset.action; if (action === 'profile-logout') document.getElementById('logoutBtn')?.click(); if (action === 'edit-profile') toast('A edição do perfil será disponibilizada nesta área.'); });
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() { document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId); return baseRenderViewWithPickerShell(); };
+function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
+function readUserProfile() { try { return JSON.parse(localStorage.getItem(profileStorageKey()) || '{}'); } catch (_) { return {}; } }
+function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); if (nameNode) nameNode.textContent = name ? `Olá, ${name}` : ''; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } }
+function openProfileEditor() { const profile = readUserProfile(); openModal('Perfil', `<div class="profile-editor"><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar perfil', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); localStorage.setItem(profileStorageKey(), JSON.stringify({ name: String(form.get('profileName') || '').trim(), avatar })); refreshUserProfileHeader(); toast('Perfil atualizado.'); }); }
+document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); openProfileEditor(); }, true);
+refreshUserProfileHeader();
 
 
 
