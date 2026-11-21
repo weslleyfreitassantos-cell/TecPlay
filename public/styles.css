@@ -138,6 +138,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .sidebar-collapsed .studio-sidebar-brand [data-studio-brand-fallback] { gap: 0; font-size: 0; }
 .sidebar-collapsed .studio-sidebar-brand [data-studio-brand-fallback] .icon { width: 30px; height: 30px; }
 .sidebar-collapsed #mainNav { padding-right: 0; }
+.sidebar-collapsed .sidebar nav { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar-collapsed .sidebar nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.sidebar-collapsed .section-menu-panel { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar-collapsed .section-menu-panel::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .sidebar-collapsed #mainNav .nav-btn { justify-content: center; gap: 0; padding-inline: 8px; }
 .sidebar-collapsed #mainNav .nav-btn span { max-width: 0; opacity: 0; transform: translateX(-5px); }
 .sidebar-collapsed #mainNav .nav-subnav, .sidebar-collapsed #mainNav .section-menu-panel-header strong, .sidebar-collapsed #mainNav .section-menu-panel-header small { display: none; }
