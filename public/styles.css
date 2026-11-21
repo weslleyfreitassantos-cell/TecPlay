@@ -150,6 +150,24 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .report-subnav .section-subnav-item .icon { width: 17px; height: 17px; }
 .report-subnav .section-subnav-item strong { font-size: 13px; }
 .report-subnav .section-subnav-item small { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.install-app-header h2 { display: flex; align-items: center; gap: 10px; }
+.install-app-title-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid color-mix(in srgb, var(--brand-primary) 25%, var(--line)); border-radius: 12px; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
+.install-app-title-icon .icon { width: 21px; height: 21px; }
+.install-app-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0; padding: 5px; border-radius: 10px; background: var(--surface-2); }
+.install-app-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); background: transparent; cursor: pointer; }
+.install-app-tab .icon { width: 15px; height: 15px; }
+.install-app-tab.is-active { border-color: var(--line); color: var(--brand-primary); background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.install-app-tab.is-disabled { opacity: .5; cursor: not-allowed; }
+.install-app-tab small { padding: 2px 6px; border-radius: 999px; background: var(--surface-3); font-size: 10px; }
+.install-app-card { overflow: hidden; }
+.install-app-card .panel-header { align-items: center; }
+.install-app-body { padding: 18px 20px; }
+.install-app-body > p { color: var(--muted); }
+.install-app-steps { display: grid; gap: 16px; margin: 20px 0 4px; padding: 0 0 0 28px; }
+.install-app-steps li { display: grid; gap: 3px; padding-left: 6px; color: var(--text); }
+.install-app-steps li::marker { color: var(--brand-primary); font-weight: 800; }
+.install-app-steps span { color: var(--muted); font-size: 12px; }
+.install-app-actions { display: flex; flex-wrap: wrap; gap: 9px; padding: 14px 20px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
 @keyframes section-menu-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes section-menu-children-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .section-menu-panel { animation: none; } }
