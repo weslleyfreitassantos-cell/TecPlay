@@ -1675,7 +1675,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 
 /* Modelos de previsão baseados nas referências enviadas: painel azul e painel glass. */
 .weather-template-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.weather-template-blue-horizontal, .weather-template-blue-vertical { background: radial-gradient(circle at 50% 42%, rgba(49, 184, 236, .84), transparent 34%), linear-gradient(145deg, #13a4d5 0%, #176bc0 49%, #0d286e 100%); }
+.weather-template-blue-horizontal, .weather-template-blue-vertical { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--weather-accent, #31b8ec) 72%, white 18%), transparent 34%), linear-gradient(145deg, color-mix(in srgb, var(--weather-accent, #13a4d5) 72%, #13a4d5), color-mix(in srgb, var(--weather-accent, #176bc0) 52%, #176bc0) 49%, #0d286e 100%); }
 .weather-blue-heading { position: absolute; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; box-sizing: border-box; padding: 7px 10px; color: var(--weather-text); }
 .weather-blue-heading > div { display: grid; gap: 3px; min-width: 0; }
 .weather-blue-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(15px, calc(var(--weather-size, 34px) * .62), 34px); }

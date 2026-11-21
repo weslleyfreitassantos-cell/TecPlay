@@ -2439,6 +2439,13 @@ async function createApp(options = {}) {
     app.get(`${prefix}/techplay/modules/weather/reverse-geocode`, ...viewerMiddleware, async (req, res) => {
       try { return ok(res, { location: await weatherReverseGeocode({ latitude: req.query.latitude, longitude: req.query.longitude }) }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_REVERSE_GEOCODE_FAILED', error.message); }
     });
+    app.get(`${prefix}/techplay/modules/weather/forecast`, ...viewerMiddleware, async (req, res) => {
+      try {
+        const latitude = Number(req.query.latitude); const longitude = Number(req.query.longitude); const unit = String(req.query.unit || 'CELSIUS').toUpperCase();
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return fail(res, 400, 'WEATHER_COORDINATES_REQUIRED', 'Informe coordenadas válidas.');
+        return ok(res, { forecast: await weatherForecast({ latitude, longitude }, unit === 'FAHRENHEIT' ? 'FAHRENHEIT' : 'CELSIUS') });
+      } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_FORECAST_FAILED', error.message); }
+    });
     app.post(`${prefix}/techplay/modules/youtube/lives`, ...managerMiddleware, async (req, res) => {
       const youtubeUrl = validExternalUrl(req.body.youtubeUrl || req.body.url);
       if (!youtubeUrl || !/(?:youtube\.com|youtu\.be)\//i.test(youtubeUrl)) return fail(res, 400, 'INVALID_YOUTUBE_LIVE_URL', 'Informe um link válido de uma live do YouTube.');
