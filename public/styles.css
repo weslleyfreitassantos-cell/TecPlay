@@ -264,7 +264,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .user-tools { display: flex; align-items: center; gap: 12px; }
 .topbar.overview-clean .user-tools { position: relative; z-index: 41; grid-column: 1; grid-row: 1; width: 100%; justify-content: flex-end; }
-.topbar.overview-clean .user-label { display: flex; }
+.topbar.overview-clean .user-label { display: grid; gap: 2px; text-align: left; }
 .topbar.overview-clean .user-profile-trigger .user-label small { display: block; color: #b9cadd; font-size: 10px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
 .topbar.overview-clean .language-picker { order: 1; }
 .topbar.overview-clean .header-language-picker { order: 1; }
