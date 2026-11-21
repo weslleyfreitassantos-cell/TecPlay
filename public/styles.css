@@ -253,14 +253,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .topbar h1 { margin: 0; font-size: 23px; }
 .topbar p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .user-tools { display: flex; align-items: center; gap: 12px; }
-.topbar.overview-clean .user-tools { position: relative; z-index: 41; grid-column: 1; grid-row: 1; width: 100%; justify-content: flex-start; }
-.topbar.overview-clean .user-label { display: none; }
+.topbar.overview-clean .user-tools { position: relative; z-index: 41; grid-column: 1; grid-row: 1; width: 100%; justify-content: flex-end; }
+.topbar.overview-clean .user-label { display: flex; }
 .topbar.overview-clean .language-picker { order: 1; }
 .topbar.overview-clean .header-language-picker { order: 1; }
 .topbar.overview-clean #themeToggle { order: 2; margin-left: 0; }
 .topbar.overview-clean #logoutBtn { order: 3; margin-left: 0; }
-.topbar.overview-clean .user-profile-wrap { margin-left: auto; }
-.topbar.overview-clean .user-profile-trigger { gap: 0; padding: 0; }
+.topbar.overview-clean .user-profile-wrap { order: 3; margin-left: 0; }
+.topbar.overview-clean .user-profile-trigger { gap: 10px; padding: 3px 4px 3px 8px; }
+.topbar.overview-clean .user-profile-trigger .user-avatar { order: 1; }
+.topbar.overview-clean .user-profile-trigger .user-label { order: 2; }
 .topbar.overview-clean .user-avatar { width: 36px; height: 36px; border-radius: 8px; font-size: 12px; }
 .topbar.overview-clean .user-label strong { font-size: 16px; }
 .nav-group { min-width: 0; }
