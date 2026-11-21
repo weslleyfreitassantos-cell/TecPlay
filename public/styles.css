@@ -1675,12 +1675,13 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .weather-template-blue-vertical .weather-blue-heading > b { justify-self: center; }
 .weather-template-blue-vertical .weather-blue-heading span { font-size: clamp(9px, calc(var(--weather-size, 34px) * .27), 13px); }
 .weather-template-blue-vertical .weather-blue-heading > b { font-size: clamp(20px, calc(var(--weather-size, 34px) * .86), 38px); }
-.weather-template-blue-vertical .weather-blue-details { left: 8%; top: 25%; max-width: 84%; }
-.weather-template-blue-vertical .weather-blue-details { justify-items: center; width: 84%; text-align: center; }
-.weather-template-blue-vertical .weather-blue-hero-icon { left: 50%; top: 33%; transform: translateX(-50%); }
-.weather-template-blue-vertical .weather-blue-days { left: 7% !important; top: 53% !important; width: 86% !important; grid-template-columns: 1fr; gap: 4px; }
-.weather-template-blue-vertical .weather-sky-day { grid-template-columns: 34px minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 5px 8px; text-align: center; }
-.weather-template-blue-vertical .weather-sky-day i { grid-row: 1 / span 2; }
+.weather-template-blue-vertical .weather-blue-details { left: 8%; top: 29%; max-width: 84%; gap: 3px; }
+.weather-template-blue-vertical .weather-blue-details { justify-items: center; width: 84%; text-align: center; font-size: clamp(7px, calc(var(--weather-size, 34px) * .22), 11px); }
+.weather-template-blue-vertical .weather-blue-details span { max-width: 100%; }
+.weather-template-blue-vertical .weather-blue-hero-icon { left: 50%; top: 36%; font-size: clamp(34px, calc(var(--weather-size, 34px) * 1.8), 78px); transform: translateX(-50%); }
+.weather-template-blue-vertical .weather-blue-days { left: 7% !important; top: 57% !important; width: 86% !important; grid-template-columns: 1fr; gap: 4px; }
+.weather-template-blue-vertical .weather-sky-day { grid-template-columns: 30px minmax(0, 1fr) auto; justify-items: center; align-items: center; min-height: 28px; padding: 4px 7px; text-align: center; }
+.weather-template-blue-vertical .weather-sky-day i { grid-row: 1 / span 2; font-size: clamp(15px, calc(var(--weather-size, 34px) * .52), 27px); }
 .weather-template-blue-vertical .weather-sky-day span { letter-spacing: .04em; }
 .weather-template-blue-vertical .weather-sky-day b { justify-self: end; }
 .weather-template-glass-horizontal, .weather-template-glass-vertical { background: radial-gradient(circle at 50% 42%, rgba(250, 211, 202, .28), transparent 45%), linear-gradient(145deg, #adb0d0 0%, #b9c0dd 48%, #d5b6a6 100%); }
