@@ -4023,7 +4023,7 @@ function syncNewsPreview(form) {
   if (restore) restore.classList.toggle('hidden', !Object.values(layout).some((position) => position?.hidden));
   preview.classList.toggle('news-live-preview-vertical', /-vertical$/i.test(String(fields.templateKey?.value || '')));
   preview.innerHTML = newsPreviewMarkup({ title, subtitle: '', sourceName: source, logoAssetId: fields.logoAssetId?.value, logoPreviewUrl: form.dataset.newsLogoPreviewUrl || '', rssImageUrl, rssQrCodeDataUrl, newsDate: form.dataset.newsDate, accentColor: fields.accentColor?.value, textColor: fields.titleColor?.value, titleColor: fields.titleColor?.value, sourceColor: fields.sourceColor?.value, fontFamily: fields.fontFamily?.value, fontSize: fields.fontSize?.value, sourceFontSize: fields.sourceFontSize?.value, logoSize: fields.logoSize?.value, qrSize: fields.qrSize?.value, templateKey: fields.templateKey?.value, layout: layoutValue }, form.newsAssets || []);
-  if (layout.accent && Number.isFinite(Number(layout.accent.y))) preview.querySelector('.news-composer-preview')?.style.setProperty('--news-image-cut', `${Math.max(12, Math.min(78, Number(layout.accent.y))).toFixed(3)}%`);
+  if (layout.accent) { const stage = preview.querySelector('.news-composer-preview'); if (Number.isFinite(Number(layout.accent.y))) stage?.style.setProperty('--news-image-cut', `${Math.max(12, Math.min(78, Number(layout.accent.y))).toFixed(3)}%`); if (Number.isFinite(Number(layout.accent.x))) stage?.style.setProperty('--news-accent-x', `${Number(layout.accent.x).toFixed(3)}%`); }
   fitNewsPreviewTitle(preview.querySelector('.news-composer-preview'));
 }
 async function loadNewsSourcePreview(form) {
@@ -4177,7 +4177,7 @@ function applyNewsMovablePosition(element, position) {
     if (key === 'date') element.style.removeProperty('--news-date-scale');
   }
   element.style.setProperty('--news-position-x', `${Number(position.x).toFixed(3)}%`);
-  if (key === 'accent') element.closest('.news-composer-preview')?.style.setProperty('--news-image-cut', `${Math.max(12, Math.min(78, Number(position.y) || 42)).toFixed(3)}%`);
+  if (key === 'accent') { const preview = element.closest('.news-composer-preview'); preview?.style.setProperty('--news-image-cut', `${Math.max(12, Math.min(78, Number(position.y) || 42)).toFixed(3)}%`); preview?.style.setProperty('--news-accent-x', `${Number(position.x).toFixed(3)}%`); }
 }
 function updateNewsLayoutInput(form, layout) {
   const input = form?.querySelector('[data-news-layout]');

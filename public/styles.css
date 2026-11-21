@@ -1171,7 +1171,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .news-alignment-guide-vertical { top: 0; bottom: 0; width: 1px; }
 .news-alignment-guide-horizontal { right: 0; left: 0; height: 1px; }
 .news-preview-accent { right: auto; width: 7%; height: 100%; background: var(--news-accent); cursor: move; touch-action: none; }
-.news-preview-rail { position: absolute; z-index: 2; inset: 0 auto 0 0; width: 8%; background: var(--news-accent); pointer-events: none; }
+.news-preview-rail { position: absolute; z-index: 2; inset: 0 auto 0 var(--news-accent-x, 0%); width: 8%; background: var(--news-accent); pointer-events: none; }
 .news-preview-globe { position: absolute; top: 4%; left: 2%; z-index: 3; width: 4.16%; aspect-ratio: 1; margin: 0; border: 2px solid #f6fff7; border-radius: 50%; opacity: .96; cursor: move; touch-action: none; }
 .news-preview-globe span { position: absolute; inset: 23% -2px; border-top: 1px solid #f6fff7; border-bottom: 1px solid #f6fff7; }
 .news-preview-globe i { position: absolute; inset: -2px 29%; border-right: 1px solid #f6fff7; border-left: 1px solid #f6fff7; border-radius: 50%; }
