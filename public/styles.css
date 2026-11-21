@@ -663,8 +663,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .dashboard-map-count { align-self: center; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: color-mix(in srgb, var(--surface-2) 68%, transparent); font-size: 11px; white-space: nowrap; }
 .dashboard-map-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 18px; border-top: 1px solid rgba(135,164,198,.18); color: var(--muted); font-size: 12px; }
 .dashboard-map-footer .btn { min-height: 34px; padding: 7px 11px; }
-.dashboard-overview-rail { display: grid; align-content: start; gap: 18px; min-width: 0; }
-.dashboard-overview-panel { margin: 0; }
+.dashboard-overview-rail { display: grid; grid-template-rows: minmax(0, 1.05fr) minmax(0, .9fr) minmax(0, .72fr); align-content: stretch; gap: 12px; min-width: 0; height: 100%; }
+.dashboard-overview-panel { min-height: 0; margin: 0; overflow: hidden; }
 .dashboard-overview-panel .panel-header { padding: 13px 18px; }
 .dashboard-overview-panel .panel-header h3 { margin: 0; }
 .dashboard-fleet-total { display: flex; align-items: baseline; gap: 9px; padding: 13px 18px 9px; }
@@ -1342,7 +1342,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .playlist-folder-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border: 1px solid color-mix(in srgb, var(--brand-primary) 42%, var(--line)); border-radius: 10px; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
 .playlist-folder-icon .icon { width: 20px; height: 20px; }
 .playlist-hidden-drive-item { display: none !important; }
-@media (max-width: 900px) { .dashboard-grid, .dashboard-stack { grid-template-columns: 1fr; } .dashboard-overview-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dashboard-map-card { height: auto; min-height: 0; } .terminal-map-dashboard { height: min(62vh, 520px); min-height: 390px; } .dashboard-chart-card canvas { height: 280px !important; min-height: 280px; padding-inline: 10px; } .terminal-map-dashboard .map-loading, .map-fallback { min-height: 390px; } }
+@media (max-width: 900px) { .dashboard-grid, .dashboard-stack { grid-template-columns: 1fr; } .dashboard-overview-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; height: auto; } .dashboard-map-card { height: auto; min-height: 0; } .terminal-map-dashboard { height: min(62vh, 520px); min-height: 390px; } .dashboard-chart-card canvas { height: 280px !important; min-height: 280px; padding-inline: 10px; } .terminal-map-dashboard .map-loading, .map-fallback { min-height: 390px; } }
 @media (max-width: 650px) { .dashboard-overview-header { align-items: flex-start; flex-direction: column; } .dashboard-overview-header > .btn { width: 100%; } .dashboard-overview-rail { grid-template-columns: 1fr; } .dashboard-map-panel-header { align-items: flex-start; flex-direction: column; gap: 12px; } .dashboard-map-count { align-self: flex-start; } .dashboard-map-footer { align-items: flex-start; flex-direction: column; } .dashboard-map-footer .btn { width: 100%; } .terminal-map-dashboard { height: 54vh; min-height: 330px; } .terminal-map-dashboard .map-loading, .map-fallback { min-height: 330px; } .dashboard-stat-card { min-height: 132px; padding: 15px; } .dashboard-stat-card .stat-value { font-size: 28px; } }
 @media (max-width: 480px) { .dashboard-cards-tenant, .dashboard-cards-admin { grid-template-columns: 1fr; } }
 @media (max-width: 650px) { .playlist-item { align-items: flex-start; flex-wrap: wrap; } .playlist-item-main { flex-basis: calc(100% - 100px); } .playlist-duration { margin-left: 32px; } }
