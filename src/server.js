@@ -4273,7 +4273,11 @@ async function createApp(options = {}) {
       SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_licenses,
       (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals
       FROM licenses WHERE customer_id = ? AND ${licenseScopeColumn} = ?`, [organizationId(req), customer.id, organizationId(req)]);
-    const storage = await get(db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [organizationId(req)]);
+    const storage = await get(db, `WITH RECURSIVE scope(id) AS (
+      SELECT ?
+      UNION SELECT o.parent_organization_id FROM organizations o JOIN scope s ON o.id = s.id WHERE o.parent_organization_id IS NOT NULL
+      UNION SELECT o.id FROM organizations o JOIN scope s ON o.parent_organization_id = s.id
+    ) SELECT COALESCE(SUM(ma.size_bytes), 0) AS used_bytes FROM media_assets ma JOIN scope s ON s.id = ma.organization_id`, [organizationId(req)]);
     return ok(res, { customer: scopeOrganization || customer, summary: { ...counts, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
   });
   app.get('/api/studio/licenses', requireTenant, async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, t.name AS terminal_name

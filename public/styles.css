@@ -693,7 +693,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .dashboard-quick-action small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-storage-panel { padding-bottom: 18px; }
 .dashboard-storage-heading { display: flex; align-items: center; gap: 9px; padding: 18px 20px 10px; }
-.dashboard-storage-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: #ff7043; background: #fff0ea; }
+.dashboard-storage-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: #2378c9; background: #eaf4ff; }
 .dashboard-storage-icon .icon { width: 17px; height: 17px; }
 .dashboard-storage-heading strong { font-size: 13px; }
 .dashboard-storage-info { display: grid; width: 14px; height: 14px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 9px; font-weight: 800; }
