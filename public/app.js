@@ -2031,7 +2031,16 @@ document.getElementById('content').addEventListener('input', (event) => { const 
 document.getElementById('content').addEventListener('change', (event) => { const sort = event.target.closest('[data-playlist-library-sort]'); if (!sort) return; state.playlistLibrarySort = ['recent', 'oldest', 'largest', 'smallest'].includes(sort.value) ? sort.value : 'recent'; applyPlaylistLibrarySearch(sort.closest('[data-playlist-editor]') || document); });
 document.getElementById('mainNav').addEventListener('click', (event) => {
   const reportButton = event.target.closest('[data-report-section]');
-  if (reportButton) { event.preventDefault(); event.stopImmediatePropagation(); reportSection = reportButton.dataset.reportSection || 'plays'; state.view = 'reports'; state.reportsExpanded = true; renderNav(); if (reportSection === 'content') void loadContentExposureReport().then((html) => { const root = document.getElementById('content'); if (root) { root.innerHTML = html; bindImageThumbnails(root); } }); else void renderViewQueued(); return; }
+  if (reportButton) { event.preventDefault(); event.stopImmediatePropagation(); reportSection = reportButton.dataset.reportSection || 'plays'; state.view = 'reports'; state.reportsExpanded = true; renderNav(); if (reportSection === 'content') { const root = document.getElementById('content'); if (root) root.innerHTML = '<div class="content-report-page"><div class="content-report-loading"><span class="spinner"></span>Carregando exibição de conteúdo…</div></div>'; void loadContentExposureReport().then((html) => { const currentRoot = document.getElementById('content'); if (currentRoot) { currentRoot.innerHTML = html; bindImageThumbnails(currentRoot); } }); } else void renderViewQueued(); return; }
+}, true);
+document.getElementById('content').addEventListener('click', (event) => {
+  const row = event.target.closest('.content-report-filter-row');
+  if (!row) return;
+  const existing = row.nextElementSibling;
+  if (existing?.classList.contains('content-report-filter-options')) { existing.remove(); row.classList.remove('is-expanded'); return; }
+  const label = row.querySelector('span')?.textContent?.trim() || '';
+  const values = label === 'Tela' ? ['Todas as telas', 'Recepção - TV 01', 'Sala de reunião'] : label === 'Conteúdo' ? ['Todos os conteúdos', 'Instagram', 'TikTok', 'Imagem', 'Vídeo', 'RSS'] : label === 'Playlist' ? ['Todas as playlists', 'Playlist principal', 'Playlist Emedia'] : ['Todos os canais', 'RSS', 'Canal institucional'];
+  const options = document.createElement('div'); options.className = 'content-report-filter-options'; options.innerHTML = values.map((value, index) => `<button type="button" class="${index === 0 ? 'is-selected' : ''}">${value}</button>`).join(''); row.insertAdjacentElement('afterend', options); row.classList.add('is-expanded');
 }, true);
 document.getElementById('mainNav').addEventListener('click', (event) => {
   const closeButton = event.target.closest('[data-programming-close]');

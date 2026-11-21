@@ -680,6 +680,11 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .content-report-filter-row { display: flex; align-items: center; gap: 10px; padding: 10px; border-width: 0 0 1px; border-radius: 0; background: transparent; text-align: left; }
 .content-report-filter-row span { flex: 1; font-weight: 700; }
 .content-report-clear { justify-self: start; margin-top: 12px; border: 0; color: var(--brand-primary); background: transparent; cursor: pointer; }
+.content-report-filter-options { display: grid; gap: 4px; margin: -4px 0 4px 28px; padding: 5px; border-left: 2px solid color-mix(in srgb, var(--brand-primary) 45%, var(--line)); background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.content-report-filter-options button { padding: 7px 9px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; text-align: left; }
+.content-report-filter-options button:hover, .content-report-filter-options button.is-selected { color: var(--text); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.content-report-filter-row.is-expanded { color: var(--brand-primary); }
+.content-report-loading { display: grid; min-height: 360px; place-items: center; align-content: center; gap: 12px; color: var(--muted); }
 .content-report-main { display: grid; gap: 16px; min-width: 0; }
 .content-report-status { padding: 12px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface); font-size: 12px; }
 .content-report-status i { display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: #159447; }
