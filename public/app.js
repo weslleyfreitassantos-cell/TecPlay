@@ -952,9 +952,9 @@ function sectionMenuMarkup(type) { const programming = type === 'programming'; c
 function renderNav() {
   const expandedMenu = (state.programmingExpanded || state.view === 'playlists')
     ? sectionMenuMarkup('programming')
-    : state.reportsExpanded
+    : (state.reportsExpanded || state.view === 'reports')
       ? sectionMenuMarkup('reports')
-    : state.contentsExpanded
+    : (state.contentsExpanded || state.view === 'contents')
       ? sectionMenuMarkup('contents')
       : '';
   const nav = document.getElementById('mainNav');
