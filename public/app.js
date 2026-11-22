@@ -5999,6 +5999,16 @@ document.getElementById('mainNav')?.addEventListener('click', (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const view = button.dataset.view;
+  const programmingSource = button.dataset.playlistSection;
+  if (view === 'playlists' && programmingSource && !['playlists', 'external'].includes(programmingSource) && !state.playlistId) {
+    state.view = 'contents';
+    state.contentSection = programmingSource === 'files' ? 'files' : programmingSource;
+    state.contentsExpanded = true;
+    state.programmingExpanded = false;
+    state.reportsExpanded = false;
+    void renderViewQueued();
+    return;
+  }
   if (button.dataset.programmingToggle !== undefined) { const wasActive = state.view === 'playlists'; state.view = 'playlists'; state.playlistSection = 'playlists'; state.programmingExpanded = wasActive ? !state.programmingExpanded : true; state.contentsExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
   if (button.dataset.contentsToggle !== undefined) { const wasActive = state.view === 'contents'; state.view = 'contents'; state.contentSection = 'files'; state.contentsExpanded = wasActive ? !state.contentsExpanded : true; state.programmingExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
   if (button.dataset.reportsToggle !== undefined) { const wasActive = state.view === 'reports'; state.view = 'reports'; state.reportsExpanded = wasActive ? !state.reportsExpanded : true; state.programmingExpanded = false; state.contentsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
