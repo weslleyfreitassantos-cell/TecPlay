@@ -3009,18 +3009,22 @@ async function createApp(options = {}) {
       (SELECT COUNT(*) FROM playlists p ${orgId ? 'WHERE p.organization_id=?' : ''}) AS playlists,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere}) AS terminals,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.status='ACTIVE') AS active_terminals,
+      (SELECT COUNT(*) FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id ${terminalWhere} AND t.status='ACTIVE' AND d.last_seen_at > ${orgId ? '?' : "''"}) AS online_terminals,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL) AS located_terminals,
       (SELECT COUNT(*) FROM licenses l ${licenseWhere}) AS licenses,
       (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='ACTIVE') AS used_licenses,
-      (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='AVAILABLE') AS available_licenses`, orgId ? [orgId, orgId, orgId, orgId, orgId, orgId, orgId] : []);
-    const organizations = await all(db, `SELECT o.id,o.name,
+      (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='AVAILABLE') AS available_licenses`, orgId ? [orgId, orgId, orgId, orgId, new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), orgId, orgId, orgId, orgId] : []);
+    const organizations = await all(db, `WITH RECURSIVE scope(id) AS (
+      SELECT id FROM organizations WHERE (? IS NULL AND parent_organization_id IS NULL) OR id=?
+      UNION ALL SELECT child.id FROM organizations child JOIN scope parent ON child.parent_organization_id=parent.id
+    ) SELECT o.id,o.name,
       COUNT(DISTINCT CASE WHEN l.owner_organization_id=o.id OR l.allocated_organization_id=o.id THEN l.id END) AS licenses,
       COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,
       COUNT(DISTINCT CASE WHEN t.status='ACTIVE' THEN t.id END) AS active_terminals,
       COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.last_seen_at > ? THEN t.id END) AS online_terminals
       FROM organizations o LEFT JOIN licenses l ON (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id)
       LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id
-      WHERE o.type IN ('CUSTOMER','LINKED') ${orgId ? 'AND o.id=?' : ''} GROUP BY o.id ORDER BY o.name COLLATE NOCASE`, orgId ? [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), orgId] : [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString()]);
+      WHERE o.type IN ('CUSTOMER','LINKED') AND o.id IN (SELECT id FROM scope) GROUP BY o.id ORDER BY o.name COLLATE NOCASE`, [orgId, orgId, new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString()]);
     return { summary, organizations };
   }
   async function terminalMapForOrganization(orgId = null) {

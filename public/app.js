@@ -1004,6 +1004,7 @@ function dashboardMetricCard(label, value, tone, symbol, detail) {
 }
 
 function dashboardOnlineTerminalCount(analytics) {
+  if (analytics?.summary && analytics.summary.online_terminals !== undefined) return Number(analytics.summary.online_terminals || 0);
   return (analytics?.organizations || []).reduce((sum, organization) => sum + Number(organization.online_terminals || 0), 0);
 }
 
@@ -1289,14 +1290,14 @@ function renderDashboard(data, analytics, map, admin) {
   const cards = admin
     ? `${dashboardMetricCard('Clientes ativos', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} cadastrados`)}`
     : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'terminals', 'Em terminais ativos')}${dashboardMetricCard('Terminais online', onlineTerminals, 'green', 'terminals', `${totalTerminals} cadastrados`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
-  const chartOrganizations = admin ? (analytics?.organizations || []) : [{ name: data.customer?.name || 'Minha empresa', licenses, used_licenses: usedLicenses }];
+  const chartOrganizations = analytics?.organizations?.length ? analytics.organizations : [{ name: data.customer?.name || 'Minha empresa', licenses, used_licenses: usedLicenses }];
   const adminChart = `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por cliente</h3><small>Dados atuais da operação</small></div></div>${chartOrganizations.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : '<div class="empty compact-empty">Nenhum cliente com licenças para exibir.</div>'}</section>`;
   const rail = `${dashboardStoragePanel(data.summary)}${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}`;
   return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
-async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const [data, analytics, map] = await Promise.all([request(admin ? '/api/admin/summary' : '/api/studio/summary'), request(admin ? '/api/admin/analytics' : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = admin ? analytics : { ...analytics, organizations: [{ name: data.customer?.name || 'Minha empresa', licenses: Number(data.summary?.licenses || 0), used_licenses: Number(data.summary?.used_licenses || 0) }] }; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
+async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const [data, analytics, map] = await Promise.all([request(admin ? '/api/admin/summary' : '/api/studio/summary'), request(admin ? '/api/admin/analytics' : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
