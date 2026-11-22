@@ -5908,9 +5908,9 @@ loadActivations = async function loadActivationsWithScreenAction() { const html 
 
 const baseLoadOrganizationsWithCompanyCards = loadOrganizations;
 loadOrganizations = async function loadOrganizationsWithCompanyCards() {
-  const data = await request('/api/org/children');
-  const current = { id: '', name: state.user?.organizationName || 'Emédia', status: 'ACTIVE', current: true };
-  const organizations = [current, ...(data.organizations || [])];
+  const data = state.user?.role === 'SUPER_ADMIN' ? await request('/api/admin/customers') : await request('/api/org/children');
+  const current = state.user?.role === 'SUPER_ADMIN' ? null : { id: '', name: state.user?.organizationName || 'Emédia', status: 'ACTIVE', current: true };
+  const organizations = [ ...(current ? [current] : []), ...(data.organizations || data.customers || []) ];
   return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div></div><div class="linked-companies-toolbar"><input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-organization-search><button type="button" class="btn btn-ghost" data-action="refresh-organizations" title="Atualizar empresas">↻</button></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const action = organization.current ? 'go-overview' : 'organization-detail'; const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); return `<article class="linked-company-card" data-company-card data-name="${name.toLowerCase()}"><div class="linked-company-cover"><button type="button" class="btn icon-btn" aria-label="Empresa principal">${icon('star')}</button>${organization.current ? '<span class="linked-company-badge">Administrador</span>' : ''}</div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id || '')}" data-name="${name}">Entrar na empresa</button></div></article>`; }).join('')}</div></div>`;
 };
 
@@ -5920,7 +5920,7 @@ document.addEventListener('click', (event) => { const toggle = event.target.clos
 if (localStorage.getItem('tecplay-sidebar-collapsed') === '1') document.getElementById('appShell')?.classList.add('sidebar-collapsed');
 const baseShowAppWithCompanyPicker = showApp;
 showApp = async function showAppWithCompanyPicker() {
-  if (state.user && !state.organizationId) {
+  if (state.user && state.user.role !== 'SUPER_ADMIN' && !state.organizationId) {
     try {
       const linked = await request('/api/org/children');
       if ((linked.organizations || []).length > 0) state.view = 'organizations';
