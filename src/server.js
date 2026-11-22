@@ -4116,8 +4116,8 @@ async function createApp(options = {}) {
     const customerId = target && target.startsWith('customer-') ? target.slice('customer-'.length) : null;
     return ok(res, { licenses: await all(db, `SELECT l.*, c.name AS customer_name, t.name AS terminal_name
       FROM licenses l JOIN customers c ON c.id = l.customer_id LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
-      ${customerId ? 'WHERE l.customer_id = ?' : ''}
-      ORDER BY c.name COLLATE NOCASE, l.license_number`, customerId ? [customerId] : []) });
+      ${target ? (customerId ? 'WHERE l.customer_id = ?' : 'WHERE l.allocated_organization_id = ?') : ''}
+      ORDER BY c.name COLLATE NOCASE, l.license_number`, target ? [customerId || target] : []) });
   });
   app.get('/api/admin/licenses/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     const license = await getLicenseDetail(db, req.params.id);
