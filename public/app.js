@@ -5991,9 +5991,9 @@ document.getElementById('mainNav')?.addEventListener('click', (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const view = button.dataset.view;
-  if (button.dataset.programmingToggle !== undefined) { state.programmingExpanded = !state.programmingExpanded; state.contentsExpanded = false; state.reportsExpanded = false; renderNav(); return; }
-  if (button.dataset.contentsToggle !== undefined) { state.contentsExpanded = !state.contentsExpanded; state.programmingExpanded = false; state.reportsExpanded = false; renderNav(); return; }
-  if (button.dataset.reportsToggle !== undefined) { state.reportsExpanded = !state.reportsExpanded; state.programmingExpanded = false; state.contentsExpanded = false; renderNav(); return; }
+  if (button.dataset.programmingToggle !== undefined) { const wasActive = state.view === 'playlists'; state.view = 'playlists'; state.playlistSection = 'playlists'; state.programmingExpanded = wasActive ? !state.programmingExpanded : true; state.contentsExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
+  if (button.dataset.contentsToggle !== undefined) { const wasActive = state.view === 'contents'; state.view = 'contents'; state.contentSection = 'files'; state.contentsExpanded = wasActive ? !state.contentsExpanded : true; state.programmingExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
+  if (button.dataset.reportsToggle !== undefined) { const wasActive = state.view === 'reports'; state.view = 'reports'; state.reportsExpanded = wasActive ? !state.reportsExpanded : true; state.programmingExpanded = false; state.contentsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
   state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
   state.view = view;
   if (view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; }
