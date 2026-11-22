@@ -829,7 +829,7 @@ async function request(path, options = {}) {
   return body;
 }
 function toast(message, isError = false) { if (!isError && state.organizationId && state.organizationTab === 'white-label') return; if (isError) console.warn('[TechPlay] Operação não concluída.', message); const node = document.getElementById('toast'); if (!node) return; clearTimeout(toast.timer); node.textContent = ''; node.classList.remove('error'); node.classList.add('hidden'); }
-function setLoading(message = 'Carregando...') { const content = document.getElementById('content'); if (!content) return; if (content.firstElementChild) { content.setAttribute('aria-busy', 'true'); return; } content.innerHTML = `<div class="panel"><div class="empty">${escapeHtml(message)}</div></div>`; }
+function setLoading(message = 'Carregando...') { const content = document.getElementById('content'); if (!content) return; content.setAttribute('aria-busy', 'true'); }
 function prepareViewTransition() { const content = document.getElementById('content'); if (!content) return; if (!content.firstElementChild) setLoading(); else content.setAttribute('aria-busy', 'true'); }
 function finishViewTransition() { document.getElementById('content')?.removeAttribute('aria-busy'); }
 function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
@@ -5958,7 +5958,7 @@ loadOrganizations = async function loadOrganizationsWithCompanyActions() {
   const html = await baseLoadOrganizationsWithCompanyActions();
   const action = state.user?.role === 'SUPER_ADMIN' ? 'new-customer' : 'new-organization';
   const label = state.user?.role === 'SUPER_ADMIN' ? 'Novo cliente' : 'Nova empresa vinculada';
-  return html.replace('<div class="view-header"><div><h2>Escolha uma organização</h2></div><div class="view-actions"><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>', `<div class="view-header"><div><h2>${state.user?.role === 'SUPER_ADMIN' ? 'Escolha uma organização' : 'Escolha uma empresa'}</h2></div><div class="actions"><button class="btn btn-secondary" type="button" data-action="go-overview">← Voltar</button><button class="btn btn-primary" type="button" data-action="${action}">${icon('plus')}${label}</button><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>`);
+  return html.replace('<div class="view-header"><div><h2>Escolha uma organização</h2></div><div class="view-actions"><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>', `<div class="view-header"><div><h2>${state.user?.role === 'SUPER_ADMIN' ? 'Escolha uma organização' : 'Escolha uma empresa'}</h2></div><div class="actions organization-picker-actions"><button class="btn btn-secondary" type="button" data-action="go-overview">← Voltar</button><button class="btn btn-primary" type="button" data-action="${action}">${icon('plus')}${label}</button><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>`);
 };
 document.getElementById('content')?.addEventListener('input', (event) => { const input = event.target.closest('[data-organization-search]'); if (!input) return; const query = input.value.trim().toLowerCase(); document.querySelectorAll('[data-company-card]').forEach((card) => { card.hidden = query && !card.dataset.name.includes(query); }); });
 document.getElementById('content')?.addEventListener('click', (event) => { if (event.target.closest('[data-action="refresh-organizations"]')) { void renderView(); } });
@@ -6262,8 +6262,8 @@ document.addEventListener('click', async (event) => {
   const parentId = target.dataset.id; const parentName = target.dataset.name || '';
   try {
     const children = organizationChildrenCache.has(parentId) ? organizationChildrenCache.get(parentId) : (await request(`/api/admin/organizations/${encodeURIComponent(parentId)}/children`)).organizations || [];
-    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} const content = document.getElementById('content'); if (content) content.replaceChildren(); return void renderView(); }
-    state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; const content = document.getElementById('content'); if (content) content.replaceChildren(); void renderView();
+    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
+    state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
   } catch (error) { toast(error.message, true); }
 }, true);
 document.addEventListener('click', (event) => {
@@ -6276,7 +6276,6 @@ document.addEventListener('click', (event) => {
   event.preventDefault(); event.stopImmediatePropagation();
   state.organizationId = target.dataset.id; state.organizationName = target.dataset.name || ''; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = state.organizationId;
   try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
-  const content = document.getElementById('content'); if (content) content.replaceChildren();
   void renderView();
 }, true);
 
