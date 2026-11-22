@@ -1443,8 +1443,7 @@ async function openProgrammingContentSource(source) {
 async function libraryOrganizationContext() {
   if (state.user.role !== 'SUPER_ADMIN') return { orgId: state.user.organizationId, customers: [] };
   const customers = (await requestCached('/api/admin/customers')).customers || [];
-  const preferred = state.organizationId || state.playlistOrganizationId || 'all';
-  const selected = preferred === 'all' || customers.some((customer) => `customer-${customer.id}` === preferred) ? preferred : 'all';
+  const selected = state.organizationId || state.playlistOrganizationId || 'all';
   state.playlistOrganizationId = selected;
   return { orgId: selected, customers };
 }
