@@ -6248,8 +6248,11 @@ document.addEventListener('click', (event) => {
 }, true);
 
 async function loadOrganizationChildrenPicker() {
-  const data = await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/children`);
-  const organizations = [{ id: state.organizationId, name: state.organizationName || 'Organização', isParent: true }, ...(data.organizations || [])];
+  const cachedOrganizations = organizationChildrenCache.get(state.organizationId);
+  const data = cachedOrganizations ? { organizations: cachedOrganizations } : await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/children`);
+  const childOrganizations = data.organizations || [];
+  if (!cachedOrganizations) organizationChildrenCache.set(state.organizationId, childOrganizations);
+  const organizations = [{ id: state.organizationId, name: state.organizationName || 'Organização', isParent: true }, ...childOrganizations];
   return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta organização.</p></div><div class="view-actions"><button type="button" class="btn btn-ghost" data-action="organization-picker-back">← Voltar</button></div></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); const action = organization.isParent ? 'organization-parent-select' : 'organization-child-select'; const label = organization.isParent ? 'Organização' : 'Subempresa'; return `<article class="linked-company-card"><div class="linked-company-cover"><span class="linked-company-badge">${label}</span></div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}">Selecionar empresa</button></div></article>`; }).join('')}</div></div>`;
 }
 document.addEventListener('click', async (event) => {
@@ -6259,8 +6262,8 @@ document.addEventListener('click', async (event) => {
   const parentId = target.dataset.id; const parentName = target.dataset.name || '';
   try {
     const children = organizationChildrenCache.has(parentId) ? organizationChildrenCache.get(parentId) : (await request(`/api/admin/organizations/${encodeURIComponent(parentId)}/children`)).organizations || [];
-    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
-    state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
+    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} const content = document.getElementById('content'); if (content) content.replaceChildren(); return void renderView(); }
+    state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; const content = document.getElementById('content'); if (content) content.replaceChildren(); void renderView();
   } catch (error) { toast(error.message, true); }
 }, true);
 document.addEventListener('click', (event) => {
@@ -6273,6 +6276,7 @@ document.addEventListener('click', (event) => {
   event.preventDefault(); event.stopImmediatePropagation();
   state.organizationId = target.dataset.id; state.organizationName = target.dataset.name || ''; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = state.organizationId;
   try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
+  const content = document.getElementById('content'); if (content) content.replaceChildren();
   void renderView();
 }, true);
 
