@@ -5915,7 +5915,12 @@ loadOrganizations = async function loadOrganizationsWithCompanyCards() {
 };
 
 const baseLoadOrganizationsWithCompanyActions = loadOrganizations;
-loadOrganizations = async function loadOrganizationsWithCompanyActions() { const html = await baseLoadOrganizationsWithCompanyActions(); return html.replace('<div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div></div>', '<div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div><div class="actions"><button class="btn btn-secondary" type="button" data-action="go-overview">← Voltar</button><button class="btn btn-primary" type="button" data-action="new-customer">'+icon('plus')+'Novo cliente</button></div></div>'); };
+loadOrganizations = async function loadOrganizationsWithCompanyActions() {
+  const html = await baseLoadOrganizationsWithCompanyActions();
+  const action = state.user?.role === 'SUPER_ADMIN' ? 'new-customer' : 'new-organization';
+  const label = state.user?.role === 'SUPER_ADMIN' ? 'Novo cliente' : 'Nova empresa vinculada';
+  return html.replace('<div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div></div>', `<div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div><div class="actions"><button class="btn btn-secondary" type="button" data-action="go-overview">← Voltar</button><button class="btn btn-primary" type="button" data-action="${action}">${icon('plus')}${label}</button></div></div>`);
+};
 document.getElementById('content')?.addEventListener('input', (event) => { const input = event.target.closest('[data-organization-search]'); if (!input) return; const query = input.value.trim().toLowerCase(); document.querySelectorAll('[data-company-card]').forEach((card) => { card.hidden = query && !card.dataset.name.includes(query); }); });
 document.getElementById('content')?.addEventListener('click', (event) => { if (event.target.closest('[data-action="refresh-organizations"]')) { void renderView(); } });
 document.addEventListener('click', (event) => { const toggle = event.target.closest('[data-action="toggle-sidebar"]'); if (!toggle) return; const shell = document.getElementById('appShell'); if (!shell) return; const collapsed = shell.classList.toggle('sidebar-collapsed'); localStorage.setItem('tecplay-sidebar-collapsed', collapsed ? '1' : '0'); toggle.setAttribute('aria-label', collapsed ? 'Expandir menu' : 'Recolher menu'); toggle.title = collapsed ? 'Expandir menu' : 'Recolher menu'; });

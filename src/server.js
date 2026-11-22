@@ -4158,6 +4158,8 @@ async function createApp(options = {}) {
   app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [req.session.user.organizationId]) }));
   app.post('/api/org/children', requireOrganizationRole('ADMIN'), async (req, res) => {
     const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da organização.');
+    const duplicate = await get(db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?)', [req.session.user.organizationId, name]);
+    if (duplicate) return fail(res, 409, 'ORGANIZATION_NAME_IN_USE', 'Já existe uma empresa com esse nome.');
     const childId=id(), stamp=nowIso(); await withTransaction(db, async()=>{ await run(db, `INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?, ?, ?, 'LINKED','ACTIVE',?,?)`, [childId,name,req.session.user.organizationId,stamp,stamp]); for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db,'INSERT OR IGNORE INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)',[childId,feature]); for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db,'INSERT OR IGNORE INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)',[childId,permission]); await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',childId,'ORGANIZATION_CREATED',null,{name,parentOrganizationId:req.session.user.organizationId}); }); return ok(res,{organization:await get(db,'SELECT * FROM organizations WHERE id=?',[childId])});
   });
   app.patch('/api/org/children/:id', requireOrganizationRole('ADMIN'), async (req, res) => {
@@ -4278,11 +4280,10 @@ async function createApp(options = {}) {
       SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_licenses,
       (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals
       FROM licenses WHERE customer_id = ? AND ${licenseScopeColumn} = ?`, [organizationId(req), customer.id, organizationId(req)]);
-    const storage = await get(db, `WITH RECURSIVE scope(id) AS (
-      SELECT ?
-      UNION SELECT o.parent_organization_id FROM organizations o JOIN scope s ON o.id = s.id WHERE o.parent_organization_id IS NOT NULL
-      UNION SELECT o.id FROM organizations o JOIN scope s ON o.parent_organization_id = s.id
-    ) SELECT COALESCE(SUM(ma.size_bytes), 0) AS used_bytes FROM media_assets ma JOIN scope s ON s.id = ma.organization_id`, [organizationId(req)]);
+    // Cada empresa tem seu próprio ambiente: o armazenamento não inclui o pai
+    // nem as subempresas. A troca de empresa precisa iniciar em zero e contar
+    // apenas os arquivos pertencentes à organização atualmente selecionada.
+    const storage = await get(db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [organizationId(req)]);
     return ok(res, { customer: scopeOrganization || customer, summary: { ...counts, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
   });
   app.get('/api/studio/licenses', requireTenant, async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, t.name AS terminal_name
