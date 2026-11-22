@@ -5961,10 +5961,10 @@ document.addEventListener('click', (event) => { const toggle = event.target.clos
 if (localStorage.getItem('tecplay-sidebar-collapsed') === '1') document.getElementById('appShell')?.classList.add('sidebar-collapsed');
 const baseShowAppWithCompanyPicker = showApp;
 showApp = async function showAppWithCompanyPicker() {
-  if (state.user && state.user.role !== 'SUPER_ADMIN' && !state.organizationId) {
+  if (state.user && state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationRootId && state.organizationId === state.user.organizationRootId) {
     try {
       const linked = await request('/api/org/children');
-      if ((linked.organizations || []).length > 0) state.view = 'organizations';
+      if ((linked.organizations || []).length > 0) { state.organizationId = null; state.organizationName = ''; state.view = 'organizations'; }
     } catch (_) { /* a failed optional lookup must not block login */ }
   }
   document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId);
@@ -5985,7 +5985,7 @@ document.addEventListener('click', (event) => { const target = event.target.clos
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
 refreshUserProfileHeader();
 document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organizations"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); void renderViewQueued(); }, true);
-document.addEventListener('click', (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
+document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
 
 // Keep the selected company as the active scope while navigating the application.
 document.getElementById('mainNav')?.addEventListener('click', (event) => {
