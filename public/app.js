@@ -1272,7 +1272,8 @@ function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.m
 function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?.dragPan?.enable?.(); map?.doubleClickZoom?.enable?.(); map?.touchZoomRotate?.enable?.(); }
 async function loadDashboardMap(admin) {
   if (dashboardWidgetData.map && !dashboardWidgetData.mapNeedsRefresh) return dashboardWidgetData.map;
-  const map = await request(admin ? '/api/admin/terminal-map' : '/api/studio/terminal-map');
+  const endpoint = admin ? `/api/admin/terminal-map${state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''}` : '/api/studio/terminal-map';
+  const map = await request(endpoint);
   dashboardWidgetData.map = map;
   dashboardWidgetData.mapNeedsRefresh = false;
   dashboardMapShouldFit = true;
@@ -1297,7 +1298,7 @@ function renderDashboard(data, analytics, map, admin) {
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
-async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const [data, analytics, map] = await Promise.all([request(admin ? '/api/admin/summary' : '/api/studio/summary'), request(admin ? '/api/admin/analytics' : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
+async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const query = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''; const [data, analytics, map] = await Promise.all([request(admin ? `/api/admin/summary${query}` : '/api/studio/summary'), request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
@@ -2217,6 +2218,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
         state.programmingExpanded = false;
         state.contentsExpanded = false;
         state.reportsExpanded = false;
+        await renderView();
+      } else if (state.user?.role === 'SUPER_ADMIN' && recordId) {
+        state.organizationId = recordId;
+        state.organizationName = target.dataset.name || '';
+        state.organizationTab = 'summary';
+        state.organizationReturnView = 'organizations';
+        state.view = 'overview';
+        resetDashboardMapState();
         await renderView();
       } else { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
     }
