@@ -2655,14 +2655,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'media-clear-files') {
       const orgId = target.dataset.orgId || playlistTargetOrg();
       if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para esvaziar os arquivos.', true); return; }
-      const message = 'Esvaziar todos os arquivos da biblioteca?\n\nArquivos usados por playlists ou notícias serão preservados para não alterar esses conteúdos.';
+      const message = 'Esvaziar todos os arquivos da biblioteca?\n\nEsta ação excluirá os arquivos, removerá suas referências das playlists e limpará as mídias vinculadas às notícias. As notícias e playlists continuarão cadastradas.';
       if (!confirm(message)) return;
       const base = mediaOrganizationBase(orgId);
       const result = await request(`${base}/media/empty`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
       state.mediaFolderId = '';
       state.mediaSearch = '';
       state.mediaTypeFilter = 'ALL';
-      toast(result.protectedCount ? `${result.deletedCount} arquivo${result.deletedCount === 1 ? '' : 's'} excluído${result.deletedCount === 1 ? '' : 's'}; ${result.protectedCount} protegido${result.protectedCount === 1 ? '' : 's'}.` : 'Arquivos da biblioteca excluídos.');
+      toast(`${result.deletedCount || 0} arquivo${result.deletedCount === 1 ? '' : 's'} excluído${result.deletedCount === 1 ? '' : 's'}.`);
       await renderView();
     } else if (action === 'media-view-mode') { if (['large', 'small', 'list'].includes(target.dataset.mode)) { state.mediaViewMode = target.dataset.mode; persistMediaViewMode(state.mediaViewMode); await renderView(); }
     } else if (action === 'playlist-library-type-filter') { state.playlistLibraryTypeFilter = ['ALL', 'IMAGE', 'VIDEO'].includes(target.dataset.playlistLibraryTypeFilter) ? target.dataset.playlistLibraryTypeFilter : 'ALL'; applyPlaylistLibrarySearch(target.closest('[data-playlist-editor]') || document);
