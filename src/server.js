@@ -1278,17 +1278,28 @@ async function createApp(options = {}) {
   }
   async function emptyMediaLibrary(req, res, orgId) {
     const confirmed = req.body?.confirm === true || String(req.body?.confirm || '').toLowerCase() === 'true';
-    if (!confirmed) return fail(res, 409, 'MEDIA_LIBRARY_CLEAR_CONFIRMATION_REQUIRED', 'Confirme o esvaziamento da biblioteca.');
-    const assets = await all(db, 'SELECT id, storage_key FROM media_assets WHERE organization_id=?', [orgId]);
+    const preview = req.body?.preview === true || String(req.body?.preview || '').toLowerCase() === 'true';
+    if (!confirmed && !preview) return fail(res, 409, 'MEDIA_LIBRARY_CLEAR_CONFIRMATION_REQUIRED', 'Confirme o esvaziamento da biblioteca.');
+    const allAssets = await all(db, 'SELECT id, storage_key, original_filename FROM media_assets WHERE organization_id=?', [orgId]);
+    const assets = await all(db, `SELECT ma.id, ma.storage_key, ma.original_filename
+      FROM media_assets ma
+      WHERE ma.organization_id=?
+        AND NOT EXISTS (SELECT 1 FROM playlist_items pi WHERE pi.media_asset_id=ma.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM news_items n
+          WHERE n.logo_asset_id=ma.id OR n.background_asset_id=ma.id OR n.rendered_asset_id=ma.id
+        )`, [orgId]);
+    const deletedIds = new Set(assets.map((asset) => asset.id));
+    const protectedAssets = allAssets.filter((asset) => !deletedIds.has(asset.id));
+    if (preview) return ok(res, { preview: true, deletableCount: assets.length, protectedCount: protectedAssets.length, protectedAssets: protectedAssets.map((asset) => ({ id: asset.id, name: asset.original_filename })) });
     const total = await get(db, 'SELECT COUNT(*) AS count FROM media_assets WHERE organization_id=?', [orgId]);
     const stamp = nowIso();
     await withTransaction(db, async () => {
-      await run(db, `DELETE FROM playlist_items WHERE media_asset_id IN (SELECT id FROM media_assets WHERE organization_id=?)`, [orgId]);
       for (const asset of assets) await run(db, 'DELETE FROM media_assets WHERE id=? AND organization_id=?', [asset.id, orgId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_LIBRARY', orgId, 'MEDIA_ASSETS_CLEARED', null, { organizationId: orgId, deletedCount: assets.length, protectedCount: Math.max(0, Number(total?.count || 0) - assets.length) });
     });
     await Promise.all(assets.map((asset) => { const file = mediaStoragePath(asset.storage_key); return file ? fs.promises.rm(file, { force: true }).catch(() => {}) : Promise.resolve(); }));
-    return ok(res, { deleted: true, deletedCount: assets.length, protectedCount: Math.max(0, Number(total?.count || 0) - assets.length), totalCount: Number(total?.count || 0) });
+    return ok(res, { deleted: true, deletedCount: assets.length, protectedCount: protectedAssets.length, protectedAssets: protectedAssets.map((asset) => ({ id: asset.id, name: asset.original_filename })), totalCount: Number(total?.count || 0) });
   }
   async function moveMediaAsset(req, res, orgId, assetId) {
     const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');

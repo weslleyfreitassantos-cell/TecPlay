@@ -2655,9 +2655,11 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'media-clear-files') {
       const orgId = target.dataset.orgId || playlistTargetOrg();
       if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para esvaziar os arquivos.', true); return; }
-      const message = 'Esvaziar todos os arquivos da biblioteca?\n\nEsta ação excluirá os arquivos, removerá suas referências das playlists e limpará as mídias vinculadas às notícias. As notícias e playlists continuarão cadastradas.';
-      if (!confirm(message)) return;
       const base = mediaOrganizationBase(orgId);
+      const preview = await request(`${base}/media/empty`, { method: 'DELETE', body: JSON.stringify({ preview: true }) });
+      const protectedNames = (preview.protectedAssets || []).map((asset) => `• ${asset.name}`).join('\n');
+      const message = `Arquivos que não podem ser excluídos (${preview.protectedCount || 0}) porque estão em playlists ou notícias:\n${protectedNames || '• Nenhum'}\n\n${preview.deletableCount || 0} arquivo${preview.deletableCount === 1 ? '' : 's'} livre${preview.deletableCount === 1 ? '' : 's'} será${preview.deletableCount === 1 ? '' : 'ão'} excluído${preview.deletableCount === 1 ? '' : 's'}.\n\nTem certeza que deseja excluir?`;
+      if (!confirm(message)) return;
       const result = await request(`${base}/media/empty`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
       state.mediaFolderId = '';
       state.mediaSearch = '';
