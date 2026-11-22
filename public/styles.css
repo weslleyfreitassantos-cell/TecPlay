@@ -1095,8 +1095,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 :root[data-theme="light"] .playlist-library-column .media-library-row .btn-ghost { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 48%, var(--line)); background: color-mix(in srgb, var(--blue) 8%, var(--surface)); font-weight: 700; }
 :root[data-theme="light"] .playlist-library-column .media-library-row .btn-ghost:hover, :root[data-theme="light"] .playlist-library-column .media-library-row .btn-ghost:focus-visible { color: color-mix(in srgb, var(--blue) 82%, #000); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
 .content-section-tabs, .view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.organization-picker-actions { margin-left: auto; justify-content: flex-end; }
-.organization-picker-actions [data-action="profile-logout"] { margin-left: 14px; }
+.organization-picker-actions { flex: 1 1 auto; margin-left: auto; justify-content: space-between; }
+.organization-picker-nav-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .media-library-panel { overflow: hidden; }
 .media-library-panel[data-media-library-dropzone] { transition: border-color .18s ease, background .18s ease, box-shadow .18s ease; }
 .media-library-panel[data-media-library-dropzone].is-drag-over { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 4%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 14%, transparent); }
