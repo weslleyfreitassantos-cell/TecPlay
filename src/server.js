@@ -594,7 +594,7 @@ async function createApp(options = {}) {
       const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
       if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return suspendedOrganizationResponse(res);
       const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
-      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });
@@ -608,7 +608,8 @@ async function createApp(options = {}) {
     const effectiveOrganizationId = resolved.effectiveOrganizationId;
     if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return clearTabSession(req, () => suspendedOrganizationResponse(res));
     const organization = resolved.organization;
-    req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    const root = resolved.organizationRootId ? await get(db, 'SELECT name FROM organizations WHERE id=?', [resolved.organizationRootId]) : null;
+    req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationRootName: root?.name || null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
     return ok(res, { user: req.session.user });
   });
   app.post('/api/org/switch', async (req, res) => {
@@ -4181,7 +4182,7 @@ async function createApp(options = {}) {
   app.post('/api/organizations/:orgId/licenses/bulk-suspend',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'suspend'));
   app.post('/api/organizations/:orgId/licenses/bulk-reactivate',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'reactivate'));
   app.post('/api/organizations/:orgId/licenses/bulk-validity',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'validity'));
-  app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [req.session.user.organizationId]) }));
+  app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => { const parentId = req.session.user.organizationRootId || req.session.user.organizationId; return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [parentId]) }); });
   app.post('/api/org/children', requireOrganizationRole('ADMIN'), async (req, res) => {
     const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da organização.');
     const duplicate = await get(db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?)', [req.session.user.organizationId, name]);
