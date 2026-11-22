@@ -6009,6 +6009,16 @@ document.addEventListener('click', (event) => {
   state.view = 'overview';
   void renderView();
 }, true);
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="open-company-picker"]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
+  state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations';
+  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
+  void renderViewQueued();
+}, true);
 
 
 
