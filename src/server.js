@@ -260,6 +260,17 @@ function requireRole(...roles) {
 }
 function tenantId(req) { return req.session.user?.customerId || null; }
 function organizationId(req) { return req.session.user?.organizationId || (req.session.user?.customerId ? `customer-${req.session.user.customerId}` : null); }
+async function sessionOrganization(db, user, sessionUser) {
+  const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
+  let effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+  const rootId = sessionUser?.organizationRootId || (effectiveOrganizationId && sessionUser?.organizationRole === 'ADMIN' ? effectiveOrganizationId : null);
+  if (rootId && sessionUser?.organizationRootId && sessionUser.organizationId) {
+    const selected = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id,name,type FROM tree WHERE id=?`, [rootId, sessionUser.organizationId]);
+    if (selected) effectiveOrganizationId = selected.id;
+  }
+  const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
+  return { membership, effectiveOrganizationId, organization, organizationRootId: rootId };
+}
 async function isSuspendedOrganizationAccess(db, orgId, customerId) {
   if (orgId) {
     const organization = await get(db, 'SELECT type, status FROM organizations WHERE id = ?', [orgId]);
@@ -583,7 +594,7 @@ async function createApp(options = {}) {
       const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
       if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return suspendedOrganizationResponse(res);
       const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
-      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });
@@ -592,11 +603,22 @@ async function createApp(options = {}) {
     if (!req.session.user) return ok(res, { user: null });
     const user = await get(db, 'SELECT * FROM users WHERE id = ?', [req.session.user.id]);
     if (!user || user.status !== 'ACTIVE') return clearTabSession(req, () => ok(res, { user: null }));
-    const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
-    const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+    const resolved = await sessionOrganization(db, user, req.session.user);
+    const membership = resolved.membership;
+    const effectiveOrganizationId = resolved.effectiveOrganizationId;
     if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return clearTabSession(req, () => suspendedOrganizationResponse(res));
-    const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
-    req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    const organization = resolved.organization;
+    req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    return ok(res, { user: req.session.user });
+  });
+  app.post('/api/org/switch', async (req, res) => {
+    if (!req.session.user || req.session.user.role !== 'TENANT_ADMIN' || req.session.user.organizationRole !== 'ADMIN' || !req.session.user.organizationRootId) return fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Este usuário não pode trocar de empresa.');
+    const targetId = clean(req.body.organizationId, 100);
+    const target = await get(db, `WITH RECURSIVE tree(id,name,type,status,parent_organization_id) AS (SELECT id,name,type,status,parent_organization_id FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type,o.status,o.parent_organization_id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT * FROM tree WHERE id=?`, [req.session.user.organizationRootId, targetId]);
+    if (!target || target.status !== 'ACTIVE') return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    req.session.user.organizationId = target.id;
+    req.session.user.organizationName = target.name;
+    req.session.user.organizationType = target.type;
     return ok(res, { user: req.session.user });
   });
 

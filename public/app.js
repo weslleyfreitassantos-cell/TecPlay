@@ -2203,7 +2203,22 @@ document.getElementById('content').addEventListener('click', async (event) => {
   try {
     if (action === 'back-to-clients') { return clearOrganizationContext(); }
     if (action === 'terminal-filter') { applyTerminalFilter(target.dataset.terminalFilter); return; }
-    if (action === 'organization-detail') { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
+    if (action === 'organization-detail') {
+      if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRootId && recordId) {
+        const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: recordId }) });
+        state.user = switched.user;
+        state.organizationId = null;
+        state.organizationName = '';
+        state.organizationTab = 'summary';
+        state.view = 'overview';
+        state.playlistId = null;
+        state.playlistOrganizationId = null;
+        state.programmingExpanded = false;
+        state.contentsExpanded = false;
+        state.reportsExpanded = false;
+        await renderView();
+      } else { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
+    }
     else if (action === 'organization-tab') { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
     else if (action === 'new-customer') openModal('Novo cliente', customerForm(), 'Criar cliente', async (form) => { await request('/api/admin/customers', { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Cliente criado.'); });
     else if (action === 'edit-customer') await openCustomerEdit(recordId);
@@ -5909,9 +5924,9 @@ loadActivations = async function loadActivationsWithScreenAction() { const html 
 const baseLoadOrganizationsWithCompanyCards = loadOrganizations;
 loadOrganizations = async function loadOrganizationsWithCompanyCards() {
   const data = state.user?.role === 'SUPER_ADMIN' ? await request('/api/admin/customers') : await request('/api/org/children');
-  const current = state.user?.role === 'SUPER_ADMIN' ? null : { id: '', name: state.user?.organizationName || 'Emédia', status: 'ACTIVE', current: true };
+  const current = state.user?.role === 'SUPER_ADMIN' ? null : { id: state.user?.organizationRootId || state.user?.organizationId || '', name: state.user?.organizationRootName || 'Emédia', status: 'ACTIVE', current: true };
   const organizations = [ ...(current ? [current] : []), ...(data.organizations || data.customers || []) ];
-  return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div></div><div class="linked-companies-toolbar"><input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-organization-search><button type="button" class="btn btn-ghost" data-action="refresh-organizations" title="Atualizar empresas">↻</button></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const action = organization.current ? 'go-overview' : 'organization-detail'; const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); return `<article class="linked-company-card" data-company-card data-name="${name.toLowerCase()}"><div class="linked-company-cover"><button type="button" class="btn icon-btn" aria-label="Empresa principal">${icon('star')}</button>${organization.current ? '<span class="linked-company-badge">Administrador</span>' : ''}</div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id || '')}" data-name="${name}">Entrar na empresa</button></div></article>`; }).join('')}</div></div>`;
+  return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta sessão.</p></div></div><div class="linked-companies-toolbar"><input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-organization-search><button type="button" class="btn btn-ghost" data-action="refresh-organizations" title="Atualizar empresas">↻</button></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); return `<article class="linked-company-card" data-company-card data-name="${name.toLowerCase()}"><div class="linked-company-cover"><button type="button" class="btn icon-btn" aria-label="Empresa principal">${icon('star')}</button>${organization.current ? '<span class="linked-company-badge">Administrador</span>' : ''}</div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="organization-detail" data-id="${escapeHtml(organization.id || '')}" data-name="${name}">Entrar na empresa</button></div></article>`; }).join('')}</div></div>`;
 };
 
 const baseLoadOrganizationsWithCompanyActions = loadOrganizations;
