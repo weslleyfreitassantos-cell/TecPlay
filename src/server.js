@@ -4111,9 +4111,14 @@ async function createApp(options = {}) {
     return ok(res, { customer: (await customerSummary(db, 'c.id = ?', [customer.id]))[0] });
   });
 
-  app.get('/api/admin/licenses', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, c.name AS customer_name, t.name AS terminal_name
-    FROM licenses l JOIN customers c ON c.id = l.customer_id LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
-    ORDER BY c.name COLLATE NOCASE, l.license_number`) }));
+  app.get('/api/admin/licenses', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const target = clean(req.query.organizationId, 100);
+    const customerId = target && target.startsWith('customer-') ? target.slice('customer-'.length) : null;
+    return ok(res, { licenses: await all(db, `SELECT l.*, c.name AS customer_name, t.name AS terminal_name
+      FROM licenses l JOIN customers c ON c.id = l.customer_id LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
+      ${customerId ? 'WHERE l.customer_id = ?' : ''}
+      ORDER BY c.name COLLATE NOCASE, l.license_number`, customerId ? [customerId] : []) });
+  });
   app.get('/api/admin/licenses/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     const license = await getLicenseDetail(db, req.params.id);
     if (!license) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
