@@ -157,7 +157,7 @@ function slugify(value) {
 }
 function publicUser(user) {
   if (!user) return null;
-  return { id: user.id, customerId: user.customer_id, organizationId: user.organization_id || null, name: user.name, email: user.email, role: user.role, status: user.status };
+  return { id: user.id, customerId: user.customer_id, organizationId: user.organization_id || null, name: user.name, email: user.email, role: user.role, status: user.status, avatar: user.avatar_data || null };
 }
 function fail(res, status, code, message, extra = {}) { return res.status(status).json({ success: false, code, message, ...extra }); }
 function ok(res, payload = {}) { return res.json({ success: true, ...payload }); }
@@ -599,6 +599,17 @@ async function createApp(options = {}) {
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });
   app.post('/api/auth/logout', (req, res) => clearTabSession(req, () => ok(res)));
+  app.patch('/api/auth/profile', async (req, res) => {
+    if (!req.session.user?.id) return fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    const name = clean(req.body?.name, 120);
+    const avatar = req.body?.avatar == null || req.body.avatar === '' ? null : String(req.body.avatar);
+    if (!name) return fail(res, 400, 'PROFILE_NAME_REQUIRED', 'Informe o nome do perfil.');
+    if (avatar && (!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length > 8 * 1024 * 1024)) return fail(res, 400, 'PROFILE_AVATAR_INVALID', 'A foto deve ser PNG, JPG ou WEBP e ter até 6 MB.');
+    await run(db, 'UPDATE users SET name=?, avatar_data=?, updated_at=? WHERE id=?', [name, avatar, nowIso(), req.session.user.id]);
+    const user = await get(db, 'SELECT * FROM users WHERE id=?', [req.session.user.id]);
+    req.session.user = { ...req.session.user, ...publicUser(user) };
+    return ok(res, { user: req.session.user });
+  });
   app.get('/api/auth/me', async (req, res) => {
     if (!req.session.user) return ok(res, { user: null });
     const user = await get(db, 'SELECT * FROM users WHERE id = ?', [req.session.user.id]);

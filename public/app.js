@@ -5983,233 +5983,14 @@ document.addEventListener('click', async (event) => { const target = event.targe
 const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() { if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} } const companyPickerMode = (state.view === 'organizations' && !state.organizationId) || (state.organizationTab === 'children' && Boolean(state.organizationId)); document.getElementById('appShell')?.classList.toggle('company-picker-mode', companyPickerMode); const result = await baseRenderViewWithPickerShell(); if (typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader(); return result; };
 function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
-function readUserProfile() { try { return JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); } catch (_) { try { return JSON.parse(sessionStorage.getItem(profileStorageKey()) || '{}'); } catch (__) { return {}; } } }
-function refreshUserProfileHeader() {
-  const profile = readUserProfile();
-  const name = String(profile.name || state.user?.name || '').trim();
-  const avatar = document.querySelector('[data-user-avatar]');
-  const nameNode = document.getElementById('userName');
-  const companyNode = document.querySelector('[data-division-current]');
-  const companyAvatar = document.querySelector('[data-company-avatar]');
-  const companyCaption = document.querySelector('[data-company-caption]');
-  const companyTrigger = document.getElementById('companySwitcherTrigger');
-  const activeCompany = String(state.organizationName || state.user?.organizationName || state.user?.organizationRootName || '').trim();
-  const isGlobalAdmin = state.user?.role === 'SUPER_ADMIN' && !state.organizationId;
-  const companyName = activeCompany || (isGlobalAdmin ? 'Todas as empresas' : 'Empresa atual');
-  const organizationType = state.user?.organizationType;
-  const companyDescription = isGlobalAdmin
-    ? 'Escopo global'
-    : organizationType === 'LINKED'
-      ? 'Empresa vinculada'
-      : organizationType === 'CUSTOMER'
-        ? 'Empresa principal'
-        : state.user?.role === 'SUPER_ADMIN'
-          ? 'Empresa selecionada'
-          : 'Empresa ativa';
-
-  if (nameNode) nameNode.textContent = name;
-  if (companyNode) companyNode.textContent = companyName;
-  if (companyCaption) companyCaption.textContent = companyDescription;
-  if (companyAvatar) companyAvatar.textContent = companyName === 'Todas as empresas' ? 'S' : (companyName.charAt(0).toLocaleUpperCase('pt-BR') || 'E');
-  if (companyTrigger) {
-    companyTrigger.setAttribute('aria-label', `${isGlobalAdmin ? 'Selecionar empresa' : 'Empresa ativa'}: ${companyName}`);
-    companyTrigger.title = `${companyDescription}: ${companyName}`;
-  }
-  if (avatar) {
-    avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL';
-    avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : '';
-    avatar.style.backgroundSize = 'cover';
-    avatar.style.backgroundPosition = 'top center';
-    avatar.style.color = profile.avatar ? 'transparent' : '';
-  }
-}
-function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Perfil', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar perfil', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const saved = JSON.stringify({ name, avatar }); try { localStorage.setItem(profileStorageKey(), saved); } catch (_) { sessionStorage.setItem(profileStorageKey(), saved); } if (state.user) state.user.name = name; refreshUserProfileHeader(); toast('Perfil atualizado.'); }); }
+function readUserProfile() { const serverProfile = state.user ? { name: state.user.name || '', avatar: state.user.avatar || '' } : {}; try { const local = JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); return { ...local, ...serverProfile, avatar: serverProfile.avatar || local.avatar || '' }; } catch (_) { return serverProfile; } }
+function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || 'Emédia'; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } if (state.user && profile.avatar && !state.user.avatar && !state.user._profileMigrated) { state.user._profileMigrated = true; void request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name || state.user.name || 'Usuário', avatar: profile.avatar }) }).then((result) => { if (result.user) state.user = result.user; }).catch(() => {}); } }
+function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Perfil', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar perfil', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const savedUser = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name, avatar }) }); state.user = savedUser.user || { ...state.user, name, avatar }; try { localStorage.setItem(profileStorageKey(), JSON.stringify({ name, avatar })); } catch (_) {} refreshUserProfileHeader(); toast('Perfil atualizado.'); }); }
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
 refreshUserProfileHeader();
 document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organizations"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); void renderViewQueued(); }, true);
-
-function closeCompanySwitcher() {
-  const root = document.querySelector('[data-company-switcher]');
-  const menu = document.getElementById('companySwitcherMenu');
-  root?.classList.remove('is-open');
-  if (menu) menu.hidden = true;
-  document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
-}
-
-function companySwitcherOptionMarkup(organization, action, selectable = true) {
-  const name = escapeHtml(organization.name || 'Empresa');
-  const initial = escapeHtml(String(organization.name || 'E').trim().charAt(0).toUpperCase());
-  const isCurrent = Boolean(organization.current);
-  const detail = organization.isParent ? 'Empresa principal' : 'Empresa vinculada';
-  const actionAttribute = selectable ? `data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}"` : 'disabled';
-  return `<button type="button" class="topbar-company-option ${isCurrent ? 'is-current' : ''}" role="menuitem" ${actionAttribute} aria-current="${isCurrent ? 'page' : 'false'}"><span class="topbar-company-option-avatar" aria-hidden="true">${initial}</span><span class="topbar-company-option-copy"><strong>${name}</strong><small>${detail}</small></span>${isCurrent ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`;
-}
-
-async function loadCompanySwitcherOptions() {
-  const list = document.querySelector('[data-company-switcher-list]');
-  if (!list || !state.user) return;
-  list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
-  try {
-    const role = state.user.role;
-    let organizations = [];
-    let activeId = '';
-    let action = '';
-    let selectable = true;
-
-    if (role === 'SUPER_ADMIN') {
-      const data = await request('/api/admin/customers');
-      organizations = (data.organizations || data.customers || []).map((organization) => {
-        const rawId = String(organization.id || '');
-        return { ...organization, id: rawId.startsWith('customer-') ? rawId : `customer-${rawId}` };
-      }).filter((organization) => !organization.status || organization.status === 'ACTIVE');
-      activeId = String(state.organizationId || '');
-      if (activeId && !organizations.some((organization) => String(organization.id) === activeId) && state.organizationName) {
-        organizations.push({ id: activeId, name: state.organizationName, current: true, isParent: false });
-      }
-      action = 'company-switch-superadmin';
-    } else if (role === 'TENANT_ADMIN') {
-      const rootId = String(state.user.organizationRootId || state.user.organizationId || '');
-      const data = await request('/api/org/children');
-      const children = (data.organizations || []).filter((organization) => !organization.status || organization.status === 'ACTIVE');
-      const root = {
-        id: rootId || String(state.user.organizationId || ''),
-        name: state.user.organizationRootName || state.user.organizationName || 'Empresa principal',
-        isParent: true
-      };
-      organizations = root.id ? [root, ...children] : children;
-      activeId = String(state.user.organizationId || root.id || '');
-      selectable = state.user.organizationRole === 'ADMIN';
-      action = selectable ? 'company-switch-tenant' : '';
-    } else {
-      const currentId = String(state.user.organizationId || '');
-      const currentName = state.organizationName || state.user.organizationName || 'Empresa atual';
-      organizations = currentId ? [{ id: currentId, name: currentName, current: true }] : [];
-      activeId = currentId;
-      selectable = false;
-    }
-
-    const seen = new Set();
-    organizations = organizations.filter((organization) => {
-      const id = String(organization.id || '');
-      if (!id || seen.has(id)) return false;
-      seen.add(id);
-      organization.current = id === activeId;
-      return true;
-    });
-    const current = organizations.find((organization) => organization.current);
-    const others = organizations.filter((organization) => !organization.current).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
-    const visible = [...(current ? [current] : []), ...others].slice(0, 5);
-    list.innerHTML = visible.length
-      ? visible.map((organization) => companySwitcherOptionMarkup(organization, action, selectable)).join('')
-      : '<p class="topbar-company-message">Nenhuma empresa disponível para sua conta.</p>';
-  } catch (_) {
-    list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>';
-  }
-}
-
-async function selectCompanyFromSwitcher(target) {
-  const id = String(target.dataset.id || '');
-  const name = target.dataset.name || 'Empresa';
-  if (!id) return;
-  closeCompanySwitcher();
-
-  if (target.dataset.action === 'company-switch-superadmin') {
-    const children = organizationChildrenCache.has(id)
-      ? organizationChildrenCache.get(id)
-      : ((await request(`/api/admin/organizations/${encodeURIComponent(id)}/children`)).organizations || []);
-    organizationChildrenCache.set(id, children);
-    state.organizationId = id;
-    state.organizationName = name;
-    state.organizationTab = children.length ? 'children' : 'summary';
-    state.organizationReturnView = 'organizations';
-    state.view = children.length ? 'organizations' : 'overview';
-    if (!children.length) {
-      state.playlistOrganizationId = id;
-      resetDashboardMapState();
-      try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
-    }
-    await renderView();
-    return;
-  }
-
-  if (target.dataset.action === 'company-switch-tenant') {
-    const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
-    state.user = switched.user;
-    state.organizationId = null;
-    state.organizationName = '';
-    state.organizationTab = 'summary';
-    state.view = 'overview';
-    state.playlistId = null;
-    state.playlistOrganizationId = null;
-    state.programmingExpanded = false;
-    state.contentsExpanded = false;
-    state.reportsExpanded = false;
-    await renderView();
-  }
-}
-
-async function openAllCompaniesFromSwitcher() {
-  closeCompanySwitcher();
-  if (state.user?.role === 'TENANT_ADMIN') {
-    const rootId = String(state.user.organizationRootId || '');
-    if (state.user.organizationRole === 'ADMIN' && rootId && String(state.user.organizationId || '') !== rootId) {
-      const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: rootId }) });
-      state.user = switched.user;
-    }
-  }
-  state.organizationId = null;
-  state.organizationName = '';
-  state.organizationTab = 'summary';
-  state.view = 'organizations';
-  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
-  document.getElementById('appShell')?.classList.add('company-picker-mode');
-  document.getElementById('content')?.replaceChildren();
-  await renderViewQueued();
-}
-
-document.addEventListener('click', async (event) => {
-  const target = event.target.closest('[data-action]');
-  const action = target?.dataset.action;
-
-  if (action === 'open-company-picker') {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    const root = document.querySelector('[data-company-switcher]');
-    const menu = document.getElementById('companySwitcherMenu');
-    if (root?.classList.contains('is-open')) {
-      closeCompanySwitcher();
-      return;
-    }
-    root?.classList.add('is-open');
-    if (menu) menu.hidden = false;
-    document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'true');
-    await loadCompanySwitcherOptions();
-    return;
-  }
-
-  if (action === 'company-switch-superadmin' || action === 'company-switch-tenant') {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    try { await selectCompanyFromSwitcher(target); } catch (error) { toast(error.message || 'Não foi possível trocar de empresa.', true); }
-    return;
-  }
-
-  if (action === 'all-companies') {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    try { await openAllCompaniesFromSwitcher(); } catch (error) { toast(error.message || 'Não foi possível abrir as empresas.', true); }
-    return;
-  }
-
-  if (!event.target.closest('[data-company-switcher]')) closeCompanySwitcher();
-}, true);
-
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !document.querySelector('[data-company-switcher].is-open')) return;
-  closeCompanySwitcher();
-  document.getElementById('companySwitcherTrigger')?.focus();
-});
+document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
 
 // Keep the selected company as the active scope while navigating the application.
 document.getElementById('mainNav')?.addEventListener('click', (event) => {
@@ -6245,6 +6026,16 @@ document.addEventListener('click', (event) => {
   event.stopImmediatePropagation();
   state.view = 'overview';
   void renderView();
+}, true);
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="open-company-picker"]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
+  state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations';
+  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
+  void renderViewQueued();
 }, true);
 
 async function loadOrganizationChildrenPicker() {

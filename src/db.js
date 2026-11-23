@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN','TENANT_ADMIN')),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
+  avatar_data TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -480,6 +481,7 @@ async function migrateLegacy(db) {
   await addColumn('licenses', 'license_type', "TEXT NOT NULL DEFAULT 'STANDARD'");
   await addColumn('licenses', 'expires_at', 'TEXT');
   await addColumn('users', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('users', 'avatar_data', 'TEXT');
   await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'last_ip_address', 'TEXT');
