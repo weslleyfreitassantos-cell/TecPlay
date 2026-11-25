@@ -6058,6 +6058,25 @@ document.addEventListener('click', async (event) => {
     state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
   } catch (error) { toast(error.message, true); }
 }, true);
+
+function bindDirectSamCompanyTrigger() {
+  const button = document.getElementById('companySwitcherTrigger');
+  if (!button || button.dataset.samDirectBound) return;
+  button.dataset.samDirectBound = 'true';
+  button.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const root = document.querySelector('[data-company-switcher]');
+    const menu = document.getElementById('companySwitcherMenu');
+    const open = !root?.classList.contains('is-open');
+    root?.classList.toggle('is-open', open);
+    if (menu) menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) await loadSamCompanySwitcherOptions();
+  });
+}
+bindDirectSamCompanyTrigger();
+new MutationObserver(bindDirectSamCompanyTrigger).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('click', (event) => {
   const back = event.target.closest('[data-action="organization-picker-back"]');
   if (back) {
