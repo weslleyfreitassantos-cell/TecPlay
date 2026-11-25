@@ -5990,7 +5990,188 @@ document.addEventListener('click', (event) => { const target = event.target.clos
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
 refreshUserProfileHeader();
 document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organizations"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); void renderViewQueued(); }, true);
-document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
+
+function closeCompanySwitcher() {
+  const root = document.querySelector('[data-company-switcher]');
+  const menu = document.getElementById('companySwitcherMenu');
+  root?.classList.remove('is-open');
+  if (menu) menu.hidden = true;
+  document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
+}
+
+function companySwitcherOptionMarkup(organization, action, selectable = true) {
+  const name = escapeHtml(organization.name || 'Empresa');
+  const initial = escapeHtml(String(organization.name || 'E').trim().charAt(0).toUpperCase());
+  const isCurrent = Boolean(organization.current);
+  const detail = organization.isParent ? 'Empresa principal' : 'Empresa vinculada';
+  const actionAttribute = selectable ? `data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}"` : 'disabled';
+  return `<button type="button" class="topbar-company-option ${isCurrent ? 'is-current' : ''}" role="menuitem" ${actionAttribute} aria-current="${isCurrent ? 'page' : 'false'}"><span class="topbar-company-option-avatar" aria-hidden="true">${initial}</span><span class="topbar-company-option-copy"><strong>${name}</strong><small>${detail}</small></span>${isCurrent ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`;
+}
+
+async function loadCompanySwitcherOptions() {
+  const list = document.querySelector('[data-company-switcher-list]');
+  if (!list || !state.user) return;
+  list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
+  try {
+    const role = state.user.role;
+    let organizations = [];
+    let activeId = '';
+    let action = '';
+    let selectable = true;
+
+    if (role === 'SUPER_ADMIN') {
+      const data = await request('/api/admin/customers');
+      organizations = (data.organizations || data.customers || []).map((organization) => {
+        const rawId = String(organization.id || '');
+        return { ...organization, id: rawId.startsWith('customer-') ? rawId : `customer-${rawId}` };
+      }).filter((organization) => !organization.status || organization.status === 'ACTIVE');
+      activeId = String(state.organizationId || '');
+      if (activeId && !organizations.some((organization) => String(organization.id) === activeId) && state.organizationName) {
+        organizations.push({ id: activeId, name: state.organizationName, current: true, isParent: false });
+      }
+      action = 'company-switch-superadmin';
+    } else if (role === 'TENANT_ADMIN') {
+      const rootId = String(state.user.organizationRootId || state.user.organizationId || '');
+      const data = await request('/api/org/children');
+      const children = (data.organizations || []).filter((organization) => !organization.status || organization.status === 'ACTIVE');
+      const root = {
+        id: rootId || String(state.user.organizationId || ''),
+        name: state.user.organizationRootName || state.user.organizationName || 'Empresa principal',
+        isParent: true
+      };
+      organizations = root.id ? [root, ...children] : children;
+      activeId = String(state.user.organizationId || root.id || '');
+      selectable = state.user.organizationRole === 'ADMIN';
+      action = selectable ? 'company-switch-tenant' : '';
+    } else {
+      const currentId = String(state.user.organizationId || '');
+      const currentName = state.organizationName || state.user.organizationName || 'Empresa atual';
+      organizations = currentId ? [{ id: currentId, name: currentName, current: true }] : [];
+      activeId = currentId;
+      selectable = false;
+    }
+
+    const seen = new Set();
+    organizations = organizations.filter((organization) => {
+      const id = String(organization.id || '');
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      organization.current = id === activeId;
+      return true;
+    });
+    const current = organizations.find((organization) => organization.current);
+    const others = organizations.filter((organization) => !organization.current).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+    const visible = [...(current ? [current] : []), ...others].slice(0, 5);
+    list.innerHTML = visible.length
+      ? visible.map((organization) => companySwitcherOptionMarkup(organization, action, selectable)).join('')
+      : '<p class="topbar-company-message">Nenhuma empresa disponível para sua conta.</p>';
+  } catch (_) {
+    list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>';
+  }
+}
+
+async function selectCompanyFromSwitcher(target) {
+  const id = String(target.dataset.id || '');
+  const name = target.dataset.name || 'Empresa';
+  if (!id) return;
+  closeCompanySwitcher();
+
+  if (target.dataset.action === 'company-switch-superadmin') {
+    const children = organizationChildrenCache.has(id)
+      ? organizationChildrenCache.get(id)
+      : ((await request(`/api/admin/organizations/${encodeURIComponent(id)}/children`)).organizations || []);
+    organizationChildrenCache.set(id, children);
+    state.organizationId = id;
+    state.organizationName = name;
+    state.organizationTab = children.length ? 'children' : 'summary';
+    state.organizationReturnView = 'organizations';
+    state.view = children.length ? 'organizations' : 'overview';
+    if (!children.length) {
+      state.playlistOrganizationId = id;
+      resetDashboardMapState();
+      try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
+    }
+    await renderView();
+    return;
+  }
+
+  if (target.dataset.action === 'company-switch-tenant') {
+    const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
+    state.user = switched.user;
+    state.organizationId = null;
+    state.organizationName = '';
+    state.organizationTab = 'summary';
+    state.view = 'overview';
+    state.playlistId = null;
+    state.playlistOrganizationId = null;
+    state.programmingExpanded = false;
+    state.contentsExpanded = false;
+    state.reportsExpanded = false;
+    await renderView();
+  }
+}
+
+async function openAllCompaniesFromSwitcher() {
+  closeCompanySwitcher();
+  if (state.user?.role === 'TENANT_ADMIN') {
+    const rootId = String(state.user.organizationRootId || '');
+    if (state.user.organizationRole === 'ADMIN' && rootId && String(state.user.organizationId || '') !== rootId) {
+      const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: rootId }) });
+      state.user = switched.user;
+    }
+  }
+  state.organizationId = null;
+  state.organizationName = '';
+  state.organizationTab = 'summary';
+  state.view = 'organizations';
+  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
+  document.getElementById('appShell')?.classList.add('company-picker-mode');
+  document.getElementById('content')?.replaceChildren();
+  await renderViewQueued();
+}
+
+document.addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+
+  if (action === 'open-company-picker') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const root = document.querySelector('[data-company-switcher]');
+    const menu = document.getElementById('companySwitcherMenu');
+    if (root?.classList.contains('is-open')) {
+      closeCompanySwitcher();
+      return;
+    }
+    root?.classList.add('is-open');
+    if (menu) menu.hidden = false;
+    document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'true');
+    await loadCompanySwitcherOptions();
+    return;
+  }
+
+  if (action === 'company-switch-superadmin' || action === 'company-switch-tenant') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    try { await selectCompanyFromSwitcher(target); } catch (error) { toast(error.message || 'Não foi possível trocar de empresa.', true); }
+    return;
+  }
+
+  if (action === 'all-companies') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    try { await openAllCompaniesFromSwitcher(); } catch (error) { toast(error.message || 'Não foi possível abrir as empresas.', true); }
+    return;
+  }
+
+  if (!event.target.closest('[data-company-switcher]')) closeCompanySwitcher();
+}, true);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.querySelector('[data-company-switcher].is-open')) return;
+  closeCompanySwitcher();
+  document.getElementById('companySwitcherTrigger')?.focus();
+});
 
 // Keep the selected company as the active scope while navigating the application.
 document.getElementById('mainNav')?.addEventListener('click', (event) => {
@@ -6026,16 +6207,6 @@ document.addEventListener('click', (event) => {
   event.stopImmediatePropagation();
   state.view = 'overview';
   void renderView();
-}, true);
-document.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-action="open-company-picker"]');
-  if (!button) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
-  state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations';
-  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
-  void renderViewQueued();
 }, true);
 
 async function loadOrganizationChildrenPicker() {
