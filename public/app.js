@@ -6081,7 +6081,7 @@ new MutationObserver(bindDirectSamCompanyTrigger).observe(document.body, { child
 
 // Add an individual logo field to the user modal without changing other profile forms.
 function enhanceOrganizationUserModal() {
-  const form = document.querySelector('.modal form');
+  const form = document.querySelector('form.modal');
   if (!form || !/Novo usuário|Editar usuário/.test(document.querySelector('.modal h2,.modal h3')?.textContent || '') || form.querySelector('[name="avatar"]')) return;
   const field = document.createElement('div');
   field.className = 'field';
