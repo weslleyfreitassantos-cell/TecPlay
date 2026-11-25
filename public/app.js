@@ -6078,6 +6078,20 @@ function bindDirectSamCompanyTrigger() {
 }
 bindDirectSamCompanyTrigger();
 new MutationObserver(bindDirectSamCompanyTrigger).observe(document.body, { childList: true, subtree: true });
+
+// Add an individual logo field to the user modal without changing other profile forms.
+function enhanceOrganizationUserModal() {
+  const form = document.querySelector('.modal form');
+  if (!form || !/Novo usuário|Editar usuário/.test(document.querySelector('.modal h2,.modal h3')?.textContent || '') || form.querySelector('[name="avatar"]')) return;
+  const field = document.createElement('div');
+  field.className = 'field';
+  field.innerHTML = '<label>Logo do usuário</label><input type="file" accept="image/png,image/jpeg,image/webp"><input type="hidden" name="avatar"><small class="muted-copy">Logo individual exibida no perfil deste usuário.</small>';
+  const file = field.querySelector('input[type="file"]');
+  const hidden = field.querySelector('[name="avatar"]');
+  file.addEventListener('change', () => { const selected = file.files?.[0]; if (!selected) return; const reader = new FileReader(); reader.onload = () => { hidden.value = String(reader.result || ''); }; reader.readAsDataURL(selected); });
+  form.querySelector('[name="password"]')?.closest('.field')?.before(field);
+}
+new MutationObserver(enhanceOrganizationUserModal).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('click', (event) => {
   const back = event.target.closest('[data-action="organization-picker-back"]');
   if (back) {
