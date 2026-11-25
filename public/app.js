@@ -5984,7 +5984,45 @@ const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() { if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} } const companyPickerMode = (state.view === 'organizations' && !state.organizationId) || (state.organizationTab === 'children' && Boolean(state.organizationId)); document.getElementById('appShell')?.classList.toggle('company-picker-mode', companyPickerMode); const result = await baseRenderViewWithPickerShell(); if (typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader(); return result; };
 function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
 function readUserProfile() { try { return JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); } catch (_) { try { return JSON.parse(sessionStorage.getItem(profileStorageKey()) || '{}'); } catch (__) { return {}; } } }
-function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || 'Emédia'; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } }
+function refreshUserProfileHeader() {
+  const profile = readUserProfile();
+  const name = String(profile.name || state.user?.name || '').trim();
+  const avatar = document.querySelector('[data-user-avatar]');
+  const nameNode = document.getElementById('userName');
+  const companyNode = document.querySelector('[data-division-current]');
+  const companyAvatar = document.querySelector('[data-company-avatar]');
+  const companyCaption = document.querySelector('[data-company-caption]');
+  const companyTrigger = document.getElementById('companySwitcherTrigger');
+  const activeCompany = String(state.organizationName || state.user?.organizationName || state.user?.organizationRootName || '').trim();
+  const isGlobalAdmin = state.user?.role === 'SUPER_ADMIN' && !state.organizationId;
+  const companyName = activeCompany || (isGlobalAdmin ? 'Todas as empresas' : 'Empresa atual');
+  const organizationType = state.user?.organizationType;
+  const companyDescription = isGlobalAdmin
+    ? 'Escopo global'
+    : organizationType === 'LINKED'
+      ? 'Empresa vinculada'
+      : organizationType === 'CUSTOMER'
+        ? 'Empresa principal'
+        : state.user?.role === 'SUPER_ADMIN'
+          ? 'Empresa selecionada'
+          : 'Empresa ativa';
+
+  if (nameNode) nameNode.textContent = name;
+  if (companyNode) companyNode.textContent = companyName;
+  if (companyCaption) companyCaption.textContent = companyDescription;
+  if (companyAvatar) companyAvatar.textContent = companyName === 'Todas as empresas' ? 'S' : (companyName.charAt(0).toLocaleUpperCase('pt-BR') || 'E');
+  if (companyTrigger) {
+    companyTrigger.setAttribute('aria-label', `${isGlobalAdmin ? 'Selecionar empresa' : 'Empresa ativa'}: ${companyName}`);
+    companyTrigger.title = `${companyDescription}: ${companyName}`;
+  }
+  if (avatar) {
+    avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL';
+    avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : '';
+    avatar.style.backgroundSize = 'cover';
+    avatar.style.backgroundPosition = 'top center';
+    avatar.style.color = profile.avatar ? 'transparent' : '';
+  }
+}
 function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Perfil', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar perfil', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const saved = JSON.stringify({ name, avatar }); try { localStorage.setItem(profileStorageKey(), saved); } catch (_) { sessionStorage.setItem(profileStorageKey(), saved); } if (state.user) state.user.name = name; refreshUserProfileHeader(); toast('Perfil atualizado.'); }); }
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
