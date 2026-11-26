@@ -17,10 +17,10 @@ function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VI
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
 const NAV_GROUP_STORAGE_KEY = 'tecplay-nav-group-expanded';
 function readNavGroupExpanded() {
-  const defaults = { operations: true, content: false, reports: false, administration: false };
+  const defaults = { workspace: true, operations: true, administration: true };
   try {
     const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
-    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] === undefined ? defaults[key] : saved[key] !== false]));
+    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
   } catch (_) { return defaults; }
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, reportsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
@@ -952,16 +952,26 @@ function syncProgrammingScroll(section) {
 let reportSection = 'plays';
 function reportSubnavMarkup() { return `<div id="reportsSubnav" class="nav-subnav report-subnav" aria-label="Seções de relatórios"><button type="button" class="nav-subnav-btn ${reportSection === 'plays' ? 'active' : ''}" data-report-section="plays">${icon('play')}<span>Reproduções</span></button><button type="button" class="nav-subnav-btn ${reportSection === 'content' ? 'active' : ''}" data-report-section="content">${icon('eye')}<span>Exibição de conteúdo</span></button></div>`; }
 function renderNav() {
+  const expandedMenu = state.programmingExpanded
+    ? sectionMenuMarkup('programming')
+    : state.reportsExpanded
+      ? sectionMenuMarkup('reports')
+      : state.contentsExpanded
+        ? sectionMenuMarkup('contents')
+        : '';
   const nav = document.getElementById('mainNav');
+  if (expandedMenu) {
+    nav.innerHTML = expandedMenu;
+    syncProgrammingRail();
+    return;
+  }
   const items = navItems();
-  const overview = items.find(([id]) => id === 'overview');
   const groups = [
-    ['operations', 'OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'activations', 'install-app'])],
-    ['content', 'CONTEÚDO', new Set(['playlists', 'contents'])],
-    ['reports', 'RELATÓRIOS', new Set(['reports'])],
+    ['workspace', 'WORKSPACE', new Set(['overview'])],
+    ['operations', 'OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'playlists', 'contents', 'activations', 'reports', 'install-app'])],
     ['administration', 'ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
-  const renderButton = ([id, label], { includeSubnav = false } = {}) => {
+  const renderButton = ([id, label]) => {
     const active = state.view === id;
     const programming = id === 'playlists';
     const contents = id === 'contents';
@@ -975,23 +985,15 @@ function renderNav() {
         : '';
     const symbol = contents ? 'folderOpen' : iconName;
     const button = `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${attrs} ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(label)}</span></button>`;
-    const subnav = includeSubnav && programming && state.programmingExpanded
-      ? programmingSubnavMarkup()
-      : includeSubnav && contents && state.contentsExpanded
-        ? contentsSubnavMarkup()
-        : includeSubnav && id === 'reports' && state.reportsExpanded
-          ? reportSubnavMarkup()
-          : '';
-    return `<div class="nav-entry ${subnav ? 'nav-entry-expanded' : ''}">${button}${subnav}</div>`;
+    return button;
   };
-  const overviewMarkup = overview ? `<div class="nav-primary-link">${renderButton(overview)}</div>` : '';
   const groupsMarkup = groups.map(([key, label, ids]) => {
     const groupItems = items.filter(([id]) => ids.has(id));
     if (!groupItems.length) return '';
     const open = state.navGroupExpanded[key] !== false;
-    return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(item => renderButton(item, { includeSubnav: true })).join('')}</div></details>`;
+    return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></details>`;
   }).join('');
-  nav.innerHTML = `${overviewMarkup}${groupsMarkup}`;
+  nav.innerHTML = groupsMarkup;
   nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
     state.navGroupExpanded[group.dataset.navGroup] = group.open;
     try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
