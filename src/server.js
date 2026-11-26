@@ -273,7 +273,7 @@ async function sessionOrganization(db, user, sessionUser) {
   let effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
   const rootId = sessionUser?.organizationRootId || (effectiveOrganizationId && sessionUser?.organizationRole === 'ADMIN' ? effectiveOrganizationId : null);
   if (rootId && sessionUser?.organizationRootId && sessionUser.organizationId) {
-    const selected = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id,name,type FROM tree WHERE id=?`, [rootId, sessionUser.organizationId]);
+    const selected = await get(db, `WITH RECURSIVE tree(id,name,type) AS (SELECT id,name,type FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id,name,type FROM tree WHERE id=?`, [rootId, sessionUser.organizationId]);
     if (selected) effectiveOrganizationId = selected.id;
   }
   const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
@@ -315,16 +315,24 @@ function requireOrganizationRole(...roles) {
     next();
   };
 }
-async function requirePrimaryTenantAdmin(req, res, next) {
+async function requireTenantOrganizationAdmin(req, res, next) {
   if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
-  if (req.session.user.role !== 'TENANT_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Esta área é exclusiva do administrador do cliente.');
+  if (req.session.user.role !== 'TENANT_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Esta área é exclusiva de administradores de empresa.');
   const role = req.session.user.organizationRole || 'ADMIN';
-  if (role !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o administrador principal pode acessar o aplicativo personalizado.');
+  if (role !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente um administrador da empresa pode acessar estas configurações.');
   if (!await requireActiveOrganization(req, res)) return;
-  const org = await get(req.app.locals.db, `SELECT * FROM organizations
-    WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL AND status='ACTIVE'`, [organizationId(req)]);
-  if (!org) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o cliente principal pode acessar o aplicativo personalizado.');
+  const ownerRootId = req.session.user.customerId ? `customer-${req.session.user.customerId}` : null;
+  const org = ownerRootId && await get(req.app.locals.db, `WITH RECURSIVE owned_tree(id) AS (
+      SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL
+      UNION ALL
+      SELECT child.id FROM organizations child JOIN owned_tree parent ON child.parent_organization_id=parent.id
+      WHERE child.status='ACTIVE'
+    )
+    SELECT organization.* FROM organizations organization JOIN owned_tree ON owned_tree.id=organization.id
+    WHERE organization.id=? AND organization.type IN ('CUSTOMER','LINKED') AND organization.status='ACTIVE'`, [ownerRootId, organizationId(req)]);
+  if (!org) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'A empresa ativa não pertence à conta deste usuário.');
   req.whiteLabelOrganization = org;
+  req.organizationOwnerRootId = ownerRootId;
   next();
 }
 function requirePermission(permission) { return async (req, res, next) => { if (req.session.user?.role === 'SUPER_ADMIN') return next(); const org = req.session.user?.organizationId; const row = org && await get(req.app.locals.db, 'SELECT enabled FROM organization_permissions WHERE organization_id = ? AND permission = ?', [org, permission]); if (!row?.enabled) return fail(res, 403, 'PERMISSION_DENIED', 'Permissão insuficiente.'); next(); }; }
@@ -577,7 +585,7 @@ async function createApp(options = {}) {
   app.get('/health', (req, res) => ok(res, { app: 'Tech Play', status: 'ok', database: 'local-sqlite', timestamp: nowIso() }));
   app.get('/api/public/branding', async (req, res) => {
     const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
-    const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.organization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
+    const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
     return ok(res, { branding });
   });
   app.get('/api/public/branding/assets/:kind', async (req, res) => {
@@ -585,7 +593,7 @@ async function createApp(options = {}) {
     if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
     const branding = tenantBranding?.branding || await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
-    const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.organization.id) : studioBrandingActivePath(branding, kind);
+    const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.brandingOrganization.id) : studioBrandingActivePath(branding, kind);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     try {
       const stat = await fs.promises.stat(resolved);
@@ -3315,16 +3323,108 @@ async function createApp(options = {}) {
     await run(db, `INSERT INTO organization_branding_settings (id,organization_id,updated_at) VALUES(?,?,?)`, [id(), org.id, stamp]);
     return get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]);
   }
+  async function organizationAccountRootId(orgId) {
+    const root = await get(db, `WITH RECURSIVE ancestors(id,parent_organization_id,path,depth) AS (
+        SELECT id,parent_organization_id,'/' || id || '/',0 FROM organizations WHERE id=?
+        UNION ALL
+        SELECT parent.id,parent.parent_organization_id,ancestors.path || parent.id || '/',ancestors.depth+1
+        FROM organizations parent JOIN ancestors ON ancestors.parent_organization_id=parent.id
+        WHERE ancestors.depth < 64 AND instr(ancestors.path,'/' || parent.id || '/')=0
+      ) SELECT id FROM ancestors WHERE parent_organization_id IS NULL LIMIT 1`, [orgId]);
+    return root?.id || null;
+  }
+  async function resolveOrganizationBranding(orgId) {
+    const originalOrganization = await get(db, 'SELECT id,name,status FROM organizations WHERE id=?', [orgId]);
+    if (!originalOrganization) return { organization: null, branding: null };
+    const originalAccountRootId = await organizationAccountRootId(orgId);
+    let currentOrganization = originalOrganization;
+    const visited = new Set();
+    while (currentOrganization?.id && !visited.has(currentOrganization.id)) {
+      visited.add(currentOrganization.id);
+      if (currentOrganization.status !== 'ACTIVE') break;
+      const inheritance = await get(db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [currentOrganization.id]);
+      if (!inheritance?.source_organization_id) {
+        return { organization: currentOrganization, branding: await ensureOrganizationBranding(currentOrganization) };
+      }
+      const source = await get(db, 'SELECT id,name,status FROM organizations WHERE id=?', [inheritance.source_organization_id]);
+      if (!source || source.status !== 'ACTIVE' || visited.has(source.id) || await organizationAccountRootId(source.id) !== originalAccountRootId) break;
+      currentOrganization = source;
+    }
+    return { organization: originalOrganization, branding: await ensureOrganizationBranding(originalOrganization) };
+  }
+  async function requireOwnOrganizationBranding(req, res, org) {
+    const inherited = await get(db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [org.id]);
+    if (inherited?.source_organization_id) {
+      fail(res, 409, 'BRANDING_INHERITED', 'Esta empresa está herdando a identidade visual. Selecione a configuração própria antes de editar.');
+      return false;
+    }
+    return true;
+  }
+  async function organizationBrandingInheritanceInfo(req) {
+    const target = req.whiteLabelOrganization;
+    const direct = await get(db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [target.id]);
+    const effective = await resolveOrganizationBranding(target.id);
+    const canChooseSource = req.session.user?.role === 'TENANT_ADMIN'
+      && req.session.user?.organizationRole === 'ADMIN'
+      && req.organizationOwnerRootId
+      && req.session.user?.organizationRootId === req.organizationOwnerRootId
+      && req.organizationOwnerRootId === `customer-${req.session.user.customerId}`;
+    const sources = canChooseSource ? await all(db, `WITH RECURSIVE account_orgs(id,name,status) AS (
+        SELECT id,name,status FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL
+        UNION ALL
+        SELECT child.id,child.name,child.status FROM organizations child JOIN account_orgs parent ON child.parent_organization_id=parent.id
+      ) SELECT id,name FROM account_orgs WHERE status='ACTIVE' AND id<>? ORDER BY name COLLATE NOCASE`, [req.organizationOwnerRootId, target.id]) : [];
+    const source = direct?.source_organization_id ? await get(db, 'SELECT id,name FROM organizations WHERE id=?', [direct.source_organization_id]) : null;
+    return {
+      inherited: Boolean(direct?.source_organization_id),
+      source_organization_id: source?.id || null,
+      source_organization_name: source?.name || null,
+      effective_organization_id: effective.organization?.id || target.id,
+      effective_organization_name: effective.organization?.name || target.name,
+      can_choose_source: Boolean(canChooseSource),
+      sources
+    };
+  }
+  async function saveOrganizationBrandingInheritance(req, res) {
+    const org = req.whiteLabelOrganization;
+    const sourceId = clean(req.body?.source_organization_id, 100);
+    if (!sourceId) {
+      await run(db, 'DELETE FROM organization_branding_inheritance WHERE organization_id=?', [org.id]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_BRANDING', org.id, 'BRANDING_INHERITANCE_DISABLED', null, { organizationId: org.id });
+      return ok(res, { inheritance: await organizationBrandingInheritanceInfo(req) });
+    }
+    const info = await organizationBrandingInheritanceInfo(req);
+    if (!info.can_choose_source) return fail(res, 403, 'BRANDING_INHERITANCE_FORBIDDEN', 'Somente o administrador dono da conta pode escolher outra empresa como origem.');
+    if (sourceId === org.id) return fail(res, 400, 'INVALID_BRANDING_SOURCE', 'Selecione outra empresa como origem da identidade visual.');
+    const source = await get(db, `WITH RECURSIVE account_orgs(id,name,status) AS (
+        SELECT id,name,status FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL
+        UNION ALL
+        SELECT child.id,child.name,child.status FROM organizations child JOIN account_orgs parent ON child.parent_organization_id=parent.id
+      ) SELECT id,name FROM account_orgs WHERE id=? AND status='ACTIVE'`, [req.organizationOwnerRootId, sourceId]);
+    if (!source) return fail(res, 403, 'BRANDING_SOURCE_OUT_OF_SCOPE', 'A empresa escolhida não pertence à mesma conta do proprietário.');
+    let cursor = source.id;
+    const visited = new Set();
+    while (cursor) {
+      if (cursor === org.id) return fail(res, 409, 'BRANDING_INHERITANCE_CYCLE', 'Essa origem criaria um ciclo de herança.');
+      if (visited.has(cursor)) return fail(res, 409, 'BRANDING_INHERITANCE_CYCLE', 'A origem selecionada já possui um ciclo de herança.');
+      visited.add(cursor);
+      cursor = (await get(db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [cursor]))?.source_organization_id || null;
+    }
+    await run(db, `INSERT INTO organization_branding_inheritance(organization_id,source_organization_id,updated_at,updated_by_user_id)
+      VALUES(?,?,?,?) ON CONFLICT(organization_id) DO UPDATE SET source_organization_id=excluded.source_organization_id,updated_at=excluded.updated_at,updated_by_user_id=excluded.updated_by_user_id`, [org.id, source.id, nowIso(), req.session.user.id]);
+    await ensureOrganizationBranding(org);
+    await resolveOrganizationBranding(source.id);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_BRANDING', org.id, 'BRANDING_INHERITANCE_CHANGED', null, { organizationId: org.id, sourceOrganizationId: source.id });
+    return ok(res, { inheritance: await organizationBrandingInheritanceInfo(req) });
+  }
   async function verifiedOrganizationBrandingForHostname(hostname) {
     const normalized = normalizeDomainHostname(hostname);
     if (!normalized) return null;
-    const row = await get(db, `SELECT od.*, o.name AS organization_name, obs.*
-      FROM organization_domains od
-      JOIN organizations o ON o.id=od.organization_id
-      LEFT JOIN organization_branding_settings obs ON obs.organization_id=od.organization_id
-      WHERE od.hostname=? AND od.status='VERIFIED' AND o.status='ACTIVE'`, [normalized]);
-    if (!row?.organization_id || !row.id) return null;
-    return { organization: { id: row.organization_id, name: row.organization_name }, branding: row };
+    const domain = await get(db, `SELECT od.organization_id,o.name,o.status FROM organization_domains od
+      JOIN organizations o ON o.id=od.organization_id WHERE od.hostname=? AND od.status='VERIFIED'`, [normalized]);
+    if (!domain?.organization_id || domain.status !== 'ACTIVE') return null;
+    const resolved = await resolveOrganizationBranding(domain.organization_id);
+    return { organization: { id: domain.organization_id, name: domain.name }, brandingOrganization: resolved.organization, branding: resolved.branding };
   }
   function publicOrganizationDomain(row) {
     return {
@@ -3703,11 +3803,11 @@ async function createApp(options = {}) {
   }
   app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
   app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
-  app.get('/api/studio/domain', requirePrimaryTenantAdmin, async (req, res) => {
+  app.get('/api/studio/domain', requireTenantOrganizationAdmin, async (req, res) => {
     const domain = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget() });
   });
-  app.put('/api/studio/domain', requirePrimaryTenantAdmin, async (req, res) => {
+  app.put('/api/studio/domain', requireTenantOrganizationAdmin, async (req, res) => {
     const hostname = normalizeDomainHostname(req.body?.hostname);
     const domainType = normalizeOrganizationDomainType(req.body?.domain_type);
     if (!hostname || !domainType || !domainHostnameMatchesType(hostname, domainType)) {
@@ -3739,7 +3839,7 @@ async function createApp(options = {}) {
       return fail(res, 500, 'DOMAIN_SAVE_FAILED', 'Não foi possível salvar o subdomínio.');
     }
   });
-  app.post('/api/studio/domain/verify', requirePrimaryTenantAdmin, async (req, res) => {
+  app.post('/api/studio/domain/verify', requireTenantOrganizationAdmin, async (req, res) => {
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um domínio antes de validar.');
     const checkedAt = nowIso();
@@ -3817,6 +3917,7 @@ async function createApp(options = {}) {
     return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: current.target_host });
   });
   async function saveOrganizationBrandingAsset(req, res, kind, org) {
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
     if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
     let metadata;
     try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
@@ -3852,6 +3953,7 @@ async function createApp(options = {}) {
     }
   }
   async function setOrganizationBrandingVariant(req, res, kind, variant, org) {
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
     const prefix = kind === 'login' ? 'login' : 'studio';
     const branding = await ensureOrganizationBranding(org);
     if (variant === 'TRANSPARENT' && !organizationBrandingAssetPath(branding[`${prefix}_logo_processed_path`], org.id)) return fail(res, 409, 'BRANDING_PROCESSED_NOT_FOUND', 'Não existe uma versão processada para esta logo.');
@@ -3860,6 +3962,7 @@ async function createApp(options = {}) {
     return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
   }
   async function saveOrganizationLoginBackground(req, res, org) {
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
     if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
     let metadata;
     try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
@@ -3884,6 +3987,7 @@ async function createApp(options = {}) {
     }
   }
   async function saveOrganizationLoginBackgroundConfig(req, res, org) {
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
     const current = await ensureOrganizationBranding(org);
     const mode = String(req.body?.mode || current.login_background_mode || 'SOLID').toUpperCase();
     if (!['SOLID', 'IMAGE', 'IMAGE_GRADIENT'].includes(mode)) return fail(res, 400, 'INVALID_BACKGROUND_MODE', 'Modo de fundo inválido.');
@@ -3897,29 +4001,34 @@ async function createApp(options = {}) {
     await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, nowIso(), req.session.user.id, org.id]);
     return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
   }
-  app.get('/api/studio/branding', requirePrimaryTenantAdmin, async (req, res) => ok(res, { branding: adminOrganizationBranding(await ensureOrganizationBranding(req.whiteLabelOrganization), req.whiteLabelOrganization.id) }));
-  app.get('/api/studio/branding/assets/:kind', requirePrimaryTenantAdmin, async (req, res) => {
+  app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
+    const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
+    return ok(res, { branding: adminOrganizationBranding(resolved.branding, resolved.organization.id), inheritance: await organizationBrandingInheritanceInfo(req) });
+  });
+  app.put('/api/studio/branding/inheritance', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationBrandingInheritance(req, res));
+  app.get('/api/studio/branding/assets/:kind', requireTenantOrganizationAdmin, async (req, res) => {
     const kind = clean(req.params.kind, 20);
     if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    const branding = await ensureOrganizationBranding(req.whiteLabelOrganization);
-    const resolved = organizationBrandingActivePath(branding, kind, req.whiteLabelOrganization.id);
+    const branding = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
+    const resolved = organizationBrandingActivePath(branding.branding, kind, branding.organization.id);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     try { res.set('Cache-Control', 'private, no-cache'); res.type(path.extname(resolved).slice(1)); return res.send(await fs.promises.readFile(resolved)); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   for (const kind of ['login', 'studio']) {
-    app.post(`/api/studio/branding/${kind}`, requirePrimaryTenantAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/save`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/use-original`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'ORIGINAL', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/remove-background`, requirePrimaryTenantAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'TRANSPARENT', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/restore-default`, requirePrimaryTenantAdmin, async (req, res) => {
+    app.post(`/api/studio/branding/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/save`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/use-original`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/remove-background`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'TRANSPARENT', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/restore-default`, requireTenantOrganizationAdmin, async (req, res) => {
+      if (!await requireOwnOrganizationBranding(req, res, req.whiteLabelOrganization)) return;
       const prefix = kind === 'login' ? 'login' : 'studio';
       await ensureOrganizationBranding(req.whiteLabelOrganization);
       await run(db, `UPDATE organization_branding_settings SET ${prefix}_logo_original_path=NULL,${prefix}_logo_processed_path=NULL,${prefix}_logo_active_variant='DEFAULT',${prefix}_logo_transparency_status='UNKNOWN',${prefix}_logo_transparency_confidence=NULL,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
       return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]), req.whiteLabelOrganization.id) });
     });
   }
-  app.post('/api/studio/branding/login-background', requirePrimaryTenantAdmin, (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
-  app.put('/api/studio/branding/login-background', requirePrimaryTenantAdmin, async (req, res) => saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
+  app.post('/api/studio/branding/login-background', requireTenantOrganizationAdmin, (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
+  app.put('/api/studio/branding/login-background', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
   async function composeDerivedIcon(source, backgroundColor) {
     const fill = backgroundColor || '#101114';
     const logo = await sharp(source).resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
@@ -4143,10 +4252,10 @@ async function createApp(options = {}) {
      return ok(res, { available: result.status === 'REMOVABLE', nativeAlpha: result.status === 'NATIVE', status: result.status, confidence: result.confidence, profile: await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
    }
    const tenantWhiteLabelPath = '/api/studio/white-label';
-   app.get(tenantWhiteLabelPath, requirePrimaryTenantAdmin, async (req, res) => ok(res, { organization: req.whiteLabelOrganization, profile: await ensureWhiteLabelProfile(req.whiteLabelOrganization) }));
-   app.put(tenantWhiteLabelPath, requirePrimaryTenantAdmin, updateTenantWhiteLabel);
-   app.post(`${tenantWhiteLabelPath}/restore-default`, requirePrimaryTenantAdmin, restoreTenantWhiteLabel);
-   app.get(`${tenantWhiteLabelPath}/assets/:kind`, requirePrimaryTenantAdmin, async (req, res) => {
+   app.get(tenantWhiteLabelPath, requireTenantOrganizationAdmin, async (req, res) => ok(res, { organization: req.whiteLabelOrganization, profile: await ensureWhiteLabelProfile(req.whiteLabelOrganization) }));
+   app.put(tenantWhiteLabelPath, requireTenantOrganizationAdmin, updateTenantWhiteLabel);
+   app.post(`${tenantWhiteLabelPath}/restore-default`, requireTenantOrganizationAdmin, restoreTenantWhiteLabel);
+   app.get(`${tenantWhiteLabelPath}/assets/:kind`, requireTenantOrganizationAdmin, async (req, res) => {
      const org = req.whiteLabelOrganization;
      const column = { logo: 'logo_path', icon: 'icon_path', banner: 'tv_banner_path', splash: 'splash_path', 'logo-transparent': 'logo_transparent_path' }[req.params.kind];
      if (!column) return fail(res, 400, 'INVALID_ASSET', 'Asset inválido.');
@@ -4160,11 +4269,11 @@ async function createApp(options = {}) {
        return res.send(await fs.promises.readFile(resolved));
      } catch (_) { return fail(res, 404, 'ASSET_NOT_FOUND', 'Prévia não encontrada.'); }
    });
-   app.post(`${tenantWhiteLabelPath}/logo/analyze-background`, requirePrimaryTenantAdmin, analyzeTenantLogo);
-   app.post(`${tenantWhiteLabelPath}/logo/apply-transparent`, requirePrimaryTenantAdmin, (req, res) => applyLogoSource(req, res, 'TRANSPARENT'));
-   app.post(`${tenantWhiteLabelPath}/logo/use-original`, requirePrimaryTenantAdmin, (req, res) => applyLogoSource(req, res, 'ORIGINAL'));
-   for (const kind of ['logo', 'icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}`, requirePrimaryTenantAdmin, (req, res, next) => uploadAsset.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveWhiteLabelAsset(req, res, kind));
-   for (const kind of ['icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}/derived`, requirePrimaryTenantAdmin, async (req, res) => {
+   app.post(`${tenantWhiteLabelPath}/logo/analyze-background`, requireTenantOrganizationAdmin, analyzeTenantLogo);
+   app.post(`${tenantWhiteLabelPath}/logo/apply-transparent`, requireTenantOrganizationAdmin, (req, res) => applyLogoSource(req, res, 'TRANSPARENT'));
+   app.post(`${tenantWhiteLabelPath}/logo/use-original`, requireTenantOrganizationAdmin, (req, res) => applyLogoSource(req, res, 'ORIGINAL'));
+   for (const kind of ['logo', 'icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => uploadAsset.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveWhiteLabelAsset(req, res, kind));
+   for (const kind of ['icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}/derived`, requireTenantOrganizationAdmin, async (req, res) => {
      const org = req.whiteLabelOrganization;
      const profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
      if (!profile?.logo_path || !fs.existsSync(profile.logo_path)) return fail(res, 409, 'LOGO_REQUIRED', 'Faça upload da logo primeiro.');
@@ -4825,13 +4934,13 @@ async function createApp(options = {}) {
       return fail(res, 500, 'BUILD_CREATE_FAILED', 'Não foi possível criar a versão do aplicativo.');
     }
   }
-  app.get('/api/studio/android-builds', requirePrimaryTenantAdmin, async (req, res) => {
+  app.get('/api/studio/android-builds', requireTenantOrganizationAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization, profile = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     const builds = await all(db, 'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC', [org.id]);
     return ok(res, { builds: builds.map(job => ({ ...job, is_current: buildMatchesProfile(job, org, profile), error_summary: publicBuildErrorSummary(job.error_summary) })) });
   });
-  app.post('/api/studio/android-builds', requirePrimaryTenantAdmin, queueTenantAndroidBuild);
-  app.delete('/api/studio/android-builds/:buildId', requirePrimaryTenantAdmin, async (req, res) => {
+  app.post('/api/studio/android-builds', requireTenantOrganizationAdmin, queueTenantAndroidBuild);
+  app.delete('/api/studio/android-builds/:buildId', requireTenantOrganizationAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization;
     const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.buildId, 100), org.id]);
     if (!job) return fail(res, 404, 'BUILD_NOT_FOUND', 'Tentativa de build não encontrada.');
@@ -4852,12 +4961,12 @@ async function createApp(options = {}) {
     if (workPath.startsWith(`${artifactsRoot}${path.sep}`)) await fs.promises.rm(workPath, { recursive: true, force: true }).catch(() => {});
     return ok(res, { deleted: true, jobId: job.id });
   });
-  app.get('/api/studio/android-builds/:id', requirePrimaryTenantAdmin, async (req, res) => {
+  app.get('/api/studio/android-builds/:id', requireTenantOrganizationAdmin, async (req, res) => {
     const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.id, 100), req.whiteLabelOrganization.id]);
     if (!job) return fail(res, 404, 'BUILD_NOT_FOUND', 'Build não encontrado.');
     return ok(res, { job: { ...job, error_summary: publicBuildErrorSummary(job.error_summary) } });
   });
-  app.get('/api/studio/android-builds/:id/download', requirePrimaryTenantAdmin, async (req, res) => {
+  app.get('/api/studio/android-builds/:id/download', requireTenantOrganizationAdmin, async (req, res) => {
     const job = await get(db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [clean(req.params.id, 100), req.whiteLabelOrganization.id]);
     if (!job || job.status !== 'SUCCESS' || !job.artifact_path) return fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
     const base = path.resolve(path.join(__dirname, '..', 'artifacts', 'android')), artifact = path.resolve(job.artifact_path);

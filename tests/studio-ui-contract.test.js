@@ -171,15 +171,19 @@ test('Troca de logo analisa automaticamente, aplica transparência confiável e 
   assert.match(appSource, /window\.scrollTo\(\{ top: scrollY/);
 });
 
-test('Aplicativo Personalizado aparece somente no cliente principal', () => {
+test('configurações da empresa incluem opção de herdar identidade visual por conta', () => {
   assert.match(appSource, /\['custom-app', 'Aplicativo Personalizado'\]/);
   assert.match(appSource, /\['tenant-personalization', 'Personalização'\]/);
   assert.match(appSource, /id === 'tenant-personalization' \? 'personalization' : id/);
-  assert.match(appSource, /state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'/);
+  assert.match(appSource, /state\.user\.organizationRole === 'ADMIN' && activeOrganization/);
+  assert.match(appSource, /tenantBrandingInheritanceMarkup/);
+  assert.match(appSource, /source_organization_id: sourceSelector\.value \|\| null/);
   assert.match(appSource, /data-view="custom-app"/);
   assert.match(appSource, /\/api\/studio\/white-label/);
-  assert.match(serverSource, /requirePrimaryTenantAdmin/);
-  assert.match(serverSource, /type='CUSTOMER' AND parent_organization_id IS NULL/);
+  assert.match(serverSource, /requireTenantOrganizationAdmin/);
+  assert.match(serverSource, /organization\.type IN \('CUSTOMER','LINKED'\)/);
+  assert.match(serverSource, /organization_branding_inheritance/);
+  assert.match(serverSource, /BRANDING_INHERITANCE_CYCLE/);
   assert.match(serverSource, /const tenantWhiteLabelPath = '\/api\/studio\/white-label'/);
 });
 

@@ -836,7 +836,7 @@ function finishViewTransition() { document.getElementById('content')?.removeAttr
 function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
 function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
-function navItems() { const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId; if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])]; const items = [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER') items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); if (activeOrganization) items.push(['organization-settings', 'Configurações']); return items; }
+function navItems() { const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId; if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])]; const items = [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); if (activeOrganization) items.push(['organization-settings', 'Configurações']); return items; }
 document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organization-settings"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.organizationId = state.organizationId || state.user?.organizationId || ''; state.organizationName = state.organizationName || state.user?.organizationName || ''; if (!state.organizationId) return; state.view = 'organization-settings'; void renderViewQueued(); }, true);
 const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
 const contentNavigationSections = [...programmingNavigationSections.filter(([section]) => section !== 'playlists'), ['external', 'Informações externas', 'rss']];
@@ -3354,7 +3354,7 @@ topRightBackButtonObserver.observe(document.getElementById('content'), { childLi
 normalizeTopRightBackButtons(document.getElementById('content'));
 
 function canAccessTenantCustomApp() {
-  return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER';
+  return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && Boolean(state.user.organizationId || state.organizationId);
 }
 function whiteLabelApiUrl(url) {
   if (!canAccessTenantCustomApp()) return url;
@@ -3386,6 +3386,7 @@ document.getElementById('mainNav').addEventListener('click', (event) => {
 }, true);
 
 let tenantBrandingData = null;
+let tenantBrandingInheritanceData = null;
 let tenantBackgroundDirty = false;
 let tenantBackgroundPendingFile = null;
 let tenantBackgroundPendingPreviewUrl = '';
@@ -3508,14 +3509,26 @@ function tenantBrandingCard(kind, label, description, branding) {
 function tenantBackgroundCard(branding) {
   return studioBackgroundCard(branding).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-');
 }
+function tenantBrandingInheritanceMarkup(inheritance) {
+  const currentSource = inheritance?.source_organization_id || '';
+  const sourceName = escapeHtml(inheritance?.source_organization_name || inheritance?.effective_organization_name || 'outra empresa');
+  if (!inheritance?.can_choose_source && !inheritance?.inherited) return '';
+  if (inheritance?.inherited && !inheritance?.can_choose_source) {
+    return `<section class="panel tenant-branding-inheritance"><div><h3>Identidade visual compartilhada</h3><p>Esta empresa está usando a identidade visual de <strong>${sourceName}</strong>.</p><small>As configurações locais continuam salvas. Você pode voltar a usá-las a qualquer momento.</small></div><button class="btn btn-secondary" type="button" data-action="tenant-branding-use-own">Usar configuração própria</button></section>`;
+  }
+  const options = (inheritance.sources || []).map(source => `<option value="${escapeHtml(source.id)}" ${String(source.id) === currentSource ? 'selected' : ''}>${escapeHtml(source.name)}</option>`).join('');
+  return `<section class="panel tenant-branding-inheritance"><div><h3>Origem da identidade visual</h3><p>Use a configuração própria desta empresa ou herde a identidade visual de outra empresa ativa da mesma conta.</p><small>Alterações na empresa de origem serão refletidas aqui. Domínio, usuários, licenças e app personalizado continuam independentes.</small></div><label for="tenant-branding-source">Identidade visual</label><select id="tenant-branding-source" data-tenant-branding-source><option value="" ${currentSource ? '' : 'selected'}>Configuração própria desta empresa</option>${options}</select>${inheritance.inherited ? `<p class="tenant-branding-inherited-note">Herdando de <strong>${sourceName}</strong>. Os valores próprios desta empresa permanecem salvos.</p>` : ''}</section>`;
+}
 async function loadTenantPersonalizationView() {
   const data = await request('/api/studio/branding');
   tenantBrandingData = data.branding || {};
+  tenantBrandingInheritanceData = data.inheritance || {};
   tenantBackgroundDirty = false;
   tenantBackgroundPendingFile = null;
   if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
   tenantBackgroundPendingPreviewUrl = '';
-  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div><p class="wl-intro">Estas configurações são exclusivas deste cliente e não alteram a identidade visual geral do Tec Player.</p><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio deste cliente.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section>`;
+  const inherited = Boolean(tenantBrandingInheritanceData.inherited);
+  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div>${tenantBrandingInheritanceMarkup(tenantBrandingInheritanceData)}<fieldset class="tenant-branding-fields" ${inherited ? 'disabled' : ''}><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio deste cliente.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section></fieldset>`;
 }
 function ensureTenantPrimaryColorControl() {
   const card = document.querySelector('[data-tenant-background-card]');
@@ -3667,6 +3680,11 @@ document.getElementById('content').addEventListener('click', async event => {
       toast(verified ? 'Domínio validado e ativado.' : result.domain?.last_error || 'O DNS ainda não corresponde ao destino indicado.', !verified);
       return await renderView();
     }
+    if (action === 'tenant-branding-use-own') {
+      await request('/api/studio/branding/inheritance', { method: 'PUT', body: JSON.stringify({ source_organization_id: null }) });
+      toast('A identidade visual própria da empresa foi reativada.');
+      return await refreshTenantPersonalizationView();
+    }
     if (action.startsWith('tenant-branding-')) {
       const kind = target.dataset.kind;
       const endpoint = action === 'tenant-branding-save' ? `/api/studio/branding/${kind}/save` : action === 'tenant-branding-remove-background' ? `/api/studio/branding/${kind}/remove-background` : `/api/studio/branding/${kind}/use-original`;
@@ -3687,6 +3705,16 @@ document.getElementById('content').addEventListener('input', event => {
 });
 document.getElementById('content').addEventListener('change', async event => {
   if (state.view !== 'tenant-personalization') return;
+  const sourceSelector = event.target.closest('[data-tenant-branding-source]');
+  if (sourceSelector) {
+    sourceSelector.disabled = true;
+    try {
+      await request('/api/studio/branding/inheritance', { method: 'PUT', body: JSON.stringify({ source_organization_id: sourceSelector.value || null }) });
+      toast(sourceSelector.value ? 'Herança de identidade visual ativada.' : 'A identidade visual própria foi reativada.');
+      await refreshTenantPersonalizationView();
+    } catch (error) { sourceSelector.disabled = false; toast(error.message, true); }
+    return;
+  }
   const logo = event.target.closest('[data-tenant-branding-upload]');
   if (logo?.files?.[0]) { try { const form = new FormData(); form.append('file', logo.files[0]); const response = await fetch(`/api/studio/branding/${logo.dataset.tenantBrandingUpload}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.'); await refreshTenantPersonalizationView(); } catch (error) { toast(error.message, true); } return; }
   const background = event.target.closest('[data-tenant-background-upload]');

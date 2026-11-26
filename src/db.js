@@ -329,6 +329,14 @@ CREATE TABLE IF NOT EXISTS organization_branding_settings (
   updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS organization_branding_inheritance (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  source_organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  CHECK (organization_id <> source_organization_id)
+);
+
 CREATE TABLE IF NOT EXISTS android_build_jobs (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,

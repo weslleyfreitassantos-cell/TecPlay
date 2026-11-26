@@ -2195,3 +2195,14 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
   .platform-admin-company-header-actions { justify-content: flex-start; }
   .platform-admin-pagination { align-items: flex-start; flex-direction: column; }
 }
+.tenant-branding-inheritance { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 360px); align-items: center; gap: 8px 20px; margin: 0 0 16px; padding: 16px 18px; }
+.tenant-branding-inheritance h3 { margin: 0 0 5px; font-size: 15px; }
+.tenant-branding-inheritance p, .tenant-branding-inheritance small { display: block; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.tenant-branding-inheritance small { margin-top: 4px; font-size: 12px; }
+.tenant-branding-inheritance label { grid-column: 2; grid-row: 1; color: var(--text); font-size: 12px; font-weight: 700; }
+.tenant-branding-inheritance select { grid-column: 2; grid-row: 1; align-self: end; margin-top: 20px; }
+.tenant-branding-inheritance:has(select) label { align-self: start; }
+.tenant-branding-inherited-note { grid-column: 1 / -1; margin-top: 8px !important; }
+.tenant-branding-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.tenant-branding-fields:disabled { opacity: .72; }
+@media (max-width: 700px) { .tenant-branding-inheritance { grid-template-columns: minmax(0, 1fr); } .tenant-branding-inheritance label, .tenant-branding-inheritance select { grid-column: 1; grid-row: auto; } .tenant-branding-inheritance select { margin-top: 0; } }
