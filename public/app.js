@@ -17,10 +17,10 @@ function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VI
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
 const NAV_GROUP_STORAGE_KEY = 'tecplay-nav-group-expanded';
 function readNavGroupExpanded() {
-  const defaults = { workspace: true, operations: true, administration: true };
+  const defaults = { operations: true, content: false, reports: false, administration: false };
   try {
     const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
-    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
+    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] === undefined ? defaults[key] : saved[key] !== false]));
   } catch (_) { return defaults; }
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, reportsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
@@ -954,7 +954,6 @@ function reportSubnavMarkup() { return `<div id="reportsSubnav" class="nav-subna
 function renderNav() {
   const nav = document.getElementById('mainNav');
   const items = navItems();
-  const shortcuts = items.filter(([id]) => ['terminals', 'playlists', 'contents'].includes(id));
   const overview = items.find(([id]) => id === 'overview');
   const groups = [
     ['operations', 'OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'activations', 'install-app'])],
@@ -962,14 +961,12 @@ function renderNav() {
     ['reports', 'RELATÓRIOS', new Set(['reports'])],
     ['administration', 'ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
-  const renderButton = ([id, label], { shortcut = false, includeSubnav = false } = {}) => {
+  const renderButton = ([id, label], { includeSubnav = false } = {}) => {
     const active = state.view === id;
     const programming = id === 'playlists';
     const contents = id === 'contents';
     const iconName = id === 'tenant-personalization' ? 'personalization' : id === 'install-app' ? 'monitor' : id;
-    const attrs = shortcut
-      ? ''
-      : programming
+    const attrs = programming
       ? `data-programming-toggle aria-expanded="${state.programmingExpanded}" aria-controls="programmingSubnav"`
       : contents
         ? `data-contents-toggle aria-expanded="${state.contentsExpanded}" aria-controls="contentsSubnav"`
@@ -977,7 +974,7 @@ function renderNav() {
           ? `data-reports-toggle aria-expanded="${state.reportsExpanded}" aria-controls="reportsSubnav"`
         : '';
     const symbol = contents ? 'folderOpen' : iconName;
-    const button = `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" ${shortcut ? 'data-nav-shortcut' : ''} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${attrs} ${active && !shortcut ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(label)}</span></button>`;
+    const button = `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${attrs} ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(label)}</span></button>`;
     const subnav = includeSubnav && programming && state.programmingExpanded
       ? programmingSubnavMarkup()
       : includeSubnav && contents && state.contentsExpanded
@@ -987,9 +984,6 @@ function renderNav() {
           : '';
     return `<div class="nav-entry ${subnav ? 'nav-entry-expanded' : ''}">${button}${subnav}</div>`;
   };
-  const shortcutMarkup = shortcuts.length
-    ? `<section class="nav-shortcuts" aria-label="Mais usados"><h2 class="nav-shortcuts-heading">MAIS USADOS</h2><div class="nav-shortcuts-items">${shortcuts.map(item => renderButton(item, { shortcut: true })).join('')}</div></section>`
-    : '';
   const overviewMarkup = overview ? `<div class="nav-primary-link">${renderButton(overview)}</div>` : '';
   const groupsMarkup = groups.map(([key, label, ids]) => {
     const groupItems = items.filter(([id]) => ids.has(id));
@@ -997,21 +991,13 @@ function renderNav() {
     const open = state.navGroupExpanded[key] !== false;
     return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(item => renderButton(item, { includeSubnav: true })).join('')}</div></details>`;
   }).join('');
-  nav.innerHTML = `${shortcutMarkup}${overviewMarkup}${groupsMarkup}`;
+  nav.innerHTML = `${overviewMarkup}${groupsMarkup}`;
   nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
     state.navGroupExpanded[group.dataset.navGroup] = group.open;
     try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
   }));
   syncProgrammingRail();
 }
-document.getElementById('mainNav')?.addEventListener('click', (event) => {
-  const shortcut = event.target.closest('[data-nav-shortcut]');
-  if (!shortcut) return;
-  const view = shortcut.dataset.view;
-  const group = ['playlists', 'contents'].includes(view) ? 'content' : 'operations';
-  state.navGroupExpanded[group] = true;
-  try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
-}, true);
 function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas', 'Empresas e subempresas do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview'); }
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
 

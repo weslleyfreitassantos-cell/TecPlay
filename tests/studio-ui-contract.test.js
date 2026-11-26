@@ -9,6 +9,15 @@ const stylesSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'style
 const serverSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
 const dbSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'db.js'), 'utf8');
 
+test('Menu mantém apenas grupos organizacionais sem duplicar atalhos de programação', () => {
+  const navRenderer = appSource.slice(appSource.indexOf('function renderNav() {'), appSource.indexOf('function setHeader()'));
+  assert.match(appSource, /const defaults = \{ operations: true, content: false, reports: false, administration: false \}/);
+  assert.doesNotMatch(navRenderer, /nav-shortcuts|data-nav-shortcut|const shortcuts/);
+  assert.match(navRenderer, /'content', 'CONTEÚDO', new Set\(\['playlists', 'contents'\]\)/);
+  assert.match(navRenderer, /groupItems\.map\(item => renderButton\(item, \{ includeSubnav: true \}\)\)/);
+  assert.match(navRenderer, /nav\.innerHTML = `\$\{overviewMarkup\}\$\{groupsMarkup\}`/);
+});
+
 test('Previsão do tempo oferece somente os modelos azuis na criação e centraliza o vertical', () => {
   assert.match(appSource, /WEATHER_CREATION_TEMPLATES = Object\.freeze/);
   assert.match(appSource, /WEATHER_CREATION_TEMPLATES\.map/);
