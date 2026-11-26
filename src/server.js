@@ -334,11 +334,13 @@ async function customerSummary(db, where = '', params = []) {
     COUNT(DISTINCT CASE WHEN l.status = 'EXPIRED' THEN l.id END) AS expired_licenses,
     COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals,
     COUNT(DISTINCT t.id) AS total_terminals,
-    COUNT(DISTINCT CASE WHEN d.status = 'AUTHORIZED' THEN d.id END) AS authorized_devices
+    COUNT(DISTINCT CASE WHEN d.status = 'AUTHORIZED' THEN d.id END) AS authorized_devices,
+    COUNT(DISTINCT u.id) AS user_count
     FROM customers c
     LEFT JOIN licenses l ON l.customer_id = c.id
     LEFT JOIN terminals t ON t.customer_id = c.id
     LEFT JOIN devices d ON d.terminal_id = t.id
+    LEFT JOIN users u ON u.customer_id = c.id
     ${where ? `WHERE ${where}` : ''}
     GROUP BY c.id ORDER BY c.name COLLATE NOCASE`, params);
 }
@@ -3702,6 +3704,83 @@ async function createApp(options = {}) {
     await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'TENANT_DOMAIN', { hostname: current.hostname, status });
     return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
   });
+  async function getAdminDomainOrganization(req, res) {
+    if (req.session.user?.role !== 'SUPER_ADMIN') {
+      fail(res, 403, 'FORBIDDEN', 'Somente Super Admin pode configurar o domínio de uma empresa.');
+      return null;
+    }
+    const requestedId = clean(req.params.orgId, 100);
+    const organizationId = requestedId.startsWith('customer-') ? requestedId : `customer-${requestedId}`;
+    const organization = await get(db, `SELECT * FROM organizations
+      WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL`, [organizationId]);
+    if (!organization) {
+      fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa principal não encontrada.');
+      return null;
+    }
+    return organization;
+  }
+  app.get('/api/admin/organizations/:orgId/domain', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await getAdminDomainOrganization(req, res);
+    if (!organization || res.headersSent) return;
+    const domain = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
+    return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget() });
+  });
+  app.put('/api/admin/organizations/:orgId/domain', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await getAdminDomainOrganization(req, res);
+    if (!organization || res.headersSent) return;
+    const hostname = normalizeDomainHostname(req.body?.hostname);
+    if (!hostname) return fail(res, 400, 'INVALID_SUBDOMAIN', 'Informe um subdomínio válido, como painel.suaempresa.com.');
+    const targetHost = platformCnameTarget();
+    const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
+    const conflict = await get(db, 'SELECT organization_id FROM organization_domains WHERE hostname=? AND organization_id<>?', [hostname, organization.id]);
+    if (conflict) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
+    const stamp = nowIso();
+    try {
+      await run(db, `INSERT INTO organization_domains
+        (id,organization_id,hostname,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(organization_id) DO UPDATE SET
+          hostname=excluded.hostname,
+          target_host=excluded.target_host,
+          status=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.status ELSE 'PENDING' END,
+          last_error=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_error ELSE NULL END,
+          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.verified_at ELSE NULL END,
+          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_checked_at ELSE NULL END,
+          updated_at=excluded.updated_at`,
+      [current?.id || id(), organization.id, hostname, targetHost, current?.hostname === hostname ? current.status : 'PENDING', current?.hostname === hostname ? current.last_error : null, current?.hostname === hostname ? current.verified_at : null, current?.hostname === hostname ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
+      const customerId = organization.id.startsWith('customer-') ? organization.id.slice('customer-'.length) : null;
+      await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, 'DOMAIN_UPDATED', 'SUPER_ADMIN', { hostname });
+      return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: targetHost });
+    } catch (error) {
+      if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
+      return fail(res, 500, 'DOMAIN_SAVE_FAILED', 'Não foi possível salvar o subdomínio.');
+    }
+  });
+  app.post('/api/admin/organizations/:orgId/domain/verify', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await getAdminDomainOrganization(req, res);
+    if (!organization || res.headersSent) return;
+    const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
+    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um subdomínio antes de validar.');
+    const checkedAt = nowIso();
+    let status = 'ERROR';
+    let lastError = 'O apontamento CNAME ainda não foi encontrado.';
+    try {
+      const answers = await resolveCname(current.hostname);
+      const normalizedAnswers = (answers || []).map(normalizeDnsHostname);
+      if (normalizedAnswers.includes(normalizeDnsHostname(current.target_host))) {
+        status = 'VERIFIED';
+        lastError = null;
+      } else if (normalizedAnswers.length) {
+        lastError = `O CNAME aponta para ${normalizedAnswers.join(', ')}, mas deve apontar para ${current.target_host}.`;
+      }
+    } catch (error) {
+      lastError = /ENOTFOUND|ENODATA|SERVFAIL|ETIMEOUT/i.test(error.code || '') ? 'Nenhum CNAME foi encontrado para este subdomínio.' : 'Não foi possível consultar o DNS agora.';
+    }
+    await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, organization.id]);
+    const customerId = organization.id.startsWith('customer-') ? organization.id.slice('customer-'.length) : null;
+    await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'SUPER_ADMIN', { hostname: current.hostname, status });
+    return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: current.target_host });
+  });
   async function saveOrganizationBrandingAsset(req, res, kind, org) {
     if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem PNG, JPEG ou WEBP.');
     let metadata;
@@ -3840,6 +3919,122 @@ async function createApp(options = {}) {
     }
     return updates;
   }
+  const platformCompanyAccessCatalog = {
+    entitlements: new Set(['image','video','instagram','youtube','google_drive','tiktok','rss','reports']),
+    permissions: new Set(['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage'])
+  };
+  async function platformCustomerOrganization(orgId) {
+    return get(db, `SELECT o.id, o.name, c.id AS customer_id
+      FROM organizations o JOIN customers c ON o.id = 'customer-' || c.id
+      WHERE o.id = ? AND o.type = 'CUSTOMER' AND o.parent_organization_id IS NULL`, [clean(orgId, 100)]);
+  }
+  app.post('/api/admin/organizations/:orgId/users', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await platformCustomerOrganization(req.params.orgId);
+    if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const name = clean(req.body?.name, 120);
+    const userEmail = email(req.body?.email);
+    const password = String(req.body?.password || '');
+    const role = clean(req.body?.role, 20).toUpperCase();
+    if (!name || !userEmail || password.length < 8) return fail(res, 400, 'INVALID_USER', 'Informe nome, e-mail e senha com ao menos 8 caracteres.');
+    if (!['ADMIN', 'EDITOR', 'VIEWER'].includes(role)) return fail(res, 400, 'INVALID_ROLE', 'Selecione um perfil de acesso válido.');
+    if (await get(db, 'SELECT id FROM users WHERE email=?', [userEmail])) return fail(res, 409, 'EMAIL_IN_USE', 'Este e-mail já pertence a uma conta do TecPlay.');
+    const userId = id();
+    const stamp = nowIso();
+    try {
+      await withTransaction(db, async () => {
+        await run(db, `INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at)
+          VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,
+        [userId, organization.customer_id, organization.id, name, userEmail, await bcrypt.hash(password, 10), stamp, stamp]);
+        await run(db, 'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [userId, organization.id, role, stamp]);
+        await audit(db, req.session.user.id, organization.customer_id, 'MEMBERSHIP', userId, 'MEMBERSHIP_CREATED', null, { organizationId: organization.id, role });
+      });
+      return ok(res, { user: { id: userId, name, email: userEmail, status: 'ACTIVE', role, organization_id: organization.id } });
+    } catch (_) {
+      return fail(res, 500, 'USER_CREATE_FAILED', 'Não foi possível criar o acesso para esta empresa.');
+    }
+  });
+  app.patch('/api/admin/organizations/:orgId/users/:userId', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await platformCustomerOrganization(req.params.orgId);
+    if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const userId = clean(req.params.userId, 100);
+    const member = await get(db, `SELECT m.role AS membership_role, u.id, u.name, u.email, u.status, u.customer_id, u.role AS account_role
+      FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?`, [userId, organization.id]);
+    if (!member || member.account_role !== 'TENANT_ADMIN') return fail(res, 404, 'USER_NOT_FOUND', 'Acesso não encontrado nesta empresa.');
+    if (member.customer_id && member.customer_id !== organization.customer_id) return fail(res, 403, 'USER_SCOPE_FORBIDDEN', 'A conta pertence a outra empresa.');
+    if (req.body?.status !== undefined) return fail(res, 400, 'GLOBAL_ACCOUNT_STATUS', 'O status ativa ou suspende a conta em todas as empresas; altere-o na gestão global de usuários.');
+    if (req.body?.role !== undefined && !['ADMIN', 'EDITOR', 'VIEWER'].includes(req.body.role)) return fail(res, 400, 'INVALID_ROLE', 'Perfil de acesso inválido.');
+    const name = req.body?.name !== undefined ? clean(req.body.name, 120) : undefined;
+    const userEmail = req.body?.email !== undefined ? email(req.body.email) : undefined;
+    const password = req.body?.password !== undefined ? String(req.body.password || '') : undefined;
+    if (name !== undefined && !name) return fail(res, 400, 'INVALID_USER', 'Informe o nome do usuário.');
+    if (userEmail !== undefined && !userEmail) return fail(res, 400, 'INVALID_USER', 'Informe um e-mail válido.');
+    if (password !== undefined && password !== '' && password.length < 8) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres.');
+    if (userEmail !== undefined) {
+      const duplicate = await get(db, 'SELECT id FROM users WHERE email=? AND id<>?', [userEmail, userId]);
+      if (duplicate) return fail(res, 409, 'EMAIL_IN_USE', 'Este e-mail já pertence a outra conta.');
+    }
+    const roleChanged = req.body?.role !== undefined && req.body.role !== member.membership_role;
+    const accountFieldsChanged = [name !== undefined, userEmail !== undefined, Boolean(password)].some(Boolean);
+    try {
+      await withTransaction(db, async () => {
+        if (roleChanged) await run(db, 'UPDATE memberships SET role=? WHERE user_id=? AND organization_id=?', [req.body.role, userId, organization.id]);
+        const updates = [];
+        const params = [];
+        if (name !== undefined) { updates.push('name=?'); params.push(name); }
+        if (userEmail !== undefined) { updates.push('email=?'); params.push(userEmail); }
+        if (password) { updates.push('password_hash=?'); params.push(await bcrypt.hash(password, 10)); }
+        if (!member.customer_id) { updates.push('customer_id=?'); params.push(organization.customer_id); }
+        if (updates.length) { updates.push('updated_at=?'); params.push(nowIso(), userId); await run(db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params); }
+        if (roleChanged || accountFieldsChanged) {
+          await audit(db, req.session.user.id, organization.customer_id, 'MEMBERSHIP', userId, 'MEMBERSHIP_UPDATED', null,
+            { organizationId: organization.id, previousRole: member.membership_role, role: req.body?.role ?? member.membership_role, accountFieldsChanged });
+        }
+      });
+      return ok(res, { user: { id: userId, name: name ?? member.name, email: userEmail ?? member.email, status: member.status, role: req.body?.role ?? member.membership_role, organization_id: organization.id } });
+    } catch (_) {
+      return fail(res, 500, 'USER_UPDATE_FAILED', 'Não foi possível atualizar o acesso desta empresa.');
+    }
+  });
+  app.put('/api/admin/organizations/:orgId/access', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await platformCustomerOrganization(req.params.orgId);
+    if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const kind = clean(req.body?.kind, 20);
+    const table = kind === 'entitlements' ? 'organization_entitlements' : kind === 'permissions' ? 'organization_permissions' : '';
+    const field = kind === 'entitlements' ? 'feature' : 'permission';
+    const allowed = platformCompanyAccessCatalog[kind];
+    const settings = req.body?.settings;
+    if (!table || !Array.isArray(settings) || settings.length < 1 || settings.length > allowed.size) {
+      return fail(res, 400, 'INVALID_ACCESS_SETTINGS', 'Informe configurações de acesso válidas.');
+    }
+    const normalized = [];
+    const seen = new Set();
+    for (const setting of settings) {
+      const key = clean(setting?.key, 100);
+      if (!allowed.has(key) || seen.has(key) || typeof setting.enabled !== 'boolean') {
+        return fail(res, 400, 'INVALID_ACCESS_SETTING', 'Uma ou mais configurações de acesso são inválidas.');
+      }
+      seen.add(key);
+      normalized.push({ key, enabled: setting.enabled });
+    }
+    try {
+      await withTransaction(db, async () => {
+        for (const setting of normalized) {
+          const previous = await get(db, `SELECT enabled FROM ${table} WHERE organization_id = ? AND ${field} = ?`, [organization.id, setting.key]);
+          const previousEnabled = Number(previous?.enabled) === 1;
+          if (previousEnabled === setting.enabled) continue;
+          await run(db, `INSERT INTO ${table}(organization_id, ${field}, enabled) VALUES(?,?,?)
+            ON CONFLICT(organization_id, ${field}) DO UPDATE SET enabled = excluded.enabled`,
+          [organization.id, setting.key, setting.enabled ? 1 : 0]);
+          await audit(db, req.session.user.id, organization.customer_id, 'ORGANIZATION', organization.id,
+            kind === 'entitlements' ? 'ORGANIZATION_ENTITLEMENT_CHANGED' : 'ORGANIZATION_PERMISSION_CHANGED', null,
+            { organizationId: organization.id, [field]: setting.key, previousEnabled, enabled: setting.enabled });
+        }
+      });
+      return ok(res, { settings: normalized });
+    } catch (_) {
+      return fail(res, 500, 'ACCESS_SETTINGS_SAVE_FAILED', 'Não foi possível salvar as configurações da empresa.');
+    }
+  });
   app.get('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; return ok(res,{organization:org,profile:await ensureWhiteLabelProfile(org)}); });
   app.put('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const body=req.body||{}, current=await ensureWhiteLabelProfile(org); const profile={displayName:clean(body.display_name||body.displayName||current.display_name||org.name,120),slug:slugify(body.slug||current.slug||org.name),applicationId:clean(body.application_id||body.applicationId||current.application_id,160),primaryColor:clean(body.primary_color||current.primary_color||'#E31B23',20),backgroundColor:clean(body.background_color||current.background_color||'#101114',20),versionName:clean(body.version_name||current.version_name||'1.0.0',30),versionCode:Number(body.version_code||current.version_code||1)}; if(!validApplicationId(profile.applicationId))return fail(res,400,'INVALID_APPLICATION_ID','Application ID inválido.'); if(current.application_id_locked_at&&current.application_id!==profile.applicationId)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); if(!Number.isInteger(profile.versionCode)||profile.versionCode<1)return fail(res,400,'INVALID_VERSION_CODE','Version code inválido.'); const duplicate=await get(db,'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?',[profile.applicationId,org.id]); if(duplicate)return fail(res,409,'APPLICATION_ID_TAKEN','Application ID já está em uso por outra organização.'); try{const stamp=nowIso(),colorsChanged=current.primary_color!==profile.primaryColor||current.background_color!==profile.backgroundColor; await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,application_id=?,primary_color=?,background_color=?,version_name=?,version_code=?,updated_at=? WHERE organization_id=?`,[profile.displayName,profile.slug,profile.applicationId,profile.primaryColor,profile.backgroundColor,profile.versionName,profile.versionCode,stamp,org.id]); let saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); if(colorsChanged){const derived=await regenerateColorDependentDerived(saved,org.id,profile.backgroundColor); const updates=[]; const params=[]; if(derived.icon_path){updates.push('icon_path=?');params.push(derived.icon_path);} if(derived.tv_banner_path){updates.push('tv_banner_path=?');params.push(derived.tv_banner_path);} if(derived.splash_path){updates.push('splash_path=?');params.push(derived.splash_path);} if(updates.length){updates.push('updated_at=?');params.push(nowIso(),org.id);await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params);saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);}} await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_UPDATED',null,{organizationId:org.id,colorsChanged}); return ok(res,{profile:saved});}catch(e){return fail(res,409,'WHITE_LABEL_SAVE_FAILED','Não foi possível salvar o perfil White Label.');}});
   app.post('/api/admin/organizations/:orgId/white-label/restore-default', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const current=await ensureWhiteLabelProfile(org); if(current.application_id_locked_at)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); const stamp=nowIso(); await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`,['Tec Play','tec-play','#E31B23','#101114','1.0.0',1,stamp,org.id]); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_RESTORED_DEFAULT',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
@@ -3951,6 +4146,36 @@ async function createApp(options = {}) {
    });
 
    app.get('/api/admin/customers', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { customers: await customerSummary(db) }));
+  app.get('/api/admin/users', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const query = clean(req.query.q, 120).toLowerCase();
+    const requestedRole = clean(req.query.role, 30).toUpperCase();
+    const role = ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(requestedRole) ? requestedRole : '';
+    const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+    const conditions = [];
+    const params = [];
+    if (query) {
+      conditions.push(`(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(COALESCE(c.name, '')) LIKE ? OR LOWER(COALESCE(o.name, '')) LIKE ?)`);
+      const term = `%${query}%`;
+      params.push(term, term, term, term);
+    }
+    if (role) { conditions.push('u.role = ?'); params.push(role); }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const joins = `FROM users u
+      LEFT JOIN customers c ON c.id = u.customer_id
+      LEFT JOIN memberships m ON m.user_id = u.id
+      LEFT JOIN organizations o ON o.id = m.organization_id`;
+    const total = await get(db, `SELECT COUNT(DISTINCT u.id) AS total ${joins} ${where}`, params);
+    const users = await all(db, `SELECT u.id, u.name, u.email, u.role, u.status, u.customer_id,
+        c.name AS customer_name, u.created_at,
+        COALESCE(GROUP_CONCAT(DISTINCT o.name), '') AS organizations,
+        COALESCE(GROUP_CONCAT(DISTINCT m.role), '') AS organization_roles
+      ${joins} ${where}
+      GROUP BY u.id, u.name, u.email, u.role, u.status, u.customer_id, c.name, u.created_at
+      ORDER BY u.created_at DESC, u.name COLLATE NOCASE
+      LIMIT ? OFFSET ?`, [...params, limit, offset]);
+    return ok(res, { users, pagination: { total: Number(total?.total || 0), limit, offset } });
+  });
   app.post('/api/admin/customers', requireRole('SUPER_ADMIN'), async (req, res) => {
     const name = clean(req.body.name, 120);
     if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome do cliente.');
