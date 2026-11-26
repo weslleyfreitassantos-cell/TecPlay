@@ -292,6 +292,7 @@ CREATE TABLE IF NOT EXISTS organization_domains (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
   hostname TEXT NOT NULL UNIQUE,
+  domain_type TEXT NOT NULL DEFAULT 'SUBDOMAIN' CHECK (domain_type IN ('SUBDOMAIN','ROOT')),
   target_host TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','VERIFIED','ERROR')),
   last_error TEXT,
@@ -507,6 +508,7 @@ async function migrateLegacy(db) {
   await addColumn('studio_branding_settings', 'login_background_image_original_path', 'TEXT');
   await addColumn('studio_branding_settings', 'login_background_image_path', 'TEXT');
   await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2BD576'");
+  await addColumn('organization_domains', 'domain_type', "TEXT NOT NULL DEFAULT 'SUBDOMAIN' CHECK (domain_type IN ('SUBDOMAIN','ROOT'))");
   await addColumn('news_items', 'font_size', 'INTEGER NOT NULL DEFAULT 38');
   await addColumn('news_items', 'logo_size', 'INTEGER NOT NULL DEFAULT 64');
   await addColumn('news_items', 'name', "TEXT NOT NULL DEFAULT ''");

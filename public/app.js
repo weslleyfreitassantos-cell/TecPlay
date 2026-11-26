@@ -3389,16 +3389,118 @@ let tenantBrandingData = null;
 let tenantBackgroundDirty = false;
 let tenantBackgroundPendingFile = null;
 let tenantBackgroundPendingPreviewUrl = '';
+let tenantDomainWizard = null;
+let tenantDomainWizardDismissed = false;
+let tenantDomainCurrent = null;
 
 function tenantDomainStatusLabel(status) {
   return ({ VERIFIED: 'Ativo e validado', PENDING: 'Aguardando apontamento', ERROR: 'Apontamento não validado' }[status] || 'Ainda não configurado');
 }
+function tenantDomainStepSidebar(step) {
+  const labels = ['Endereço', 'DNS', 'Marca', 'Revisar'];
+  return `<aside class="tenant-domain-wizard-steps"><ol>${labels.map((label, index) => {
+    const stateClass = index === step ? 'is-current' : index < step ? 'is-complete' : '';
+    const stateLabel = index === step ? 'Em andamento' : index < step ? 'Concluído' : 'Pendente';
+    return `<li class="${stateClass}"><span>${index < step ? '✓' : index + 1}</span><div><strong>${label}</strong><small>${stateLabel}</small></div></li>`;
+  }).join('')}</ol><p>O domínio só será cadastrado ao concluir a revisão.</p></aside>`;
+}
+function readTenantDomainDraftHostname() {
+  const value = String(document.querySelector('[data-tenant-domain-input]')?.value || '').trim().toLowerCase();
+  return value.replace(/^https?:\/\//i, '').replace(/\.$/, '');
+}
+function tenantDomainDraftError(hostname, domainType) {
+  if (!hostname || /[\s/?#:@]/.test(hostname)) return 'Informe somente o domínio, sem caminho, porta ou protocolo.';
+  const labels = hostname.split('.');
+  if (labels.length < (domainType === 'ROOT' ? 2 : 3) || hostname.length > 253 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label) || label.length > 63)) {
+    return domainType === 'ROOT' ? 'Informe um domínio raiz válido, como suaempresa.com.br.' : 'Informe um subdomínio válido, como painel.suaempresa.com.br.';
+  }
+  return '';
+}
+function tenantDomainDnsRows(hostname, domainType, target) {
+  const recordType = domainType === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = domainType === 'ROOT' ? '@' : (String(hostname || '').split('.')[0] || 'painel');
+  const copyButton = (value, label) => `<button class="btn btn-ghost tenant-domain-copy" type="button" data-action="tenant-domain-copy" data-copy-value="${escapeHtml(value)}" aria-label="Copiar ${label}">Copiar</button>`;
+  return `<div class="tenant-domain-dns-records"><div class="tenant-domain-dns-heading"><strong>Registro para criar no seu provedor DNS</strong><small>O nome do tipo de registro pode variar conforme o provedor.</small></div><div class="tenant-domain-dns-row"><span>Tipo</span><code>${recordType}</code></div><div class="tenant-domain-dns-row"><span>Nome</span><div><code>${escapeHtml(recordName)}</code>${copyButton(recordName, 'nome')}</div></div><div class="tenant-domain-dns-row"><span>Destino</span><div><code>${escapeHtml(target)}</code>${copyButton(target, 'destino')}</div></div></div>`;
+}
+function tenantDomainWizardBody(step, target) {
+  const draft = tenantDomainWizard || { hostname: '', domain_type: 'SUBDOMAIN' };
+  const type = draft.domain_type === 'ROOT' ? 'ROOT' : 'SUBDOMAIN';
+  const hostname = String(draft.hostname || '');
+  const safeHostname = escapeHtml(hostname);
+  if (step === 0) {
+    const subdomainSelected = type === 'SUBDOMAIN';
+    return `<div class="tenant-domain-type-cards">
+      <button class="tenant-domain-type-card ${subdomainSelected ? 'is-selected' : ''}" type="button" data-action="tenant-domain-mode" data-domain-type="SUBDOMAIN" aria-pressed="${subdomainSelected}">
+        <span class="tenant-domain-type-icon">◎</span><span><strong>Subdomínio</strong><small>Recomendado · por exemplo, painel.suaempresa.com.br</small></span>${subdomainSelected ? '<b aria-hidden="true">✓</b>' : ''}
+      </button>
+      <button class="tenant-domain-type-card ${!subdomainSelected ? 'is-selected' : ''}" type="button" data-action="tenant-domain-mode" data-domain-type="ROOT" aria-pressed="${!subdomainSelected}">
+        <span class="tenant-domain-type-icon">◇</span><span><strong>Domínio raiz</strong><small>O endereço principal · por exemplo, suaempresa.com.br</small></span>${!subdomainSelected ? '<b aria-hidden="true">✓</b>' : ''}
+      </button>
+    </div>
+    <div class="field tenant-domain-address-field"><label for="tenant-domain-hostname">Qual endereço seus clientes vão acessar?</label><div class="tenant-domain-url-field"><span>https://</span><input id="tenant-domain-hostname" data-tenant-domain-input value="${safeHostname}" placeholder="${subdomainSelected ? 'painel.suaempresa.com.br' : 'suaempresa.com.br'}" autocomplete="url" spellcheck="false"></div><small class="muted-copy">Digite apenas o domínio, sem caminhos ou portas. Você poderá trocar o endereço antes de concluir.</small></div>
+    <div class="tenant-domain-address-preview"><span>Prévia do endereço</span><strong data-tenant-domain-preview>https://${safeHostname || (subdomainSelected ? 'painel.suaempresa.com.br' : 'suaempresa.com.br')}</strong></div>`;
+  }
+  if (step === 1) {
+    return `<div class="tenant-domain-browser-preview"><div><i></i><i></i><i></i><span>Endereço que será usado pelos clientes</span></div><strong>https://${safeHostname}</strong></div><p class="tenant-domain-step-copy">No painel DNS onde seu domínio está registrado, crie este apontamento:</p>
+      ${tenantDomainDnsRows(hostname, type, target)}
+      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>${type === 'ROOT' ? 'Para domínio raiz, use ALIAS/ANAME ou CNAME flattening se o seu provedor oferecer. O TecPlay confere se os endereços A/AAAA resultantes correspondem ao destino.' : 'Para subdomínio, use um CNAME. O destino deve ser exatamente o endereço indicado, sem adicionar https://.'} Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.</p></div>`;
+  }
+  if (step === 2) {
+    const brand = tenantBrandingData || {};
+    const brandName = escapeHtml(state.user?.organizationName || state.user?.organizationRootName || 'Sua empresa');
+    const logo = brand.login_logo_url || brand.studio_logo_url;
+    const color = escapeHtml(brand.studio_primary_color || '#2BD576');
+    return `<div class="tenant-domain-brand-preview"><div class="tenant-domain-brand-logo">${logo ? `<img src="${escapeHtml(logo)}" alt="Logo da empresa">` : `<span>${brandName.slice(0, 1).toUpperCase()}</span>`}</div><div class="tenant-domain-brand-copy"><small>IDENTIDADE DA EMPRESA</small><strong>${brandName}</strong><span>A marca já configurada será aplicada automaticamente neste domínio após a validação.</span></div><span class="tenant-domain-brand-color" style="--tenant-domain-brand-color:${color}" aria-label="Cor principal da marca"></span></div>
+      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>Logo, cores e aparência da tela de acesso são gerenciadas em Personalização. Você pode revisar ou ajustar essa identidade e depois voltar para concluir o cadastro.</p></div>
+      <button class="btn btn-secondary tenant-domain-brand-edit" type="button" data-action="tenant-domain-edit-brand">Abrir Personalização</button>`;
+  }
+  const recordType = type === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = type === 'ROOT' ? '@' : (hostname.split('.')[0] || 'painel');
+  const brandName = escapeHtml(state.user?.organizationName || state.user?.organizationRootName || 'Sua empresa');
+  return `<div class="tenant-domain-review-list"><div><span>Endereço</span><strong>https://${safeHostname}</strong></div><div><span>Tipo</span><strong>${type === 'ROOT' ? 'Domínio raiz' : 'Subdomínio'}</strong></div><div><span>Registro DNS</span><strong>${recordType} · ${escapeHtml(recordName)} → ${escapeHtml(target)}</strong></div><div><span>Identidade</span><strong>${brandName} · aplicada após validar o DNS</strong></div></div>
+    <div class="tenant-domain-help-note"><span aria-hidden="true">✓</span><p>Ao cadastrar, o TecPlay salva o endereço como pendente. Depois que o DNS estiver configurado, use <b>Validar apontamento</b> para ativá-lo.</p></div>`;
+}
+function renderTenantDomainWizard(target) {
+  const step = Math.max(0, Math.min(3, Number(tenantDomainWizard?.step) || 0));
+  const headings = [
+    ['Qual endereço vai ter a sua marca?', 'Escolha como seus clientes vão acessar a experiência da empresa.'],
+    ['Configure o apontamento DNS', 'Faça este ajuste no provedor onde o domínio está registrado.'],
+    ['Confira a identidade da empresa', 'A personalização existente será usada automaticamente no novo endereço.'],
+    ['Revise antes de cadastrar', 'Confira o endereço, o apontamento e a marca associados.']
+  ];
+  const isLastStep = step === headings.length - 1;
+  return `<section class="panel tenant-domain-wizard">
+    <header class="tenant-domain-wizard-header"><div><span class="tenant-domain-wizard-icon">◎</span><div><h3>${tenantDomainCurrent?.hostname ? 'Editar domínio' : 'Novo domínio'}</h3><small>Seu endereço com a identidade da empresa, em poucos passos</small></div></div><button class="icon-btn" type="button" data-action="tenant-domain-cancel" aria-label="Fechar assistente">×</button></header>
+    <div class="tenant-domain-wizard-layout">${tenantDomainStepSidebar(step)}<div class="tenant-domain-wizard-main"><div class="tenant-domain-wizard-heading"><small>PASSO ${step + 1}/4</small><h4>${headings[step][0]}</h4><p>${headings[step][1]}</p></div><div class="tenant-domain-wizard-step-body">${tenantDomainWizardBody(step, target)}</div>
+    <footer class="tenant-domain-wizard-footer"><button class="btn btn-ghost" type="button" data-action="tenant-domain-cancel">Cancelar</button><div>${step > 0 ? '<button class="btn btn-secondary" type="button" data-action="tenant-domain-back">Anterior</button>' : ''}<button class="btn btn-primary" type="button" data-action="${isLastStep ? 'tenant-domain-save' : 'tenant-domain-next'}">${isLastStep ? 'Cadastrar domínio' : 'Próximo'}</button></div></footer></div></div></section>`;
+}
+function renderTenantDomainCurrent(domain, target) {
+  const statusClass = domain.status === 'VERIFIED' ? 'badge-active' : domain.status === 'ERROR' ? 'badge-danger' : 'badge-pending';
+  const recordType = domain.domain_type === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = domain.domain_type === 'ROOT' ? '@' : (String(domain.hostname || '').split('.')[0] || 'painel');
+  const message = domain.last_error
+    ? `<p class="tenant-domain-message is-error">${escapeHtml(domain.last_error)}</p>`
+    : domain.status === 'VERIFIED'
+      ? '<p class="tenant-domain-message is-success">O domínio está validado. A identidade da empresa é aplicada neste endereço.</p>'
+      : '<p class="tenant-domain-message">Configure o registro DNS abaixo e valide o apontamento para ativar o domínio.</p>';
+  return `<section class="panel tenant-domain-current"><div class="panel-header"><div><h3>Domínio da empresa</h3><small>Endereço e status da identidade pública.</small></div><span class="badge ${statusClass}">${tenantDomainStatusLabel(domain.status)}</span></div>
+    <div class="tenant-domain-current-body"><div class="tenant-domain-current-address"><small>ENDEREÇO</small><strong>https://${escapeHtml(domain.hostname)}</strong><span>${domain.domain_type === 'ROOT' ? 'Domínio raiz' : 'Subdomínio'}</span></div>
+    ${tenantDomainDnsRows(domain.hostname, domain.domain_type || 'SUBDOMAIN', target)}${message}
+    <div class="actions tenant-domain-actions"><button class="btn btn-primary" type="button" data-action="tenant-domain-verify">Validar apontamento</button><button class="btn btn-secondary" type="button" data-action="tenant-domain-start">Editar domínio</button>${domain.access_url ? `<a class="btn btn-ghost" href="${escapeHtml(domain.access_url)}" target="_blank" rel="noopener">Abrir domínio</a>` : ''}</div></div></section>`;
+}
 async function loadTenantDomainView() {
-  const data = await request('/api/studio/domain');
+  const [data, brandingData] = await Promise.all([request('/api/studio/domain'), request('/api/studio/branding')]);
   const domain = data.domain || {};
   const target = data.cname_target || domain.target_host || 'app.tecplayer.com';
-  const statusClass = domain.status === 'VERIFIED' ? 'badge-active' : domain.status === 'ERROR' ? 'badge-danger' : 'badge-pending';
-  return `<div class="view-header"><div><h2>Domínio</h2><p>Use um subdomínio próprio para acessar a experiência personalizada da sua empresa.</p></div></div><section class="panel tenant-domain-panel"><div class="panel-header"><div><h3>Subdomínio da empresa</h3><small>Cadastre o endereço que será usado pelo seu cliente.</small></div><span class="badge ${statusClass}">${tenantDomainStatusLabel(domain.status)}</span></div><div class="split-grid tenant-domain-grid"><div class="field"><label for="tenant-domain-hostname">Subdomínio</label><input id="tenant-domain-hostname" data-tenant-domain-input value="${escapeHtml(domain.hostname || '')}" placeholder="painel.suaempresa.com" autocomplete="off"><small class="muted-copy">Informe o subdomínio completo, sem caminhos ou portas.</small></div><div class="tenant-domain-instructions"><strong>Como apontar</strong><p>No painel DNS do seu domínio, crie um registro <b>CNAME</b>:</p><div class="tenant-dns-row"><span>Nome</span><code>${escapeHtml(domain.hostname ? domain.hostname.split('.')[0] : 'painel')}</code></div><div class="tenant-dns-row"><span>Destino</span><code>${escapeHtml(target)}</code></div><small class="muted-copy">Depois de salvar no provedor DNS, aguarde a propagação e clique em validar.</small></div></div><div class="actions tenant-domain-actions"><button class="btn btn-primary" type="button" data-action="tenant-domain-save">Salvar subdomínio</button>${domain.hostname ? '<button class="btn btn-secondary" type="button" data-action="tenant-domain-verify">Validar apontamento</button>' : ''}${domain.access_url ? `<a class="btn btn-ghost" href="${escapeHtml(domain.access_url)}" target="_blank" rel="noopener">Abrir domínio</a>` : ''}</div>${domain.last_error ? `<p class="tenant-domain-message is-error">${escapeHtml(domain.last_error)}</p>` : domain.status === 'VERIFIED' ? `<p class="tenant-domain-message is-success">O domínio está validado. A personalização da sua empresa será usada nesse endereço.</p>` : '<p class="tenant-domain-message">O domínio só ficará ativo depois que o CNAME for encontrado apontando para o destino indicado.</p>'}</section>`;
+  tenantBrandingData = brandingData.branding || {};
+  tenantDomainCurrent = domain;
+  if (!domain.hostname && !tenantDomainWizard && !tenantDomainWizardDismissed) tenantDomainWizard = { step: 0, hostname: '', domain_type: 'SUBDOMAIN' };
+  const content = tenantDomainWizard
+    ? renderTenantDomainWizard(target)
+    : domain.hostname
+      ? renderTenantDomainCurrent(domain, target)
+      : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
+  return `<div class="view-header"><div><h2>Domínio</h2><p>Adicione um endereço próprio e configure como a marca da empresa será acessada.</p></div></div>${content}`;
 }
 function tenantBrandingCard(kind, label, description, branding) {
   return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');
@@ -3478,7 +3580,7 @@ function refreshTenantPersonalizationView() {
 const baseSetHeaderWithTenantSections = setHeader;
 setHeader = function setHeaderWithTenantSections() {
   baseSetHeaderWithTenantSections();
-  if (state.view === 'domain') { document.getElementById('pageTitle').textContent = 'Domínio'; document.getElementById('pageSubtitle').textContent = 'Configure e valide o subdomínio da sua empresa.'; }
+  if (state.view === 'domain') { document.getElementById('pageTitle').textContent = 'Domínio'; document.getElementById('pageSubtitle').textContent = 'Configure o endereço e valide o DNS da sua empresa.'; }
   if (state.view === 'tenant-personalization') { document.getElementById('pageTitle').textContent = 'Personalização'; document.getElementById('pageSubtitle').textContent = 'Identidade visual exclusiva do seu domínio.'; }
 };
 const baseRenderViewWithTenantSections = renderView;
@@ -3505,11 +3607,66 @@ document.getElementById('content').addEventListener('click', async event => {
   if (!target || !['domain', 'tenant-personalization'].includes(state.view)) return;
   const action = target.dataset.action;
   try {
-    if (action === 'tenant-domain-save') {
-      const hostname = document.querySelector('[data-tenant-domain-input]')?.value || '';
-      await request('/api/studio/domain', { method: 'PUT', body: JSON.stringify({ hostname }) }); toast('Subdomínio salvo.'); return await renderView();
+    if (action === 'tenant-domain-start') {
+      tenantDomainWizard = { step: 0, hostname: tenantDomainCurrent?.hostname || '', domain_type: tenantDomainCurrent?.domain_type || 'SUBDOMAIN' };
+      tenantDomainWizardDismissed = false;
+      return await renderView();
     }
-    if (action === 'tenant-domain-verify') { await request('/api/studio/domain/verify', { method: 'POST', body: JSON.stringify({}) }); toast('Validação concluída.'); return await renderView(); }
+    if (action === 'tenant-domain-cancel') {
+      tenantDomainWizard = null;
+      tenantDomainWizardDismissed = true;
+      return await renderView();
+    }
+    if (action === 'tenant-domain-mode') {
+      if (tenantDomainWizard) {
+        tenantDomainWizard.hostname = readTenantDomainDraftHostname();
+        tenantDomainWizard.domain_type = target.dataset.domainType === 'ROOT' ? 'ROOT' : 'SUBDOMAIN';
+      }
+      return await renderView();
+    }
+    if (action === 'tenant-domain-next') {
+      if (tenantDomainWizard) {
+        tenantDomainWizard.hostname = readTenantDomainDraftHostname();
+        const error = tenantDomainDraftError(tenantDomainWizard.hostname, tenantDomainWizard.domain_type);
+        if (error) return toast(error, true);
+        tenantDomainWizard.step = Math.min(3, tenantDomainWizard.step + 1);
+      }
+      return await renderView();
+    }
+    if (action === 'tenant-domain-back') {
+      if (tenantDomainWizard) {
+        const hostname = readTenantDomainDraftHostname();
+        if (hostname) tenantDomainWizard.hostname = hostname;
+        tenantDomainWizard.step = Math.max(0, tenantDomainWizard.step - 1);
+      }
+      return await renderView();
+    }
+    if (action === 'tenant-domain-save') {
+      if (!tenantDomainWizard) return;
+      tenantDomainWizard.hostname = readTenantDomainDraftHostname() || tenantDomainWizard.hostname;
+      const error = tenantDomainDraftError(tenantDomainWizard.hostname, tenantDomainWizard.domain_type);
+      if (error) return toast(error, true);
+      target.disabled = true;
+      await request('/api/studio/domain', { method: 'PUT', body: JSON.stringify({ hostname: tenantDomainWizard.hostname, domain_type: tenantDomainWizard.domain_type }) });
+      tenantDomainWizard = null;
+      tenantDomainWizardDismissed = true;
+      toast('Domínio cadastrado. Configure o DNS e valide o apontamento para ativá-lo.');
+      return await renderView();
+    }
+    if (action === 'tenant-domain-edit-brand') {
+      state.view = 'tenant-personalization';
+      return await renderView();
+    }
+    if (action === 'tenant-domain-copy') {
+      await navigator.clipboard.writeText(target.dataset.copyValue || '');
+      return toast('Registro copiado.');
+    }
+    if (action === 'tenant-domain-verify') {
+      const result = await request('/api/studio/domain/verify', { method: 'POST', body: JSON.stringify({}) });
+      const verified = result.domain?.status === 'VERIFIED';
+      toast(verified ? 'Domínio validado e ativado.' : result.domain?.last_error || 'O DNS ainda não corresponde ao destino indicado.', !verified);
+      return await renderView();
+    }
     if (action.startsWith('tenant-branding-')) {
       const kind = target.dataset.kind;
       const endpoint = action === 'tenant-branding-save' ? `/api/studio/branding/${kind}/save` : action === 'tenant-branding-remove-background' ? `/api/studio/branding/${kind}/remove-background` : `/api/studio/branding/${kind}/use-original`;
@@ -3521,6 +3678,12 @@ document.getElementById('content').addEventListener('click', async event => {
       await request('/api/studio/branding/login-background', { method: 'PUT', body: JSON.stringify(values) }); toast('Personalização salva.'); return await refreshTenantPersonalizationView();
     }
   } catch (error) { target.disabled = false; toast(error.message, true); }
+});
+document.getElementById('content').addEventListener('input', event => {
+  const input = event.target.closest('[data-tenant-domain-input]');
+  if (state.view !== 'domain' || !input || !tenantDomainWizard) return;
+  const preview = document.querySelector('[data-tenant-domain-preview]');
+  if (preview) preview.textContent = 'https://' + (input.value.trim().replace(/^https?:\/\//i, '') || (tenantDomainWizard.domain_type === 'ROOT' ? 'suaempresa.com.br' : 'painel.suaempresa.com.br'));
 });
 document.getElementById('content').addEventListener('change', async event => {
   if (state.view !== 'tenant-personalization') return;

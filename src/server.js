@@ -128,9 +128,17 @@ function normalizeDomainHostname(value) {
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.port) return '';
     const hostname = parsed.hostname.replace(/\.$/, '');
     const labels = hostname.split('.');
-    if (labels.length < 3 || hostname.length > 253 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label) || label.length > 63)) return '';
+    if (labels.length < 2 || hostname.length > 253 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label) || label.length > 63)) return '';
     return hostname;
   } catch (_) { return ''; }
+}
+function normalizeOrganizationDomainType(value) {
+  const type = String(value ?? 'SUBDOMAIN').trim().toUpperCase();
+  return type === 'ROOT' || type === 'SUBDOMAIN' ? type : '';
+}
+function domainHostnameMatchesType(hostname, domainType) {
+  const labels = String(hostname || '').split('.').filter(Boolean);
+  return domainType === 'ROOT' ? labels.length >= 2 : labels.length >= 3;
 }
 function normalizeDnsHostname(value) { return String(value ?? '').trim().toLowerCase().replace(/\.$/, ''); }
 function platformCnameTarget() {
@@ -533,6 +541,8 @@ async function createApp(options = {}) {
   });
   const weatherFetch = options.weatherFetch || globalThis.fetch;
   const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
+  const resolveIpv4 = options.ipv4Resolver || ((hostname) => dns.resolve4(hostname));
+  const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
 
   const app = express();
   app.disable('x-powered-by');
@@ -3319,6 +3329,7 @@ async function createApp(options = {}) {
   function publicOrganizationDomain(row) {
     return {
       hostname: row?.hostname || '',
+      domain_type: normalizeOrganizationDomainType(row?.domain_type) || 'SUBDOMAIN',
       target_host: row?.target_host || platformCnameTarget(),
       status: row?.status || 'PENDING',
       last_error: row?.last_error || null,
@@ -3327,6 +3338,48 @@ async function createApp(options = {}) {
       is_active: row?.status === 'VERIFIED',
       access_url: row?.status === 'VERIFIED' && row?.hostname ? `https://${row.hostname}` : null
     };
+  }
+  async function resolveDomainAddresses(hostname) {
+    const answers = await Promise.allSettled([resolveIpv4(hostname), resolveIpv6(hostname)]);
+    const records = answers.flatMap((answer) => answer.status === 'fulfilled' ? answer.value || [] : []);
+    const missingCodes = /ENOTFOUND|ENODATA|NODATA|ENONAME/i;
+    const retryableFailure = answers.find((answer) => answer.status === 'rejected' && !missingCodes.test(answer.reason?.code || ''));
+    if (!records.length && retryableFailure) throw retryableFailure.reason;
+    return records.map((address) => String(address).trim()).filter(Boolean);
+  }
+  async function checkOrganizationDomainDns(domain) {
+    const domainType = normalizeOrganizationDomainType(domain?.domain_type) || 'SUBDOMAIN';
+    if (domainType === 'ROOT') {
+      let domainAddresses = [];
+      let targetAddresses = [];
+      try {
+        [domainAddresses, targetAddresses] = await Promise.all([
+          resolveDomainAddresses(domain.hostname),
+          resolveDomainAddresses(domain.target_host)
+        ]);
+      } catch (_) {
+        return { status: 'ERROR', lastError: 'Não foi possível consultar os registros de endereço do domínio agora.' };
+      }
+      if (!targetAddresses.length) return { status: 'ERROR', lastError: 'Não foi possível consultar os endereços do destino do TecPlay.' };
+      if (!domainAddresses.length) return { status: 'ERROR', lastError: 'Nenhum registro A ou AAAA foi encontrado para o domínio raiz.' };
+      if (domainAddresses.some((address) => targetAddresses.includes(address))) return { status: 'VERIFIED', lastError: null };
+      return {
+        status: 'ERROR',
+        lastError: 'O domínio raiz resolve para ' + domainAddresses.join(', ') + ', mas o destino do TecPlay resolve para ' + targetAddresses.join(', ') + '.'
+      };
+    }
+    let lastError = 'O apontamento CNAME ainda não foi encontrado.';
+    try {
+      const answers = await resolveCname(domain.hostname);
+      const normalizedAnswers = (answers || []).map(normalizeDnsHostname);
+      if (normalizedAnswers.includes(normalizeDnsHostname(domain.target_host))) return { status: 'VERIFIED', lastError: null };
+      if (normalizedAnswers.length) lastError = 'O CNAME aponta para ' + normalizedAnswers.join(', ') + ', mas deve apontar para ' + domain.target_host + '.';
+    } catch (error) {
+      lastError = /ENOTFOUND|ENODATA|SERVFAIL|ETIMEOUT/i.test(error.code || '')
+        ? 'Nenhum CNAME foi encontrado para este subdomínio.'
+        : 'Não foi possível consultar o DNS agora.';
+    }
+    return { status: 'ERROR', lastError };
   }
   async function ensureWhiteLabelProfile(org) {
     const existing = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
@@ -3656,7 +3709,10 @@ async function createApp(options = {}) {
   });
   app.put('/api/studio/domain', requirePrimaryTenantAdmin, async (req, res) => {
     const hostname = normalizeDomainHostname(req.body?.hostname);
-    if (!hostname) return fail(res, 400, 'INVALID_SUBDOMAIN', 'Informe um subdomínio válido, como painel.suaempresa.com.');
+    const domainType = normalizeOrganizationDomainType(req.body?.domain_type);
+    if (!hostname || !domainType || !domainHostnameMatchesType(hostname, domainType)) {
+      return fail(res, 400, 'INVALID_DOMAIN', domainType === 'ROOT' ? 'Informe um domínio raiz válido, como suaempresa.com.br.' : 'Informe um subdomínio válido, como painel.suaempresa.com.br.');
+    }
     const targetHost = platformCnameTarget();
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     const conflict = await get(db, 'SELECT organization_id FROM organization_domains WHERE hostname=? AND organization_id<>?', [hostname, req.whiteLabelOrganization.id]);
@@ -3664,18 +3720,19 @@ async function createApp(options = {}) {
     const stamp = nowIso();
     try {
       await run(db, `INSERT INTO organization_domains
-        (id,organization_id,hostname,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?)
+        (id,organization_id,hostname,domain_type,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(organization_id) DO UPDATE SET
           hostname=excluded.hostname,
+          domain_type=excluded.domain_type,
           target_host=excluded.target_host,
-          status=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.status ELSE 'PENDING' END,
-          last_error=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_error ELSE NULL END,
-          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.verified_at ELSE NULL END,
-          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_checked_at ELSE NULL END,
+          status=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.status ELSE 'PENDING' END,
+          last_error=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.last_error ELSE NULL END,
+          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.verified_at ELSE NULL END,
+          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.last_checked_at ELSE NULL END,
           updated_at=excluded.updated_at`,
-      [current?.id || id(), req.whiteLabelOrganization.id, hostname, targetHost, current?.hostname === hostname ? current.status : 'PENDING', current?.hostname === hostname ? current.last_error : null, current?.hostname === hostname ? current.verified_at : null, current?.hostname === hostname ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
-      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, 'DOMAIN_UPDATED', 'TENANT_DOMAIN', { hostname });
+      [current?.id || id(), req.whiteLabelOrganization.id, hostname, domainType, targetHost, current?.hostname === hostname && current?.domain_type === domainType ? current.status : 'PENDING', current?.hostname === hostname && current?.domain_type === domainType ? current.last_error : null, current?.hostname === hostname && current?.domain_type === domainType ? current.verified_at : null, current?.hostname === hostname && current?.domain_type === domainType ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, 'DOMAIN_UPDATED', 'TENANT_DOMAIN', { hostname, domainType });
       return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: targetHost });
     } catch (error) {
       if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
@@ -3684,24 +3741,11 @@ async function createApp(options = {}) {
   });
   app.post('/api/studio/domain/verify', requirePrimaryTenantAdmin, async (req, res) => {
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
-    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um subdomínio antes de validar.');
+    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um domínio antes de validar.');
     const checkedAt = nowIso();
-    let status = 'ERROR';
-    let lastError = 'O apontamento CNAME ainda não foi encontrado.';
-    try {
-      const answers = await resolveCname(current.hostname);
-      const normalizedAnswers = (answers || []).map(normalizeDnsHostname);
-      if (normalizedAnswers.includes(normalizeDnsHostname(current.target_host))) {
-        status = 'VERIFIED';
-        lastError = null;
-      } else if (normalizedAnswers.length) {
-        lastError = `O CNAME aponta para ${normalizedAnswers.join(', ')}, mas deve apontar para ${current.target_host}.`;
-      }
-    } catch (error) {
-      lastError = /ENOTFOUND|ENODATA|SERVFAIL|ETIMEOUT/i.test(error.code || '') ? 'Nenhum CNAME foi encontrado para este subdomínio.' : 'Não foi possível consultar o DNS agora.';
-    }
+    const { status, lastError } = await checkOrganizationDomainDns(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, req.whiteLabelOrganization.id]);
-    await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'TENANT_DOMAIN', { hostname: current.hostname, status });
+    await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'TENANT_DOMAIN', { hostname: current.hostname, domainType: current.domain_type, status });
     return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
   });
   async function getAdminDomainOrganization(req, res) {
@@ -3729,7 +3773,10 @@ async function createApp(options = {}) {
     const organization = await getAdminDomainOrganization(req, res);
     if (!organization || res.headersSent) return;
     const hostname = normalizeDomainHostname(req.body?.hostname);
-    if (!hostname) return fail(res, 400, 'INVALID_SUBDOMAIN', 'Informe um subdomínio válido, como painel.suaempresa.com.');
+    const domainType = normalizeOrganizationDomainType(req.body?.domain_type);
+    if (!hostname || !domainType || !domainHostnameMatchesType(hostname, domainType)) {
+      return fail(res, 400, 'INVALID_DOMAIN', domainType === 'ROOT' ? 'Informe um domínio raiz válido, como suaempresa.com.br.' : 'Informe um subdomínio válido, como painel.suaempresa.com.br.');
+    }
     const targetHost = platformCnameTarget();
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
     const conflict = await get(db, 'SELECT organization_id FROM organization_domains WHERE hostname=? AND organization_id<>?', [hostname, organization.id]);
@@ -3737,19 +3784,20 @@ async function createApp(options = {}) {
     const stamp = nowIso();
     try {
       await run(db, `INSERT INTO organization_domains
-        (id,organization_id,hostname,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?)
+        (id,organization_id,hostname,domain_type,target_host,status,last_error,verified_at,last_checked_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(organization_id) DO UPDATE SET
           hostname=excluded.hostname,
+          domain_type=excluded.domain_type,
           target_host=excluded.target_host,
-          status=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.status ELSE 'PENDING' END,
-          last_error=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_error ELSE NULL END,
-          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.verified_at ELSE NULL END,
-          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname THEN organization_domains.last_checked_at ELSE NULL END,
+          status=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.status ELSE 'PENDING' END,
+          last_error=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.last_error ELSE NULL END,
+          verified_at=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.verified_at ELSE NULL END,
+          last_checked_at=CASE WHEN organization_domains.hostname=excluded.hostname AND organization_domains.domain_type=excluded.domain_type THEN organization_domains.last_checked_at ELSE NULL END,
           updated_at=excluded.updated_at`,
-      [current?.id || id(), organization.id, hostname, targetHost, current?.hostname === hostname ? current.status : 'PENDING', current?.hostname === hostname ? current.last_error : null, current?.hostname === hostname ? current.verified_at : null, current?.hostname === hostname ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
+      [current?.id || id(), organization.id, hostname, domainType, targetHost, current?.hostname === hostname && current?.domain_type === domainType ? current.status : 'PENDING', current?.hostname === hostname && current?.domain_type === domainType ? current.last_error : null, current?.hostname === hostname && current?.domain_type === domainType ? current.verified_at : null, current?.hostname === hostname && current?.domain_type === domainType ? current.last_checked_at : null, current?.created_at || stamp, stamp]);
       const customerId = organization.id.startsWith('customer-') ? organization.id.slice('customer-'.length) : null;
-      await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, 'DOMAIN_UPDATED', 'SUPER_ADMIN', { hostname });
+      await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, 'DOMAIN_UPDATED', 'SUPER_ADMIN', { hostname, domainType });
       return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: targetHost });
     } catch (error) {
       if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
@@ -3760,25 +3808,12 @@ async function createApp(options = {}) {
     const organization = await getAdminDomainOrganization(req, res);
     if (!organization || res.headersSent) return;
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
-    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um subdomínio antes de validar.');
+    if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um domínio antes de validar.');
     const checkedAt = nowIso();
-    let status = 'ERROR';
-    let lastError = 'O apontamento CNAME ainda não foi encontrado.';
-    try {
-      const answers = await resolveCname(current.hostname);
-      const normalizedAnswers = (answers || []).map(normalizeDnsHostname);
-      if (normalizedAnswers.includes(normalizeDnsHostname(current.target_host))) {
-        status = 'VERIFIED';
-        lastError = null;
-      } else if (normalizedAnswers.length) {
-        lastError = `O CNAME aponta para ${normalizedAnswers.join(', ')}, mas deve apontar para ${current.target_host}.`;
-      }
-    } catch (error) {
-      lastError = /ENOTFOUND|ENODATA|SERVFAIL|ETIMEOUT/i.test(error.code || '') ? 'Nenhum CNAME foi encontrado para este subdomínio.' : 'Não foi possível consultar o DNS agora.';
-    }
+    const { status, lastError } = await checkOrganizationDomainDns(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, organization.id]);
     const customerId = organization.id.startsWith('customer-') ? organization.id.slice('customer-'.length) : null;
-    await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'SUPER_ADMIN', { hostname: current.hostname, status });
+    await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'SUPER_ADMIN', { hostname: current.hostname, domainType: current.domain_type, status });
     return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: current.target_host });
   });
   async function saveOrganizationBrandingAsset(req, res, kind, org) {

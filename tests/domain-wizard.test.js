@@ -1,0 +1,152 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const sqlite3 = require('sqlite3');
+const { createApp } = require('../src/server');
+const { all, closeDatabase, openDatabase } = require('../src/db');
+
+async function setup() {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-domain-wizard-'));
+  const previousBrandingDir = process.env.WHITE_LABEL_DATA_DIR;
+  process.env.WHITE_LABEL_DATA_DIR = dir;
+  let cnameTarget = 'app.tecplayer.com';
+  const missingIpv6 = async () => {
+    const error = new Error('No AAAA record');
+    error.code = 'ENODATA';
+    throw error;
+  };
+  const runtime = await createApp({
+    dbPath: ':memory:',
+    sessionSecret: crypto.randomUUID(),
+    seed: true,
+    cnameResolver: async () => [cnameTarget],
+    ipv4Resolver: async () => ['203.0.113.18'],
+    ipv6Resolver: missingIpv6
+  });
+  const server = await new Promise(resolve => {
+    const httpServer = runtime.app.listen(0, '127.0.0.1', () => resolve(httpServer));
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const jars = {};
+  async function api(name, url, options = {}) {
+    const headers = { ...(jars[name] ? { Cookie: jars[name] } : {}), ...(options.headers || {}) };
+    const response = await fetch(base + url, { ...options, headers });
+    const cookie = response.headers.get('set-cookie');
+    if (cookie) jars[name] = cookie.split(';')[0];
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  }
+  return {
+    api,
+    setCnameTarget(value) { cnameTarget = value; },
+    async close() {
+      await new Promise(resolve => server.close(resolve));
+      await runtime.close();
+      await fs.rm(dir, { recursive: true, force: true });
+      if (previousBrandingDir === undefined) delete process.env.WHITE_LABEL_DATA_DIR;
+      else process.env.WHITE_LABEL_DATA_DIR = previousBrandingDir;
+    }
+  };
+}
+
+test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
+  const app = await setup();
+  try {
+    const login = await app.api('tenant', '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' })
+    });
+    assert.equal(login.status, 200);
+
+    const config = await app.api('tenant', '/api/studio/domain');
+    app.setCnameTarget(config.body.cname_target);
+
+    const rootSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'cocacola.example.com.br', domain_type: 'ROOT' })
+    });
+    assert.equal(rootSave.status, 200);
+    assert.equal(rootSave.body.domain.domain_type, 'ROOT');
+    assert.equal(rootSave.body.domain.status, 'PENDING');
+
+    const rootCheck = await app.api('tenant', '/api/studio/domain/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(rootCheck.status, 200);
+    assert.equal(rootCheck.body.domain.status, 'VERIFIED');
+
+    const subdomainSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'painel.cocacola.example.com.br', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(subdomainSave.status, 200);
+    assert.equal(subdomainSave.body.domain.domain_type, 'SUBDOMAIN');
+    assert.equal(subdomainSave.body.domain.status, 'PENDING');
+
+    const subdomainCheck = await app.api('tenant', '/api/studio/domain/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(subdomainCheck.status, 200);
+    assert.equal(subdomainCheck.body.domain.status, 'VERIFIED');
+
+    const invalidSubdomain = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'example.com', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(invalidSubdomain.status, 400);
+  } finally {
+    await app.close();
+  }
+});
+
+test('assistente de domínio apresenta endereço, DNS, marca e revisão', async () => {
+  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.ok(appSource.includes('PASSO ' + '$' + '{step + 1}/4'));
+  assert.match(appSource, /data-domain-type=\"ROOT\"/);
+  assert.match(appSource, /ALIAS \/ ANAME/);
+  assert.match(appSource, /Abrir Personalização/);
+  assert.match(appSource, /Cadastrar domínio/);
+});
+
+test('migração preserva domínios existentes como subdomínios', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-domain-migration-'));
+  const databasePath = path.join(dir, 'legacy.db');
+  let legacy;
+  try {
+    legacy = await new Promise((resolve, reject) => {
+      let db;
+      db = new sqlite3.Database(databasePath, error => error ? reject(error) : resolve(db));
+    });
+    const legacySchema = [
+      'CREATE TABLE organization_domains (',
+      'id TEXT PRIMARY KEY, organization_id TEXT NOT NULL UNIQUE, hostname TEXT NOT NULL UNIQUE,',
+      "target_host TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING', last_error TEXT,",
+      'verified_at TEXT, last_checked_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL',
+      '); INSERT INTO organization_domains (id,organization_id,hostname,target_host,created_at,updated_at)',
+      "VALUES ('domain-1','org-1','painel.example.com','app.tecplayer.com','2026-01-01','2026-01-01');"
+    ].join(' ');
+    await new Promise((resolve, reject) => legacy.exec(legacySchema, error => error ? reject(error) : resolve()));
+    await new Promise((resolve, reject) => legacy.close(error => error ? reject(error) : resolve()));
+    legacy = null;
+    const db = await openDatabase(databasePath);
+    try {
+      const rows = await all(db, 'SELECT hostname,domain_type FROM organization_domains');
+      assert.deepEqual(rows, [{ hostname: 'painel.example.com', domain_type: 'SUBDOMAIN' }]);
+    } finally {
+      await closeDatabase(db);
+    }
+  } finally {
+    if (legacy) await new Promise(resolve => legacy.close(() => resolve()));
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
