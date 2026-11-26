@@ -327,6 +327,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--studio-primary);
 .nav-group-chevron { width: 15px; height: 15px; flex: 0 0 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
 .nav-group[open] .nav-group-chevron { transform: rotate(180deg); }
 .nav-group-items { display: grid; gap: 3px; padding-top: 2px; }
+#mainNav .nav-group[data-nav-group="operations"] > .nav-group-items,
+#mainNav .nav-group[data-nav-group="administration"] > .nav-group-items { margin: 3px 0 7px 12px; padding: 2px 0 2px 10px; border-left: 1px solid color-mix(in srgb, var(--brand-primary) 28%, transparent); }
 .nav-btn { min-height: 42px; padding: 10px 12px; }
 .nav-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
 .nav-btn:hover { transform: translateX(2px); }

@@ -17,6 +17,7 @@ test('Menu restaura o agrupamento original e separa Operação de Administraçã
   assert.match(navRenderer, /'administration', 'ADMINISTRAÇÃO'/);
   assert.doesNotMatch(navRenderer, /'content', 'CONTEÚDO'|'reports', 'RELATÓRIOS'/);
   assert.match(stylesSource, /\.nav-group \+ \.nav-group \{[^}]*border-top: 1px solid/);
+  assert.match(stylesSource, /#mainNav \.nav-group\[data-nav-group="operations"\] > \.nav-group-items,[\s\S]*?#mainNav \.nav-group\[data-nav-group="administration"\] > \.nav-group-items \{[^}]*border-left: 1px solid/);
   assert.match(navRenderer, /nav\.innerHTML = groupsMarkup/);
 });
 
