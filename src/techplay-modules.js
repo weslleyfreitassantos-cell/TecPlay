@@ -3,6 +3,16 @@
 // token ou arquivo do TecRedes é lido aqui.
 const TECHPLAY_MODULES = Object.freeze([
   {
+    key: 'frame',
+    label: 'Diagramação',
+    icon: 'layout',
+    description: 'Modelos de tela reutilizáveis. Associe cada mídia à sua região na playlist.',
+    emptyTitle: 'Nenhuma diagramação criada',
+    emptyCopy: 'Escolha um modelo pronto e distribua as mídias pelas regiões da tela.',
+    actionLabel: 'Nova diagramação',
+    resourceTypes: [{ key: 'layout', label: 'Layout de tela' }]
+  },
+  {
     key: 'youtube',
     label: 'YouTube',
     icon: 'youtube',

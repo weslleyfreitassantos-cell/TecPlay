@@ -582,6 +582,7 @@ async function migrateLegacy(db) {
   )`);
   await addColumn('playlist_items', 'drive_folder_instance_id', 'TEXT');
   await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_items', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,

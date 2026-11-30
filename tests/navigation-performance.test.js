@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+
+test('Navegação antecipa os dados e limita o cache de leituras', () => {
+  assert.match(app, /expiresAt: Date\.now\(\) \+ 20_000/);
+  assert.match(app, /if \(method !== 'GET'\) clearPreloadedRequestCache\(\)/);
+  assert.match(app, /function warmNavigationData\(button\)/);
+  assert.match(app, /addEventListener\('pointerover', \(event\) => \{[\s\S]*?warmNavigationData\(button\)/);
+  assert.match(app, /addEventListener\('focusin', \(event\) => \{\s*warmNavigationData/);
+  assert.match(app, /requestCached\(admin \? `\/api\/admin\/summary/);
+  assert.match(app, /requestCached\(admin \? `\/api\/admin\/analytics/);
+});
+
+test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca de empresa', () => {
+  assert.match(app, /function activeViewDataScope\(\)/);
+  assert.match(app, /const sameScope = content\.dataset\.viewDataScope === activeViewDataScope\(\)/);
+  assert.match(app, /if \(!content\.firstElementChild \|\| !sameScope\) \{\s*setLoading\(message\)/);
+  assert.match(app, /function renderViewWithGenerationGuard\(requestedGeneration, loadingMessage\)[\s\S]*?beginViewTransition\(currentViewLoadingMessage\)/);
+  assert.match(styles, /\.view-transition-progress \{/);
+});
+
+test('Biblioteca geral não mostra as fontes do editor de playlist', () => {
+  assert.match(app, /state\.view === 'contents' \? await loadMediaLibrary\(\)/);
+  assert.match(app, /state\.view === 'playlists' && state\.playlistId\s*\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
+  assert.doesNotMatch(app, /contentRoot\.innerHTML = state\.view === 'contents'[\s\S]*?contentsSourceTabsMarkup\(\)/);
+});

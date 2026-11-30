@@ -11,7 +11,7 @@
   </script>
   <title>Tec Player</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="512x512" href="/techplay-favicon.png?v=20261121-favicon-large">
-  <link rel="stylesheet" href="/styles.css?v=20261126-sidebar-divider-v4">
+  <link rel="stylesheet" href="/styles.css?v=20261130-navigation-warmup-v1">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -41,8 +41,11 @@
 
   <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
-      <button type="button" class="sidebar-collapse-button" data-action="toggle-sidebar" aria-label="Recolher menu" title="Recolher menu">«</button>
-      <button type="button" class="brand-mark studio-sidebar-brand sidebar-home-button" data-action="go-home" aria-label="Ir para a Visão Geral"><img class="brand-logo brand-logo-sidebar" data-studio-logo="studio" alt="Logo do Studio" hidden><span data-studio-brand-fallback="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tec Player</span></button>
+      <div class="sidebar-brand-row">
+        <button type="button" class="brand-mark studio-sidebar-brand sidebar-home-button" data-action="go-home" aria-label="Ir para o Dashboard"><img class="brand-logo brand-logo-sidebar" data-studio-logo="studio" alt="Logo do Studio" hidden><span data-studio-brand-fallback="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tec Player</span></button>
+        <button type="button" class="sidebar-collapse-button" data-action="toggle-sidebar" aria-label="Recolher menu" title="Recolher menu"><svg class="icon sidebar-collapse-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5-7 7 7 7M19 5l-7 7 7 7"/></svg></button>
+      </div>
+      <button type="button" class="sidebar-company-choice" data-action="open-company-picker" aria-label="Escolher empresa" title="Escolher empresa"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Escolher empresa</span></button>
       <nav id="mainNav" aria-label="Navegação principal"></nav>
     </aside>
     <main class="main">
@@ -55,6 +58,10 @@
           </button>
           <div id="companySwitcherMenu" class="topbar-company-menu" role="menu" aria-label="Selecionar empresa" hidden>
             <p class="topbar-company-menu-heading">Empresas</p>
+            <label class="topbar-company-search">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+              <input type="search" data-company-switcher-search placeholder="Buscar empresa" aria-label="Buscar empresa" autocomplete="off">
+            </label>
             <div class="topbar-company-options" data-company-switcher-list aria-live="polite">
               <p class="topbar-company-message">Carregando empresas…</p>
             </div>
@@ -66,8 +73,7 @@
             </div>
           </div>
         </div>
-        <div class="topbar-page-heading"><h1 id="pageTitle">Visão Geral</h1><p id="pageSubtitle">Controle de licenças e dispositivos</p></div>
-        <div class="topbar-search" role="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Buscar telas, terminais, campanhas, templates e playlists" aria-label="Buscar no sistema"><kbd>Ctrl K</kbd></div>
+        <div class="topbar-page-heading"><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">Controle de licenças e dispositivos</p></div>
         <div class="user-tools">
           <div class="header-language-picker" data-header-language-picker>
             <button id="headerLanguageTrigger" class="header-language-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="headerLanguageMenu" aria-label="Selecionar idioma">
@@ -83,7 +89,15 @@
             </div>
             <select id="languageSelect" class="header-language-native" aria-label="Selecionar idioma" tabindex="-1" aria-hidden="true"><option value="pt">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></select>
           </div>
-          <button id="themeToggle" class="btn btn-ghost theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><div class="user-profile-wrap"><button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span></button><div class="user-profile-menu" id="userProfileMenu" role="menu"><button type="button" data-action="edit-profile">Perfil</button><button type="button" class="user-profile-logout" data-action="profile-logout">Sair</button></div></div><button id="logoutBtn" class="btn btn-ghost icon-btn legacy-logout-button" title="Sair" aria-label="Sair" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 1-1 1v14a1 1 0 0 1 1 1h5"/><path d="M14 16l4-4-4-4M18 12H8"/></svg></button>
+          <div class="user-profile-wrap">
+            <button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userProfileMenu" aria-label="Abrir menu do perfil"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span><svg class="profile-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div class="user-profile-menu" id="userProfileMenu" role="menu" aria-label="Menu do perfil">
+              <div class="profile-menu-account"><span class="user-avatar profile-menu-avatar" data-user-avatar>DL</span><span class="profile-menu-account-copy"><strong id="userMenuName"></strong><small id="userEmail"></small></span></div>
+              <div class="profile-menu-section"><p class="profile-menu-section-title">CONTA</p><button type="button" class="profile-menu-item" data-action="edit-profile" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg><span>Minha conta</span></button><button id="themeToggle" class="profile-menu-item theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro" aria-pressed="false" role="menuitem"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button></div>
+              <div class="profile-menu-section" data-profile-menu-section="company"><p class="profile-menu-section-title">EMPRESA</p><button type="button" class="profile-menu-item" data-profile-view="organization-settings" data-view="organization-settings" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h5m4 0h7M4 12h2m4 0h10M4 18h9m4 0h3"/><circle cx="11" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span>Configurações</span></button><button type="button" class="profile-menu-item" data-profile-view="store" data-view="store" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v12H4zM3 9l2-6h14l2 6M9 21v-7h6v7M3 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/></svg><span>Loja de módulos</span></button></div>
+              <div class="profile-menu-section profile-menu-footer"><button type="button" class="profile-menu-item user-profile-logout" data-action="profile-logout" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 16l4-4-4-4M18 12H8"/></svg><span>Sair</span></button></div>
+            </div>
+          </div><button id="logoutBtn" class="btn btn-ghost icon-btn legacy-logout-button" title="Sair" aria-label="Sair" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 1-1 1v14a1 1 0 0 1 1 1h5"/><path d="M14 16l4-4-4-4M18 12H8"/></svg></button>
         </div>
       </header>
       <div id="content" class="content"></div>
@@ -94,7 +108,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261126-sidebar-divider-v4"></script>
+  <script src="/app.js?v=20261130-navigation-warmup-v1"></script>
   <script src="/platform-admin.js?v=20261125-platform-admin-v1"></script>
 </body>
 </html>
