@@ -205,6 +205,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .topbar-company-search .icon { width: 16px; height: 16px; flex: 0 0 16px; }
 .topbar-company-search input { width: 100%; min-width: 0; min-height: 36px; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 12px; }
 .topbar-company-search input::placeholder { color: var(--muted); }
+.topbar-company-search input:focus { border: 0; outline: 0; box-shadow: none; }
 .topbar-company-options { display: grid; max-height: min(330px, calc(100vh - 220px)); gap: 3px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .topbar-company-option { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 7px 9px; border: 1px solid transparent; border-radius: 9px; color: var(--text); background: transparent; cursor: pointer; text-align: left; }
 .topbar-company-option[hidden] { display: none; }
