@@ -1100,9 +1100,9 @@ function renderNav() {
   const nav = document.getElementById('mainNav');
   const items = navItems().filter(([id]) => !companyPickerMode);
   const groups = companyPickerMode ? [] : [
-    ['operations', 'OPERAÇÃO', new Set(['overview', 'customers', 'organizations', 'licenses', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
-    ['reports', 'RELATÓRIOS', new Set(['reports'])],
-    ['administration', 'ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
+    ['operations', 'Operação', new Set(['overview', 'customers', 'organizations', 'licenses', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
+    ['reports', 'Relatórios', new Set(['reports'])],
+    ['administration', 'Administração', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
   const renderButton = ([id, label]) => {
     const active = state.view === id;
