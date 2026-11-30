@@ -2996,6 +2996,7 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 .sidebar-menu-search:hover { color: #fff; background: rgba(255,255,255,.12); }
 .sidebar-menu-search:focus-within { border: 0; color: #fff; background: rgba(255,255,255,.14); box-shadow: 0 0 0 2px rgba(101,185,255,.24); }
 .sidebar-menu-search input { min-height: 30px; color: #fff; font-size: 12px; font-weight: 400; }
+.sidebar-menu-search input, .sidebar-menu-search input:focus { background: transparent !important; border: 0; box-shadow: none; }
 .sidebar-menu-search input::placeholder { color: rgba(255,255,255,.6); }
 .sidebar-collapse-button, .sidebar-collapse-button:hover { border: 0; border-radius: 0; color: rgba(255,255,255,.78); background: transparent; }
 .sidebar-collapse-button:hover { color: #fff; }
