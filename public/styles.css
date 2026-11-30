@@ -3015,6 +3015,11 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 #mainNav .nav-group-label { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; letter-spacing: normal; text-transform: none; }
 #mainNav .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 500; line-height: 20px; }
 .sidebar-collapsed #mainNav .nav-group-label { font-size: 10px; line-height: 1.2; }
+.sidebar-collapsed .sidebar-menu-search { display: none; }
+.sidebar-collapsed #mainNav .nav-group .nav-group-toggle { min-height: 72px; gap: 7px; border-radius: 10px; color: #f5f9ff; }
+.sidebar-collapsed #mainNav .nav-group .nav-group-label { font-size: 11px; font-weight: 600; line-height: 1.2; letter-spacing: normal; text-transform: none; color: inherit; }
+.sidebar-collapsed #mainNav .nav-group .nav-group-collapsed-icon, .sidebar-collapsed #mainNav .nav-group .nav-group-collapsed-icon .icon { width: 20px; height: 20px; }
+.sidebar-collapsed #mainNav .nav-group .nav-group-toggle.active { color: #fff; background: linear-gradient(105deg, #2f80e7, #2860aa); box-shadow: 0 4px 10px rgba(25,101,190,.22); }
 #mainNav .nav-group-items .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 13px; font-weight: 400; line-height: 20px; letter-spacing: normal; text-transform: none; min-height: 40px; }
 #mainNav .nav-group-items .nav-btn span, #mainNav .nav-subnav-btn span { letter-spacing: normal; }
 
