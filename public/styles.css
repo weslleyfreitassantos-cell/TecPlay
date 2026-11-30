@@ -1074,6 +1074,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 :root[data-theme="light"] .studio-login-simulation span { border-color: rgba(28,55,83,.16); background: #f8fafc; }
 :root[data-theme="light"] .studio-login-real-card > b { color: #ffffff; }
 :root[data-theme="light"] .login-card { background: rgba(231,237,243,.94); }
+:root[data-theme="light"] .login-card { background: rgba(231,237,243,.72); -webkit-backdrop-filter: blur(22px) saturate(135%); backdrop-filter: blur(22px) saturate(135%); }
 :root[data-theme="light"] .login-social-divider::before, :root[data-theme="light"] .login-social-divider::after { background: rgba(28,55,83,.18); }
 :root[data-theme="light"] .studio-branding-actions .btn,
 :root[data-theme="light"] .wl-logo-actions .btn { box-shadow: 0 2px 6px rgba(28,55,83,.1); }
