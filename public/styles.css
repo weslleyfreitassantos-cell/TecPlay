@@ -2741,6 +2741,11 @@ details { interpolate-size: allow-keywords; }
 
 .playlist-region-groups { display: grid; grid-template-columns: minmax(155px, 220px) minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
 .playlist-region-nav { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.playlist-region-toggle { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface-2); cursor: pointer; }
+.playlist-region-groups.regions-collapsed { grid-template-columns: 38px minmax(0, 1fr); }
+.regions-collapsed .playlist-region-select, .regions-collapsed .playlist-region-toggle span:first-child { display: none; }
+.regions-collapsed .playlist-region-toggle { justify-content: center; }
+.regions-collapsed .playlist-region-toggle span:last-child { transform: rotate(180deg); }
 .playlist-region-select { display: grid; width: 100%; min-width: 0; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
 .playlist-region-select:hover { border-color: color-mix(in srgb, var(--brand-primary) 55%, var(--line)); }
 .playlist-region-select[aria-pressed="true"] { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 9%, var(--surface)); box-shadow: inset 3px 0 0 var(--brand-primary); }
@@ -2991,6 +2996,21 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 
 /* Mantém o editor de diagramação acima do menu lateral quando ocupa a tela. */
 .modal-backdrop:has(.frame-editor-modal) { z-index: 100; }
+
+/* Editor de playlist: biblioteca separada e itens compactos. */
+@media (min-width: 901px) {
+  .playlist-editor[data-playlist-library-source="files"] .playlist-layout { grid-template-columns: minmax(290px, .7fr) minmax(0, 1.7fr); }
+  .playlist-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .playlist-item-primary { padding: 9px 10px; }
+  .playlist-item-primary .playlist-item-main strong, .playlist-item-primary .playlist-item-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .playlist-item-controls { display: flex; gap: 8px; padding: 8px 10px; border-top: 0; background: transparent; }
+  .playlist-item-actions { flex-wrap: nowrap; padding: 0; border: 0; }
+}
+.playlist-library-column { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); box-shadow: 0 8px 22px rgba(0,0,0,.10); }
+.playlist-canvas-column { min-width: 0; }
+.playlist-items-heading-actions > button { width: 38px; min-width: 38px; padding: 8px; }
+.playlist-items-heading-actions > button > span { display: none; }
+@media (max-width: 650px) { .playlist-region-groups.regions-collapsed { grid-template-columns: minmax(0, 1fr); } }
 
 /* NeoNews finish: exact type scale, menu search surface and readable identity text. */
 body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }

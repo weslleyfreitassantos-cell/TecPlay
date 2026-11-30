@@ -3715,6 +3715,15 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   const regionNav = document.createElement('aside');
   regionNav.className = 'playlist-region-nav';
   regionNav.setAttribute('aria-label', 'Regiões da playlist');
+  const regionToggle = document.createElement('button');
+  regionToggle.type = 'button';
+  regionToggle.className = 'playlist-region-toggle';
+  regionToggle.dataset.action = 'playlist-region-toggle';
+  regionToggle.setAttribute('aria-expanded', 'true');
+  regionToggle.setAttribute('aria-label', 'Recolher regiões');
+  regionToggle.title = 'Recolher regiões';
+  regionToggle.innerHTML = '<span>Regiões</span><span aria-hidden="true">‹</span>';
+  regionNav.append(regionToggle);
   const regionWorkspace = document.createElement('div');
   regionWorkspace.className = 'playlist-region-workspace';
   zones.forEach((zone, zoneIndex) => {
@@ -3880,6 +3889,15 @@ restorePlaylistPreview = function restorePlaylistPreviewByRegion(editor) {
 };
 
 document.getElementById('content')?.addEventListener('click', (event) => {
+  const regionToggle = event.target.closest('[data-action="playlist-region-toggle"]');
+  if (regionToggle) {
+    const layout = regionToggle.closest('[data-playlist-regions]');
+    const collapsed = layout.classList.toggle('regions-collapsed');
+    regionToggle.setAttribute('aria-expanded', String(!collapsed));
+    regionToggle.setAttribute('aria-label', collapsed ? 'Expandir regiões' : 'Recolher regiões');
+    regionToggle.title = collapsed ? 'Expandir regiões' : 'Recolher regiões';
+    return;
+  }
   const selectRegion = event.target.closest('[data-action="playlist-region-select"]');
   const addMedia = event.target.closest('[data-action="playlist-region-add-media"]');
   if (selectRegion) {
@@ -3947,6 +3965,7 @@ function syncPlaylistClearControl(scope = document) {
   const heading = editor?.querySelector('.playlist-items-heading');
   const toggle = heading?.querySelector('[data-action="playlist-toggle-mode"]');
   if (!heading || !toggle) return;
+  toggle.setAttribute('aria-label', toggle.title || 'Modo de reprodução');
   let actions = heading.querySelector('.playlist-items-heading-actions');
   if (!actions) {
     actions = document.createElement('div');
