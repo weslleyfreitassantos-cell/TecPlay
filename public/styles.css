@@ -3012,6 +3012,8 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 #mainNav .nav-group-label { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; letter-spacing: normal; text-transform: none; }
 #mainNav .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 500; line-height: 20px; }
 .sidebar-collapsed #mainNav .nav-group-label { font-size: 10px; line-height: 1.2; }
+#mainNav .nav-group-items .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 13px; font-weight: 400; line-height: 20px; letter-spacing: normal; text-transform: none; min-height: 40px; }
+#mainNav .nav-group-items .nav-btn span, #mainNav .nav-subnav-btn span { letter-spacing: normal; }
 
 /* O seletor acompanha o relevo suave do cabeçalho nos dois temas. */
 #appShell .topbar .header-language-trigger { color: #f5f8fc; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.14); box-shadow: none; }
