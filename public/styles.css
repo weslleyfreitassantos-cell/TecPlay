@@ -3009,6 +3009,7 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 .playlist-library-column { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); box-shadow: 0 8px 22px rgba(0,0,0,.10); }
 .playlist-canvas-column { min-width: 0; }
 .playlist-items-heading-actions > button { width: 38px; min-width: 38px; padding: 8px; }
+.playlist-items-heading-actions .playlist-mode-toggle, .playlist-items-heading-actions > button { width: 38px; min-width: 38px; max-width: 38px; height: 38px; padding: 8px; }
 .playlist-items-heading-actions > button > span { display: none; }
 @media (max-width: 650px) { .playlist-region-groups.regions-collapsed { grid-template-columns: minmax(0, 1fr); } }
 

@@ -3973,6 +3973,18 @@ function syncPlaylistClearControl(scope = document) {
     toggle.replaceWith(actions);
     actions.appendChild(toggle);
   }
+  const framePanel = editor.querySelector('[data-playlist-frame-panel]');
+  if (framePanel) {
+    framePanel.querySelectorAll('[data-action="techplay-module-new"], [data-action="techplay-module-edit"], [data-action="techplay-module-detach"]').forEach((button) => {
+      const detach = button.dataset.action === 'techplay-module-detach';
+      const label = detach ? 'Desvincular diagramação' : 'Configurar diagramação';
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      if (!detach) button.innerHTML = icon('monitor');
+      actions.insertBefore(button, toggle);
+    });
+    framePanel.remove();
+  }
   let clear = actions.querySelector('[data-action="playlist-clear"]');
   if (!clear) {
     clear = document.createElement('button');
