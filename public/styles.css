@@ -2989,3 +2989,19 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 
 /* Mantém o editor de diagramação acima do menu lateral quando ocupa a tela. */
 .modal-backdrop:has(.frame-editor-modal) { z-index: 100; }
+
+/* NeoNews finish: exact type scale, menu search surface and readable identity text. */
+body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+.sidebar-menu-search { min-height: 32px; padding: 0 9px; border: 0; border-radius: 10px; color: rgba(255,255,255,.84); background: rgba(255,255,255,.09); }
+.sidebar-menu-search:hover { color: #fff; background: rgba(255,255,255,.12); }
+.sidebar-menu-search:focus-within { border: 0; color: #fff; background: rgba(255,255,255,.14); box-shadow: 0 0 0 2px rgba(101,185,255,.24); }
+.sidebar-menu-search input { min-height: 30px; color: #fff; font-size: 12px; font-weight: 400; }
+.sidebar-menu-search input::placeholder { color: rgba(255,255,255,.6); }
+.sidebar-collapse-button, .sidebar-collapse-button:hover { border: 0; border-radius: 0; color: rgba(255,255,255,.78); background: transparent; }
+.sidebar-collapse-button:hover { color: #fff; }
+.topbar .user-profile-trigger .user-label strong { color: #fff; font-size: 14px; font-weight: 400; }
+.topbar .user-profile-trigger .user-label small { color: rgba(255,255,255,.65); font-size: 11px; font-weight: 400; }
+:root[data-theme="light"] .sidebar-menu-search { color: rgba(255,255,255,.84); background: rgba(255,255,255,.09); }
+:root[data-theme="light"] .sidebar-menu-search input { color: #fff; }
+:root[data-theme="light"] .topbar .user-profile-trigger .user-label strong { color: #fff; }
+:root[data-theme="light"] .topbar .user-profile-trigger .user-label small { color: rgba(255,255,255,.65); }
