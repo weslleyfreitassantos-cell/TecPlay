@@ -3000,7 +3000,9 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 .sidebar-menu-search input::placeholder { color: rgba(255,255,255,.6); }
 .sidebar-collapse-button, .sidebar-collapse-button:hover { border: 0; border-radius: 0; color: rgba(255,255,255,.78); background: transparent; }
 .sidebar-collapse-button:hover { color: #fff; }
-#appShell .sidebar-collapse-button, #appShell .sidebar-collapse-button:hover { border: 0 !important; border-radius: 0; background: transparent; box-shadow: none; }
+#appShell .sidebar-collapse-button { border: 2px solid #a9cbed; border-radius: 50%; color: #e5f2ff; background: #263f56; box-shadow: none; }
+#appShell .sidebar-collapse-button:hover { color: #fff; background: #365873; border-color: #d1e7ff; }
+#appShell .sidebar-collapse-button:focus-visible { outline: 2px solid #80bfff; outline-offset: 3px; }
 
 /* NeoNews uses blue for navigation emphasis; preserve green only for status indicators. */
 :root, :root[data-theme="light"] { --brand-primary: #2f80d8; --brand-primary-hover: #3b8ee6; --studio-primary: var(--brand-primary); --green: #21b883; --green-soft: color-mix(in srgb, var(--brand-primary) 14%, transparent); }
