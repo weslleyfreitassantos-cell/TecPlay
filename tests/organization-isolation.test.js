@@ -17,6 +17,20 @@ test('Coca-Cola consegue abrir Empresas vinculadas e detalhes da Pepsi',()=>with
     assert.equal(response.status,200,`recurso ${resource} deve estar disponível para a UI`);
   }
 }));
+test('criação de empresa distribui a quantidade informada e rejeita excedente sem alterar saldos',()=>withSetup(async({api,runtime})=>{
+  const parent=await login(api,'admin@cocacola.local');
+  const rootId=(await scalar(runtime,"SELECT id FROM organizations WHERE name='Coca-Cola'")).id;
+  const created=await api(parent,'/api/org/children',{method:'POST',body:JSON.stringify({name:'Pepsi Licenças',licenseQuantity:3})});
+  assert.equal(created.status,200);
+  assert.equal(created.body.allocatedLicenses,3);
+  const childId=created.body.organization.id;
+  assert.equal((await scalar(runtime,'SELECT COUNT(*) AS count FROM licenses WHERE allocated_organization_id=?',[childId])).count,3);
+  assert.equal((await scalar(runtime,"SELECT COUNT(*) AS count FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'",[rootId,rootId])).count,7);
+  const rejected=await api(parent,'/api/org/children',{method:'POST',body:JSON.stringify({name:'Pepsi Excedente',licenseQuantity:8})});
+  assert.equal(rejected.status,409);
+  assert.equal((await scalar(runtime,"SELECT COUNT(*) AS count FROM organizations WHERE name='Pepsi Excedente'")).count,0);
+  assert.equal((await scalar(runtime,"SELECT COUNT(*) AS count FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'",[rootId,rootId])).count,7);
+}));
 test('resumo do Studio respeita o escopo da organização Pepsi',()=>withSetup(async({api})=>{
   const parent=await login(api,'admin@cocacola.local');
   const {jar,child}=await createPepsi(api,parent,'summary');
@@ -39,6 +53,21 @@ test('alocação para empresa filha não reduz o total contratado do pai',()=>wi
   const childSummary=await api(jar,'/api/studio/summary');
   assert.equal(childSummary.status,200);
   assert.equal(childSummary.body.summary.total_licenses,1);
+}));
+test('resumo de licenças expõe quantidades da empresa atual sem listar identificadores',()=>withSetup(async({api})=>{
+  const parent=await login(api,'admin@cocacola.local');
+  const rootSummary=await api(parent,'/api/studio/licenses/summary');
+  assert.equal(rootSummary.status,200);
+  assert.equal(rootSummary.body.summary.total_licenses,10);
+  assert.equal(rootSummary.body.summary.available_licenses,10);
+  assert.equal(Object.hasOwn(rootSummary.body,'licenses'),false);
+  const {jar,child}=await createPepsi(api,parent,'license-balance');
+  assert.equal((await api(parent,`/api/org/children/${child.id}/allocate`,{method:'POST',body:JSON.stringify({quantity:2})})).status,200);
+  const childSummary=await api(jar,'/api/studio/licenses/summary');
+  assert.equal(childSummary.status,200);
+  assert.equal(childSummary.body.summary.total_licenses,2);
+  assert.equal(childSummary.body.summary.available_licenses,2);
+  assert.equal(Object.hasOwn(childSummary.body,'licenses'),false);
 }));
 test('auditoria organizacional retorna somente eventos do customer atual',()=>withSetup(async({api})=>{const jar=await login(api,'admin@cocacola.local');const r=await api(jar,'/api/org/audit');assert.equal(r.status,200);assert.ok(Array.isArray(r.body.audit));assert.ok(r.body.audit.every((x)=>x.customer_id));}));
 test('filtro de auditoria organizacional não aceita organização arbitrária',()=>withSetup(async({api})=>{const jar=await login(api,'admin@cocacola.local');const r=await api(jar,'/api/org/audit?organizationId=foreign');assert.equal(r.status,200);assert.ok(r.body.audit.every((x)=>x.customer_id));}));

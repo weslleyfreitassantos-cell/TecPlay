@@ -9,16 +9,52 @@ const stylesSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'style
 const serverSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
 const dbSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'db.js'), 'utf8');
 
-test('Menu restaura o agrupamento original e separa Operação de Administração', () => {
+test('Cabeçalho global oferece empresa, idioma, tema e perfil em todas as páginas', () => {
+  assert.match(indexSource, /<header class="topbar">/);
+  assert.match(indexSource, /data-company-switcher/);
+  assert.match(indexSource, /id="headerLanguageTrigger"/);
+  assert.match(indexSource, /id="themeToggle"/);
+  assert.match(indexSource, /id="userProfileTrigger"/);
+  assert.match(stylesSource, /\.topbar \{[^}]*display: flex/);
+});
+
+test('Tipografia global, botões e recolhimento seguem os novos padrões', () => {
+  assert.match(stylesSource, /body \{ font-size: 15px; \}/);
+  assert.match(stylesSource, /--ui-control-height: 36px; --ui-icon-button-size: 36px/);
+  assert.match(stylesSource, /#appShell \.icon-btn, #modalRoot \.icon-btn \{[^}]*width: var\(--ui-icon-button-size\)/);
+  assert.match(stylesSource, /details::details-content \{[^}]*transition: block-size \.24s/);
+  assert.match(stylesSource, /prefers-reduced-motion: reduce/);
+  assert.match(appSource, /reports: '<path d="M6 3h8l4 4v14H6z"/);
+});
+
+test('Menu separa Operação, Relatórios e Administração', () => {
   const navRenderer = appSource.slice(appSource.indexOf('function renderNav() {'), appSource.indexOf('function setHeader()'));
-  assert.match(appSource, /const defaults = \{ workspace: true, operations: true, administration: true \}/);
-  assert.match(navRenderer, /'workspace', 'WORKSPACE', new Set\(\['overview'\]\)/);
-  assert.match(navRenderer, /'operations', 'OPERAÇÃO', new Set\(\[[^\]]*'playlists', 'contents', 'activations', 'reports'/);
+  assert.match(appSource, /const defaults = \{ operations: true, reports: true, administration: true \}/);
+  assert.doesNotMatch(navRenderer, /'workspace', 'WORKSPACE'/);
+  assert.match(navRenderer, /'operations', 'OPERAÇÃO', new Set\(\['overview',[^\]]*'contents', 'install-app'\]\)/);
+  assert.match(navRenderer, /'reports', 'RELATÓRIOS', new Set\(\['reports'\]\)/);
+  assert.doesNotMatch(navRenderer, /'activations', 'Ativações'/);
   assert.match(navRenderer, /'administration', 'ADMINISTRAÇÃO'/);
-  assert.doesNotMatch(navRenderer, /'content', 'CONTEÚDO'|'reports', 'RELATÓRIOS'/);
+  assert.match(appSource, /\['terminals', 'Telas'\]/);
+  assert.doesNotMatch(navRenderer, /'content', 'CONTEÚDO'/);
   assert.match(stylesSource, /\.nav-group \+ \.nav-group \{[^}]*border-top: 1px solid/);
-  assert.match(stylesSource, /#mainNav \.nav-group\[data-nav-group="operations"\] > \.nav-group-items,[\s\S]*?#mainNav \.nav-group\[data-nav-group="administration"\] > \.nav-group-items \{[^}]*border-left: 1px solid/);
+  assert.match(stylesSource, /#mainNav \.nav-group\[data-nav-group="operations"\] > \.nav-group-items,[\s\S]*?#mainNav \.nav-group\[data-nav-group="reports"\] > \.nav-group-items,[\s\S]*?#mainNav \.nav-group\[data-nav-group="administration"\] > \.nav-group-items \{[^}]*border-left: 1px solid/);
   assert.match(navRenderer, /nav\.innerHTML = groupsMarkup/);
+});
+
+test('Ativações são tratadas dentro de Telas, mantendo o fluxo de ativar e aprovar', () => {
+  assert.match(appSource, /const moveActivationsIntoScreens = saved\.view === 'activations'/);
+  assert.match(appSource, /h3>Solicitações de ativação<\/h3>/);
+  assert.match(appSource, /data-action="activate-screen"/);
+  assert.match(appSource, /data-action="activate-request"/);
+});
+
+test('Licenças da empresa mostram quantidades e a distribuição continua por empresa', () => {
+  assert.match(appSource, /request\('\/api\/studio\/licenses\/summary'\)/);
+  assert.match(appSource, /function licenseSummaryMarkup\(summary, accountScope = false\)/);
+  assert.match(appSource, /function licenseCompanyBalancesMarkup\(companies\)/);
+  assert.match(appSource, /Saldo de licenças da conta/);
+  assert.match(appSource, /Quantidade por empresa/);
 });
 
 test('Previsão do tempo oferece somente os modelos azuis na criação e centraliza o vertical', () => {
@@ -100,7 +136,8 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.match(stylesSource, /\.social-login-button \{ display: inline-flex;[^}]*min-height: 46px/);
   assert.match(stylesSource, /\.theme-toggle \[data-theme-label\] \{ display: none; \}/);
   assert.match(stylesSource, /studio-login-real-preview/);
-  assert.match(stylesSource, /#eef3f8/);
+  assert.match(stylesSource, /--bg: #081321;/);
+  assert.match(stylesSource, /:root\[data-theme="light"\][\s\S]*?--bg: #f7faff;[\s\S]*?--surface-2: #f0f6fc;/);
   assert.match(stylesSource, /studio-login-real-card/);
   assert.match(serverSource, /foregroundDistance/);
 });
@@ -354,7 +391,7 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
   assert.match(appSource, /accept="image\/png,image\/jpeg,image\/webp"/);
   assert.match(appSource, /uploadNewsLogo\(input\.files\[0\]\)/);
   assert.match(appSource, /Informações externas/);
-  assert.match(appSource, /data-playlist-section="external"/);
+  assert.doesNotMatch(appSource, /data-playlist-section="external"/);
   assert.match(appSource, /api\/org\/external-content\/sources/);
   assert.match(serverSource, /app\.post\('\/api\/org\/news\/logo'/);
   assert.match(serverSource, /newsLogoUpload/);
@@ -375,9 +412,9 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
   assert.match(serverSource, /items/);
 });
 
-test('Informações externas aparece em Programação e Conteúdos', () => {
+test('Informações externas mantém a gestão de fontes RSS', () => {
   assert.doesNotMatch(appSource, /items\.push\(\['external-content', 'Informações externas'\]\)/);
-  assert.match(appSource, /data-playlist-section="external"/);
+  assert.doesNotMatch(appSource, /data-playlist-section="external"/);
   assert.match(appSource, /\['external', 'Informações externas', 'rss'\]/);
   assert.match(appSource, /data-content-section="\$\{section\}"/);
   assert.match(appSource, /Informações externas/);
@@ -388,28 +425,49 @@ test('Informações externas aparece em Programação e Conteúdos', () => {
   assert.match(appSource, /function tenantNewsEnabled\(\) \{ return state\.user\?\.role === 'TENANT_ADMIN' && state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'; \}/);
 });
 
-test('Programação e Conteúdos têm modos separados sem perder o contexto da playlist', () => {
-  assert.match(appSource, /\['contents', 'Conteúdos'\]/);
-  assert.match(appSource, /data-contents-toggle/);
-  assert.match(appSource, /data-content-section="\$\{section\}"/);
-  assert.match(appSource, /state\.view === 'contents' \? state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
-  assert.doesNotMatch(appSource, /items\.push\(\['news', 'Notícias'\]\)/);
-  assert.match(appSource, /data-news-playlist-source/);
-  assert.match(appSource, /\['news', 'Notícias', 'news'\]/);
-  assert.match(appSource, /data-playlist-section="\$\{section\}"/);
-  assert.match(appSource, /Object\.keys\(playlistContextualSourceMeta\)/);
-  assert.match(appSource, /programmingNavigationSections\.some/);
-  assert.match(appSource, /const activeSection = state\.playlistId \? \(state\.playlistLibrarySource \|\| 'files'\)/);
+test('Programação abre direto; Arquivos e Relatórios mantêm opções recolhíveis', () => {
+  assert.match(appSource, /function sectionMenuMarkup\(section\) \{/);
+  assert.doesNotMatch(appSource, /content: programmingSubnavMarkup\(\)/);
+  assert.match(appSource, /content: contentsSubnavMarkup\(\)/);
+  assert.match(appSource, /data-view="\$\{menu\.view\}" \$\{menu\.toggle\}/);
+  assert.match(appSource, /state\.contentsExpanded \? sectionMenuMarkup\('contents'\) : ''/);
+  assert.doesNotMatch(appSource, /sectionMenuMarkup\('programming'\)|programmingSubnavMarkup/);
+  assert.doesNotMatch(appSource, /sectionMenuMarkup\('reports'\)/);
+  assert.match(appSource, /key === 'reports' \? reportSubnavMarkup\(\) : groupItems\.map\(renderButton\)\.join\(''\)/);
+  assert.doesNotMatch(appSource, /data-reports-toggle|reportsExpanded/);
+  assert.match(appSource, /<span>Relatório de reprodução<\/span>/);
+  assert.match(appSource, /<span>Relatório de exibição de conteúdo<\/span>/);
+  assert.match(stylesSource, /sidebar-collapsed #mainNav \.nav-subnav \{ display: grid/);
+  assert.match(stylesSource, /sidebar-collapsed #mainNav \.nav-subnav-btn span \{ display: none/);
+  assert.match(stylesSource, /#mainNav \.nav-group\[data-nav-group="reports"\] \.report-subnav \{ margin: 4px 0 5px 10px/);
 });
 
-test('Conteúdo selecionado em Programação abre dentro de uma playlist', () => {
-  assert.match(appSource, /async function loadProgrammingAssociation\(source\)/);
-  assert.match(appSource, /async function loadProgrammingAssociation\(source\) \{\s*return loadPlaylists\(\);\s*\}/);
-  assert.match(appSource, /void openProgrammingContentSource\(programmingSource\)/);
-  assert.match(appSource, /const selected = playlists\.find\(\(playlist\) => playlist\.id === state\.lastPlaylistId\) \|\| playlists\[0\]/);
-  assert.doesNotMatch(appSource, /programming-association-panel/);
+test('Programação e Arquivos são entradas separadas; fontes especiais ficam na playlist', () => {
+  assert.match(appSource, /if \(target\.dataset\.view\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*void navigateAppView\(target\)/);
+  const navigationDefinition = appSource.match(/function navItems\(\) \{[\s\S]*?\nconst playlistContentSourceSections/);
+  assert.ok(navigationDefinition, 'navItems deve estar definido antes das seções de programação');
+  assert.doesNotMatch(navigationDefinition[0], /\['contents', 'Conteúdos'\]/);
+  assert.match(appSource, /\['playlists', 'Playlists', 'play'\]/);
+  assert.match(appSource, /items\.splice\(programmingIndex >= 0 \? programmingIndex \+ 1 : items\.length, 0, \['contents', 'Arquivos'\]\)/);
+  assert.match(appSource, /\['files', 'Imagens e vídeos', 'folder'\]/);
+  assert.doesNotMatch(appSource, /items\.push\(\['news', 'Notícias'\]\)/);
+  assert.match(appSource, /data-news-playlist-source/);
+  assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame'\)/);
+  assert.doesNotMatch(appSource, /data-programming-files/);
+  assert.match(appSource, /function playlistContentSourcePickerMarkup\(activeSource\)/);
+  assert.match(appSource, /data-playlist-source-picker/);
+  assert.match(appSource, /\['news', 'Notícias', 'news'\]/);
+  assert.match(appSource, /data-action="external-source-new"/);
+});
+
+test('Arquivos abre a biblioteca independente com envio por botão', () => {
+  assert.match(appSource, /state\.view === 'contents' \? state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
+  assert.match(appSource, /data-action="media-open-upload"/);
+  assert.match(appSource, /data-media-library-upload data-org-id="\$\{escapeHtml\(orgId\)\}" accept="\$\{MEDIA_LIBRARY_ACCEPT\}" multiple/);
+  assert.match(appSource, /JPG, PNG, WebP e MP4/);
+  assert.match(appSource, /<select data-playlist-source-picker/);
+  assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /const source = state\.playlistSection !== 'playlists'/);
-  assert.match(appSource, /state\.playlistLibrarySource = source/);
 });
 
 test('Programação acompanha a opção selecionada com rolagem suave', () => {
@@ -418,7 +476,8 @@ test('Programação acompanha a opção selecionada com rolagem suave', () => {
   assert.match(appSource, /const pageTop = Math\.max\(0, window\.scrollY \+ buttonRect\.top/);
   assert.match(appSource, /sidebar\.scrollTo\(\{ top: Math\.max\(0, sidebarTop\), behavior: 'smooth' \}\)/);
   assert.match(appSource, /window\.scrollTo\(\{ top: pageTop, behavior: 'smooth' \}\)/);
-  assert.match(appSource, /renderView\(\)\.then\(\(\) => syncProgrammingScroll\(source\)\)/);
+  assert.match(appSource, /function renderMainNavRoute\(intent, message = 'Carregando\.\.\. ', scrollSection = ''\)[\s\S]*?syncProgrammingScroll\(scrollSection\)/);
+  assert.match(appSource, /await renderViewQueued\(\);\s*if \(navigationIntent !== null && navigationIntent !== mainNavRouteIntent\) return;\s*syncProgrammingScroll\(source\)/);
 });
 
 test('Google Drive associa a pasta inteira à playlist e sincroniza a associação', () => {
@@ -469,7 +528,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20260930-/);
+  assert.match(indexSource, /app\.js\?v=20261129-programming-playlist-sources-v1/);
 });
 
 test('pré-visualização do RSS preserva e exibe data e horário do XML', () => {
@@ -511,12 +570,12 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-meta \{ display: grid; gap: 2px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{ display: -webkit-box/);
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
-  assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 14px/);
-  assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 12px/);
-  assert.match(indexSource, /styles\.css\?v=20260930-/);
+  assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 13px/);
+  assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 11\.5px/);
+  assert.match(indexSource, /styles\.css\?v=20261129-programming-playlist-sources-v1/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20260930-/);
+  assert.match(indexSource, /app\.js\?v=20261129-programming-playlist-sources-v1/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {
@@ -631,11 +690,11 @@ test('TikTok usa filhos no menu lateral e mantém o painel principal limpo', () 
   assert.match(appSource, /Conta TikTok/);
   assert.match(appSource, /Playlists públicas/);
   assert.match(appSource, /const activeMode = context \? 'accounts' : \(state\.tiktokMode === 'playlists' \? 'playlists' : 'accounts'\)/);
-  assert.match(appSource, /if \(button\.dataset\.tiktokParent !== undefined\)/);
+  assert.match(appSource, /const isTiktokParent = button\.dataset\.tiktokParent !== undefined/);
   assert.match(appSource, /state\.tiktokMode = button\.dataset\.tiktokMode === 'playlists' \? 'playlists' : 'accounts'/);
   assert.match(appSource, /context \? techPlayTikTokQuickActions\(\) : ''/);
-  assert.match(stylesSource, /\.nav-subnav-children \{ display: grid/);
-  assert.match(stylesSource, /\.nav-subnav-child \{ min-height: 38px/);
+  assert.match(stylesSource, /#mainNav \.nav-subnav-children \{ display: grid/);
+  assert.match(stylesSource, /\.section-menu-panel \.nav-subnav-child \{ min-height: 38px/);
 });
 
 test('TikTok abre diretamente o painel escolhido sem misturar contas e playlists', () => {
@@ -660,16 +719,15 @@ test('YouTube usa seis opções-filhas no menu lateral e abre o painel escolhido
   assert.match(appSource, /moduleKey === 'youtube' \? techPlayYouTubeBodyMarkup/);
 });
 
-test('Programação também expõe os filhos de YouTube e TikTok', () => {
-  assert.match(appSource, /function programmingSubnavMarkup\(\) \{/);
-  assert.match(appSource, /data-playlist-section="youtube" data-youtube-child/);
-  assert.match(appSource, /data-playlist-section="tiktok" data-tiktok-child/);
-  assert.match(appSource, /function syncProgrammingYoutubeSubnav\(\)/);
-  assert.match(appSource, /function syncProgrammingTikTokSubnav\(\)/);
-  assert.match(appSource, /const openProgrammingSource = \(\) =>/);
-  assert.match(appSource, /if \(button\.dataset\.youtubeParent !== undefined\)/);
-  assert.match(appSource, /if \(button\.dataset\.tiktokParent !== undefined\)/);
-  assert.match(appSource, /state\.playlistLibrarySource = section/);
+test('YouTube e TikTok ficam em Arquivos e podem ser associados dentro da playlist', () => {
+  assert.doesNotMatch(appSource, /function programmingSubnavMarkup\(\) \{/);
+  assert.match(appSource, /playlistContentSourceSections = \[.*\['youtube', 'YouTube', 'youtube'\].*\['tiktok', 'TikTok', 'tiktok'\]/);
+  assert.match(appSource, /data-playlist-source-picker/);
+  assert.doesNotMatch(appSource, /data-playlist-section="youtube" data-youtube-child/);
+  assert.doesNotMatch(appSource, /data-playlist-section="tiktok" data-tiktok-child/);
+  assert.match(appSource, /function techPlayYouTubeBodyMarkup\(/);
+  assert.match(appSource, /moduleKey === 'youtube' \? techPlayYouTubeBodyMarkup/);
+  assert.match(appSource, /techPlayTikTokBodyMarkup\(data, context\)/);
 });
 
 test('YouTube não repete ações rápidas no cabeçalho quando usa o menu lateral', () => {
@@ -682,9 +740,13 @@ test('Filhos do YouTube e TikTok têm ícones e estados independentes', () => {
   assert.match(appSource, /subnav\.querySelector\('\[data-tiktok-children\]'\)/);
 });
 
-test('Trocas rápidas no menu enfileiram a renderização para evitar telas fora de ordem', () => {
-  assert.match(appSource, /function renderViewQueued\(\) \{ const run = renderViewQueue\.then\(\(\) => renderView\(\)\)/);
+test('Trocas rápidas no menu descartam renderizações antigas e mostram carregamento', () => {
+  assert.match(appSource, /function renderViewQueued\(message = 'Carregando\.\.\.'\) \{[\s\S]*?const generation = \+\+renderViewQueueVersion;[\s\S]*?renderViewGeneration = generation;[\s\S]*?setLoading\(message\)/);
+  assert.match(appSource, /function renderViewWithGenerationGuard\(requestedGeneration, loadingMessage\)/);
+  assert.match(appSource, /if \(generation === renderViewGeneration\) finishViewTransition\(\)/);
+  assert.match(appSource, /function renderViewLoadError\(error\)/);
   assert.match(appSource, /void renderViewQueued\(\);/);
+  assert.match(appSource, /function toast\(message, isError = false\) \{[\s\S]*?node\.textContent = String\(message \|\| ''\);[\s\S]*?node\.classList\.remove\('hidden'\);[\s\S]*?window\.setTimeout/);
 });
 
 test('Menu lateral mantém a rolagem do mouse sem exibir barra visual', () => {

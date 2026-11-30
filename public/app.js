@@ -17,25 +17,61 @@ function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VI
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
 const NAV_GROUP_STORAGE_KEY = 'tecplay-nav-group-expanded';
 function readNavGroupExpanded() {
-  const defaults = { workspace: true, operations: true, administration: true };
+  const defaults = { operations: true, reports: true, administration: true };
   try {
     const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
     return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
   } catch (_) { return defaults; }
 }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, reportsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+let currentPlaylistFrameZones = [];
 const organizationChildrenCache = new Map();
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
-function restoreViewState() { try { const saved = JSON.parse(localStorage.getItem(VIEW_STATE_STORAGE_KEY) || 'null'); if (!saved || !['overview', 'customers', 'organizations', 'licenses', 'terminals', 'news', 'contents', 'playlists', 'activations', 'personalization', 'reports', 'audit'].includes(saved.view)) return; state.view = saved.activeModule === 'news' && saved.playlistId ? 'playlists' : saved.activeModule === 'weather' ? 'contents' : saved.view; if (saved.playlistId) state.playlistId = String(saved.playlistId); if (['playlists', 'external', 'news', 'youtube', 'tiktok', 'weather', 'music'].includes(saved.playlistSection)) state.playlistSection = saved.activeModule === 'news' ? 'news' : saved.playlistSection; if (['files', 'news', 'youtube', 'tiktok', 'weather', 'music'].includes(saved.contentSection)) state.contentSection = saved.contentSection; } catch (_) {} }
+function restoreViewState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_STATE_STORAGE_KEY) || 'null');
+    if (!saved || !['overview', 'customers', 'organizations', 'terminals', 'news', 'contents', 'playlists', 'activations', 'personalization', 'reports', 'audit'].includes(saved.view)) return;
+    const savedFileLibrary = saved.view === 'contents' && saved.contentSection === 'files';
+    const moveActivationsIntoScreens = saved.view === 'activations';
+    state.view = moveActivationsIntoScreens ? 'terminals' : saved.view;
+    if (saved.playlistId && !savedFileLibrary && !moveActivationsIntoScreens) state.playlistId = String(saved.playlistId);
+    if (savedFileLibrary) {
+      state.contentSection = 'files';
+      state.playlistSection = 'files';
+      state.playlistLibrarySource = 'files';
+      state.programmingExpanded = false;
+      state.contentsExpanded = true;
+    } else if (moveActivationsIntoScreens) {
+      state.playlistId = null;
+    } else if (saved.playlistId) {
+      const playlistSources = ['files', 'frame', 'drive', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock'];
+      state.playlistSection = playlistSources.includes(saved.playlistSection) ? saved.playlistSection : 'files';
+      state.playlistLibrarySource = state.playlistSection;
+    } else {
+      state.playlistSection = saved.playlistSection === 'external' ? 'external' : 'playlists';
+      state.playlistLibrarySource = 'files';
+    }
+    if (['files', 'drive', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'external'].includes(saved.contentSection)) state.contentSection = saved.contentSection;
+    state.contentsExpanded = state.view === 'contents';
+  } catch (_) {}
+}
 function persistViewState() { try { const activeModule = state.view === 'news' || document.querySelector('[data-news-playlist-source]') ? 'news' : state.contentSection === 'weather' || document.querySelector('[data-techplay-module-view][data-module-key="weather"]') ? 'weather' : ''; localStorage.setItem(VIEW_STATE_STORAGE_KEY, JSON.stringify({ view: state.view, playlistId: state.playlistId, playlistSection: activeModule === 'news' && state.playlistId ? 'news' : state.playlistSection, contentSection: state.contentSection, activeModule })); } catch (_) {} }
 restoreViewState();
 window.addEventListener('beforeunload', persistViewState);
 new MutationObserver(() => persistViewState()).observe(document.getElementById('content'), { childList: true, subtree: true });
-let renderViewQueue = Promise.resolve();
-function renderViewQueued() { const run = renderViewQueue.then(() => renderView()); renderViewQueue = run.catch(() => {}); return run; }
+let renderViewQueueVersion = 0;
+let renderViewGeneration = 0;
+let activeRenderGeneration = 0;
+let currentViewLoadingMessage = 'Carregando...';
+function renderViewQueued(message = 'Carregando...') {
+  const generation = ++renderViewQueueVersion;
+  renderViewGeneration = generation;
+  currentViewLoadingMessage = message;
+  return Promise.resolve().then(() => generation === renderViewQueueVersion ? renderView(generation, message) : undefined);
+}
 const THEME_STORAGE_KEY = 'tecplay-theme';
 function readThemePreference() { try { return localStorage.getItem(THEME_STORAGE_KEY); } catch (_) { return null; } }
-function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
+function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; const label = toggle.querySelector('[data-theme-label]'); if (label) label.textContent = translateText(light ? 'Tema escuro' : 'Tema claro'); toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
 const LANGUAGE_STORAGE_KEY = 'tecplay-language';
 const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
 const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
@@ -44,13 +80,15 @@ const LANGUAGE_TRANSLATIONS = {
   en: {
     'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Continuar com Apple': 'Continue with Apple', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
     'Tema claro': 'Light theme', 'Tema escuro': 'Dark theme', 'Mudar para tema claro': 'Switch to light theme', 'Mudar para tema escuro': 'Switch to dark theme',
-    'Visão Geral': 'Overview', 'Controle de licenças e dispositivos': 'License and device control', 'Clientes': 'Customers', 'Empresas e administradores': 'Companies and administrators',
+    'Dashboard': 'Dashboard', 'Visão Geral': 'Dashboard', 'Controle de licenças e dispositivos': 'License and device control', 'Clientes': 'Customers', 'Empresas e administradores': 'Companies and administrators', 'Minha conta': 'My account', 'CONTA': 'ACCOUNT', 'EMPRESA': 'COMPANY', 'Loja de módulos': 'Module store', 'Configurações': 'Settings',
     'Empresas vinculadas': 'Linked companies', 'Organizações do seu escopo': 'Organizations in your scope', 'Licenças': 'Licenses', 'Direitos individuais de uso': 'Individual usage rights',
-    'Terminais': 'Terminals', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminals, devices and connectivity', 'Playlists': 'Playlists', 'Arquivos': 'Files', 'Biblioteca de arquivos': 'File library', 'Pastas': 'Folders', 'Nova pasta': 'New folder', 'Adicionar à playlist': 'Add to playlist', 'Nenhum arquivo enviado ainda.': 'No files uploaded yet.', 'Todos os arquivos': 'All files', 'Selecione a playlist': 'Select a playlist',
+    'Terminais': 'Terminals', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminals, devices and connectivity', 'Playlists': 'Playlists', 'Arquivos': 'Files', 'Biblioteca': 'Library', 'Biblioteca de arquivos': 'File library', 'Pastas': 'Folders', 'Nova pasta': 'New folder', 'Adicionar à playlist': 'Add to playlist', 'Nenhum arquivo enviado ainda.': 'No files uploaded yet.', 'Todos os arquivos': 'All files', 'Selecione a playlist': 'Select a playlist',
     'Conteúdo e programação dos terminais': 'Terminal content and scheduling', 'Ativações': 'Activations', 'Solicitações temporárias': 'Temporary requests',
     'Auditoria': 'Audit', 'Histórico de ações administrativas': 'Administrative action history', 'Personalização': 'Personalization', 'Personalize a identidade visual do Studio.': 'Customize the Studio visual identity.', 'Relatórios': 'Reports', 'Exibições de conteúdo': 'Content playback', 'Reproduções': 'Plays', 'Conteúdo': 'Content', 'Primeira exibição': 'First played', 'Última exibição': 'Last played', 'Gerar relatório': 'Generate report',
     'Clientes cadastrados': 'Registered customers', 'Cliente': 'Customer', 'Status': 'Status', 'Utilizadas': 'Used', 'Disponíveis': 'Available', 'Ações': 'Actions',
     'Novo cliente': 'New customer', 'Ver': 'View', 'Editar': 'Edit', 'Aplicativo / White Label': 'App / White Label', 'Suspender': 'Suspend', 'Reativar': 'Reactivate',
+    'Total de licenças': 'Total licenses', 'Na conta inteira': 'Across the account', 'Alocadas para esta empresa': 'Allocated to this company', 'Em uso': 'In use', 'Vinculadas a telas ativas': 'Assigned to active screens', 'Livres para distribuir': 'Available to distribute', 'Podem ativar novas telas': 'Can activate new screens', 'Saldo de licenças da conta': 'Account license balance', 'Distribuição em números entre as empresas da conta.': 'License counts across account companies.', 'Quantidade de licenças da empresa': 'Company license quantity', 'Uma licença permite ativar uma tela.': 'One license activates one screen.', 'Quantidade por empresa': 'Quantity by company', 'Licenças distribuídas e utilizadas.': 'Allocated and used licenses.', 'Informe quantas telas cada empresa poderá ativar.': 'Set how many screens each company can activate.', 'A quantidade será adicionada ao saldo da empresa e poderá ser usada para ativar telas.': 'The quantity will be added to the company balance and can activate screens.',
+    'Nenhum dispositivo aguardando ativação': 'No device waiting for activation', 'Quando uma TV solicitar acesso, ela aparecerá aqui.': 'When a TV requests access, it will appear here.', 'Solicitações de ativação': 'Activation requests', 'Vincule as TVs que estão aguardando acesso.': 'Link TVs waiting for access.', 'Não foi possível carregar as solicitações agora.': 'Could not load requests right now.',
     'Adicionar licenças': 'Add licenses', 'Registro de licenças': 'License registry', 'Todos os clientes': 'All customers', 'Pesquisar': 'Search',
     'Licença, terminal ou cliente': 'License, terminal or customer', 'Pesquisar licença, terminal ou cliente': 'Search license, terminal or customer',
     'Controle por cliente': 'Control by customer', 'Licenças do seu cliente': 'Your customer licenses', 'Tipo': 'Type', 'Terminal': 'Terminal',
@@ -63,7 +101,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Crie uma playlist para começar a programar os terminais.': 'Create a playlist to start scheduling terminals.', 'Nome': 'Name', 'Itens': 'Items',
     'Duração aproximada': 'Approximate duration', 'Terminais associados': 'Associated terminals', 'Atualizada em': 'Updated at', 'Nova playlist': 'New playlist',
     'Criar playlist': 'Create playlist', 'Duplicar': 'Duplicate', 'Excluir': 'Delete', 'Salvar playlist': 'Save playlist', 'Biblioteca': 'Library',
-    'Adicionar mídia': 'Add media', 'Itens da playlist': 'Playlist items', 'Salvar playlist': 'Save playlist', 'Arraste imagens ou vídeos aqui': 'Drag images or videos here',
+    'Adicionar mídia': 'Add media', 'Adicionar conteúdo à playlist': 'Add content to playlist', 'Escolher fonte de conteúdo': 'Choose content source', 'As fontes escolhidas aqui ficam associadas a esta playlist.': 'Sources selected here are linked to this playlist.', 'Voltar à biblioteca': 'Back to the library', 'Itens da playlist': 'Playlist items', 'Salvar playlist': 'Save playlist', 'Arraste imagens ou vídeos aqui': 'Drag images or videos here',
     'Módulos': 'Modules', 'Permissões': 'Permissions', 'Usuários': 'Users', 'Resumo': 'Summary', 'Terminais': 'Terminals',
     'Eventos': 'Events', 'Todas as ações': 'All actions', 'Inserções': 'Insertions', 'Alterações': 'Updates', 'Exclusões e recolhimentos': 'Deletions and reclaim',
     'Suspensões e desativações': 'Suspensions and deactivations', 'Ativações e reativações': 'Activations and reactivations', 'Usuários e acessos': 'Users and access',
@@ -83,13 +121,15 @@ const LANGUAGE_TRANSLATIONS = {
   es: {
     'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Continuar com Apple': 'Continuar con Apple', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
     'Tema claro': 'Tema claro', 'Tema escuro': 'Tema oscuro', 'Mudar para tema claro': 'Cambiar a tema claro', 'Mudar para tema escuro': 'Cambiar a tema oscuro',
-    'Visão Geral': 'Resumen', 'Controle de licenças e dispositivos': 'Control de licencias y dispositivos', 'Clientes': 'Clientes', 'Empresas e administradores': 'Empresas y administradores',
+    'Dashboard': 'Panel', 'Visão Geral': 'Panel', 'Controle de licenças e dispositivos': 'Control de licencias y dispositivos', 'Clientes': 'Clientes', 'Empresas e administradores': 'Empresas y administradores', 'Minha conta': 'Mi cuenta', 'CONTA': 'CUENTA', 'EMPRESA': 'EMPRESA', 'Loja de módulos': 'Tienda de módulos', 'Configurações': 'Configuración',
     'Empresas vinculadas': 'Empresas vinculadas', 'Organizações do seu escopo': 'Organizaciones de su alcance', 'Licenças': 'Licencias', 'Direitos individuais de uso': 'Derechos individuales de uso',
-    'Terminais': 'Terminales', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminales, dispositivos y conectividad', 'Playlists': 'Playlists',
+    'Terminais': 'Terminales', 'Players': 'Players', 'Terminais, dispositivos e conectividade': 'Terminales, dispositivos y conectividad', 'Playlists': 'Playlists', 'Biblioteca': 'Biblioteca',
     'Conteúdo e programação dos terminais': 'Contenido y programación de terminales', 'Ativações': 'Activaciones', 'Solicitações temporárias': 'Solicitudes temporales',
     'Auditoria': 'Auditoría', 'Histórico de ações administrativas': 'Historial de acciones administrativas', 'Personalização': 'Personalización', 'Personalize a identidade visual do Studio.': 'Personaliza la identidad visual del Studio.', 'Relatórios': 'Informes', 'Exibições de conteúdo': 'Reproducciones de contenido', 'Reproduções': 'Reproducciones', 'Conteúdo': 'Contenido', 'Primeira exibição': 'Primera reproducción', 'Última exibição': 'Última reproducción', 'Gerar relatório': 'Generar informe',
     'Clientes cadastrados': 'Clientes registrados', 'Cliente': 'Cliente', 'Status': 'Estado', 'Utilizadas': 'Utilizadas', 'Disponíveis': 'Disponibles', 'Ações': 'Acciones',
     'Novo cliente': 'Nuevo cliente', 'Ver': 'Ver', 'Editar': 'Editar', 'Aplicativo / White Label': 'Aplicación / White Label', 'Suspender': 'Suspender', 'Reativar': 'Reactivar',
+    'Total de licenças': 'Licencias totales', 'Na conta inteira': 'En toda la cuenta', 'Alocadas para esta empresa': 'Asignadas a esta empresa', 'Em uso': 'En uso', 'Vinculadas a telas ativas': 'Vinculadas a pantallas activas', 'Livres para distribuir': 'Disponibles para distribuir', 'Podem ativar novas telas': 'Pueden activar nuevas pantallas', 'Saldo de licenças da conta': 'Saldo de licencias de la cuenta', 'Distribuição em números entre as empresas da conta.': 'Cantidad de licencias entre las empresas de la cuenta.', 'Quantidade de licenças da empresa': 'Cantidad de licencias de la empresa', 'Uma licença permite ativar uma tela.': 'Una licencia permite activar una pantalla.', 'Quantidade por empresa': 'Cantidad por empresa', 'Licenças distribuídas e utilizadas.': 'Licencias distribuidas y utilizadas.', 'Informe quantas telas cada empresa poderá ativar.': 'Indique cuántas pantallas puede activar cada empresa.', 'A quantidade será adicionada ao saldo da empresa e poderá ser usada para ativar telas.': 'La cantidad se añadirá al saldo de la empresa y podrá usarse para activar pantallas.',
+    'Nenhum dispositivo aguardando ativação': 'Ningún dispositivo espera activación', 'Quando uma TV solicitar acesso, ela aparecerá aqui.': 'Cuando un televisor solicite acceso, aparecerá aquí.', 'Solicitações de ativação': 'Solicitudes de activación', 'Vincule as TVs que estão aguardando acesso.': 'Vincule los televisores que esperan acceso.', 'Não foi possível carregar as solicitações agora.': 'No se pudieron cargar las solicitudes ahora.',
     'Adicionar licenças': 'Añadir licencias', 'Registro de licenças': 'Registro de licencias', 'Todos os clientes': 'Todos los clientes', 'Pesquisar': 'Buscar',
     'Licença, terminal ou cliente': 'Licencia, terminal o cliente', 'Pesquisar licença, terminal ou cliente': 'Buscar licencia, terminal o cliente',
     'Controle por cliente': 'Control por cliente', 'Licenças do seu cliente': 'Licencias de su cliente', 'Tipo': 'Tipo', 'Terminal': 'Terminal',
@@ -102,7 +142,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Crie uma playlist para começar a programar os terminais.': 'Crea una playlist para comenzar a programar los terminales.', 'Nome': 'Nombre', 'Itens': 'Elementos',
     'Duração aproximada': 'Duración aproximada', 'Terminais associados': 'Terminales asociados', 'Atualizada em': 'Actualizada el', 'Nova playlist': 'Nueva playlist',
     'Criar playlist': 'Crear playlist', 'Duplicar': 'Duplicar', 'Excluir': 'Eliminar', 'Salvar playlist': 'Guardar playlist', 'Biblioteca': 'Biblioteca',
-    'Adicionar mídia': 'Añadir contenido', 'Itens da playlist': 'Elementos de la playlist', 'Arraste imagens ou vídeos aqui': 'Arrastra imágenes o vídeos aquí',
+    'Adicionar mídia': 'Añadir contenido', 'Adicionar conteúdo à playlist': 'Añadir contenido a la playlist', 'Escolher fonte de conteúdo': 'Elegir fuente de contenido', 'As fontes escolhidas aqui ficam associadas a esta playlist.': 'Las fuentes elegidas aquí se vinculan a esta playlist.', 'Voltar à biblioteca': 'Volver a la biblioteca', 'Itens da playlist': 'Elementos de la playlist', 'Arraste imagens ou vídeos aqui': 'Arrastra imágenes o vídeos aquí',
     'Módulos': 'Módulos', 'Permissões': 'Permisos', 'Usuários': 'Usuarios', 'Resumo': 'Resumen', 'Eventos': 'Eventos', 'Todas as ações': 'Todas las acciones',
     'Inserções': 'Inserciones', 'Alterações': 'Cambios', 'Exclusões e recolhimentos': 'Eliminaciones y retiros', 'Suspensões e desativações': 'Suspensiones y desactivaciones',
     'Ativações e reativações': 'Activaciones y reactivaciones', 'Usuários e acessos': 'Usuarios y accesos', 'Mídia e playlists': 'Contenido y playlists',
@@ -333,8 +373,6 @@ function translateText(value) {
   if (match) return text.replace(trimmed, (lang === 'en' ? 'Playback mode: ' : 'Modo de reproducción: ') + (match[1] === 'Aleatório' ? (lang === 'en' ? 'Random' : 'Aleatorio') : match[1]));
   match = trimmed.match(/^(\d+) arquivos? adicionados? automaticamente à playlist\.$/);
   if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} file${match[1] === '1' ? '' : 's'} automatically added to the playlist.` : `${match[1]} archivo${match[1] === '1' ? '' : 's'} añadido${match[1] === '1' ? '' : 's'} automáticamente a la playlist.`);
-  match = trimmed.match(/^Editor visual · (\d+) itens$/);
-  if (match) return text.replace(trimmed, (lang === 'en' ? 'Visual editor · ' : 'Editor visual · ') + match[1] + (lang === 'en' ? ' items' : ' elementos'));
   match = trimmed.match(/^Operação da organização (.+)$/);
   if (match) return text.replace(trimmed, (lang === 'en' ? 'Organization operation ' : 'Operación de la organización ') + match[1]);
   match = trimmed.match(/^(.+) · escopo organizacional$/);
@@ -741,10 +779,11 @@ const ICONS = {
   personalization: '<path d="M12 3a9 9 0 1 0 9 9c0-.8-.7-1.5-1.5-1.5H17a2 2 0 0 1-2-2V7.5A4.5 4.5 0 0 0 10.5 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14" cy="6.5" r="1"/>',
   'custom-app': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6M9 17h6M12 7v6M9 10h6"/>',
   domain: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z"/>',
-  reports: '<path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 20h18"/>',
+  reports: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M8 16l2.2-2.5 2 1.5 3-4"/>',
   database: '<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M13 4v16M3 12h10"/>',
   android: '<path d="M7 9h10v9H7zM9 6 7.5 4.5M15 6l1.5-1.5M5 10v6M19 10v6"/><circle cx="10" cy="12" r=".7" fill="currentColor" stroke="none"/><circle cx="14" cy="12" r=".7" fill="currentColor" stroke="none"/>',
   windows: '<path d="M3 5.5 11 4v7H3zM13 3.7 21 2v9h-8zM3 13h8v7l-8-1.5zM13 13h8v9l-8-1.7z"/>',
   download: '<path d="M12 3v11M7 10l5 5 5-5M4 20h16"/>',
@@ -790,7 +829,13 @@ const ICONS = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  store: '<path d="M4 9h16l-1.2-5H5.2L4 9Z"/><path d="M5 9v11h14V9M9 20v-6h6v6M4 9a2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0"/>',
+  users: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="3"/><path d="M16 4.5a3 3 0 0 1 0 5.8M17 15h1a3 3 0 0 1 3 3v2"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  brand: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 17a3.5 3.5 0 0 1 7 0M14 9h4M14 13h4M14 17h3"/>',
+  currency: '<path d="M3 7h18M3 17h18"/><path d="M12 3v18M7.5 10.5c.6-1 1.6-1.5 3-1.5h2.8a2.2 2.2 0 0 1 0 4.4h-2.6a2.2 2.2 0 0 0 0 4.4h2.8c1.2 0 2.2-.5 2.8-1.5"/>'
 };
 
 const icon = (name, className = 'icon') => `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -807,19 +852,23 @@ function detailRow(label, value) { return `<div class="detail-row"><span>${escap
 const CLIENT_ERROR_MESSAGE = 'Não foi possível concluir esta operação. Tente novamente.';
 LANGUAGE_TRANSLATIONS.en[CLIENT_ERROR_MESSAGE] = 'Could not complete this operation. Please try again.';
 LANGUAGE_TRANSLATIONS.es[CLIENT_ERROR_MESSAGE] = 'No se pudo completar esta operación. Inténtalo de nuevo.';
+LANGUAGE_TRANSLATIONS.en['E-mail ou senha inválidos.'] = 'Invalid email or password.';
+LANGUAGE_TRANSLATIONS.es['E-mail ou senha inválidos.'] = 'Correo electrónico o contraseña no válidos.';
 const preloadedRequestCache = new Map();
 function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
 function requestCached(path) {
   const key = String(path || '');
   if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
   const cached = preloadedRequestCache.get(key);
-  if (cached) return cached;
-  const pending = request(key).catch((error) => {
-    preloadedRequestCache.delete(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+  if (cached) preloadedRequestCache.delete(key);
+  const entry = { expiresAt: Date.now() + 20_000, promise: null };
+  entry.promise = request(key).catch((error) => {
+    if (preloadedRequestCache.get(key) === entry) preloadedRequestCache.delete(key);
     throw error;
   });
-  preloadedRequestCache.set(key, pending);
-  return pending;
+  preloadedRequestCache.set(key, entry);
+  return entry.promise;
 }
 async function request(path, options = {}) {
   const method = String(options.method || 'GET').toUpperCase();
@@ -829,30 +878,68 @@ async function request(path, options = {}) {
   if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
   return body;
 }
-function toast(message, isError = false) { if (!isError && state.organizationId && state.organizationTab === 'white-label') return; if (isError) console.warn('[TechPlay] Operação não concluída.', message); const node = document.getElementById('toast'); if (!node) return; clearTimeout(toast.timer); node.textContent = ''; node.classList.remove('error'); node.classList.add('hidden'); }
-function setLoading(message = 'Carregando...') { const content = document.getElementById('content'); if (!content) return; content.setAttribute('aria-busy', 'true'); }
-function prepareViewTransition() { const content = document.getElementById('content'); if (!content) return; if (!content.firstElementChild) setLoading(); else content.setAttribute('aria-busy', 'true'); }
-function finishViewTransition() { document.getElementById('content')?.removeAttribute('aria-busy'); }
+function toast(message, isError = false) {
+  if (!isError && state.organizationId && state.organizationTab === 'white-label') return;
+  const node = document.getElementById('toast');
+  if (!node) return;
+  clearTimeout(toast.timer);
+  node.textContent = String(message || '');
+  node.classList.toggle('error', Boolean(isError));
+  node.classList.remove('hidden');
+  node.setAttribute('role', isError ? 'alert' : 'status');
+  toast.timer = window.setTimeout(() => {
+    node.classList.add('hidden');
+    node.textContent = '';
+  }, isError ? 6000 : 3600);
+}
+function setLoading(message) {
+  const content = document.getElementById('content');
+  if (!content) return;
+  if (typeof message === 'string' && message.trim()) currentViewLoadingMessage = message;
+  content.setAttribute('aria-busy', 'true');
+  content.innerHTML = `<section class="panel view-loading-state" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><span>${escapeHtml(currentViewLoadingMessage)}</span></section>`;
+}
+function renderViewLoadError(error) {
+  const content = document.getElementById('content');
+  if (!content) return;
+  const message = String(error?.message || 'Não foi possível carregar esta tela.');
+  content.innerHTML = `<section class="panel view-load-error" role="alert"><div class="empty"><strong>Não foi possível carregar esta tela.</strong><span>${escapeHtml(message)}</span><button class="btn btn-secondary" type="button" data-action="retry-view">Tentar novamente</button></div></section>`;
+}
+function prepareViewTransition(message = 'Carregando...') {
+  const generation = ++renderViewQueueVersion;
+  renderViewGeneration = generation;
+  currentViewLoadingMessage = message;
+  setLoading(message);
+  return generation;
+}
+function activeViewDataScope() { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', state.organizationId || ''].join(':'); }
+function beginViewTransition(message = 'Carregando...') {
+  const content = document.getElementById('content');
+  if (!content) return;
+  content.setAttribute('aria-busy', 'true');
+  const sameScope = content.dataset.viewDataScope === activeViewDataScope();
+  if (!content.firstElementChild || !sameScope) {
+    setLoading(message);
+    return;
+  }
+  content.classList.add('view-transition-loading');
+  if (!content.querySelector(':scope > .view-transition-progress')) content.insertAdjacentHTML('afterbegin', '<div class="view-transition-progress" role="status" aria-label="Carregando próxima área"><span></span></div>');
+}
+function finishViewTransition() {
+  const content = document.getElementById('content');
+  if (!content) return;
+  content.removeAttribute('aria-busy');
+  content.classList.remove('view-transition-loading');
+  content.querySelector(':scope > .view-transition-progress')?.remove();
+  content.dataset.viewDataScope = activeViewDataScope();
+}
 function rememberOrganizationList() { if (!state.organizationId) { state.organizationReturnView = state.view === 'customers' || state.view === 'organizations' ? state.view : (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); state.organizationListScrollY = window.scrollY || document.documentElement.scrollTop || 0; } }
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
-function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
-function navItems() { const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId; if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Terminais'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ['reports', 'Relatórios'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])]; const items = [['overview', 'Visão Geral'], ['licenses', 'Licenças'], ['terminals', 'Players'], ['playlists', 'Programação'], ['contents', 'Conteúdos'], ['activations', 'Ativações'], ['reports', 'Relatórios']]; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); if (activeOrganization) items.push(['organization-settings', 'Configurações']); return items; }
-document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organization-settings"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.organizationId = state.organizationId || state.user?.organizationId || ''; state.organizationName = state.organizationName || state.user?.organizationName || ''; if (!state.organizationId) return; state.view = 'organization-settings'; void renderViewQueued(); }, true);
-const programmingNavigationSections = [['playlists', 'Playlists', 'play'], ['files', 'Arquivos', 'folder'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['drive', 'Google Drive', 'drive'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
-const contentNavigationSections = [...programmingNavigationSections.filter(([section]) => section !== 'playlists'), ['external', 'Informações externas', 'rss']];
+function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
+function navItems() { const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId; if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])]; const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação']]; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); if (activeOrganization) items.push(['organization-settings', 'Configurações']); return items; }
+const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
+const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame'), ['external', 'Informações externas', 'rss']];
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
-function programmingSubnavMarkup() {
-  const activeSection = state.playlistId ? (state.playlistLibrarySource || 'files') : state.playlistSection;
-  const youtubeIndex = programmingNavigationSections.findIndex(([section]) => section === 'youtube');
-  const tiktokIndex = programmingNavigationSections.findIndex(([section]) => section === 'tiktok');
-  const renderSection = ([section, sectionLabel, sectionIcon]) => `<button class="nav-subnav-btn ${activeSection === section ? 'active' : ''}" data-view="playlists" data-playlist-section="${section}" ${section === 'youtube' ? `data-youtube-parent aria-expanded="${state.youtubeSubnavExpanded ? 'true' : 'false'}"` : ''}${section === 'tiktok' ? `data-tiktok-parent aria-expanded="${state.tiktokSubnavExpanded ? 'true' : 'false'}"` : ''}>${icon(sectionIcon)}<span>${sectionLabel}</span>${section === 'youtube' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.youtubeSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}${section === 'tiktok' ? `<span class="nav-subnav-parent-chevron" aria-hidden="true">${state.tiktokSubnavExpanded ? '⌃' : '⌄'}</span>` : ''}</button>`;
-  const youtubeChildren = `<div class="nav-subnav-children${state.youtubeSubnavExpanded ? '' : ' is-collapsed'}" data-youtube-children role="group" aria-label="Opções do YouTube" aria-hidden="${state.youtubeSubnavExpanded ? 'false' : 'true'}">${youtubeSubnavigationSections.map(([action, label, actionIcon]) => `<button class="nav-subnav-btn nav-subnav-child ${state.youtubeMode === action ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="youtube" data-youtube-child data-youtube-mode="${action}">${icon(actionIcon)}<span>${label}</span></button>`).join('')}</div>`;
-  const tiktokChildren = `<div class="nav-subnav-children${state.tiktokSubnavExpanded ? '' : ' is-collapsed'}" data-tiktok-children role="group" aria-label="Opções do TikTok" aria-hidden="${state.tiktokSubnavExpanded ? 'false' : 'true'}"><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'accounts' ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="tiktok" data-tiktok-child data-tiktok-mode="accounts">${icon('customers')}<span>Conta TikTok</span></button><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'playlists' ? 'active' : ''}" type="button" data-view="playlists" data-playlist-section="tiktok" data-tiktok-child data-tiktok-mode="playlists">${icon('playlists')}<span>Playlists públicas</span></button></div>`;
-  const beforeYouTube = programmingNavigationSections.slice(0, youtubeIndex).map(renderSection).join('');
-  const betweenYouTubeTikTok = programmingNavigationSections.slice(youtubeIndex + 1, tiktokIndex).map(renderSection).join('');
-  const afterTikTok = programmingNavigationSections.slice(tiktokIndex + 1).map(renderSection).join('');
-  return `<div id="programmingSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Seções de programação">${beforeYouTube}${renderSection(programmingNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(programmingNavigationSections[tiktokIndex])}${tiktokChildren}${afterTikTok}</div>`;
-}
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
   const tiktokIndex = contentNavigationSections.findIndex(([section]) => section === 'tiktok');
@@ -864,7 +951,25 @@ function contentsSubnavMarkup() {
   const afterTikTok = contentNavigationSections.slice(tiktokIndex + 1).map(renderSection).join('');
   const youtubeChildren = `<div class="nav-subnav-children${youtubeChildrenClass}" data-youtube-children role="group" aria-label="Opções do YouTube" aria-hidden="${state.youtubeSubnavExpanded ? 'false' : 'true'}">${youtubeSubnavigationSections.map(([action, label, actionIcon]) => `<button class="nav-subnav-btn nav-subnav-child ${state.youtubeMode === action ? 'active' : ''}" type="button" data-view="contents" data-content-section="youtube" data-youtube-child data-youtube-mode="${action}">${icon(actionIcon)}<span>${label}</span></button>`).join('')}</div>`;
   const children = `<div class="nav-subnav-children${childrenClass}" data-tiktok-children role="group" aria-label="Opções do TikTok" aria-hidden="${state.tiktokSubnavExpanded ? 'false' : 'true'}"><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'accounts' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="accounts">${icon('customers')}<span>Conta TikTok</span></button><button class="nav-subnav-btn nav-subnav-child ${state.tiktokMode === 'playlists' ? 'active' : ''}" type="button" data-view="contents" data-content-section="tiktok" data-tiktok-child data-tiktok-mode="playlists">${icon('playlists')}<span>Playlists públicas</span></button></div>`;
-  return `<div id="contentsSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Tipos de conteúdo">${beforeYouTube}${renderSection(contentNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
+   return `<div id="contentsSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Biblioteca de mídias e conteúdos especiais">${beforeYouTube}${renderSection(contentNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
+}
+
+function contentsSourceTabsMarkup() {
+  const tabs = contentNavigationSections.map(([section, label, iconName]) => {
+    const active = state.contentSection === section;
+    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
+  }).join('');
+  return `<nav class="content-source-tabs" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}</nav>`;
+}
+
+function programmingSourceTabsMarkup() {
+  const playlistTab = `<button type="button" class="content-source-tab programming-back-tab" data-action="playlist-back" title="Voltar para playlists">${icon('arrowLeft')}<span>Voltar</span></button>`;
+  const sections = playlistContentSourceSections;
+  const sourceTabs = sections.map(([section, label, iconName]) => {
+    const active = state.playlistLibrarySource === section;
+    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
+  }).join('');
+  return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${sourceTabs}</nav>`;
 }
 
 function syncContentsYoutubeSubnav() {
@@ -925,7 +1030,7 @@ function syncProgrammingTikTokSubnav() {
   subnav.querySelectorAll('[data-tiktok-child]').forEach((button) => button.classList.toggle('active', button.dataset.tiktokMode === state.tiktokMode));
 }
 function syncProgrammingRail() {
-  document.getElementById('appShell')?.classList.toggle('section-menu-open', Boolean(state.programmingExpanded || state.contentsExpanded || state.reportsExpanded));
+  document.getElementById('appShell')?.classList.remove('section-menu-open');
 }
 function syncProgrammingScroll(section) {
   if (section === 'playlists') {
@@ -950,57 +1055,364 @@ function syncProgrammingScroll(section) {
   window.scrollTo({ top: pageTop, behavior: 'smooth' });
 }
 let reportSection = 'plays';
-function reportSubnavMarkup() { return `<div id="reportsSubnav" class="nav-subnav report-subnav" aria-label="Seções de relatórios"><button type="button" class="nav-subnav-btn ${reportSection === 'plays' ? 'active' : ''}" data-report-section="plays">${icon('play')}<span>Reproduções</span></button><button type="button" class="nav-subnav-btn ${reportSection === 'content' ? 'active' : ''}" data-report-section="content">${icon('eye')}<span>Exibição de conteúdo</span></button></div>`; }
+let sidebarFlyoutOpenKey = '';
+function setSidebarFlyoutOpenKey(key = '') {
+  sidebarFlyoutOpenKey = key;
+  const shell = document.getElementById('appShell');
+  const collapsed = shell?.classList.contains('sidebar-collapsed') === true;
+  shell?.classList.toggle('sidebar-flyout-open', Boolean(key));
+  document.querySelectorAll('#mainNav .nav-group[data-nav-group]').forEach(group => {
+    const summary = group.querySelector(':scope > .nav-group-toggle');
+    if (!summary) return;
+    const routeActive = summary.dataset.routeActive === 'true';
+    summary.classList.toggle('active', collapsed && key ? group.dataset.navGroup === key : routeActive);
+    if (collapsed && !key && group.open) group.open = false;
+  });
+}
+function reportSubnavMarkup() { const playsActive = state.view === 'reports' && reportSection === 'plays'; const contentActive = state.view === 'reports' && reportSection === 'content'; return `<div id="reportsSubnav" class="report-subnav" aria-label="Relatórios disponíveis"><button type="button" class="nav-btn ${playsActive ? 'active' : ''}" data-report-section="plays" title="Relatório de reprodução" aria-label="Relatório de reprodução" ${playsActive ? 'aria-current="page"' : ''}>${icon('play')}<span>Reproduções</span></button><button type="button" class="nav-btn ${contentActive ? 'active' : ''}" data-report-section="content" title="Relatório de exibição de conteúdo" aria-label="Relatório de exibição de conteúdo" ${contentActive ? 'aria-current="page"' : ''}>${icon('eye')}<span>Exibição de conteúdo</span></button></div>`; }
+function positionCollapsedNavFlyout(group) {
+  const anchor = group?.querySelector('.nav-group-toggle')?.getBoundingClientRect();
+  const sidebar = group?.closest('.sidebar')?.getBoundingClientRect();
+  const menu = group?.querySelector('.nav-group-items');
+  if (!anchor || !sidebar || !menu) return;
+  const height = Math.min(menu.scrollHeight || 100, window.innerHeight - 24);
+  const top = Math.max(12, Math.min(anchor.top, window.innerHeight - height - 12));
+  menu.style.setProperty('--nav-flyout-top', `${top}px`);
+  menu.style.setProperty('--nav-flyout-left', `${sidebar.right + 2}px`);
+}
+function sectionMenuMarkup(section) {
+  const menus = {
+    contents: {
+      title: 'Biblioteca',
+      description: 'Mídias e conteúdos especiais',
+      view: 'contents',
+      toggle: 'data-contents-toggle',
+      content: contentsSubnavMarkup(),
+    },
+  };
+  const menu = menus[section];
+  if (!menu) return '';
+  return `<section class="section-menu-panel" aria-label="Menu de ${escapeHtml(menu.title)}"><header class="section-menu-panel-header"><div><strong>${escapeHtml(menu.title)}</strong><small>${escapeHtml(menu.description)}</small></div><button type="button" class="btn btn-ghost icon-btn" data-view="${menu.view}" ${menu.toggle} aria-label="Recolher menu de ${escapeHtml(menu.title)}" title="Recolher menu">${icon('arrowLeft')}</button></header>${menu.content}</section>`;
+}
 function renderNav() {
-  const expandedMenu = state.programmingExpanded
-    ? sectionMenuMarkup('programming')
-    : state.reportsExpanded
-      ? sectionMenuMarkup('reports')
-      : state.contentsExpanded
-        ? sectionMenuMarkup('contents')
-        : '';
+  const companyPickerMode = document.getElementById('appShell')?.classList.contains('company-picker-mode');
+  const sidebarCollapsed = document.getElementById('appShell')?.classList.contains('sidebar-collapsed');
   const nav = document.getElementById('mainNav');
-  if (expandedMenu) {
-    nav.innerHTML = expandedMenu;
-    syncProgrammingRail();
-    return;
-  }
-  const items = navItems();
-  const groups = [
-    ['workspace', 'WORKSPACE', new Set(['overview'])],
-    ['operations', 'OPERAÇÃO', new Set(['customers', 'organizations', 'licenses', 'terminals', 'playlists', 'contents', 'activations', 'reports', 'install-app'])],
+  const items = navItems().filter(([id]) => !companyPickerMode);
+  const groups = companyPickerMode ? [] : [
+    ['operations', 'OPERAÇÃO', new Set(['overview', 'customers', 'organizations', 'licenses', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
+    ['reports', 'RELATÓRIOS', new Set(['reports'])],
     ['administration', 'ADMINISTRAÇÃO', new Set(['audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
   const renderButton = ([id, label]) => {
     const active = state.view === id;
-    const programming = id === 'playlists';
     const contents = id === 'contents';
     const iconName = id === 'tenant-personalization' ? 'personalization' : id === 'install-app' ? 'monitor' : id;
-    const attrs = programming
-      ? `data-programming-toggle aria-expanded="${state.programmingExpanded}" aria-controls="programmingSubnav"`
-      : contents
-        ? `data-contents-toggle aria-expanded="${state.contentsExpanded}" aria-controls="contentsSubnav"`
-        : id === 'reports'
-          ? `data-reports-toggle aria-expanded="${state.reportsExpanded}" aria-controls="reportsSubnav"`
-        : '';
-    const symbol = contents ? 'folderOpen' : iconName;
-    const button = `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${attrs} ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(label)}</span></button>`;
+    const symbol = contents ? 'folder' : iconName;
+    const button = `<button type="button" class="nav-btn ${active ? 'active' : ''}" data-view="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${active ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(label)}</span></button>`;
     return button;
   };
-  const groupsMarkup = groups.map(([key, label, ids]) => {
+  const groupsMarkup = companyPickerMode ? items.map(renderButton).join('') : groups.map(([key, label, ids]) => {
     const groupItems = items.filter(([id]) => ids.has(id));
-    if (!groupItems.length) return '';
-    const open = state.navGroupExpanded[key] !== false;
-    return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}><summary class="nav-group-toggle"><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-group-items">${groupItems.map(renderButton).join('')}</div></details>`;
+    if (!groupItems.length && key !== 'reports') return '';
+    const open = sidebarCollapsed ? sidebarFlyoutOpenKey === key : state.navGroupExpanded[key] !== false;
+    const routeActive = (key === 'reports' && state.view === 'reports') || (key === 'administration' && state.view === 'platform-admin') || groupItems.some(([id]) => state.view === id);
+    const active = sidebarCollapsed && sidebarFlyoutOpenKey ? sidebarFlyoutOpenKey === key : routeActive;
+    const sectionItems = key === 'reports' ? reportSubnavMarkup() : groupItems.map(renderButton).join('');
+    const groupIcon = { operations: 'terminals', reports: 'reports', administration: 'organization-settings' }[key];
+    const summary = `<summary class="nav-group-toggle ${active ? 'active' : ''}" data-route-active="${routeActive ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="nav-group-collapsed-icon">${icon(groupIcon)}</span><span class="nav-group-label">${label}</span><svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>`;
+    return `<details class="nav-group" data-nav-group="${key}" ${open ? 'open' : ''}>${summary}<div class="nav-group-items">${sectionItems}</div></details>`;
   }).join('');
   nav.innerHTML = groupsMarkup;
   nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
+    if (document.getElementById('appShell')?.classList.contains('sidebar-collapsed')) {
+      if (!group.open && sidebarFlyoutOpenKey !== group.dataset.navGroup) return;
+      if (group.open) {
+        setSidebarFlyoutOpenKey(group.dataset.navGroup);
+        nav.querySelectorAll('details[data-nav-group][open]').forEach(other => { if (other !== group) other.open = false; });
+        positionCollapsedNavFlyout(group);
+      } else {
+        setSidebarFlyoutOpenKey();
+      }
+      return;
+    }
     state.navGroupExpanded[group.dataset.navGroup] = group.open;
     try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
   }));
   syncProgrammingRail();
 }
-function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Arquivos', 'Biblioteca de imagens e vídeos'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas', 'Empresas e subempresas do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: [state.user.role === 'SUPER_ADMIN' ? 'Terminais' : 'Players', 'Terminais, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview'); }
+let mainNavRouteIntent = 0;
+function closeMainNavSections(active = '') {
+  state.programmingExpanded = false;
+  state.contentsExpanded = false;
+  if (active !== 'programming') {
+    state.youtubeSubnavExpanded = false;
+    state.tiktokSubnavExpanded = false;
+  }
+}
+function clearMainNavPlaylistContext() {
+  state.playlistId = null;
+  state.playlistOrganizationId = null;
+  state.mediaFolderId = '';
+}
+function prepareMainNavView(view) {
+  resetWhiteLabelLogoDraft();
+  whiteLabelBuildToken += 1;
+  state.organizationTab = 'summary';
+  state.organizationReturnView = null;
+  state.organizationListScrollY = 0;
+  clearMainNavPlaylistContext();
+  state.view = view;
+}
+function renderMainNavRoute(intent, message = 'Carregando... ', scrollSection = '') {
+  if (intent !== mainNavRouteIntent) return Promise.resolve();
+  setHeader();
+  renderNav();
+  return renderViewQueued(message.trim()).then(() => {
+    if (intent === mainNavRouteIntent && scrollSection && state.view === 'playlists') syncProgrammingScroll(scrollSection);
+  }).catch((error) => {
+    if (intent === mainNavRouteIntent) toast(error.message || 'Não foi possível abrir esta tela.', true);
+  });
+}
+async function switchTenantAccountToRoot(intent, pageLabel) {
+  const user = state.user;
+  if (user?.role !== 'TENANT_ADMIN' || user?.organizationRole !== 'ADMIN') return true;
+  const rootId = String(user.organizationRootId || user.organizationId || '');
+  if (!rootId) return false;
+  if (String(user.organizationId || '') !== rootId) {
+    prepareViewTransition(`Abrindo ${pageLabel} da conta…`);
+    try {
+      const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: rootId }) });
+      if (state.user?.id === user.id) state.user = switched.user || state.user;
+      state.organizationId = null;
+      state.organizationName = '';
+      state.organizationTab = 'summary';
+    } catch (error) {
+      if (intent === mainNavRouteIntent) {
+        void renderViewQueued();
+        toast(error.message || `Não foi possível abrir ${pageLabel} da conta.`, true);
+      }
+      return false;
+    }
+  }
+  if (intent !== mainNavRouteIntent) {
+    void renderViewQueued();
+    return false;
+  }
+  state.organizationId = null;
+  state.organizationName = '';
+  state.organizationTab = 'summary';
+  return true;
+}
+async function navigateAppView(button) {
+  if (!button || !state.user) return;
+  const intent = ++mainNavRouteIntent;
+  setSidebarFlyoutOpenKey();
+
+  if (button.dataset.reportSection !== undefined) {
+    reportSection = button.dataset.reportSection === 'content' ? 'content' : 'plays';
+    closeMainNavSections('reports');
+    prepareMainNavView('reports');
+    closeMainNavSections('reports');
+    void renderMainNavRoute(intent);
+    return;
+  }
+
+  const contentSection = button.dataset.contentSection;
+  if (contentSection !== undefined) {
+    if (button.dataset.programmingFiles !== undefined) {
+      prepareMainNavView('contents');
+      state.contentSection = 'files';
+      state.playlistSection = 'files';
+      state.playlistLibrarySource = 'files';
+      state.mediaFolderId = '';
+       closeMainNavSections('contents');
+      void renderMainNavRoute(intent, 'Carregando Arquivos…');
+      return;
+    }
+    const isYoutubeParent = button.dataset.youtubeParent !== undefined;
+    const isTiktokParent = button.dataset.tiktokParent !== undefined;
+    const wasYoutube = isYoutubeParent && state.view === 'contents' && state.contentSection === 'youtube';
+    const wasTiktok = isTiktokParent && state.view === 'contents' && state.contentSection === 'tiktok';
+    state.view = 'contents';
+    state.contentSection = contentSection;
+    closeMainNavSections('contents');
+    if (isYoutubeParent) {
+      state.youtubeSubnavExpanded = wasYoutube ? !state.youtubeSubnavExpanded : true;
+      state.tiktokSubnavExpanded = false;
+      if (wasYoutube) { renderNav(); return; }
+    } else if (isTiktokParent) {
+      state.tiktokSubnavExpanded = wasTiktok ? !state.tiktokSubnavExpanded : true;
+      state.youtubeSubnavExpanded = false;
+      if (wasTiktok) { renderNav(); return; }
+    } else {
+      state.youtubeSubnavExpanded = button.dataset.youtubeChild !== undefined;
+      state.tiktokSubnavExpanded = button.dataset.tiktokChild !== undefined;
+      if (button.dataset.youtubeChild !== undefined) state.youtubeMode = youtubeSubnavigationSections.some(([mode]) => mode === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
+      if (button.dataset.tiktokChild !== undefined) state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+    }
+    prepareMainNavView('contents');
+    state.contentSection = contentSection;
+    closeMainNavSections('contents');
+    state.youtubeSubnavExpanded = isYoutubeParent || button.dataset.youtubeChild !== undefined;
+    state.tiktokSubnavExpanded = isTiktokParent || button.dataset.tiktokChild !== undefined;
+    if (button.dataset.youtubeChild !== undefined) state.youtubeMode = youtubeSubnavigationSections.some(([mode]) => mode === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
+    if (button.dataset.tiktokChild !== undefined) state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
+    void renderMainNavRoute(intent, 'Carregando Conteúdos…');
+    return;
+  }
+
+  const playlistSection = button.dataset.playlistSection;
+  if (playlistSection !== undefined) {
+    if (playlistSection === 'files') {
+      prepareMainNavView('contents');
+      state.contentSection = 'files';
+      state.playlistSection = 'files';
+      state.playlistLibrarySource = 'files';
+      state.mediaFolderId = '';
+       closeMainNavSections('contents');
+      void renderMainNavRoute(intent, 'Carregando Arquivos…');
+      return;
+    }
+    if (playlistSection !== 'playlists' && playlistSection !== 'external') return;
+    state.view = 'playlists';
+    state.playlistSection = playlistSection;
+    state.playlistLibrarySource = 'files';
+     state.programmingExpanded = false;
+    state.contentsExpanded = false;
+    state.youtubeSubnavExpanded = false;
+    state.tiktokSubnavExpanded = false;
+    if (playlistSection === 'playlists') clearMainNavPlaylistContext();
+    state.organizationTab = 'summary';
+    void renderMainNavRoute(intent, 'Carregando Programação…', playlistSection);
+    return;
+  }
+
+  const view = button.dataset.view;
+  if (!view) return;
+  if (view === 'custom-app' && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
+  if ((view === 'domain' || view === 'tenant-personalization') && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
+
+  if (view === 'store' || view === 'licenses') {
+    const user = state.user;
+    const isAccountOwner = user?.role === 'TENANT_ADMIN' && user?.organizationRole === 'ADMIN' && Boolean(user.organizationRootId || user.organizationId);
+    if (view === 'store' && !isAccountOwner && !canAccessTecPlayStore()) { toast('A Loja está disponível para o administrador da conta principal.', true); return; }
+    if (isAccountOwner && !await switchTenantAccountToRoot(intent, view === 'store' ? 'a Loja' : 'as Licenças')) return;
+    if (intent !== mainNavRouteIntent) return;
+    if (view === 'store' && !canAccessTecPlayStore()) { toast('A Loja está disponível para o administrador da conta principal.', true); return; }
+  }
+
+  prepareMainNavView(view);
+    closeMainNavSections(view === 'contents' ? 'contents' : view === 'reports' ? 'reports' : '');
+  if (view === 'organizations') {
+    state.organizationId = null;
+    state.organizationName = '';
+    state.organizationTab = 'summary';
+    try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
+  } else if (view === 'organization-settings') {
+    state.organizationId = state.organizationId || state.user?.organizationId || '';
+    state.organizationName = state.organizationName || state.user?.organizationName || '';
+    if (!state.organizationId) { toast('Selecione uma empresa para abrir as configurações.', true); return; }
+  } else if (view === 'custom-app') {
+    state.organizationId = state.user.organizationId;
+    state.organizationName = state.user.organizationName || 'Aplicativo Personalizado';
+    state.organizationTab = 'white-label';
+    state.organizationReturnView = 'overview';
+  } else if (view === 'domain' || view === 'tenant-personalization') {
+    state.organizationId = null;
+    state.organizationName = '';
+  }
+  if (view === 'playlists') {
+    state.playlistSection = button.dataset.playlistSection || 'playlists';
+    state.playlistLibrarySource = state.playlistSection;
+  }
+  if (view === 'contents') state.contentSection = button.dataset.contentSection || 'files';
+  if (view === 'reports') reportSection = reportSection || 'plays';
+  void renderMainNavRoute(intent, `Carregando ${translateText(view === 'licenses' ? 'Licenças' : view === 'store' ? 'Loja' : 'tela')}…`);
+}
+function handleMainNavClick(event) {
+  const button = event.target.closest('[data-view], [data-report-section], [data-playlist-section], [data-content-section]');
+  if (!button || !event.currentTarget.contains(button) || !state.user) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  void navigateAppView(button);
+}
+document.getElementById('mainNav')?.addEventListener('click', handleMainNavClick, true);
+const prefetchedNavigationButtons = new WeakSet();
+function warmNavigationData(button) {
+  if (!button || prefetchedNavigationButtons.has(button)) return;
+  prefetchedNavigationButtons.add(button);
+  const view = button.dataset.view || (button.dataset.reportSection ? 'reports' : '');
+  if (!view || !state.user) return;
+  const admin = state.user.role === 'SUPER_ADMIN';
+  const scopedQuery = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : '';
+  const warm = (path) => { void requestCached(path).catch(() => {}); };
+  if (view === 'overview') {
+    warm(admin ? `/api/admin/summary${scopedQuery}` : '/api/studio/summary');
+    warm(admin ? `/api/admin/analytics${scopedQuery}` : '/api/studio/analytics');
+    void loadDashboardMap(admin).catch(() => {});
+  } else if (view === 'terminals' || view === 'activations') {
+    warm(admin ? '/api/admin/terminals' : '/api/studio/terminals');
+  } else if (view === 'playlists') {
+    const orgId = admin ? (state.organizationId || state.playlistOrganizationId || '') : '';
+    warm(admin ? `/api/admin/playlists${orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''}` : '/api/org/playlists');
+  } else if (view === 'contents') {
+    if (admin) {
+      warm('/api/admin/customers');
+      const orgId = state.organizationId || state.playlistOrganizationId || 'all';
+      const base = orgId === 'all' ? '/api/admin' : `/api/organizations/${encodeURIComponent(orgId)}`;
+      warm(`${base}/media/folders`);
+      warm(`${base}/media`);
+    } else {
+      warm('/api/org/media/folders');
+      warm('/api/org/media');
+    }
+  } else if (view === 'reports') {
+    const reportPath = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback';
+    warm(reportPath);
+    if (admin) warm('/api/admin/customers');
+  } else if (view === 'licenses') {
+    warm(admin ? '/api/admin/licenses' : canAccessTecPlayStore() ? '/api/org/children' : '/api/studio/licenses/summary');
+  }
+}
+document.getElementById('mainNav')?.addEventListener('pointerover', (event) => {
+  const button = event.target.closest?.('.nav-btn, .nav-subnav-btn');
+  if (button && !(event.relatedTarget && button.contains(event.relatedTarget))) warmNavigationData(button);
+}, { passive: true });
+document.getElementById('mainNav')?.addEventListener('focusin', (event) => {
+  warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
+});
+document.getElementById('content')?.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-content-source-tab], [data-programming-tab], [data-playlist-editor-source]');
+  if (!button || !event.currentTarget.contains(button) || !state.user) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (button.dataset.playlistEditorSource !== undefined) {
+    if (button.dataset.playlistEditorSource === 'playlists') {
+      void navigateAppView(button);
+      return;
+    }
+    const source = button.dataset.playlistEditorSource;
+    if (!state.playlistId || (source !== 'files' && !Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, source))) return;
+    state.playlistLibrarySource = source;
+    state.playlistSection = source;
+    state.playlistLibrarySearch = '';
+    if (source === 'files') state.mediaFolderId = '';
+    void refreshPlaylistEditor().catch((error) => toast(error.message || 'Não foi possível carregar esta fonte.', true));
+    return;
+  }
+  void navigateAppView(button);
+});
+document.addEventListener('click', (event) => {
+  if (!sidebarFlyoutOpenKey || document.getElementById('appShell')?.classList.contains('sidebar-collapsed') !== true) return;
+  const group = [...document.querySelectorAll('#mainNav .nav-group[data-nav-group]')].find(item => item.dataset.navGroup === sidebarFlyoutOpenKey);
+  if (!group || group.contains(event.target)) return;
+  setSidebarFlyoutOpenKey();
+  group.open = false;
+});
+function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Biblioteca', 'Imagens, vídeos e conteúdos especiais da empresa'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas', 'Empresas e subempresas do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: ['Telas', 'Telas, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview'); }
+const setHeaderBeforeDashboardLabel = setHeader;
+setHeader = function setHeaderWithDashboardLabel() { setHeaderBeforeDashboardLabel(); if (state.view === 'overview') document.getElementById('pageTitle').textContent = translateText('Dashboard'); };
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
 
 function dashboardMetricCard(label, value, tone, symbol, detail) {
@@ -1034,6 +1446,18 @@ function dashboardFleetPanel(analytics) {
     ['Suspensos', suspended, 'suspended'],
   ].map(([label, count, tone]) => `<div class="dashboard-fleet-row"><span><i class="dashboard-fleet-dot is-${tone}"></i>${label}</span><strong>${count}</strong></div>`).join('');
   return `<section class="panel dashboard-overview-panel dashboard-fleet-panel"><div class="panel-header"><div><p class="eyebrow">REDE</p><h3>Saúde da frota</h3></div></div><div class="dashboard-fleet-total"><strong>${total}</strong><span>terminais cadastrados</span></div><div class="dashboard-fleet-bar" role="img" aria-label="${online} online, ${offline} offline e ${suspended} suspensos"><span class="is-online" style="width:${width(online)}"></span><span class="is-offline" style="width:${width(offline)}"></span><span class="is-suspended" style="width:${width(suspended)}"></span></div><div class="dashboard-fleet-rows">${rows}</div><div class="dashboard-fleet-location"><span>Sem localização</span><strong>${missing}</strong></div></section>`;
+}
+
+function dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTerminals }) {
+  if (admin) return '';
+  const steps = [
+    { label: 'Crie sua primeira playlist', done: playlists > 0, view: 'playlists', action: 'Criar playlist' },
+    { label: 'Adicione uma tela', done: totalTerminals > 0, view: 'terminals', action: 'Adicionar tela' },
+    { label: 'Conecte a tela ao TecPlay', done: onlineTerminals > 0, view: 'terminals', action: 'Ver telas' },
+  ];
+  const completed = steps.filter((step) => step.done).length;
+  if (completed === steps.length) return '';
+  return `<section class="panel dashboard-setup-panel" aria-labelledby="dashboard-setup-title"><div class="dashboard-setup-heading"><div><p class="eyebrow">PRIMEIROS PASSOS</p><h3 id="dashboard-setup-title">Prepare sua operação</h3><small>Conclua estas etapas para começar a exibir conteúdo.</small></div><span class="dashboard-setup-progress">${completed}/${steps.length}</span></div><ol class="dashboard-setup-steps">${steps.map((step, index) => `<li class="dashboard-setup-step ${step.done ? 'is-complete' : ''}"><span class="dashboard-setup-number" aria-hidden="true">${step.done ? icon('check') : index + 1}</span><span class="dashboard-setup-label">${step.label}</span><button type="button" class="btn btn-ghost" data-view="${step.view}">${step.action}</button></li>`).join('')}</ol></section>`;
 }
 
 function dashboardQuickActions(admin) {
@@ -1093,7 +1517,6 @@ async function loadPublicBranding() {
     applyFavicon(studioBrandingData);
     const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
     loginCustomizationState.systemColor = studioPrimary;
-    document.documentElement.style.setProperty('--brand-primary', studioPrimary);
     document.documentElement.style.setProperty('--studio-primary', studioPrimary);
     const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url };
     Object.entries(sources).forEach(([kind, source]) => {
@@ -1112,7 +1535,6 @@ async function loadPublicBranding() {
     }
   } catch (_) {
     applyFavicon();
-    document.documentElement.style.setProperty('--brand-primary', '#2BD576');
     document.documentElement.style.setProperty('--studio-primary', '#2BD576');
     /* fallback Tec Play remains visible */
   } finally {
@@ -1160,7 +1582,7 @@ function studioBackgroundCard(branding) {
 }
 async function loadPersonalizationView() {
   resetStudioBackgroundDraft();
-  const data = await request('/api/admin/studio-branding');
+  const data = await requestCached('/api/admin/studio-branding');
   const branding = data.branding || {};
   studioBrandingData = { ...(studioBrandingData || {}), ...branding };
   const background = branding.login_background || {};
@@ -1277,7 +1699,7 @@ function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?
 async function loadDashboardMap(admin) {
   if (dashboardWidgetData.map && !dashboardWidgetData.mapNeedsRefresh) return dashboardWidgetData.map;
   const endpoint = admin ? `/api/admin/terminal-map${state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''}` : '/api/studio/terminal-map';
-  const map = await request(endpoint);
+  const map = await requestCached(endpoint);
   dashboardWidgetData.map = map;
   dashboardWidgetData.mapNeedsRefresh = false;
   dashboardMapShouldFit = true;
@@ -1298,11 +1720,11 @@ function renderDashboard(data, analytics, map, admin) {
   const chartOrganizations = analytics?.organizations?.length ? analytics.organizations : [{ name: data.customer?.name || 'Minha empresa', licenses, used_licenses: usedLicenses }];
   const adminChart = `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por cliente</h3><small>Dados atuais da operação</small></div></div>${chartOrganizations.length ? '<canvas id="dashboardChart" height="250" aria-label="Licenças por cliente"></canvas>' : '<div class="empty compact-empty">Nenhum cliente com licenças para exibir.</div>'}</section>`;
   const rail = `${dashboardStoragePanel(data.summary)}${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}`;
-  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div><div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}`;
+  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div>${dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTerminals })}<div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
-async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const query = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''; const [data, analytics, map] = await Promise.all([request(admin ? `/api/admin/summary${query}` : '/api/studio/summary'), request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
+async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const query = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''; const [data, analytics, map] = await Promise.all([requestCached(admin ? `/api/admin/summary${query}` : '/api/studio/summary'), requestCached(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
@@ -1378,19 +1800,95 @@ function initDashboardWidgets() {
 }
 
 function customerTable(customers) { if (!customers.length) return `<div class="empty"><strong>Nenhum cliente cadastrado</strong>Crie o primeiro cliente para começar.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Terminais</th><th>Ações</th></tr></thead><tbody>${customers.map((c) => `<tr><td><strong>${escapeHtml(c.name)}</strong><br><small class="muted-copy">${escapeHtml(c.slug)}</small></td><td>${badge(c.status)}</td><td>${c.total_licenses}</td><td>${c.used_licenses}</td><td>${c.available_licenses}</td><td>${c.active_terminals}/${c.total_terminals}</td><td><div class="actions"><button class="btn btn-secondary" data-action="customer-detail" data-id="${c.id}">${icon('eye')}Ver</button><button class="btn btn-ghost" data-action="edit-customer" data-id="${c.id}">${icon('edit')}Editar</button><button class="btn btn-ghost" data-action="customer-white-label" data-id="${c.id}" data-name="${escapeHtml(c.name)}">Aplicativo / White Label</button><button class="btn btn-ghost" data-action="add-licenses" data-id="${c.id}">${icon('plus')}Licenças</button>${c.status === 'SUSPENDED' ? `<button class="btn btn-primary" data-action="reactivate-customer" data-id="${c.id}">${icon('play')}Reativar</button>` : `<button class="btn btn-danger" data-action="suspend-customer" data-id="${c.id}">${icon('pause')}Suspender</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
-async function loadCustomers() { const data = await request('/api/admin/customers'); return `<div class="view-header"><div><h2>Clientes</h2><p>Empresas e acesso administrativo</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Novo cliente</button></div><section class="panel"><div class="panel-header"><h3>Clientes cadastrados</h3><small>${data.customers.length} registros</small></div>${customerTable(data.customers)}</section>`; }
+async function loadCustomers() { const data = await requestCached('/api/admin/customers'); return `<div class="view-header"><div><h2>Clientes</h2><p>Empresas e acesso administrativo</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Novo cliente</button></div><section class="panel"><div class="panel-header"><h3>Clientes cadastrados</h3><small>${data.customers.length} registros</small></div>${customerTable(data.customers)}</section>`; }
 
 function normalizeSearch(value) { return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 function applyLicenseSearch() { const input = document.querySelector('[data-license-search]'); if (!input) return; const query = normalizeSearch(input.value); const rows = [...document.querySelectorAll('[data-license-row]')]; let visible = 0; rows.forEach((row) => { const matches = !query || row.dataset.licenseSearch.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const counter = document.querySelector('[data-license-count]'); if (counter) counter.textContent = `${visible} registros`; const empty = document.querySelector('[data-license-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
 function licenseTable(licenses, admin) { if (!licenses.length) return `<div class="empty"><strong>Nenhuma licença</strong>As licenças aparecerão aqui.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Licença</th>${admin ? '<th>Cliente</th>' : ''}<th>Tipo</th><th>Status</th><th>Terminal</th><th>Validade</th><th>Proprietário</th><th>Alocada para</th><th>Ações</th></tr></thead><tbody>${licenses.map((l) => { const searchText = normalizeSearch([l.license_number, l.name, l.terminal_name, l.customer_name, l.owner_organization_name, l.allocated_organization_name].filter(Boolean).join(' ')); return `<tr data-license-row data-license-search="${escapeHtml(searchText)}"><td><strong>${escapeHtml(l.license_number)}</strong></td>${admin ? `<td>${escapeHtml(l.customer_name)}</td>` : ''}<td>${escapeHtml(l.license_type || l.type || 'STANDARD')}</td><td>${badge(l.status)}</td><td>${escapeHtml(l.terminal_name || 'Disponível')}</td><td>${l.valid_until || l.expires_at ? date(l.valid_until || l.expires_at) : 'Sem prazo'}</td><td>${escapeHtml(l.owner_organization_name || l.owner_organization_id || '—')}</td><td>${escapeHtml(l.allocated_organization_name || l.allocated_organization_id || '—')}</td><td><div class="actions table-actions"><button class="btn btn-secondary icon-btn" title="Ver detalhes da licença" aria-label="Ver detalhes da licença" data-action="license-detail" data-id="${l.id}">${icon('eye')}</button>${admin ? (['AVAILABLE', 'ACTIVE'].includes(l.status) ? `<button class="btn btn-danger icon-btn" title="Suspender licença" aria-label="Suspender licença" data-action="suspend-license" data-id="${l.id}">${icon('close')}</button>` : l.status === 'SUSPENDED' ? `<button class="btn btn-primary icon-btn" title="Reativar licença" aria-label="Reativar licença" data-action="reactivate-license" data-id="${l.id}">${icon('play')}</button>` : '') : ''}</div></td></tr>`; }).join('')}</tbody></table></div>`; }
-async function loadLicenses() { const admin = state.user.role === 'SUPER_ADMIN'; const scopedOrganizationId = admin && state.organizationId && state.organizationId !== 'all' ? state.organizationId : ''; const licenseQuery = scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : ''; const [data, customerData] = admin ? await Promise.all([request(`/api/admin/licenses${licenseQuery}`), request('/api/admin/customers')]) : [await request('/api/studio/licenses'), { customers: [] }]; const licenses = admin && state.licenseCustomerId ? data.licenses.filter((license) => license.customer_id === state.licenseCustomerId) : data.licenses; const filters = `<div class="filters license-filters">${admin && !scopedOrganizationId ? `<select data-license-filter="customerId" aria-label="Filtrar licenças por cliente"><option value="">Todos os clientes</option>${customerData.customers.map((customer) => `<option value="${escapeHtml(customer.id)}" ${state.licenseCustomerId === customer.id ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : ''}<label class="license-search-field"><span>Pesquisar</span><input type="search" data-license-search value="${escapeHtml(state.licenseSearch)}" placeholder="Licença, terminal ou cliente" aria-label="Pesquisar licença, terminal ou cliente"></label></div>`; return `<div class="view-header"><div><h2>Licenças</h2><p>${admin ? (scopedOrganizationId ? `Licenças de ${escapeHtml(state.organizationName || 'empresa selecionada')}` : 'Controle por cliente') : 'Licenças do seu cliente'}</p></div></div><section class="panel"><div class="panel-header"><h3>Registro de licenças</h3><small data-license-count>${licenses.length} registros</small></div>${filters}${licenseTable(licenses, admin)}<div class="empty license-search-empty hidden" data-license-search-empty>Nenhuma licença encontrada para essa busca.</div></section>`; }
+function licenseDistributionMarkup(companies, availableCount) {
+  if (!companies.length) return `<section class="panel license-distribution-panel"><div class="panel-header"><div><h3>Distribuir licenças</h3><small>Informe a quantidade para cada empresa vinculada.</small></div></div><div class="license-distribution-empty"><p>Cadastre uma empresa vinculada para informar quantas licenças ela receberá.</p><button type="button" class="btn btn-secondary" data-action="new-organization">Cadastrar empresa</button></div></section>`;
+  const options = companies.map((company) => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join('');
+  const unavailable = availableCount < 1;
+  return `<section class="panel license-distribution-panel"><div class="panel-header"><div><h3>Distribuir licenças</h3><small>Informe quantas telas cada empresa poderá ativar.</small></div></div><div class="license-distribution-form" data-license-distribution-form><label class="license-distribution-field"><span>Empresa</span><select data-license-distribution-company aria-label="Empresa que receberá as licenças"><option value="">Selecione uma empresa</option>${options}</select></label><label class="license-distribution-field"><span>Quantidade</span><input type="number" min="1" max="${availableCount}" value="1" step="1" inputmode="numeric" data-license-distribution-quantity aria-label="Quantidade de licenças para distribuir" ${unavailable ? 'disabled' : ''}></label><button type="button" class="btn btn-primary" data-action="distribute-company-licenses" data-available-count="${availableCount}" disabled>Distribuir</button></div><p class="license-distribution-note">A quantidade será adicionada ao saldo da empresa e poderá ser usada para ativar telas.</p>${unavailable ? '<p class="license-distribution-warning">Não há licenças livres na conta principal.</p>' : ''}</section>`;
+}
+function licenseSummaryMarkup(summary, accountScope = false) {
+  const total = Number(summary?.total_licenses || 0);
+  const used = Number(summary?.used_licenses || 0);
+  const available = Number(summary?.available_licenses || 0);
+  const cards = [
+    ['Total de licenças', total, accountScope ? 'Na conta inteira' : 'Alocadas para esta empresa'],
+    ['Em uso', used, 'Vinculadas a telas ativas'],
+    [accountScope ? 'Livres para distribuir' : 'Disponíveis', available, accountScope ? 'Ainda na conta principal' : 'Podem ativar novas telas'],
+  ];
+  return `<section class="panel license-summary-panel"><div class="panel-header"><div><h3>${accountScope ? 'Saldo de licenças da conta' : 'Quantidade de licenças da empresa'}</h3><small>${accountScope ? 'Distribuição em números entre as empresas da conta.' : 'Uma licença permite ativar uma tela.'}</small></div></div><div class="license-summary-grid">${cards.map(([label, value, hint]) => `<article class="license-summary-card"><span>${label}</span><strong>${value}</strong><small>${hint}</small></article>`).join('')}</div></section>`;
+}
+function licenseCompanyBalancesMarkup(companies) {
+  if (!companies.length) return '';
+  const rows = companies.map((company) => `<div class="license-company-balance" data-license-company-balance="${escapeHtml(company.id)}"><strong>${escapeHtml(company.name)}</strong><span><small>Total</small><b>${Number(company.total_licenses || 0)}</b></span><span><small>Em uso</small><b>${Number(company.used_licenses || 0)}</b></span><span><small>Disponíveis</small><b>${Number(company.available_licenses || 0)}</b></span></div>`).join('');
+  return `<section class="panel license-company-balances"><div class="panel-header"><div><h3>Quantidade por empresa</h3><small>Licenças distribuídas e utilizadas.</small></div><small>${companies.length} empresas</small></div><div class="license-company-balance-list">${rows}</div></section>`;
+}
+async function loadLicenses() {
+  const admin = state.user.role === 'SUPER_ADMIN';
+  const canDistribute = !admin && canAccessTecPlayStore();
+  const scopedOrganizationId = admin && state.organizationId && state.organizationId !== 'all' ? state.organizationId : '';
+  const licenseQuery = scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : '';
+  let data; let customerData = { customers: [] }; let accountData = null;
+  if (admin) [data, customerData] = await Promise.all([requestCached(`/api/admin/licenses${licenseQuery}`), requestCached('/api/admin/customers')]);
+  else if (canDistribute) accountData = await requestCached('/api/org/children');
+  else data = await requestCached('/api/studio/licenses/summary');
+  const licenses = admin ? (state.licenseCustomerId ? data.licenses.filter((license) => license.customer_id === state.licenseCustomerId) : data.licenses) : [];
+  const availableCount = canDistribute ? Math.max(0, Number(accountData?.summary?.available_licenses ?? licenses.filter((license) => license.status === 'AVAILABLE' && !license.terminal_name).length)) : 0;
+  const childCompanies = canDistribute ? (accountData?.organizations || []) : [];
+  const companies = childCompanies.filter((company) => company.status === 'ACTIVE');
+  const subtitle = admin ? (scopedOrganizationId ? `Licenças de ${escapeHtml(state.organizationName || 'empresa selecionada')}` : 'Controle por cliente') : canDistribute ? 'Quantidade da conta e distribuição entre empresas' : 'Quantidade disponível para esta empresa';
+  if (!admin) {
+    const summary = canDistribute ? accountData?.summary : data?.summary;
+    const balance = licenseSummaryMarkup(summary, canDistribute);
+    const companyBalances = canDistribute ? licenseCompanyBalancesMarkup(childCompanies) : '';
+    const distribution = canDistribute ? licenseDistributionMarkup(companies, availableCount) : '';
+    return `<div class="view-header"><div><h2>Licenças</h2><p>${subtitle}</p></div></div>${balance}${companyBalances}${distribution}`;
+  }
+  const filters = `<div class="filters license-filters">${!scopedOrganizationId ? `<select data-license-filter="customerId" aria-label="Filtrar licenças por cliente"><option value="">Todos os clientes</option>${customerData.customers.map((customer) => `<option value="${escapeHtml(customer.id)}" ${state.licenseCustomerId === customer.id ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : ''}<label class="license-search-field"><span>Pesquisar</span><input type="search" data-license-search value="${escapeHtml(state.licenseSearch)}" placeholder="Licença, terminal ou cliente" aria-label="Pesquisar licença, terminal ou cliente"></label></div>`;
+  return `<div class="view-header"><div><h2>Licenças</h2><p>${subtitle}</p></div></div><section class="panel"><div class="panel-header"><h3>Registro de licenças</h3><small data-license-count>${licenses.length} registros</small></div>${filters}${licenseTable(licenses, admin)}<div class="empty license-search-empty hidden" data-license-search-empty>Nenhuma licença encontrada para essa busca.</div></section>`;
+}
+function syncLicenseDistributionButton(root = document) {
+  const form = root.querySelector('[data-license-distribution-form]');
+  if (!form) return;
+  const company = form.querySelector('[data-license-distribution-company]')?.value || '';
+  const quantity = Number(form.querySelector('[data-license-distribution-quantity]')?.value);
+  const available = Number(form.querySelector('[data-action="distribute-company-licenses"]')?.dataset.availableCount || 0);
+  const button = form.querySelector('[data-action="distribute-company-licenses"]');
+  if (button) button.disabled = !company || !Number.isInteger(quantity) || quantity < 1 || quantity > available;
+}
+document.getElementById('content').addEventListener('change', (event) => { if (event.target.closest('[data-license-distribution-company], [data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
+document.getElementById('content').addEventListener('input', (event) => { if (event.target.closest('[data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
+document.getElementById('content').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-action="distribute-company-licenses"]');
+  if (!button || !canAccessTecPlayStore()) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const form = button.closest('[data-license-distribution-form]');
+  const companyId = form?.querySelector('[data-license-distribution-company]')?.value || '';
+  const quantity = Number(form?.querySelector('[data-license-distribution-quantity]')?.value);
+  const available = Number(button.dataset.availableCount || 0);
+  if (!companyId || !Number.isInteger(quantity) || quantity < 1 || quantity > available) { toast('Selecione uma empresa e informe uma quantidade válida.', true); return; }
+  button.disabled = true;
+  try {
+    const result = await request(`/api/org/children/${encodeURIComponent(companyId)}/allocate`, { method: 'POST', body: JSON.stringify({ quantity }) });
+    const companyName = result.organization?.name || form.querySelector('[data-license-distribution-company] option:checked')?.textContent || 'empresa';
+    toast(`${quantity} ${quantity === 1 ? 'licença distribuída' : 'licenças distribuídas'} para ${companyName}.`);
+    await renderView();
+  } catch (error) {
+    toast(error.message, true);
+    syncLicenseDistributionButton(document.getElementById('content'));
+  }
+}, true);
 
 function terminalPreview(t) { const hasContent = Boolean(t.preview_asset_id && ['IMAGE', 'VIDEO'].includes(t.preview_media_type)); const base = state.user?.role === 'SUPER_ADMIN' ? '/api/organizations/' + encodeURIComponent(t.organization_id || state.user.organizationId || '') : '/api/org'; const previewUrl = hasContent ? tabUrl(base + '/media/' + encodeURIComponent(t.preview_asset_id) + '/file') : ''; const mediaMarkup = hasContent && t.preview_media_type === 'IMAGE' ? '<img class="terminal-preview-media" src="' + escapeHtml(previewUrl) + '" alt="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" loading="lazy">' : hasContent ? '<video class="terminal-preview-media" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" src="' + escapeHtml(previewUrl) + '"></video>' : '<div class="terminal-preview-empty">' + icon('terminals') + '<span>Sem conteúdo</span></div>'; const mediaLabel = t.preview_media_name || t.playlist_name || 'Nenhuma playlist'; return '<div class="terminal-preview"><div class="terminal-preview-screen' + (hasContent ? ' has-content' : '') + '">' + mediaMarkup + '</div><small title="' + escapeHtml(mediaLabel) + '">' + escapeHtml(mediaLabel) + '</small></div>'; }
 function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
 function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL'; document.querySelectorAll('[data-terminal-filter]').forEach((button) => { const active = button.dataset.terminalFilter === selected; button.classList.toggle('is-selected', active); button.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('.terminal-table tbody tr').forEach((row) => { const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE'; row.hidden = selected !== 'ALL' && connection !== selected; }); }
-function terminalTable(terminals, admin) { if (!terminals.length) return `<div class="empty"><strong>Nenhum terminal cadastrado</strong>Ative um player pelo fluxo de ativação.</div>`; return `${terminalStatusSummary(terminals)}<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th>Terminal</th>${admin ? '<th>Cliente</th>' : ''}<th>Licença</th><th>Dispositivo</th><th>IP do equipamento</th><th>Status</th><th>Playlist</th><th>Localização</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Terminal"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small></td>${admin ? `<td data-label="Cliente">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Licença">${escapeHtml(t.license_number)}</td><td data-label="Dispositivo">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">${escapeHtml(t.device_uuid || '—')}</small></td><td data-label="IP do equipamento"><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Localização">${escapeHtml(t.location_label || 'Sem localização')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar terminal" aria-label="Reativar terminal" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir dispositivo" aria-label="Substituir dispositivo" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar terminal" aria-label="Desativar terminal" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
-async function loadTerminals() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await request(admin ? '/api/admin/terminals' : '/api/studio/terminals'); return `<div class="view-header"><div><h2>${admin ? 'Terminais' : 'Players'}</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header"><h3>Dispositivos vinculados</h3><small>${data.terminals.length} registros</small></div>${terminalTable(data.terminals, admin)}</section>`; }
+function terminalTable(terminals, admin) { if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.</div>`; return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th>Terminal</th>${admin ? '<th>Cliente</th>' : ''}<th>Licença</th><th>Dispositivo</th><th>IP do equipamento</th><th>Status</th><th>Playlist</th><th>Localização</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Terminal"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small></td>${admin ? `<td data-label="Cliente">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Licença">${escapeHtml(t.license_number)}</td><td data-label="Dispositivo">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">${escapeHtml(t.device_uuid || '—')}</small></td><td data-label="IP do equipamento"><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Localização">${escapeHtml(t.location_label || 'Sem localização')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar terminal" aria-label="Reativar terminal" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir dispositivo" aria-label="Substituir dispositivo" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar terminal" aria-label="Desativar terminal" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
+async function loadTerminals() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await requestCached(admin ? '/api/admin/terminals' : '/api/studio/terminals'); return `<div class="view-header"><div><h2>Telas</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header terminal-panel-header"><h3>Dispositivos vinculados</h3>${terminalStatusSummary(data.terminals)}<button class="btn btn-primary terminal-panel-add-screen" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button></div>${terminalTable(data.terminals, admin)}</section>`; }
 function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
 function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
 function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
@@ -1406,44 +1904,13 @@ function applyMediaLibraryFilters(scope = document) { const panel = scope.queryS
 function syncMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; if (input.value !== state.mediaSearch) input.value = state.mediaSearch; applyMediaLibraryFilters(panel); }
 function bindPlaylistCarousels(scope = document) { bindVideoThumbnails(scope); scope.querySelectorAll('[data-playlist-carousel]').forEach((carousel) => { if (carousel.dataset.carouselBound) return; carousel.dataset.carouselBound = '1'; const slides = [...carousel.querySelectorAll('[data-playlist-carousel-slide]')]; const counter = carousel.querySelector('[data-playlist-carousel-counter]'); let active = 0; const show = (index) => { active = (index + slides.length) % slides.length; slides.forEach((slide, slideIndex) => slide.classList.toggle('is-active', slideIndex === active)); if (counter) counter.textContent = `${active + 1}/${slides.length}`; }; show(0); if (slides.length < 2) return; const timer = window.setInterval(() => { if (!document.body.contains(carousel)) return window.clearInterval(timer); show(active + 1); }, 1000); }); }
 function playlistTargetOrg() { return state.user.role === 'SUPER_ADMIN' ? state.playlistOrganizationId : state.user.organizationId; }
-function syncPlaylistEditorHeaderActions(scope = document) { const editor = scope.querySelector('[data-playlist-editor]'); const header = editor?.previousElementSibling?.classList.contains('view-header') ? editor.previousElementSibling : null; const back = header?.querySelector('[data-action="playlist-back"]'); const save = header?.querySelector('[data-action="playlist-save"]'); if (!header || !back || !save || header.querySelector('.playlist-editor-actions')) return; back.closest('.detail-title')?.classList.add('playlist-editor-title'); const actions = document.createElement('div'); actions.className = 'actions playlist-editor-actions'; back.className = 'btn btn-ghost playlist-editor-header-action'; back.type = 'button'; back.innerHTML = `${icon('arrowLeft')}<span>Voltar</span>`; save.className = 'btn btn-primary playlist-editor-header-action'; save.type = 'button'; save.innerHTML = `${icon('save')}<span>Salvar playlist</span>`; actions.append(back, save); header.append(actions); }
+function syncPlaylistEditorHeaderActions(scope = document) { const editor = scope.querySelector('[data-playlist-editor]'); const header = editor?.previousElementSibling?.classList.contains('view-header') ? editor.previousElementSibling : null; const save = header?.querySelector('[data-action="playlist-save"]'); const sourceTabs = scope.querySelector('[aria-label="Navegação e fontes de conteúdo da playlist"]'); if (!header || !editor || !save || !sourceTabs) return; header.querySelector('.detail-title p')?.remove(); save.className = 'btn btn-primary content-source-tab playlist-save-tab'; save.type = 'button'; save.innerHTML = `${icon('save')}<span>Salvar playlist</span>`; if (sourceTabs.parentElement !== editor) editor.insertBefore(sourceTabs, editor.firstElementChild); if (save.parentElement !== sourceTabs) sourceTabs.append(save); }
 const playlistEditorHeaderObserver = new MutationObserver(() => syncPlaylistEditorHeaderActions(document.getElementById('content')));
 playlistEditorHeaderObserver.observe(document.getElementById('content'), { childList: true });
 function playlistBase(orgId = playlistTargetOrg()) { return state.user.role === 'SUPER_ADMIN' && orgId ? `/api/organizations/${encodeURIComponent(orgId)}` : state.user.role === 'SUPER_ADMIN' ? '/api/admin' : '/api/org'; }
-function playlistContentTabs(active) { return `<div class="content-section-tabs" role="tablist"><button class="btn ${active === 'files' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-files">${icon('folder')}Arquivos</button><button class="btn ${active === 'playlists' ? 'btn-primary' : 'btn-secondary'}" data-action="playlist-list">${icon('play')}Playlists</button></div>`; }
 function flightBoardCard(title, description, emptyTitle, modifier = '') { return `<article class="flight-board-card ${modifier}"><div class="flight-board-card-header">${icon('flights')}<div><h3>${title}</h3><p>${description}</p></div></div><div class="empty"><strong>${emptyTitle}</strong>Selecione um aeroporto para acompanhar os voos.</div></article>`; }
 function loadProgrammingPlaceholder(section) { const content = { news: { title: 'Notícias', description: 'Configure as notícias que serão exibidas nos terminais.', message: 'A área de notícias está pronta para receber sua configuração.' }, weather: { title: 'Previsão do tempo', description: 'Configure a previsão do tempo que será exibida nos terminais.', message: 'A área de previsão do tempo está pronta para receber sua configuração.' }, youtube: { title: 'YouTube', description: 'Configure conteúdos do YouTube para os terminais.', message: 'A área do YouTube está pronta para receber sua configuração.' }, drive: { title: 'Google Drive', description: 'Configure arquivos do Google Drive para os terminais.', message: 'A área do Google Drive está pronta para receber sua configuração.' }, music: { title: 'Música', description: 'Configure conteúdos musicais para os terminais.', message: 'A área de música está pronta para receber sua configuração.' }, tiktok: { title: 'TikTok', description: 'Configure conteúdos do TikTok para os terminais.', message: 'A área do TikTok está pronta para receber sua configuração.' }, flights: { title: 'Voos', description: 'Configure as chegadas e partidas aéreas dos terminais.' }, championships: { title: 'Campeonatos', description: 'Configure os campeonatos que serão exibidos nos terminais.', message: 'A área de campeonatos está pronta para receber sua configuração.' }, clock: { title: 'Hora certa', description: 'Configure a hora certa que será exibida nos terminais.', message: 'A área de hora certa está pronta para receber sua configuração.' } }[section]; if (!content) return loadPlaylists(); if (section === 'flights') return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel flight-module-panel"><div class="panel-header"><div><h3>Movimentação aérea</h3><small>Chegadas e partidas aéreas</small></div></div><div class="flight-module-grid">${flightBoardCard('Chegadas', 'Voos previstos para pousar', 'Nenhuma chegada configurada', 'flight-board-card-arrivals')}${flightBoardCard('Partidas', 'Voos previstos para decolar', 'Nenhuma partida configurada', 'flight-board-card-departures')}</div></section>`; return `<div class="view-header"><div><h2>${content.title}</h2><p>${content.description}</p></div></div><section class="panel"><div class="empty"><strong>${content.title}</strong>${content.message}</div></section>`; }
 async function loadPlaylists() { const scopedOrganizationId = state.user.role === 'SUPER_ADMIN' ? (state.organizationId || state.playlistOrganizationId || '') : ''; const playlistsPath = state.user.role === 'SUPER_ADMIN' ? `/api/admin/playlists${scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : ''}` : '/api/org/playlists'; const data = await requestCached(playlistsPath); preloadPlaylistPreviewImages(data.playlists || []); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e programação dos terminais</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label></div><section class="panel playlist-list-panel"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
-const programmingAssociationLabels = { files: ['arquivos', 'arquivos da biblioteca'], news: ['notícias', 'notícias criadas'], weather: ['previsão do tempo', 'configuração de previsão do tempo'], youtube: ['conteúdo do YouTube', 'conteúdos do YouTube'], instagram: ['conteúdo do Instagram', 'Fotos, Reels e Stories'], drive: ['arquivos do Google Drive', 'arquivos do Google Drive'], music: ['músicas', 'conteúdos musicais'], tiktok: ['conteúdo do TikTok', 'conteúdos do TikTok'], flights: ['voos', 'informações de voos'], championships: ['campeonatos', 'campeonatos configurados'], clock: ['hora certa', 'configuração de hora certa'] };
-async function loadProgrammingAssociation(source) {
-  return loadPlaylists();
-}
-async function openProgrammingContentSource(source) {
-  const scopedOrganizationId = state.user.role === 'SUPER_ADMIN' ? (state.organizationId || state.playlistOrganizationId || '') : '';
-  const playlistsPath = state.user.role === 'SUPER_ADMIN' ? `/api/admin/playlists${scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : ''}` : '/api/org/playlists';
-  const data = await requestCached(playlistsPath);
-  const playlists = data.playlists || [];
-  const selected = playlists.find((playlist) => playlist.id === state.lastPlaylistId) || playlists[0];
-  if (!selected) { toast('Crie uma playlist antes de adicionar conteúdo.', true); return; }
-  state.view = 'playlists';
-  state.playlistId = selected.id;
-  state.playlistOrganizationId = selected.organization_id || state.lastPlaylistOrganizationId || state.user.organizationId;
-  state.lastPlaylistId = selected.id;
-  state.lastPlaylistOrganizationId = state.playlistOrganizationId;
-  state.playlistSection = source;
-  state.playlistLibrarySource = source;
-  state.programmingExpanded = true;
-  state.contentsExpanded = false;
-  if (source === 'youtube') {
-    state.youtubeSubnavExpanded = true;
-    state.tiktokSubnavExpanded = false;
-  } else if (source === 'tiktok') {
-    state.tiktokSubnavExpanded = true;
-    state.youtubeSubnavExpanded = false;
-  }
-  await renderView();
-  syncProgrammingScroll(source);
-}
 async function libraryOrganizationContext() {
   if (state.user.role !== 'SUPER_ADMIN') return { orgId: state.user.organizationId, customers: [] };
   const customers = (await requestCached('/api/admin/customers')).customers || [];
@@ -1510,18 +1977,20 @@ async function deleteMediaFolderFromLibrary(target) {
   toast('Pasta excluída.');
   await renderView();
 }
+const MEDIA_LIBRARY_ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4';
 async function loadMediaLibrary() {
   const { orgId, customers } = await libraryOrganizationContext();
-  if (!orgId) return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca de imagens e vídeos</p></div>${playlistContentTabs('files')}</div><section class="panel"><div class="empty">Nenhuma organização disponível.</div></section>`;
+  if (!orgId) return `<div class="view-header"><div><h2>Biblioteca</h2><p>Imagens, vídeos e conteúdos especiais da empresa.</p></div></div><section class="panel"><div class="empty">Nenhuma organização disponível.</div></section>`;
   const allOrganizations = orgId === 'all'; const base = allOrganizations ? '/api/admin' : playlistBase(orgId); const folderQuery = state.mediaFolderId ? `?folderId=${encodeURIComponent(state.mediaFolderId)}` : '';
   const [folderData, mediaData] = await Promise.all([requestCached(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), requestCached(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
   const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || []).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
   void preloadMediaLibraryThumbnails(assets);
   const scopedChildOption = !allOrganizations && state.organizationId && !customers.some((customer) => `customer-${customer.id}` === orgId) ? `<option value="${escapeHtml(orgId)}" selected>${escapeHtml(state.organizationName || 'Empresa selecionada')}</option>` : '';
   const organizationPicker = state.user.role === 'SUPER_ADMIN' ? `<select class="media-library-organization" data-media-organization aria-label="Organização"><option value="all" ${allOrganizations ? 'selected' : ''}>Todas as empresas</option>${scopedChildOption}${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${`customer-${customer.id}` === orgId ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select>` : '';
+  const uploadButton = `<button class="btn btn-primary media-library-upload-button" type="button" data-action="media-open-upload" ${allOrganizations ? 'disabled title="Selecione uma empresa para enviar arquivos."' : ''}>${icon('upload')}<span>Enviar arquivos</span></button><input type="file" data-media-library-upload data-org-id="${escapeHtml(orgId)}" accept="${MEDIA_LIBRARY_ACCEPT}" multiple hidden>`;
   const folderChips = folders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
   const viewModeButtons = [['large', 'Ícones grandes'], ['small', 'Ícones pequenos'], ['list', 'Lista']].map(([mode, label]) => `<button class="media-view-mode ${state.mediaViewMode === mode ? 'active' : ''}" data-action="media-view-mode" data-mode="${mode}">${label}</button>`).join('');
-  return `<div class="view-header"><div><h2>Arquivos</h2><p>Biblioteca central de imagens e vídeos</p></div></div><section class="panel media-library-panel" data-media-library-dropzone><div class="panel-header"><div><h3>Biblioteca de arquivos</h3><small>${assets.length} arquivos</small></div><div class="media-library-panel-tools">${organizationPicker}<button class="btn btn-secondary icon-btn media-new-folder-button" data-action="media-create-folder" title="Nova pasta" aria-label="Nova pasta">${icon('folder')}</button><button class="btn btn-danger media-clear-files-button" data-action="media-clear-files" data-org-id="${escapeHtml(orgId)}" title="Esvaziar arquivos" aria-label="Esvaziar arquivos">${icon('trash')}<span>Esvaziar arquivos</span></button></div></div><div class="media-folder-bar">${folderChips}</div><div class="media-library-toolbar"><span class="muted-copy">Arraste arquivos para esta biblioteca ou para uma pasta</span><div class="media-view-modes" role="group" aria-label="Modo de visualização">${viewModeButtons}</div></div>${assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset, assetIndex) => mediaLibraryCard(asset, base, allOrganizations, assetIndex)).join('')}</div>` : '<div class="empty">Arraste arquivos do computador para esta área.</div>'}</section>`;
+  return `<div class="view-header"><div><h2>Biblioteca</h2><p>Imagens, vídeos e conteúdos especiais da empresa.</p></div></div><section class="panel media-library-panel" data-media-library-dropzone><div class="panel-header"><div><h3>Biblioteca de mídias</h3><small>${assets.length} arquivos</small></div><div class="media-library-panel-tools">${organizationPicker}${uploadButton}<button class="btn btn-secondary icon-btn media-new-folder-button" data-action="media-create-folder" title="Nova pasta" aria-label="Nova pasta">${icon('folder')}</button><button class="btn btn-danger media-clear-files-button" data-action="media-clear-files" data-org-id="${escapeHtml(orgId)}" title="Esvaziar arquivos" aria-label="Esvaziar arquivos">${icon('trash')}<span>Esvaziar arquivos</span></button></div></div><div class="media-folder-bar">${folderChips}</div><div class="media-library-toolbar"><span class="muted-copy">Arraste arquivos para esta biblioteca ou para uma pasta · JPG, PNG, WebP e MP4 · até 50 MB por arquivo, 5 por envio</span><div class="media-view-modes" role="group" aria-label="Modo de visualização">${viewModeButtons}</div></div>${assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset, assetIndex) => mediaLibraryCard(asset, base, allOrganizations, assetIndex)).join('')}</div>` : '<div class="empty">Envie imagens e vídeos ou arraste os arquivos para esta área.</div>'}</section>`;
 }
 const driveImagePreloadCache = new Map();
 function preloadDriveImage(url, priority = 'low') {
@@ -1802,18 +2271,51 @@ function playlistFolderMarkup(entry, index, total) {
 }
 function playlistEditorMarkup(playlist, assets, orgId) {
   const items = playlist.items || [];
+  const frameResource = playlist.frame || (playlist.module_resources || []).find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
+  currentPlaylistFrameZones = Array.isArray(frameResource?.config?.zones) ? frameResource.config.zones : [];
   const entries = playlistDrivePlaylistEntries(playlist);
-  const moduleResources = playlist.module_resources || [];
+  const moduleResources = (playlist.module_resources || []).filter((resource) => resource.module_key !== 'frame');
   const totalEntries = entries.length + moduleResources.length;
   const playbackMode = playlist.playback_mode === 'RANDOM' ? 'RANDOM' : 'LOOP';
   const playbackLabel = playbackMode === 'RANDOM' ? 'Aleatório' : 'Loop';
   const moduleRows = moduleResources.map((resource, index) => `<div class="playlist-module-item" data-playlist-module-resource data-playlist-search="${escapeHtml(normalizeSearch([resource.name, techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type), 'Conteúdo associado'].join(' ')))}" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}"><span class="drag-handle" aria-hidden="true">⋮⋮</span><span class="playlist-order">${entries.length + index + 1}</span><span class="playlist-module-item-icon">${icon(techPlayModuleUi(resource.module_key)?.icon || 'folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(resource.name)}</strong><small class="playlist-item-meta">${escapeHtml(techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type))} · Conteúdo associado</small></span><span class="playlist-duration"><span>${escapeHtml(String(Number(resource.duration_seconds || 10)))} s</span></span><div class="playlist-item-actions"><button class="btn btn-danger icon-btn" type="button" title="Remover conteúdo da playlist" aria-label="Remover conteúdo da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('trash')}</button></div></div>`).join('');
   const entryRows = entries.map((entry, index) => entry.kind === 'folder' ? `${playlistFolderMarkup(entry, index, entries.length)}${entry.files.map((item) => playlistHiddenDriveItemMarkup(item, entry.source?.source_id || entry.sourceId || '', entry.instanceId || '')).join('')}` : playlistItemMarkup(entry.item, index, entries.length)).join('');
   const hiddenDriveItems = '';
-  return `<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button><h2>${escapeHtml(playlist.name)}</h2><p>Editor visual · ${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</p></div><button class="btn btn-primary" data-action="playlist-save" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}">Salvar playlist</button></div><section class="panel playlist-editor" data-playlist-editor data-playlist-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}" data-playlist-description="${escapeHtml(playlist.description || '')}" data-playlist-mode="${playbackMode}"><div class="playlist-layout"><aside class="playlist-library-column"><div class="playlist-section-heading"><div><h3>Biblioteca</h3><small>Arquivos disponíveis para esta organização</small></div></div><div class="media-library" data-playlist-library-scroll>${assets.length ? assets.map((asset, assetIndex) => `<div class="media-library-row" draggable="true" data-playlist-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-url="${escapeHtml(asset.url)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}">${mediaPreviewButton(asset.url, asset.media_type, asset.original_filename, asset.thumbnail_url || asset.url, { eager: assetIndex < 8 })}<span class="media-library-row-copy"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong><small>${escapeHtml([asset.media_type, mediaFileFormat(asset), mediaFileSize(asset), mediaFileResolution(asset)].join(' | '))}</small></span><div class="media-library-row-actions"><button class="btn btn-danger icon-btn media-library-row-delete" type="button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo da biblioteca" aria-label="Excluir arquivo da biblioteca">${icon('trash')}</button></div></div>`).join('') : '<div class="empty">Nenhuma mídia enviada ainda.</div>'}</div></aside><div class="playlist-canvas-column" data-playlist-dropzone><div class="playlist-name-search-row"><div class="field playlist-name-field"><label for="playlist-name">Nome da playlist</label><input id="playlist-name" data-playlist-field="name" value="${escapeHtml(playlist.name)}"></div><label class="playlist-item-search-field"><span>Pesquisar item da playlist</span><input type="search" data-playlist-item-search value="${escapeHtml(state.playlistItemSearch)}" placeholder="Nome do arquivo ou pasta" aria-label="Pesquisar item da playlist"></label></div><div class="playlist-section-heading playlist-items-heading"><div><h3>Itens da playlist</h3><small data-playlist-item-count>${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</small></div><button class="btn btn-ghost playlist-mode-toggle" type="button" data-action="playlist-toggle-mode" data-mode="${playbackMode}" aria-pressed="${playbackMode === 'RANDOM'}" title="Modo de reprodução: ${playbackLabel}">${icon(playbackMode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${playbackLabel}</span></button></div><div class="playlist-items playlist-dropzone" data-playlist-items data-playlist-dropzone aria-label="Itens da playlist">${entryRows}${hiddenDriveItems}${moduleRows}${totalEntries ? '' : '<div class="playlist-items-empty" aria-hidden="true"></div>'}</div><div class="empty playlist-item-search-empty hidden" data-playlist-item-search-empty>Nenhum item encontrado para essa busca.</div></div></div></section>`;
+  const frameVertical = frameResource && (frameResource.config?.orientation === 'portrait' || frameResource.config?.aspectRatio === '9:16' || frameResource.config?.layoutKey === 'portrait-footer');
+  const framePreview = frameResource ? `<div class="playlist-frame-panel is-configured" data-playlist-frame-panel><div class="playlist-frame-preview${frameVertical ? ' is-portrait' : ''}" aria-label="Prévia de ${escapeHtml(frameResource.config?.layoutLabel || frameResource.name)}">${currentPlaylistFrameZones.map((zone) => `<span class="playlist-frame-preview-zone" style="left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 0}%;height:${Number(zone.height) || 0}%">${escapeHtml(zone.label)}</span>`).join('')}</div><div class="playlist-frame-copy"><strong>${escapeHtml(frameResource.name)} · ${escapeHtml(frameResource.config?.layoutLabel || 'Diagramação')}</strong><small>${frameVertical ? 'Orientação vertical · 9:16. ' : ''}Escolha a região de reprodução em cada mídia. Esta diagramação pode ser reutilizada em outras playlists.</small></div><div class="playlist-frame-actions"><button class="btn btn-secondary" type="button" data-action="techplay-module-edit" data-module-key="frame" data-resource-id="${escapeHtml(frameResource.resource_id)}">${icon('edit')}<span>Alterar</span></button><button class="btn btn-ghost icon-btn" type="button" title="Desvincular diagramação da playlist" aria-label="Desvincular diagramação da playlist" data-action="techplay-module-detach" data-module-key="frame" data-resource-id="${escapeHtml(frameResource.resource_id)}">${icon('close')}</button></div></div>` : `<div class="playlist-frame-panel" data-playlist-frame-panel><div class="playlist-frame-empty"><span>${icon('layout')}</span><div><strong>Diagramação da playlist</strong><small>Escolha uma divisão de tela. Depois, indique em qual região cada mídia será exibida.</small></div></div><button class="btn btn-secondary" type="button" data-action="techplay-module-new" data-module-key="frame" data-resource-type="layout">${icon('layout')}<span>Configurar diagramação</span></button></div>`;
+  return `<div class="view-header"><div class="detail-title"><button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button><h2>${escapeHtml(playlist.name)}</h2></div><button class="btn btn-primary" data-action="playlist-save" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}">Salvar playlist</button></div><section class="panel playlist-editor" data-playlist-editor data-playlist-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(orgId)}" data-playlist-description="${escapeHtml(playlist.description || '')}" data-playlist-mode="${playbackMode}"><div class="playlist-layout"><aside class="playlist-library-column"><div class="playlist-section-heading"><div><h3>Biblioteca</h3><small>Arquivos disponíveis para esta organização</small></div></div><div class="media-library" data-playlist-library-scroll>${assets.length ? assets.map((asset, assetIndex) => `<div class="media-library-row" draggable="true" data-playlist-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-url="${escapeHtml(asset.url)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}">${mediaPreviewButton(asset.url, asset.media_type, asset.original_filename, asset.thumbnail_url || asset.url, { eager: assetIndex < 8 })}<span class="media-library-row-copy"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong><small>${escapeHtml([asset.media_type, mediaFileFormat(asset), mediaFileSize(asset), mediaFileResolution(asset)].join(' | '))}</small></span><div class="media-library-row-actions"><button class="btn btn-danger icon-btn media-library-row-delete" type="button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(asset.organization_id || orgId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo da biblioteca" aria-label="Excluir arquivo da biblioteca">${icon('trash')}</button></div></div>`).join('') : '<div class="empty">Nenhuma mídia enviada ainda.</div>'}</div></aside><div class="playlist-canvas-column" data-playlist-dropzone><div class="playlist-name-search-row"><div class="field playlist-name-field"><label for="playlist-name">Nome da playlist</label><input id="playlist-name" data-playlist-field="name" value="${escapeHtml(playlist.name)}"></div><label class="playlist-item-search-field"><span>Pesquisar item da playlist</span><input type="search" data-playlist-item-search value="${escapeHtml(state.playlistItemSearch)}" placeholder="Nome do arquivo ou pasta" aria-label="Pesquisar item da playlist"></label></div>${framePreview}<div class="playlist-section-heading playlist-items-heading"><div><h3>Itens da playlist</h3><small data-playlist-item-count>${totalEntries} ${totalEntries === 1 ? 'item' : 'itens'}</small></div><button class="btn btn-ghost playlist-mode-toggle" type="button" data-action="playlist-toggle-mode" data-mode="${playbackMode}" aria-pressed="${playbackMode === 'RANDOM'}" title="Modo de reprodução: ${playbackLabel}">${icon(playbackMode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${playbackLabel}</span></button></div><div class="playlist-items playlist-dropzone" data-playlist-items data-playlist-dropzone aria-label="Itens da playlist">${entryRows}${hiddenDriveItems}${moduleRows}${totalEntries ? '' : '<div class="playlist-items-empty" aria-hidden="true"></div>'}</div><div class="empty playlist-item-search-empty hidden" data-playlist-item-search-empty>Nenhum item encontrado para essa busca.</div></div></div></section>`;
 }
+const playlistEditorMarkupWithoutHeaderBack = playlistEditorMarkup;
+playlistEditorMarkup = function playlistEditorMarkupWithBackInSourceBar(playlist, assets, orgId) {
+  return playlistEditorMarkupWithoutHeaderBack(playlist, assets, orgId).replace('<button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button>', '');
+};
+
 function playlistItemMarkup(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-item" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-item" data-direction="down" ${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; }
-function insertPlaylistAssetsAt(assets, targetItem = null, insertBefore = false) { const editor = document.querySelector('[data-playlist-items]'); if (!editor || !assets?.length) return 0; editor.querySelector('.playlist-items-empty')?.remove(); const fragment = document.createDocumentFragment(); assets.forEach((asset) => { const normalized = { ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(document.querySelector('[data-playlist-editor]')?.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }; if (!normalized.media_asset_id || !normalized.media_type) return; const row = document.createElement('div'); row.innerHTML = playlistItemMarkup(normalized, 0).trim(); if (row.firstElementChild) fragment.appendChild(row.firstElementChild); }); const count = fragment.childNodes.length; if (!count) return 0; if (targetItem?.parentElement === editor) { if (insertBefore) editor.insertBefore(fragment, targetItem); else editor.insertBefore(fragment, targetItem.nextSibling); } else { const firstItem = editor.querySelector('[data-playlist-item]'); if (firstItem) editor.insertBefore(fragment, firstItem); else editor.appendChild(fragment); } renumberPlaylistItems(); return count; }
+function insertPlaylistAssetsAt(assets, targetItem = null, insertBefore = false, targetList = null) {
+  const editor = document.querySelector('[data-playlist-editor]');
+  const list = targetList || targetItem?.closest('[data-playlist-items]') || editor?.querySelector('[data-playlist-items]');
+  if (!editor || !list || !assets?.length) return 0;
+  list.querySelector('.playlist-region-empty')?.remove();
+  list.querySelector('.playlist-items-empty')?.remove();
+  const zoneId = list.dataset.zoneId || list.closest('[data-playlist-region]')?.dataset.zoneId || 'main';
+  const fragment = document.createDocumentFragment();
+  assets.forEach((asset) => {
+    const normalized = { ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` };
+    if (!normalized.media_asset_id || !normalized.media_type) return;
+    const row = document.createElement('div');
+    row.innerHTML = playlistItemMarkup(normalized, 0).trim();
+    if (row.firstElementChild) {
+      row.firstElementChild.dataset.zoneId = zoneId;
+      fragment.appendChild(row.firstElementChild);
+    }
+  });
+  const count = fragment.childNodes.length;
+  if (!count) return 0;
+  if (targetItem?.parentElement === list) list.insertBefore(fragment, insertBefore ? targetItem : targetItem.nextSibling);
+  else list.appendChild(fragment);
+  renumberPlaylistItems();
+  return count;
+}
 function appendPlaylistAsset(asset) { const editor = document.querySelector('[data-playlist-items]'); insertPlaylistAssetsAt([asset], editor?.querySelector('[data-playlist-item]') || null, true); }
 function previewPlaylistMedia(url, mediaType, name, thumbnailUrl = '', options = {}) {
   if (mediaType === 'VIDEO') {
@@ -1857,7 +2359,7 @@ playlistFolderMarkup = function playlistFolderMarkupWithMode(entry, index, total
   return `<div class="playlist-folder-item" draggable="true" data-playlist-folder-item data-source-id="${escapeHtml(source.source_id || '')}" data-instance-id="${escapeHtml(instanceId)}" data-playlist-folder-instance-id="${escapeHtml(instanceId)}" data-playlist-source-name="${escapeHtml(name)}" data-playlist-playback-mode="${escapeHtml(source.playback_mode || 'ALL')}" data-playlist-items-per-turn="${itemsPerTurn}" data-playlist-muted="${muted ? '1' : '0'}"><span class="drag-handle" title="Pasta da playlist">⋮⋮</span><span class="playlist-order">${index + 1}</span><span class="playlist-folder-icon">${icon('folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta">${count} arquivo${count === 1 ? '' : 's'} · ${escapeHtml(mode)}${muted ? ' · Sem áudio' : ''}</small></span><span class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-folder" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-folder" data-direction="down" ${index === total - 1 ? 'disabled' : ''}>${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar pasta da playlist" aria-label="Editar pasta da playlist" data-action="playlist-edit-folder" data-source-id="${escapeHtml(source.source_id || '')}" data-instance-id="${escapeHtml(instanceId)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" type="button" title="Remover pasta da playlist" aria-label="Remover pasta da playlist" data-action="playlist-remove-folder" data-source-id="${escapeHtml(source.source_id || '')}" data-instance-id="${escapeHtml(instanceId)}">${icon('trash')}</button></span></div>`;
 };
 playlistItemMarkup = function playlistItemMarkupWithEdit(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="playlist-move-item" data-direction="up" ${index === 0 ? 'disabled' : ''}>${icon('arrowUp')}</button><button class="btn btn-ghost icon-btn" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="playlist-move-item" data-direction="down" ${index === total - 1 ? 'disabled' : ''}>${icon('arrowDown')}</button><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; };
-function playlistItemEditForm(row) { const name = row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Mídia'; const metadata = row.querySelector('.playlist-item-meta')?.textContent?.trim() || 'Arquivo'; const duration = row.querySelector('[data-playlist-duration]')?.value || ''; const remote = row.dataset.mediaSourceType === 'GOOGLE_DRIVE'; return `<div class="media-edit-layout"><div class="media-edit-preview">${row.querySelector('.media-preview-trigger')?.outerHTML || ''}</div><div class="media-edit-summary"><strong>${escapeHtml(metadata.split(' | ')[0] || 'Arquivo')}</strong><span>${escapeHtml(metadata)}</span></div></div><div class="field"><label>Nome do arquivo</label><input name="name" value="${escapeHtml(name)}" maxlength="240" required></div><div class="field"><label>Tempo na playlist (segundos)</label><input name="durationSeconds" type="number" min="${row.dataset.mediaType === 'IMAGE' ? '1' : '-1'}" step="1" value="${escapeHtml(duration)}" required><small class="muted-copy">Use -1 em vídeos para manter a duração natural.</small></div><div class="field"><label>Substituir arquivo</label><input name="replacementFile" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" ${remote ? 'disabled' : ''}>${remote ? '<small class="muted-copy">Este arquivo veio do Google Drive e é atualizado pela sincronização da pasta.</small>' : '<small class="muted-copy">O novo arquivo mantém o mesmo lugar na playlist.</small>'}</div>`; }
+function playlistItemEditForm(row) { const name = row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Mídia'; const metadata = row.querySelector('.playlist-item-meta')?.textContent?.trim() || 'Arquivo'; const duration = row.querySelector('[data-playlist-duration]')?.value || ''; const remote = row.dataset.mediaSourceType === 'GOOGLE_DRIVE'; return `<div class="media-edit-layout"><div class="media-edit-preview">${row.querySelector('.media-preview-trigger')?.outerHTML || ''}</div><div class="media-edit-summary"><strong>${escapeHtml(metadata.split(' | ')[0] || 'Arquivo')}</strong><span>${escapeHtml(metadata)}</span></div></div><div class="field"><label>Nome do arquivo</label><input name="name" value="${escapeHtml(name)}" maxlength="240" required></div><div class="field"><label>Tempo na playlist (segundos)</label><input name="durationSeconds" type="number" min="${row.dataset.mediaType === 'IMAGE' ? '1' : '-1'}" step="1" value="${escapeHtml(duration)}" required><small class="muted-copy">Use -1 em vídeos para manter a duração natural.</small></div><div class="field"><label>Substituir arquivo</label><input name="replacementFile" type="file" accept="${MEDIA_LIBRARY_ACCEPT}" ${remote ? 'disabled' : ''}>${remote ? '<small class="muted-copy">Este arquivo veio do Google Drive e é atualizado pela sincronização da pasta.</small>' : '<small class="muted-copy">Formatos aceitos: JPG, PNG, WebP e MP4. O novo arquivo mantém o mesmo lugar na playlist.</small>'}</div>`; }
 async function requestMultipart(path, form) { clearPreloadedRequestCache(); const response = await fetch(path, { method: 'PUT', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body; }
 function openPlaylistItemEditor(target) { const row = target.closest('[data-playlist-item]'); if (!row) return; const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const assetId = row.dataset.mediaId; openModal('Editar arquivo', playlistItemEditForm(row), 'Salvar alterações', async (form) => { const base = playlistBase(editor.dataset.orgId); const name = String(form.get('name') || '').trim(); await request(`${base}/media/${encodeURIComponent(assetId)}`, { method: 'PATCH', body: JSON.stringify({ name }) }); const replacement = form.get('replacementFile'); if (replacement instanceof File && replacement.size) { const replacementForm = new FormData(); replacementForm.append('file', replacement); await requestMultipart(`${base}/media/${encodeURIComponent(assetId)}/file`, replacementForm); } const duration = form.get('durationSeconds'); const input = row.querySelector('[data-playlist-duration]'); if (input) input.value = duration; await savePlaylistEditor({ refresh: false }); toast('Arquivo atualizado.'); }, 'btn-primary', 'media-edit-modal'); }
 function openPlaylistFolderEditor(target) {
@@ -1892,7 +2394,7 @@ renumberPlaylistItems = function renumberPlaylistEntries() { const entries = [..
 async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase(orgId); const [detail, media] = await Promise.all([requestCached(`${base}/playlists/${playlistId}`), requestCached(`${base}/media?includeFolders=1`)]); state.playlistId = playlistId; state.playlistOrganizationId = orgId; state.lastPlaylistId = playlistId; state.lastPlaylistOrganizationId = orgId; const contextualSource = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistLibrarySource) ? state.playlistLibrarySource : 'files'; state.playlistLibrarySource = contextualSource; state.playlistSection = contextualSource; const playlist = { ...detail.playlist, items: (detail.playlist.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) }; const assets = (media.assets || []).map((asset) => ({ ...asset, url: `${base}/media/${encodeURIComponent(asset.id)}/file` })); preloadPlaylistLibraryThumbnails(assets); return playlistEditorMarkup(playlist, assets, orgId); }
 const baseLoadPlaylistEditorWithLibrary = loadPlaylistEditor;
 loadPlaylistEditor = async function loadPlaylistEditorWithLibraryMetadata(playlistId, orgId) { const html = await baseLoadPlaylistEditorWithLibrary(playlistId, orgId); const base = playlistBase(orgId); const media = await requestCached(`${base}/media?includeFolders=1`); state.playlistLibraryAssetMeta = new Map((media.assets || []).map((asset) => [asset.id, { createdAt: asset.created_at || asset.updated_at || '' }])); return html; };
-async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = await loadPlaylistEditor(state.playlistId, playlistTargetOrg()); syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = `${programmingSourceTabsMarkup()}${await loadPlaylistEditor(state.playlistId, playlistTargetOrg())}`; syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
 async function savePlaylistEditor(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const items = [...editor.querySelectorAll('[data-playlist-item]')].map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; return { mediaAssetId: row.dataset.mediaId, sortOrder: index, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); }
 savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = {}) {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -1924,7 +2426,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
       sourceOffsets.set(offsetKey, offset + 1);
       sortOrder = (Number.isFinite(folderPosition) ? folderPosition : index) * 1000 + offset;
     } else sortOrder = (Number.isFinite(sortOrder) ? sortOrder : index) * 1000;
-    return { mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
+    return { mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', sortOrder: currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0 }));
   const base = playlistBase(editor.dataset.orgId);
@@ -1942,7 +2444,36 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
   const wrapper = document.createElement('div');
   wrapper.innerHTML = playlistItemMarkupWithSearch(item, index, total).trim();
   const row = wrapper.firstElementChild;
-  if (row) row.dataset.playlistSearch = normalizeSearch([item.original_filename || item.name || 'Mídia', [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | ')].join(' '));
+  if (row) {
+    row.dataset.playlistSearch = normalizeSearch([item.original_filename || item.name || 'Mídia', [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | ')].join(' '));
+    const drag = row.querySelector('.drag-handle');
+    const order = row.querySelector('.playlist-order');
+    const preview = row.querySelector('.media-preview-trigger');
+    const main = row.querySelector('.playlist-item-main');
+    const duration = row.querySelector('.playlist-duration');
+    const actions = row.querySelector('.playlist-item-actions');
+    const primary = document.createElement('div');
+    primary.className = 'playlist-item-primary';
+    [drag, order, preview, main].filter(Boolean).forEach((element) => primary.append(element));
+    const controls = document.createElement('div');
+    controls.className = 'playlist-item-controls';
+    const settings = document.createElement('div');
+    settings.className = 'playlist-item-settings';
+    if (duration) {
+      const durationField = document.createElement('label');
+      durationField.className = 'playlist-item-duration-setting';
+      durationField.innerHTML = '<span>Duração</span>';
+      durationField.append(duration);
+      settings.append(durationField);
+    }
+    controls.append(settings);
+    if (actions) controls.append(actions);
+    row.replaceChildren(primary, controls);
+    const zones = currentPlaylistFrameZones.filter((zone) => zone.id !== 'footer');
+    row.dataset.zoneId = String(item.zone_id || '').toLowerCase() === 'footer'
+      ? 'footer'
+      : (zones.some((zone) => zone.id === item.zone_id) ? item.zone_id : (zones[0]?.id || 'main'));
+  }
   return row?.outerHTML || '';
 };
 const playlistFolderMarkupWithSearch = playlistFolderMarkup;
@@ -1965,13 +2496,18 @@ playlistFolderMarkup = function playlistFolderMarkupWithCopyAction(entry, index,
   const sourceId = entry.sourceId || entry.source?.source_id || '';
   return markup.replace(removeButton, `${copyButton} data-source-id="${escapeHtml(sourceId)}" data-instance-id="${escapeHtml(instanceId)}">${icon('copy')}</button>${removeButton}`);
 };
-async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) { if (!files?.length) return []; const form = new FormData(); [...files].forEach((file) => form.append('files', file)); if (folderId) form.append('folderId', folderId); const base = playlistBase(orgId); const response = await fetch(`${base}/media`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } if (options.refresh !== false) { if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor(); else await renderView(); } return body.assets || []; }
+async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) { if (!files?.length) return []; const selected = [...files]; if (selected.length > 5) throw new Error('Envie até 5 arquivos por vez.'); if (selected.some((file) => file.size > 50 * 1024 * 1024)) throw new Error('Cada arquivo pode ter até 50 MB.'); const form = new FormData(); selected.forEach((file) => form.append('files', file)); if (folderId) form.append('folderId', folderId); const base = playlistBase(orgId); const response = await fetch(`${base}/media`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } if (options.refresh !== false) { if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor(); else await renderView(); } return body.assets || []; }
 async function uploadNewsLogo(file) { const form = new FormData(); form.append('file', file); const response = await fetch(tabUrl('/api/org/news/logo'), { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body.assets || []; }
-async function loadOrganizations() { const data = await request('/api/org/children'); const canManage = state.user?.role === 'SUPER_ADMIN' || state.user?.organizationRole === 'ADMIN' || (state.user?.role === 'TENANT_ADMIN' && !state.user?.organizationRole); return `<div class="view-header"><div><h2>Empresas vinculadas</h2><p>Organizações filhas do seu escopo Tech Player</p></div><button class="btn btn-primary" data-action="new-organization">${icon('plus')}Nova empresa</button></div><section class="panel"><div class="panel-header"><h3>Empresas</h3><small>${data.organizations.length} registros</small></div>${data.organizations.length ? `<div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Licenças</th><th>Em uso</th><th>Usuários</th><th>Ações</th></tr></thead><tbody>${data.organizations.map((o) => `<tr><td><strong>${escapeHtml(o.name)}</strong><br>${badge(o.status)}</td><td>${o.total_licenses || 0}</td><td>${o.used_licenses || 0}</td><td>${o.users || 0}</td><td><div class="actions table-actions organization-actions"><button class="btn btn-secondary icon-btn" title="Abrir empresa" aria-label="Abrir empresa" data-action="organization-detail" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('folderOpen')}</button>${canManage ? `${o.status === 'SUSPENDED' ? `<button class="btn btn-secondary icon-btn" title="Reativar empresa" aria-label="Reativar empresa" data-action="reactivate-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('play')}</button>` : `<button class="btn btn-danger icon-btn" title="Suspender empresa" aria-label="Suspender empresa" data-action="suspend-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('pause')}</button>`}<button class="btn btn-ghost icon-btn" title="Editar empresa" aria-label="Editar empresa" data-action="edit-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir empresa" aria-label="Excluir empresa" data-action="delete-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('trash')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma empresa vinculada.</div>'}</section>`; }
+async function loadOrganizations() { const data = await requestCached('/api/org/children'); const canManage = state.user?.role === 'SUPER_ADMIN' || state.user?.organizationRole === 'ADMIN' || (state.user?.role === 'TENANT_ADMIN' && !state.user?.organizationRole); return `<div class="view-header"><div><h2>Empresas vinculadas</h2><p>Organizações filhas do seu escopo Tech Player</p></div><button class="btn btn-primary" data-action="new-organization">${icon('plus')}Nova empresa</button></div><section class="panel"><div class="panel-header"><h3>Empresas</h3><small>${data.organizations.length} registros</small></div>${data.organizations.length ? `<div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Licenças</th><th>Em uso</th><th>Usuários</th><th>Ações</th></tr></thead><tbody>${data.organizations.map((o) => `<tr><td><strong>${escapeHtml(o.name)}</strong><br>${badge(o.status)}</td><td>${o.total_licenses || 0}</td><td>${o.used_licenses || 0}</td><td>${o.users || 0}</td><td><div class="actions table-actions organization-actions"><button class="btn btn-secondary icon-btn" title="Abrir empresa" aria-label="Abrir empresa" data-action="organization-detail" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('folderOpen')}</button>${canManage ? `${o.status === 'SUSPENDED' ? `<button class="btn btn-secondary icon-btn" title="Reativar empresa" aria-label="Reativar empresa" data-action="reactivate-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('play')}</button>` : `<button class="btn btn-danger icon-btn" title="Suspender empresa" aria-label="Suspender empresa" data-action="suspend-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('pause')}</button>`}<button class="btn btn-ghost icon-btn" title="Editar empresa" aria-label="Editar empresa" data-action="edit-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir empresa" aria-label="Excluir empresa" data-action="delete-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('trash')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma empresa vinculada.</div>'}</section>`; }
 async function loadOrganizationDetail(orgId, orgName, tab='summary') { const data=await Promise.all([request(`/api/organizations/${orgId}/licenses`),request(`/api/organizations/${orgId}/users`),request(`/api/organizations/${orgId}/entitlements`),request(`/api/organizations/${orgId}/permissions`),request(`/api/organizations/${orgId}/audit`)]); const licenses=data[0].licenses, users=data[1].users, modules=data[2].entitlements, permissions=data[3].permissions, audit=data[4].audit; const moduleCatalog=['Imagem','Vídeo','Instagram','YouTube','Google Drive','TikTok','RSS','Relatórios']; const permissionCatalog=['conteúdo:visualizar','conteúdo:criar','conteúdo:editar','conteúdo:excluir','YouTube:visualizar','Instagram:visualizar','Drive:visualizar','usuários:visualizar','relatórios:visualizar','licenças:visualizar','terminais:visualizar','Players:visualizar']; const moduleRows=moduleCatalog.map(feature=>modules.find(x=>x.feature===feature)||{feature,enabled:false}); const permissionRows=permissionCatalog.map(permission=>permissions.find(x=>x.permission===permission)||{permission,enabled:false}); const labels={summary:'Resumo',licenses:'Licenças',terminals:'Terminais',players:'Players',users:'Usuários',modules:'Módulos',permissions:'Permissões',audit:'Auditoria'}; let body=''; if(tab==='licenses') body=licenseTable(licenses,false); else if(tab==='users') body='<div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.email)+'</td><td>'+escapeHtml(u.role)+'</td><td>'+badge(u.status)+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='modules') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+moduleRows.map(x=>detailRow(x.feature,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='permissions') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+permissionRows.map(x=>detailRow(x.permission,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='audit') body='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Entidade</th><th>Motivo</th></tr></thead><tbody>'+audit.map(a=>'<tr><td>'+date(a.created_at)+'</td><td>'+escapeHtml(a.action)+'</td><td>'+escapeHtml(a.entity_type)+'</td><td>'+escapeHtml(a.reason||'—')+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='terminals'||tab==='players') body='<div class="empty">Nenhum terminal no escopo desta organização.</div>'; else body='<div class="cards">'+statCard('Licenças alocadas',licenses.length,'blue','licenses')+statCard('Disponíveis',licenses.filter(l=>l.status==='AVAILABLE').length,'green','overview')+statCard('Usuários',users.length,'purple','customers')+statCard('Players',0,'amber','terminals')+'</div>'; const nav=Object.keys(labels); return '<div class="view-header organization-detail-header"><div class="detail-title"><h2>'+escapeHtml(orgName)+'</h2><p>Cliente selecionado: '+escapeHtml(orgName)+' · escopo organizacional</p></div><button class="btn btn-ghost back-link organization-back-link" data-action="back-to-clients">← Voltar</button></div><div class="tabs">'+nav.map(x=>'<button class="btn '+(tab===x?'btn-primary':'btn-ghost')+'" data-action="organization-tab" data-id="'+orgId+'" data-name="'+escapeHtml(orgName)+'" data-tab="'+x+'">'+labels[x]+'</button>').join('')+'</div><section class="panel"><div class="panel-header"><h3>'+labels[tab]+'</h3></div>'+body+'</section>'; }
 
-function activationTable(activations, admin) { if (!activations.length) return `<div class="empty"><strong>Nenhuma ativação recente</strong>As solicitações de novos dispositivos aparecerão aqui.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Dispositivo</th>${admin ? '<th>Cliente</th>' : ''}<th>Criada em</th><th>Expira em</th><th>Status</th>${!admin ? '<th>Ações</th>' : ''}</tr></thead><tbody>${activations.map((a) => `<tr><td><strong class="activation-code">${escapeHtml(a.activation_code)}</strong></td><td>${escapeHtml(a.manufacturer)} · ${escapeHtml(a.model)}<br><small class="muted-copy">${escapeHtml(a.device_uuid)}</small></td>${admin ? `<td>${escapeHtml(a.customer_name || 'Aguardando cliente')}</td>` : ''}<td>${date(a.created_at)}</td><td>${date(a.expires_at)}</td><td>${badge(a.status)}</td>${!admin ? `<td>${a.status === 'PENDING' ? `<button class="btn btn-primary" data-action="activate-request" data-code="${escapeHtml(a.activation_code)}">${icon('activations')}Ativar</button>` : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`; }
-async function loadActivations() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await request(admin ? '/api/admin/activations' : '/api/studio/activations'); return `<div class="view-header"><div><h2>Ativações</h2><p>Códigos temporários e aprovação de dispositivos</p></div>${!admin ? `<button class="btn btn-primary" data-action="activate-request" data-code="">${icon('activations')}Ativar Player</button>` : ''}</div><section class="panel"><div class="panel-header"><h3>Solicitações recentes</h3><small>código válido por 15 minutos</small></div>${activationTable(data.activations, admin)}</section>`; }
+function activationTable(activations, admin) { if (!activations.length) return `<div class="empty"><strong>Nenhum dispositivo aguardando ativação</strong>Quando uma TV solicitar acesso, ela aparecerá aqui.</div>`; return `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Dispositivo</th>${admin ? '<th>Cliente</th>' : ''}<th>Criada em</th><th>Expira em</th><th>Status</th>${!admin ? '<th>Ações</th>' : ''}</tr></thead><tbody>${activations.map((a) => `<tr><td><strong class="activation-code">${escapeHtml(a.activation_code)}</strong></td><td>${escapeHtml(a.manufacturer)} · ${escapeHtml(a.model)}<br><small class="muted-copy">${escapeHtml(a.device_uuid)}</small></td>${admin ? `<td>${escapeHtml(a.customer_name || 'Aguardando cliente')}</td>` : ''}<td>${date(a.created_at)}</td><td>${date(a.expires_at)}</td><td>${badge(a.status)}</td>${!admin ? `<td>${a.status === 'PENDING' ? `<button class="btn btn-primary" data-action="activate-request" data-code="${escapeHtml(a.activation_code)}">${icon('activations')}Ativar</button>` : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`; }
+async function loadActivations() {
+  const admin = state.user.role === 'SUPER_ADMIN';
+  const data = await requestCached(admin ? '/api/admin/activations' : '/api/studio/activations');
+  const action = admin ? '' : `<button class="btn btn-primary" type="button" data-action="activate-screen">${icon('monitor')}Ativar tela</button>`;
+  return `<div class="view-header"><div><h2>Ativações</h2><p>Códigos temporários e aprovação de dispositivos</p></div>${action}</div><section class="panel"><div class="panel-header"><h3>Solicitações recentes</h3><small>código válido por 15 minutos</small></div>${activationTable(data.activations, admin)}</section>`;
+}
 
 const ORGANIZATION_ACCESS = { modules: [{ key: 'image', label: 'Imagem' }, { key: 'video', label: 'Vídeo' }, { key: 'instagram', label: 'Instagram' }, { key: 'youtube', label: 'YouTube' }, { key: 'google_drive', label: 'Google Drive' }, { key: 'tiktok', label: 'TikTok' }, { key: 'rss', label: 'RSS' }, { key: 'reports', label: 'Relatórios' }], permissions: [{ key: 'content.view', label: 'Conteúdo: visualizar' }, { key: 'content.create', label: 'Conteúdo: criar' }, { key: 'content.edit', label: 'Conteúdo: editar' }, { key: 'content.delete', label: 'Conteúdo: excluir' }, { key: 'youtube.view', label: 'YouTube: visualizar' }, { key: 'instagram.view', label: 'Instagram: visualizar' }, { key: 'drive.view', label: 'Google Drive: visualizar' }, { key: 'users.view', label: 'Usuários: visualizar' }, { key: 'reports.view', label: 'Relatórios: visualizar' }, { key: 'licenses.view', label: 'Licenças: visualizar' }, { key: 'terminals.view', label: 'Terminais: visualizar' }, { key: 'players.view', label: 'Players: visualizar' }] };
 const baseLoadOrganizationDetail = loadOrganizationDetail;
@@ -1985,7 +2521,7 @@ loadOrganizationDetail = async function loadOrganizationDetailWithAuditLabels(or
 const baseLoadOrganizationDetailWithAuditLabels = loadOrganizationDetail;
 loadOrganizationDetail = async function loadOrganizationDetailWithUserActions(orgId, orgName, tab = 'summary') { const html = await baseLoadOrganizationDetailWithAuditLabels(orgId, orgName, tab); if (tab !== 'users') return html; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/users`); const rows = (data.users || []).map(user => `<tr><td>${escapeHtml(user.name)}</td><td>${escapeHtml(user.email)}</td><td>${escapeHtml(user.role)}</td><td><span class="organization-user-status">${badge(user.status)}</span></td><td><button type="button" class="btn btn-ghost organization-user-edit-button" title="Editar usuário" aria-label="Editar usuário" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button></td></tr>`).join(''); const panelStart = html.lastIndexOf('<section class="panel">'); const panel = `<section class="panel"><div class="panel-header"><h3>Usuários</h3></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado.</div>'}</section>`; return panelStart >= 0 ? `${html.slice(0, panelStart)}${panel}` : html; };
 
-async function loadContentExposureReport() { const admin = state.user.role === 'SUPER_ADMIN'; const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback'; const query = new URLSearchParams(); if (state.reportFilters.from) query.set('from', state.reportFilters.from); if (state.reportFilters.to) query.set('to', state.reportFilters.to); const data = await request(`${endpoint}${query.toString() ? `?${query}` : ''}`); state.reportData = data; const summary = data.summary || {}; const total = Number(summary.total_plays || 0); const contents = Number(summary.unique_assets || 0); const players = Number(summary.unique_terminals || 0); const rows = (data.content || []).slice().sort((a,b) => Number(b.play_count || 0) - Number(a.play_count || 0)).slice(0, 10).map((row) => `<tr><td><strong>${escapeHtml(row.original_filename)}</strong></td><td>${row.play_count || 0}</td><td>${row.terminal_count || 0}</td></tr>`).join(''); const metric = (symbol, value, label) => `<div class="content-report-metric"><span>${icon(symbol)}</span><strong>${value}</strong><small>${label}</small></div>`; return `<div class="content-report-page"><div class="content-report-header"><div><span class="eyebrow">RELATÓRIO</span><h2>Exibição de Conteúdo</h2></div><div class="content-report-export"><button class="btn btn-ghost" data-action="reports-export" data-report-export-format="csv">${icon('download')} CSV</button><button class="btn btn-ghost" data-action="reports-export" data-report-export-format="pdf">${icon('reportPdf')} PDF</button></div></div><div class="content-report-layout"><aside class="content-report-filters panel"><strong>PERÍODO</strong><div class="content-report-dates"><input type="date" data-report-filter="from" value="${escapeHtml(state.reportFilters.from)}"><input type="date" data-report-filter="to" value="${escapeHtml(state.reportFilters.to)}"></div><div class="content-report-presets"><button>Hoje</button><button>7 dias</button><button class="is-active">30 dias</button><button>90 dias</button><button>Este mês</button><button>Mês passado</button></div><strong class="content-report-filter-title">FILTRAR POR</strong>${['Tela','Conteúdo','Playlist','Canal'].map((label) => `<button class="content-report-filter-row" type="button">${icon('eye')}<span>${label}</span><b>⌄</b></button>`).join('')}<button class="content-report-clear" type="button">Limpar filtros ↻</button></aside><main class="content-report-main"><div class="content-report-status"><i></i>${total} exibições · atualizado agora</div><div class="content-report-metrics">${metric('eye', total, 'exibições no período')}${metric('image', contents, 'conteúdos exibidos')}${metric('chart', players, 'média por dia com exibição')}${metric('refresh', '—', 'dia de pico')}</div><div class="content-report-chart-grid"><section class="panel content-report-chart"><div class="panel-header"><h3>${icon('chart')} Exibições por dia</h3><small>BARRAS + MÉDIA MÓVEL DE 7 DIAS</small></div><div class="content-report-empty">${icon('eye')}<span>${total ? `${total} exibições registradas no período.` : 'Nenhuma exibição no período e filtros escolhidos.'}</span></div></section><section class="panel content-report-chart"><div class="panel-header"><h3>${icon('tag')} Por etiqueta</h3><small>10 MAIORES</small></div><div class="content-report-empty">${icon('tag')}<span>Nenhuma etiqueta registrada no período.</span></div></section></div><section class="panel content-report-ranking"><div class="panel-header"><h3>${icon('list')} Ranking de conteúdos</h3><small>MAIS EXIBIDOS PRIMEIRO</small></div>${rows ? `<div class="table-wrap"><table><thead><tr><th>Conteúdo</th><th>Exibições</th><th>Players</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="content-report-empty">Nenhuma exibição no período e filtros escolhidos.</div>'}</section></main></div></div>`; }
+async function loadContentExposureReport() { const admin = state.user.role === 'SUPER_ADMIN'; const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback'; const query = new URLSearchParams(); if (state.reportFilters.from) query.set('from', state.reportFilters.from); if (state.reportFilters.to) query.set('to', state.reportFilters.to); const data = await requestCached(`${endpoint}${query.toString() ? `?${query}` : ''}`); state.reportData = data; const summary = data.summary || {}; const total = Number(summary.total_plays || 0); const contents = Number(summary.unique_assets || 0); const players = Number(summary.unique_terminals || 0); const rows = (data.content || []).slice().sort((a,b) => Number(b.play_count || 0) - Number(a.play_count || 0)).slice(0, 10).map((row) => `<tr><td><strong>${escapeHtml(row.original_filename)}</strong></td><td>${row.play_count || 0}</td><td>${row.terminal_count || 0}</td></tr>`).join(''); const metric = (symbol, value, label) => `<div class="content-report-metric"><span>${icon(symbol)}</span><strong>${value}</strong><small>${label}</small></div>`; return `<div class="content-report-page"><div class="content-report-header"><div><span class="eyebrow">RELATÓRIO</span><h2>Exibição de Conteúdo</h2></div><div class="content-report-export"><button class="btn btn-ghost" data-action="reports-export" data-report-export-format="csv">${icon('download')} CSV</button><button class="btn btn-ghost" data-action="reports-export" data-report-export-format="pdf">${icon('reportPdf')} PDF</button></div></div><div class="content-report-layout"><aside class="content-report-filters panel"><strong>PERÍODO</strong><div class="content-report-dates"><input type="date" data-report-filter="from" value="${escapeHtml(state.reportFilters.from)}"><input type="date" data-report-filter="to" value="${escapeHtml(state.reportFilters.to)}"></div><div class="content-report-presets"><button>Hoje</button><button>7 dias</button><button class="is-active">30 dias</button><button>90 dias</button><button>Este mês</button><button>Mês passado</button></div><strong class="content-report-filter-title">FILTRAR POR</strong>${['Tela','Conteúdo','Playlist','Canal'].map((label) => `<button class="content-report-filter-row" type="button">${icon('eye')}<span>${label}</span><b>⌄</b></button>`).join('')}<button class="content-report-clear" type="button">Limpar filtros ↻</button></aside><main class="content-report-main"><div class="content-report-status"><i></i>${total} exibições · atualizado agora</div><div class="content-report-metrics">${metric('eye', total, 'exibições no período')}${metric('image', contents, 'conteúdos exibidos')}${metric('chart', players, 'média por dia com exibição')}${metric('refresh', '—', 'dia de pico')}</div><div class="content-report-chart-grid"><section class="panel content-report-chart"><div class="panel-header"><h3>${icon('chart')} Exibições por dia</h3><small>BARRAS + MÉDIA MÓVEL DE 7 DIAS</small></div><div class="content-report-empty">${icon('eye')}<span>${total ? `${total} exibições registradas no período.` : 'Nenhuma exibição no período e filtros escolhidos.'}</span></div></section><section class="panel content-report-chart"><div class="panel-header"><h3>${icon('tag')} Por etiqueta</h3><small>10 MAIORES</small></div><div class="content-report-empty">${icon('tag')}<span>Nenhuma etiqueta registrada no período.</span></div></section></div><section class="panel content-report-ranking"><div class="panel-header"><h3>${icon('list')} Ranking de conteúdos</h3><small>MAIS EXIBIDOS PRIMEIRO</small></div>${rows ? `<div class="table-wrap"><table><thead><tr><th>Conteúdo</th><th>Exibições</th><th>Players</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="content-report-empty">Nenhuma exibição no período e filtros escolhidos.</div>'}</section></main></div></div>`; }
 function reportExportLines() {
   const data = state.reportData || {}; const summary = data.summary || {}; const t = translateText;
   const organization = document.querySelector('[data-report-organization] option:checked')?.textContent?.trim() || state.user?.organizationName || (currentLanguage() === 'en' ? 'My company' : currentLanguage() === 'es' ? 'Mi empresa' : 'Minha empresa');
@@ -2005,11 +2541,66 @@ function pdfEscape(value) { return normalizeReportExportText(value).replace(/\\/
 function downloadReportPdf(lines) { const wrapped = lines.flatMap((line) => wrapReportExportLine(line)); const pageSize = 52; const pages = []; for (let index = 0; index < wrapped.length; index += pageSize) pages.push(wrapped.slice(index, index + pageSize)); const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']; const pageRefs = []; pages.forEach((page) => { const pageRef = objects.length + 1; const contentRef = pageRef + 1; pageRefs.push(pageRef); const stream = `BT\n/F1 10 Tf\n42 750 Td\n${page.map((line, index) => `${index ? '0 -14 Td ' : ''}(${pdfEscape(line)}) Tj`).join('\n')}\nET`; objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentRef} 0 R >>`); objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`); }); objects[1] = `<< /Type /Pages /Kids [${pageRefs.map((ref) => `${ref} 0 R`).join(' ')}] /Count ${pages.length} >>`; let pdf = '%PDF-1.4\n'; const offsets = [0]; objects.forEach((object, index) => { offsets[index + 1] = pdf.length; pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; }); const xref = pdf.length; pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n `).join('\n')}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`; downloadReportBlob(new Blob([pdf], { type: 'application/pdf' }), `relatorio-reproducoes-${new Date().toISOString().slice(0, 10)}.pdf`); }
 function downloadReportCsv() { const data = state.reportData || {}; const rows = [['Conteúdo', 'Tipo', 'Reproduções', 'Players', 'Primeira exibição', 'Última exibição'], ...(data.content || []).map((row) => [row.original_filename, row.media_type, row.play_count, row.terminal_count, row.first_played_at || '', row.last_played_at || ''])]; const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(';')).join('\r\n'); downloadReportBlob(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }), `relatorio-exibicao-conteudo-${new Date().toISOString().slice(0, 10)}.csv`); }
 function downloadPlaybackReport() { if (!state.reportData) return; const format = document.querySelector('[data-report-format]')?.value || state.reportExportFormat; const lines = reportExportLines(); if (format === 'csv') downloadReportCsv(); else downloadReportPdf(lines); }
-async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; let customers = []; if (admin) { customers = (await request('/api/admin/customers')).customers || []; if (state.reportOrganizationId && !customers.some((customer) => `customer-${customer.id}` === state.reportOrganizationId)) state.reportOrganizationId = ''; } let assets = []; if (!admin || state.reportOrganizationId) { const mediaEndpoint = admin ? `/api/admin/media?organizationId=${encodeURIComponent(state.reportOrganizationId)}` : '/api/org/media'; assets = (await request(mediaEndpoint)).assets || []; if (state.reportAssetId && !assets.some((asset) => asset.id === state.reportAssetId)) state.reportAssetId = ''; } else state.reportAssetId = ''; const query = new URLSearchParams(); if (admin && state.reportOrganizationId) query.set('organizationId', state.reportOrganizationId); if (state.reportAssetId) query.set('assetId', state.reportAssetId); if (state.reportFilters.from) query.set('from', state.reportFilters.from); if (state.reportFilters.to) query.set('to', state.reportFilters.to); const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback'; const data = await request(`${endpoint}${query.toString() ? `?${query}` : ''}`); state.reportData = data; const summary = data.summary || {}; const organizationFilter = admin ? `<label class="report-filter-field"><span>Empresa</span><select data-report-organization aria-label="Empresa"><option value="">Todos os clientes</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${state.reportOrganizationId === `customer-${customer.id}` ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select></label>` : ''; const assetPlaceholder = admin && !state.reportOrganizationId ? 'Selecione uma empresa primeiro' : assets.length ? 'Todos os arquivos' : 'Nenhum arquivo disponível'; const assetFilter = `<label class="report-filter-field report-file-filter"><span>Arquivo do relatório</span><select data-report-asset aria-label="Arquivo do relatório" ${admin && !state.reportOrganizationId ? 'disabled' : ''}><option value="">${assetPlaceholder}</option>${assets.map((asset) => `<option value="${escapeHtml(asset.id)}" ${state.reportAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename)} · ${escapeHtml(mediaFileFormat(asset))}</option>`).join('')}</select></label>`; const filters = `<div class="filters report-filters">${organizationFilter}${assetFilter}<label class="report-filter-field"><span>De</span><input type="date" data-report-filter="from" value="${escapeHtml(state.reportFilters.from)}"></label><label class="report-filter-field"><span>Até</span><input type="date" data-report-filter="to" value="${escapeHtml(state.reportFilters.to)}"></label><label class="report-filter-field report-format-filter"><span>Formato</span><select data-report-format aria-label="Formato do relatório"><option value="pdf" ${state.reportExportFormat === 'pdf' ? 'selected' : ''}>PDF</option><option value="image" ${state.reportExportFormat === 'image' ? 'selected' : ''}>Imagem</option></select></label><button class="btn btn-primary" data-action="reports-generate">${icon('refresh')}Gerar relatório</button><button class="btn btn-secondary report-export-button" data-action="reports-export">${icon('download')}Baixar relatório</button></div>`; const contentRows = (data.content || []).map((row) => `<tr><td><strong>${escapeHtml(row.original_filename)}</strong></td><td>${escapeHtml(row.media_type)}</td><td>${row.play_count}</td><td>${row.terminal_count}</td><td>${date(row.first_played_at)}</td><td>${date(row.last_played_at)}</td></tr>`).join(''); const eventRows = (data.events || []).map((row) => `<tr><td>${date(row.played_at)}</td><td><strong>${escapeHtml(row.original_filename)}</strong><br><small>${escapeHtml(row.media_type)}</small></td><td>${escapeHtml(row.playlist_name)}</td><td>${escapeHtml(row.terminal_name)}</td><td><small>${escapeHtml(row.device_uuid)}</small></td></tr>`).join(''); return `<div class="view-header"><div><h2>Relatórios</h2><p>Exibições de conteúdo nos players</p></div></div><section class="panel reports-panel"><div class="panel-header"><div><h3>Reproduções</h3><small>Horários e quantidade de vezes que cada conteúdo foi exibido</small></div></div>${filters}<div class="cards report-metrics">${statCard('Reproduções', summary.total_plays || 0, 'blue', 'play')} ${statCard('Conteúdos', summary.unique_assets || 0, 'green', 'playlists')} ${statCard('Players', summary.unique_terminals || 0, 'purple', 'terminals')}</div></section><section class="panel"><div class="panel-header"><div><h3>Resumo por conteúdo</h3><small>Contagem consolidada no período</small></div></div>${contentRows ? `<div class="table-wrap"><table><thead><tr><th>Conteúdo</th><th>Tipo</th><th>Reproduções</th><th>Players</th><th>Primeira exibição</th><th>Última exibição</th></tr></thead><tbody>${contentRows}</tbody></table></div>` : '<div class="empty">Nenhuma reprodução registrada no período.</div>'}</section><section class="panel"><div class="panel-header"><div><h3>Horários das exibições</h3><small>Últimas passagens registradas</small></div><small>${data.events?.length || 0} registros</small></div>${eventRows ? `<div class="table-wrap"><table><thead><tr><th>Horário</th><th>Conteúdo</th><th>Playlist</th><th>Terminal</th><th>Dispositivo</th></tr></thead><tbody>${eventRows}</tbody></table></div>` : '<div class="empty">O player ainda não informou nenhuma exibição.</div>'}</section>`; }
+async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; let customers = []; if (admin) { customers = (await requestCached('/api/admin/customers')).customers || []; if (state.reportOrganizationId && !customers.some((customer) => `customer-${customer.id}` === state.reportOrganizationId)) state.reportOrganizationId = ''; } let assets = []; if (!admin || state.reportOrganizationId) { const mediaEndpoint = admin ? `/api/admin/media?organizationId=${encodeURIComponent(state.reportOrganizationId)}` : '/api/org/media'; assets = (await requestCached(mediaEndpoint)).assets || []; if (state.reportAssetId && !assets.some((asset) => asset.id === state.reportAssetId)) state.reportAssetId = ''; } else state.reportAssetId = ''; const query = new URLSearchParams(); if (admin && state.reportOrganizationId) query.set('organizationId', state.reportOrganizationId); if (state.reportAssetId) query.set('assetId', state.reportAssetId); if (state.reportFilters.from) query.set('from', state.reportFilters.from); if (state.reportFilters.to) query.set('to', state.reportFilters.to); const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback'; const data = await requestCached(`${endpoint}${query.toString() ? `?${query}` : ''}`); state.reportData = data; const summary = data.summary || {}; const organizationFilter = admin ? `<label class="report-filter-field"><span>Empresa</span><select data-report-organization aria-label="Empresa"><option value="">Todos os clientes</option>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}" ${state.reportOrganizationId === `customer-${customer.id}` ? 'selected' : ''}>${escapeHtml(customer.name)}</option>`).join('')}</select></label>` : ''; const assetPlaceholder = admin && !state.reportOrganizationId ? 'Selecione uma empresa primeiro' : assets.length ? 'Todos os arquivos' : 'Nenhum arquivo disponível'; const assetFilter = `<label class="report-filter-field report-file-filter"><span>Arquivo do relatório</span><select data-report-asset aria-label="Arquivo do relatório" ${admin && !state.reportOrganizationId ? 'disabled' : ''}><option value="">${assetPlaceholder}</option>${assets.map((asset) => `<option value="${escapeHtml(asset.id)}" ${state.reportAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename)} · ${escapeHtml(mediaFileFormat(asset))}</option>`).join('')}</select></label>`; const filters = `<div class="filters report-filters">${organizationFilter}${assetFilter}<label class="report-filter-field"><span>De</span><input type="date" data-report-filter="from" value="${escapeHtml(state.reportFilters.from)}"></label><label class="report-filter-field"><span>Até</span><input type="date" data-report-filter="to" value="${escapeHtml(state.reportFilters.to)}"></label><label class="report-filter-field report-format-filter"><span>Formato</span><select data-report-format aria-label="Formato do relatório"><option value="pdf" ${state.reportExportFormat === 'pdf' ? 'selected' : ''}>PDF</option><option value="image" ${state.reportExportFormat === 'image' ? 'selected' : ''}>Imagem</option></select></label><button class="btn btn-primary" data-action="reports-generate">${icon('refresh')}Gerar relatório</button><button class="btn btn-secondary report-export-button" data-action="reports-export">${icon('download')}Baixar relatório</button></div>`; const contentRows = (data.content || []).map((row) => `<tr><td><strong>${escapeHtml(row.original_filename)}</strong></td><td>${escapeHtml(row.media_type)}</td><td>${row.play_count}</td><td>${row.terminal_count}</td><td>${date(row.first_played_at)}</td><td>${date(row.last_played_at)}</td></tr>`).join(''); const eventRows = (data.events || []).map((row) => `<tr><td>${date(row.played_at)}</td><td><strong>${escapeHtml(row.original_filename)}</strong><br><small>${escapeHtml(row.media_type)}</small></td><td>${escapeHtml(row.playlist_name)}</td><td>${escapeHtml(row.terminal_name)}</td><td><small>${escapeHtml(row.device_uuid)}</small></td></tr>`).join(''); return `<div class="view-header"><div><h2>Relatórios</h2><p>Exibições de conteúdo nos players</p></div></div><section class="panel reports-panel"><div class="panel-header"><div><h3>Reproduções</h3><small>Horários e quantidade de vezes que cada conteúdo foi exibido</small></div></div>${filters}<div class="cards report-metrics">${statCard('Reproduções', summary.total_plays || 0, 'blue', 'play')} ${statCard('Conteúdos', summary.unique_assets || 0, 'green', 'playlists')} ${statCard('Players', summary.unique_terminals || 0, 'purple', 'terminals')}</div></section><section class="panel"><div class="panel-header"><div><h3>Resumo por conteúdo</h3><small>Contagem consolidada no período</small></div></div>${contentRows ? `<div class="table-wrap"><table><thead><tr><th>Conteúdo</th><th>Tipo</th><th>Reproduções</th><th>Players</th><th>Primeira exibição</th><th>Última exibição</th></tr></thead><tbody>${contentRows}</tbody></table></div>` : '<div class="empty">Nenhuma reprodução registrada no período.</div>'}</section><section class="panel"><div class="panel-header"><div><h3>Horários das exibições</h3><small>Últimas passagens registradas</small></div><small>${data.events?.length || 0} registros</small></div>${eventRows ? `<div class="table-wrap"><table><thead><tr><th>Horário</th><th>Conteúdo</th><th>Playlist</th><th>Terminal</th><th>Dispositivo</th></tr></thead><tbody>${eventRows}</tbody></table></div>` : '<div class="empty">O player ainda não informou nenhuma exibição.</div>'}</section>`; }
 
-async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await request('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const actions = [...new Set(data.audit.map((item) => item.action))].sort(); const filters = `<div class="filters audit-filters"><select data-audit-filter="customerId"><option value="">Todos os clientes</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select><select data-audit-filter="actionGroup"><option value="">Todas as ações</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">Ação específica</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></div>`; return `<div class="view-header"><div><h2>Auditoria</h2><p>Registro das ações administrativas</p></div></div><section class="panel"><div class="panel-header"><div><h3>Eventos</h3><small>Filtre por cliente, categoria ou ação específica</small></div><small>${data.audit.length} registros</small></div>${filters}${data.audit.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Cliente</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>${data.audit.map((a) => `<tr><td>${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td>${escapeHtml(a.actor_name || 'Player')}</td><td>${escapeHtml(a.reason || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para este filtro.</div>'}</section>`; }
+async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await requestCached('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const actions = [...new Set(data.audit.map((item) => item.action))].sort(); const filters = `<div class="filters audit-filters"><select data-audit-filter="customerId"><option value="">Todos os clientes</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select><select data-audit-filter="actionGroup"><option value="">Todas as ações</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">Ação específica</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></div>`; return `<div class="view-header"><div><h2>Auditoria</h2><p>Registro das ações administrativas</p></div></div><section class="panel"><div class="panel-header"><div><h3>Eventos</h3><small>Filtre por cliente, categoria ou ação específica</small></div><small>${data.audit.length} registros</small></div>${filters}${data.audit.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Cliente</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>${data.audit.map((a) => `<tr><td>${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td>${escapeHtml(a.actor_name || 'Player')}</td><td>${escapeHtml(a.reason || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma ação registrada para este filtro.</div>'}</section>`; }
 
-async function renderView() { const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label'); const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0; setHeader(); renderNav(); setLoading(); try { const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView() : state.organizationId && state.organizationTab === 'children' ? await loadOrganizationChildrenPicker() : state.organizationId && state.view === 'overview' ? await loadOverview() : state.organizationId && state.view === 'organizations' ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab) : state.view === 'overview' ? await loadOverview() : state.view === 'customers' ? await loadCustomers() : state.view === 'organizations' ? await loadOrganizations() : state.view === 'licenses' ? await loadLicenses() : state.view === 'terminals' ? await loadTerminals() : state.view === 'news' ? newsViewShellMarkup() : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'news' ? newsViewShellMarkup() : loadProgrammingPlaceholder(state.contentSection) : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'playlists' ? await loadPlaylists() : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadProgrammingAssociation(state.playlistSection)) : state.view === 'activations' ? await loadActivations() : state.view === 'personalization' ? await loadPersonalizationView() : state.view === 'reports' ? await loadReports() : await loadAudit(); const contentRoot = document.getElementById('content'); contentRoot.innerHTML = html; bindImageThumbnails(contentRoot); bindVideoThumbnails(contentRoot); if (state.view === 'personalization') { ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); } if (state.view === 'licenses') applyLicenseSearch(); if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) { applyPlaylistSearch(); bindPlaylistCarousels(contentRoot); } if (state.view === 'playlists' && state.playlistId) { syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); } if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets); if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); } catch (error) { if (error.status === 401) return showLogin(); console.warn('[TechPlay] Não foi possível carregar a tela.', error); document.getElementById('content').innerHTML = ''; } }
+async function renderView() {
+  const renderGeneration = activeRenderGeneration;
+  if (state.view === 'contents') state.contentSection = 'files';
+  const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label');
+  const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+  setHeader();
+  renderNav();
+  try {
+    const html = state.organizationId && state.organizationTab === 'white-label' ? await loadWhiteLabelView()
+      : state.organizationId && state.organizationTab === 'children' ? await loadOrganizationChildrenPicker()
+        : state.organizationId && state.view === 'overview' ? await loadOverview()
+          : state.organizationId && state.view === 'organizations' ? await loadOrganizationDetail(state.organizationId,state.organizationName,state.organizationTab)
+            : state.view === 'overview' ? await loadOverview()
+              : state.view === 'customers' ? await loadCustomers()
+                : state.view === 'organizations' ? await loadOrganizations()
+                  : state.view === 'licenses' ? await loadLicenses()
+                    : state.view === 'terminals' ? await loadTerminals()
+                      : state.view === 'news' ? newsViewShellMarkup()
+                        : state.view === 'contents' ? await loadMediaLibrary()
+                          : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadPlaylists())
+                            : state.view === 'activations' ? await loadTerminals()
+                              : state.view === 'personalization' ? await loadPersonalizationView()
+                                : state.view === 'reports' ? reportSection === 'content' ? await loadContentExposureReport() : await loadReports()
+                                  : await loadAudit();
+    if (renderGeneration !== renderViewGeneration) return;
+    const contentRoot = document.getElementById('content');
+    contentRoot.innerHTML = state.view === 'playlists' && state.playlistId
+        ? `${programmingSourceTabsMarkup()}${html}`
+        : html;
+    bindImageThumbnails(contentRoot);
+    bindVideoThumbnails(contentRoot);
+    if (state.view === 'personalization') {
+      ensureStudioPrimaryColorControl();
+      bindStudioBackgroundMode();
+      bindStudioBackgroundUpload();
+      syncStudioBackgroundFields();
+      syncStudioBackgroundPreview();
+    }
+    if (state.view === 'licenses') applyLicenseSearch();
+    if (state.view === 'playlists' && !state.playlistId && document.querySelector('[data-playlist-search]')) {
+      applyPlaylistSearch();
+      bindPlaylistCarousels(contentRoot);
+    }
+    if (state.view === 'playlists' && state.playlistId) {
+      syncPlaylistLibrarySearch(contentRoot);
+      syncPlaylistItemSearch(contentRoot);
+    }
+    if (state.view === 'overview') window.requestAnimationFrame(initDashboardWidgets);
+    if (preserveWhiteLabelScroll) window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }));
+  } catch (error) {
+    if (renderGeneration !== renderViewGeneration) return;
+    if (error.status === 401) return showLogin();
+    console.warn('[TechPlay] Não foi possível carregar a tela.', error);
+    throw error;
+  }
+}
 
 function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') { const root = document.getElementById('modalRoot'); root.innerHTML = `<div class="modal-backdrop" data-close-modal><form class="modal ${escapeHtml(modalClass)}" id="activeModal"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ${submitTone}">${escapeHtml(submitLabel)}</button></div></form></div>`; root.querySelector('.modal-backdrop').addEventListener('click', (event) => { if (event.target.dataset.closeModal !== undefined) root.innerHTML = ''; }); root.querySelector('#activeModal').addEventListener('submit', async (event) => { event.preventDefault(); const button = event.currentTarget.querySelector('button[type=submit]'); button.disabled = true; try { const result = await onSubmit(new FormData(event.currentTarget)); if (result === false) { button.disabled = false; return; } root.innerHTML = ''; await renderView(); } catch (error) { toast(error.message, true); button.disabled = false; } }); }
 function customerForm() { return `<div class="field"><label>Nome do cliente</label><input name="name" required placeholder="Coca-Cola"></div><div class="field"><label>Nome do administrador (opcional)</label><input name="adminName" placeholder="Administrador"></div><div class="field"><label>E-mail do administrador (opcional)</label><input name="adminEmail" type="email" placeholder="admin@cliente.local"></div><div class="field"><label>Senha inicial</label><input name="adminPassword" type="password" minlength="8" placeholder="mínimo 8 caracteres"></div>`; }
@@ -2028,20 +2619,15 @@ function openReactivation(terminalId) { openModal('Reativar terminal', '<p class
 
 document.querySelectorAll('[data-language-select]').forEach(select => select.addEventListener('change', event => applyLanguage(event.target.value)));
 document.querySelector('.sidebar-home-button')?.addEventListener('click', () => { void goToOverview(); });
-document.getElementById('themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+document.getElementById('themeToggle').addEventListener('click', () => { applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); });
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
-document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
+document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
 document.getElementById('logoutBtn').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
-document.getElementById('mainNav').addEventListener('click', (event) => { const button = event.target.closest('[data-view]'); if (button) { const programmingSource = button.dataset.playlistSection; if (button.dataset.view === 'playlists' && programmingSource && programmingSource !== 'playlists' && programmingSource !== 'external' && !state.playlistId) { event.preventDefault(); state.programmingExpanded = true; state.contentsExpanded = false; state.reportsExpanded = false; state.youtubeSubnavExpanded = false; state.tiktokSubnavExpanded = false; void openProgrammingContentSource(programmingSource); return; } if (button.dataset.programmingToggle !== undefined) { if (state.view === 'playlists') { state.programmingExpanded = !state.programmingExpanded; state.contentsExpanded = false; state.reportsExpanded = false; renderNav(); return; } state.programmingExpanded = true; state.contentsExpanded = false; state.reportsExpanded = false; } else if (button.dataset.contentsToggle !== undefined) { if (state.view === 'contents') { state.contentsExpanded = !state.contentsExpanded; state.programmingExpanded = false; state.reportsExpanded = false; renderNav(); return; } state.contentsExpanded = true; state.programmingExpanded = false; state.reportsExpanded = false; } else if (button.dataset.reportsToggle !== undefined) { if (state.view === 'reports') { state.reportsExpanded = !state.reportsExpanded; state.programmingExpanded = false; state.contentsExpanded = false; renderNav(); return; } state.reportsExpanded = true; state.programmingExpanded = false; state.contentsExpanded = false; } else { state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.youtubeSubnavExpanded = false; state.tiktokSubnavExpanded = false; } resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (button.dataset.view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; state.contentsExpanded = false; state.reportsExpanded = false; } if (button.dataset.view === 'contents') { state.contentSection = button.dataset.contentSection || 'files'; state.contentsExpanded = true; state.programmingExpanded = false; state.reportsExpanded = false; } if (button.dataset.view === 'reports') { state.reportsExpanded = true; state.programmingExpanded = false; state.contentsExpanded = false; } state.view = button.dataset.view; void renderViewQueued().then(() => { if (button.dataset.view === 'playlists') syncProgrammingScroll(button.dataset.playlistSection || 'playlists'); }); } });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('content').addEventListener('input', (event) => { const playlistItemSearch = event.target.closest('[data-playlist-item-search]'); if (playlistItemSearch) { state.playlistItemSearch = playlistItemSearch.value; applyPlaylistItemSearch(); return; } const googleDriveSearch = event.target.closest('[data-google-drive-search]'); if (googleDriveSearch) { state.googleDriveSearch = googleDriveSearch.value; applyGoogleDriveSearch(googleDriveSearch.closest('[data-google-drive-view], [data-google-drive-context-body]') || document); } });
 document.getElementById('content').addEventListener('change', (event) => { const sort = event.target.closest('[data-playlist-library-sort]'); if (!sort) return; state.playlistLibrarySort = ['recent', 'oldest', 'largest', 'smallest'].includes(sort.value) ? sort.value : 'recent'; applyPlaylistLibrarySearch(sort.closest('[data-playlist-editor]') || document); });
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const reportButton = event.target.closest('[data-report-section]');
-  if (reportButton) { event.preventDefault(); event.stopImmediatePropagation(); reportSection = reportButton.dataset.reportSection || 'plays'; state.view = 'reports'; state.reportsExpanded = true; renderNav(); if (reportSection === 'content') { const root = document.getElementById('content'); if (root) root.innerHTML = '<div class="content-report-page"><div class="content-report-loading"><span class="spinner"></span>Carregando exibição de conteúdo…</div></div>'; void loadContentExposureReport().then((html) => { const currentRoot = document.getElementById('content'); if (currentRoot) { currentRoot.innerHTML = html; bindImageThumbnails(currentRoot); } }); } else void renderViewQueued(); return; }
-}, true);
 document.getElementById('content').addEventListener('click', (event) => {
   const row = event.target.closest('.content-report-filter-row');
   if (!row) return;
@@ -2051,121 +2637,17 @@ document.getElementById('content').addEventListener('click', (event) => {
   const values = label === 'Tela' ? ['Todas as telas', 'Recepção - TV 01', 'Sala de reunião'] : label === 'Conteúdo' ? ['Todos os conteúdos', 'Instagram', 'TikTok', 'Imagem', 'Vídeo', 'RSS'] : label === 'Playlist' ? ['Todas as playlists', 'Playlist principal', 'Playlist Emedia'] : ['Todos os canais', 'RSS', 'Canal institucional'];
   const options = document.createElement('div'); options.className = 'content-report-filter-options'; options.innerHTML = values.map((value, index) => `<button type="button" class="${index === 0 ? 'is-selected' : ''}">${value}</button>`).join(''); row.insertAdjacentElement('afterend', options); row.classList.add('is-expanded');
 }, true);
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-playlist-section]');
-  const section = button?.dataset.playlistSection;
-  const isProgrammingSubnavButton = button && (button.dataset.youtubeParent !== undefined || button.dataset.tiktokParent !== undefined || button.dataset.youtubeChild !== undefined || button.dataset.tiktokChild !== undefined);
-  if (!button || !state.user || section === 'playlists' || section === 'external' || !programmingNavigationSections.some(([candidate]) => candidate === section) || !isProgrammingSubnavButton) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-
-  const openProgrammingSource = () => {
-    state.programmingExpanded = true;
-    state.contentsExpanded = false;
-    state.playlistSection = section;
-    state.playlistLibrarySource = section;
-    state.view = 'playlists';
-    void openProgrammingContentSource(section);
-  };
-
-  if (button.dataset.youtubeParent !== undefined) {
-    const wasYouTube = state.view === 'playlists' && state.playlistSection === 'youtube';
-    const shouldExpand = !state.youtubeSubnavExpanded || !wasYouTube;
-    state.programmingExpanded = true;
-    state.contentsExpanded = false;
-    state.playlistSection = 'youtube';
-    state.playlistLibrarySource = 'youtube';
-    state.view = 'playlists';
-    state.youtubeSubnavExpanded = shouldExpand;
-    state.tiktokSubnavExpanded = false;
-    if (wasYouTube) syncProgrammingYoutubeSubnav();
-    else openProgrammingSource();
-    return;
-  }
-
-  if (button.dataset.tiktokParent !== undefined) {
-    const wasTikTok = state.view === 'playlists' && state.playlistSection === 'tiktok';
-    const shouldExpand = !state.tiktokSubnavExpanded || !wasTikTok;
-    state.programmingExpanded = true;
-    state.contentsExpanded = false;
-    state.playlistSection = 'tiktok';
-    state.playlistLibrarySource = 'tiktok';
-    state.view = 'playlists';
-    state.tiktokSubnavExpanded = shouldExpand;
-    state.youtubeSubnavExpanded = false;
-    if (wasTikTok) syncProgrammingTikTokSubnav();
-    else openProgrammingSource();
-    return;
-  }
-
-  state.programmingExpanded = true;
-  state.contentsExpanded = false;
-  state.playlistSection = section;
-  state.playlistLibrarySource = section;
-  state.view = 'playlists';
-  state.youtubeSubnavExpanded = button.dataset.youtubeChild !== undefined;
-  state.tiktokSubnavExpanded = button.dataset.tiktokChild !== undefined;
-  if (button.dataset.youtubeChild !== undefined) {
-    state.youtubeMode = youtubeSubnavigationSections.some(([action]) => action === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
-  }
-  if (button.dataset.tiktokChild !== undefined) state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
-  openProgrammingSource();
-}, true);
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-content-section]');
-  const section = button?.dataset.contentSection;
-  if (!button || !state.user || !contentNavigationSections.some(([candidate]) => candidate === section)) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-
-  if (button.dataset.youtubeParent !== undefined) {
-    const wasYouTube = state.view === 'contents' && state.contentSection === 'youtube';
-    const shouldExpand = !state.youtubeSubnavExpanded || !wasYouTube;
-    state.contentsExpanded = true;
-    state.programmingExpanded = false;
-    state.contentSection = 'youtube';
-    state.view = 'contents';
-    state.youtubeSubnavExpanded = shouldExpand;
-    state.tiktokSubnavExpanded = false;
-    if (wasYouTube) syncContentsYoutubeSubnav();
-    else void renderViewQueued();
-    return;
-  }
-
-  if (button.dataset.tiktokParent !== undefined) {
-    const wasTikTok = state.view === 'contents' && state.contentSection === 'tiktok';
-    const shouldExpand = !state.tiktokSubnavExpanded || !wasTikTok;
-    state.contentsExpanded = true;
-    state.programmingExpanded = false;
-    state.contentSection = 'tiktok';
-    state.view = 'contents';
-    state.tiktokSubnavExpanded = shouldExpand;
-    state.youtubeSubnavExpanded = false;
-    if (wasTikTok) syncContentsTikTokSubnav();
-    else void renderViewQueued();
-    return;
-  }
-
-  state.contentsExpanded = true;
-  state.programmingExpanded = false;
-  state.contentSection = section;
-  state.youtubeSubnavExpanded = false;
-  state.tiktokSubnavExpanded = false;
-  if (button.dataset.youtubeChild !== undefined) {
-    state.youtubeSubnavExpanded = true;
-    state.youtubeMode = youtubeSubnavigationSections.some(([action]) => action === button.dataset.youtubeMode) ? button.dataset.youtubeMode : 'lives';
-  }
-  if (button.dataset.tiktokChild !== undefined) {
-    state.tiktokSubnavExpanded = true;
-    state.tiktokMode = button.dataset.tiktokMode === 'playlists' ? 'playlists' : 'accounts';
-  }
-  void renderViewQueued();
-}, true);
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-view], [data-action]'); if (!target) return;
-  if (target.dataset.view) { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.playlistOrganizationId=null; state.mediaFolderId=''; if (target.dataset.view === 'playlists') state.playlistSection = target.dataset.playlistSection || 'playlists'; state.view = target.dataset.view; return renderView(); }
+  if (target.dataset.view) {
+    event.preventDefault();
+    event.stopPropagation();
+    void navigateAppView(target);
+    return;
+  }
   const action = target.dataset.action; const recordId = target.dataset.id;
   try {
+    if (action === 'retry-view') { event.preventDefault(); void renderViewQueued(); return; }
     if (action === 'back-to-clients') { return clearOrganizationContext(); }
     if (action === 'terminal-filter') { applyTerminalFilter(target.dataset.terminalFilter); return; }
     if (action === 'organization-detail') {
@@ -2180,7 +2662,6 @@ document.getElementById('content').addEventListener('click', async (event) => {
         state.playlistOrganizationId = null;
         state.programmingExpanded = false;
         state.contentsExpanded = false;
-        state.reportsExpanded = false;
         await renderView();
       } else if (state.user?.role === 'SUPER_ADMIN' && recordId) {
         state.organizationId = recordId;
@@ -2196,7 +2677,13 @@ document.getElementById('content').addEventListener('click', async (event) => {
     else if (action === 'organization-tab') { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
     else if (action === 'new-customer') openModal('Novo cliente', customerForm(), 'Criar cliente', async (form) => { await request('/api/admin/customers', { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Cliente criado.'); });
     else if (action === 'edit-customer') await openCustomerEdit(recordId);
-    else if (action === 'new-organization') openModal('Nova empresa vinculada', '<div class="field"><label>Nome</label><input name="name" required placeholder="Pepsi"></div>', 'Criar empresa', async (form) => { await request('/api/org/children', { method: 'POST', body: JSON.stringify({ name: form.get('name') }) }); toast('Empresa criada.'); });
+    else if (action === 'new-organization') {
+      openModal('Nova empresa vinculada', '<div class="field"><label>Nome</label><input name="name" required placeholder="Pepsi"></div><p class="muted-copy">As telas serão adicionadas e contratadas dentro de cada empresa.</p>', 'Criar empresa', async (form) => {
+        await request('/api/org/children', { method: 'POST', body: JSON.stringify({ name: form.get('name') }) });
+        toast('Empresa criada.');
+        await renderView();
+      });
+    }
     else if (action === 'edit-organization') openOrganizationEdit(recordId, target.dataset.name || '');
     else if (action === 'suspend-organization') { const name = target.dataset.name || 'esta empresa'; if (!confirm(`Suspender "${name}"? Os usuários perderão o acesso até a reativação.`)) return; await request(`/api/org/children/${encodeURIComponent(recordId)}/suspend`, { method: 'POST' }); await renderView(); }
     else if (action === 'reactivate-organization') { await request(`/api/org/children/${encodeURIComponent(recordId)}/reactivate`, { method: 'POST' }); await renderView(); }
@@ -2300,7 +2787,7 @@ function ensureStudioPrimaryColorControl() {
   const wrapper = document.createElement('div');
   wrapper.className = 'field studio-primary-color-field';
   const value = studioBrandingData?.studio_primary_color || '#2BD576';
-  wrapper.innerHTML = `<label for="studio-primary-color">Cor do sistema interno</label><div class="wl-color-control"><input id="studio-primary-color" type="color" data-studio-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-studio-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor do sistema interno"></div><small class="muted-copy">Usada nos botões, seleções e destaques internos do Studio.</small>`;
+  wrapper.innerHTML = `<label for="studio-primary-color">Cor de destaque da marca</label><div class="wl-color-control"><input id="studio-primary-color" type="color" data-studio-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-studio-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor de destaque da marca"></div><small class="muted-copy">Usada na tela de acesso personalizada e nas prévias da marca. A interface do Tec Player mantém sua paleta própria.</small>`;
   card.querySelector('[data-studio-background-mode]')?.parentElement?.after(wrapper);
 }
 function stageStudioBackgroundFile(file) {
@@ -2386,7 +2873,6 @@ document.getElementById('content').addEventListener('input', event => {
   if (primary || primaryHex) {
     const value = primary ? primary.value.toUpperCase() : primaryHex.value.trim().toUpperCase();
     if (/^#[0-9A-F]{6}$/.test(value)) {
-      document.documentElement.style.setProperty('--brand-primary', value);
       document.documentElement.style.setProperty('--studio-primary', value);
       if (primary) document.querySelector('[data-studio-primary-hex]').value = value;
       else document.querySelector('[data-studio-primary-color]').value = value;
@@ -2542,7 +3028,7 @@ new MutationObserver(() => { if(!state.organizationId)return; const panel=docume
 document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['modules-all','modules-none','modules-save','permissions-all','permissions-none','permissions-save'].includes(action))return;const panel=target.closest('.panel');const checks=[...panel.querySelectorAll('input[type=checkbox]')];if(action.endsWith('-all')||action.endsWith('-none')){checks.forEach(c=>{c.checked=action.endsWith('-all');});return;}try{const endpoint=action.startsWith('modules')?'entitlements':'permissions';const values=checks.map((c,i)=>({feature:c.closest('.detail-row')?.querySelector('span')?.textContent||String(i),enabled:c.checked}));for(const value of values)await request(`/api/org/children/${state.organizationId}/${endpoint}`,{method:'PUT',body:JSON.stringify({[endpoint==='entitlements'?'feature':'permission']:value[endpoint==='entitlements'?'feature':'feature'],enabled:value.enabled})});toast('Alterações salvas.');await renderView();}catch(error){toast(error.message,true);}});
 new MutationObserver(()=>{if(!state.organizationId)return;const panel=document.querySelector('#content .panel');if(!panel||panel.dataset.licenseBound)return;if(panel.querySelector('.panel-header h3')?.textContent!=='Licenças')return;panel.dataset.licenseBound='1';panel.querySelectorAll('tbody tr').forEach(row=>{const cell=row.querySelector('td');if(cell){const input=document.createElement('input');input.type='checkbox';input.dataset.licenseCheck='1';input.dataset.id=row.querySelector('button')?.dataset.id||'';cell.prepend(input);}});const actions=document.createElement('div');actions.className='actions';actions.innerHTML='<button class="btn btn-secondary" data-action="target-allocate">Alocar licenças</button><button class="btn btn-secondary" data-action="target-reclaim">Recolher licenças</button><button class="btn btn-danger" data-action="target-bulk-suspend">Suspender selecionadas</button><button class="btn btn-primary" data-action="target-bulk-reactivate">Reativar selecionadas</button><button class="btn btn-ghost" data-action="target-bulk-validity">Definir validade</button>';panel.querySelector('.panel-header').appendChild(actions);}).observe(document.getElementById('content'),{childList:true,subtree:true});
 document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['target-reclaim','target-bulk-suspend','target-bulk-reactivate'].includes(action))return;const ids=[...document.querySelectorAll('[data-license-check]:checked')].map(x=>x.dataset.id).filter(Boolean);if(!ids.length){toast('Selecione ao menos uma licença.',true);return;}try{if(action==='target-reclaim'){const preview=await request(`/api/org/children/${state.organizationId}/reclaim`,{method:'POST',body:JSON.stringify({quantity:ids.length})});if(preview.requiresConfirmation&&!confirm(licenseReclaimConfirmation(preview.impact)))return;await request(`/api/org/children/${state.organizationId}/reclaim`,{method:'POST',body:JSON.stringify({quantity:ids.length,confirm:true})});}else{await request(`/api/organizations/${state.organizationId}/licenses/${action.endsWith('suspend')?'bulk-suspend':'bulk-reactivate'}`,{method:'POST',body:JSON.stringify({licenseIds:ids})});}toast('Ação concluída.');await renderView();}catch(error){toast(error.message,true);}});
-document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['target-allocate','target-bulk-validity'].includes(action))return;try{if(action==='target-allocate'){const available=(await request('/api/studio/licenses')).licenses.filter(l=>l.status==='AVAILABLE'&&!l.terminal_name);if(!available.length){toast('Nenhuma licença disponível para alocação.',true);return;}openModal('Alocar licenças',available.map(l=>`<label class="detail-row"><span><input type="checkbox" name="licenseIds" value="${escapeHtml(l.id)}"> ${escapeHtml(l.license_number)}</span><strong>${escapeHtml(l.type||'STANDARD')} · ${badge(l.status)}</strong></label>`).join(''),'Alocar',async form=>{const licenseIds=form.getAll('licenseIds');if(!licenseIds.length)throw new Error('Selecione ao menos uma licença.');await request(`/api/org/children/${state.organizationId}/allocate`,{method:'POST',body:JSON.stringify({licenseIds})});toast('Licenças alocadas.');});}else{const ids=[...document.querySelectorAll('[data-license-check]:checked')].map(x=>x.dataset.id).filter(Boolean);if(!ids.length){toast('Selecione ao menos uma licença.',true);return;}openModal('Definir validade','<div class="field"><label>Validade final</label><input name="expiresAt" type="datetime-local" required></div>','Salvar',async form=>{await request(`/api/organizations/${state.organizationId}/licenses/bulk-validity`,{method:'POST',body:JSON.stringify({licenseIds:ids,expiresAt:form.get('expiresAt')})});toast('Validade atualizada.');});}}catch(error){toast(error.message,true);}});
+document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['target-allocate','target-bulk-validity'].includes(action))return;try{if(action==='target-allocate'){const available=(await request('/api/studio/licenses')).licenses.filter(l=>l.status==='AVAILABLE'&&!l.terminal_name);if(!available.length){toast('Nenhuma licença disponível para alocação.',true);return;}openModal('Distribuir licenças',`<div class="field"><label>Quantidade para ${escapeHtml(state.organizationName || 'esta empresa')}</label><input name="quantity" type="number" inputmode="numeric" min="1" max="${available.length}" value="1" required><small class="muted-copy">Você pode distribuir até ${available.length} licença${available.length === 1 ? '' : 's'} ainda disponíveis na empresa principal.</small></div>`,'Distribuir',async form=>{const quantity=Number(form.get('quantity'));if(!Number.isInteger(quantity)||quantity<1||quantity>available.length)throw new Error(`Informe uma quantidade entre 1 e ${available.length}.`);await request(`/api/org/children/${state.organizationId}/allocate`,{method:'POST',body:JSON.stringify({quantity})});toast(`${quantity} licença${quantity === 1 ? '' : 's'} distribuída${quantity === 1 ? '' : 's'}.`);await renderView();});}else{const ids=[...document.querySelectorAll('[data-license-check]:checked')].map(x=>x.dataset.id).filter(Boolean);if(!ids.length){toast('Selecione ao menos uma licença.',true);return;}openModal('Definir validade','<div class="field"><label>Validade final</label><input name="expiresAt" type="datetime-local" required></div>','Salvar',async form=>{await request(`/api/organizations/${state.organizationId}/licenses/bulk-validity`,{method:'POST',body:JSON.stringify({licenseIds:ids,expiresAt:form.get('expiresAt')})});toast('Validade atualizada.');});}}catch(error){toast(error.message,true);}});
 document.getElementById('content').addEventListener('click', async (event) => { const target=event.target.closest('[data-action]'); if(!target||!state.organizationId)return; try { if(target.dataset.action==='target-new-user'){openModal('Novo usuário','<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha</label><input name="password" type="password" minlength="8" required></div><div class="field"><label>Role</label><select name="role"><option>ADMIN</option><option>EDITOR</option><option>VIEWER</option></select></div>','Criar',async form=>{await request(`/api/organizations/${state.organizationId}/users`,{method:'POST',body:JSON.stringify(Object.fromEntries(form.entries()))});toast('Usuário criado.');});} else if(target.dataset.action==='target-edit-user'){openOrganizationUserEdit(state.organizationId,{id:target.dataset.id,name:target.dataset.name,email:target.dataset.email,role:target.dataset.role,status:target.dataset.status});}} catch(error){toast(error.message,true);} });
 
 document.getElementById('content').addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); const action = target?.dataset.action; if (!target || !state.organizationId || !['modules-all', 'modules-none', 'modules-save', 'permissions-all', 'permissions-none', 'permissions-save'].includes(action)) return; event.preventDefault(); event.stopImmediatePropagation(); const panel = target.closest('.panel'); const checks = [...(panel?.querySelectorAll('input[data-module-toggle], input[data-permission-toggle]') || [])]; if (action.endsWith('-all') || action.endsWith('-none')) { checks.forEach(check => { check.checked = action.endsWith('-all'); }); return; } try { const modules = action.startsWith('modules'); const catalog = modules ? ORGANIZATION_ACCESS.modules : ORGANIZATION_ACCESS.permissions; const field = modules ? 'feature' : 'permission'; const resource = modules ? 'entitlements' : 'permissions'; const labelToKey = new Map(catalog.map(item => [item.label, item.key])); const settings = checks.map(check => { const label = check.closest('.detail-row')?.querySelector('span')?.textContent.trim(); const key = labelToKey.get(label); return key ? { key, enabled: check.checked } : null; }).filter(Boolean); if (!settings.length) throw new Error('Nenhuma configuração disponível para salvar.'); if (state.user?.role === 'SUPER_ADMIN') { await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/access`, { method: 'PUT', body: JSON.stringify({ kind: resource, settings }) }); } else { for (const setting of settings) await request(`/api/org/children/${encodeURIComponent(state.organizationId)}/${resource}`, { method: 'PUT', body: JSON.stringify({ [field]: setting.key, enabled: setting.enabled }) }); } toast('Alterações salvas.'); await renderView(); } catch (error) { toast(error.message, true); } }, true);
@@ -2617,7 +3103,7 @@ async function openMediaAssetPlaylistModal(target) {
     openModal('Adicionar à playlist', `<div class="field"><label>Selecione a playlist</label><select name="playlistId" required>${data.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}">${escapeHtml(playlist.name)}</option>`).join('')}</select></div><div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>`, 'Adicionar', async (form) => { await request(`${base}/media/${encodeURIComponent(assetId)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: form.get('playlistId'), durationSeconds: form.get('durationSeconds') }) }); toast('Arquivo adicionado à playlist.'); });
     return;
   }
-  const organizations = (await request('/api/admin/customers')).customers.map((customer) => ({ id: `customer-${customer.id}`, name: customer.name }));
+  const organizations = (await requestCached('/api/admin/customers')).customers.map((customer) => ({ id: `customer-${customer.id}`, name: customer.name }));
   const catalogs = await Promise.all(organizations.map(async (organization) => ({ ...organization, playlists: (await request(`/api/admin/playlists?organizationId=${encodeURIComponent(organization.id)}`)).playlists || [] })));
   const available = catalogs.filter((organization) => organization.playlists.length);
   if (!available.length) { toast('Crie uma playlist antes de adicionar arquivos.', true); return; }
@@ -2636,7 +3122,8 @@ document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action]'); if (!target) return;
   const action = target.dataset.action;
   try {
-    if (action === 'playlist-files') { state.playlistSection = 'files'; state.playlistId = null; state.mediaFolderId = ''; await renderView();
+    if (action === 'media-open-upload') { if (target.disabled) return; document.querySelector('[data-media-library-upload]')?.click();
+    } else if (action === 'playlist-files') { state.view = 'contents'; state.contentSection = 'files'; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; state.programmingExpanded = false; state.contentsExpanded = true; state.playlistId = null; state.mediaFolderId = ''; await renderView();
     } else if (action === 'playlist-list') { state.playlistSection = 'playlists'; state.playlistId = null; await renderView();
     } else if (action === 'media-folder-select') { state.mediaFolderId = target.dataset.folderId || ''; await renderView();
     } else if (action === 'media-folder-edit') { openMediaFolderEdit(target);
@@ -2662,10 +3149,10 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'media-delete') { const orgId = target.dataset.orgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir o arquivo.', true); return; } const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : playlistBase(); const references = Number(target.dataset.playlistReferences || 0); const name = target.dataset.assetName || 'este arquivo'; if (!confirm(mediaDeleteConfirmation(name, references))) return; await request(`${base}/media/${encodeURIComponent(target.dataset.assetId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Arquivo excluído.'); await renderView();
     } else if (action === 'playlist-new') {
       let body = '<div class="field"><label>Nome da playlist</label><input name="name" required placeholder="Recepção"></div>';
-      if (state.user.role === 'SUPER_ADMIN') { const customers = (await request('/api/admin/customers')).customers; body += `<div class="field"><label>Organização</label><select name="organizationId" required>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join('')}</select></div>`; }
+      if (state.user.role === 'SUPER_ADMIN') { const customers = (await requestCached('/api/admin/customers')).customers; body += `<div class="field"><label>Organização</label><select name="organizationId" required>${customers.map((customer) => `<option value="customer-${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join('')}</select></div>`; }
       openModal('Nova playlist', body, 'Criar playlist', async (form) => { const orgId = state.user.role === 'SUPER_ADMIN' ? form.get('organizationId') : state.user.organizationId; state.playlistOrganizationId = orgId; const result = await request(`${playlistBase(orgId)}/playlists`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), description: '' }) }); state.view = 'playlists'; state.playlistId = result.playlist.id; state.playlistOrganizationId = orgId; state.lastPlaylistId = result.playlist.id; state.lastPlaylistOrganizationId = orgId; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; await renderView(); });
     } else if (action === 'playlist-edit') { state.programmingExpanded = true; state.contentsExpanded = false; state.view = 'playlists'; state.playlistId = target.dataset.id; state.playlistOrganizationId = target.dataset.orgId || state.user.organizationId; state.lastPlaylistId = state.playlistId; state.lastPlaylistOrganizationId = state.playlistOrganizationId; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; await renderView();
-    } else if (action === 'playlist-back') { state.playlistId = null; state.playlistOrganizationId = null; state.playlistSection = 'playlists'; state.playlistLibrarySource = 'files'; await renderView();
+     } else if (action === 'playlist-back') { state.playlistId = null; state.playlistOrganizationId = null; state.playlistSection = 'playlists'; state.playlistLibrarySource = 'files'; await renderView();
      } else if (action === 'playlist-save') { await savePlaylistEditor(); toast('Playlist salva.');
      } else if (action === 'playlist-edit-item') { openPlaylistItemEditor(target);
      } else if (action === 'playlist-edit-folder') { openPlaylistFolderEditor(target);
@@ -2673,7 +3160,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
      } else if (action === 'playlist-remove-folder') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; if (!confirm('Remover esta pasta da playlist? Os arquivos continuam disponíveis no Google Drive.')) return; if (target.dataset.instanceId) await request(`/api/org/google-drive/playlist-instances/${encodeURIComponent(target.dataset.instanceId)}`, { method: 'DELETE', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); else await request(`/api/org/google-drive/public-sources/${encodeURIComponent(target.dataset.sourceId)}/detach-from-playlist`, { method: 'DELETE', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); toast('Pasta removida da playlist.'); await refreshPlaylistEditor();
      } else if (action === 'playlist-toggle-mode') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const mode = target.dataset.mode === 'RANDOM' ? 'LOOP' : 'RANDOM'; const label = mode === 'RANDOM' ? 'Aleatório' : 'Loop'; editor.dataset.playlistMode = mode; target.dataset.mode = mode; target.setAttribute('aria-pressed', String(mode === 'RANDOM')); target.title = `Modo de reprodução: ${label}`; target.innerHTML = `${icon(mode === 'RANDOM' ? 'shuffle' : 'loop')}<span>${label}</span>`; if (mode === 'RANDOM') shufflePlaylistPreview(editor); else restorePlaylistPreview(editor); renumberPlaylistItems();
      } else if (action === 'playlist-move-item') { const item = target.closest('[data-playlist-item]'); const sibling = target.dataset.direction === 'up' ? item?.previousElementSibling : item?.nextElementSibling; if (item && sibling?.matches('[data-playlist-item]')) { item.parentElement.insertBefore(item, target.dataset.direction === 'up' ? sibling : sibling.nextSibling); renumberPlaylistItems(); }
-      } else if (action === 'playlist-move-folder') { const folder = target.closest('[data-playlist-folder-item]'); const entries = [...document.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')]; const index = folder ? entries.indexOf(folder) : -1; const sibling = index >= 0 ? entries[index + (target.dataset.direction === 'up' ? -1 : 1)] : null; if (folder && sibling) { movePlaylistFolderBlock(folder, sibling, target.dataset.direction === 'up'); renumberPlaylistItems(); }
+       } else if (action === 'playlist-move-folder') { const folder = target.closest('[data-playlist-folder-item]'); const list = folder?.parentElement; const entries = list ? [...list.children].filter((entry) => entry.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')) : []; const index = folder ? entries.indexOf(folder) : -1; const sibling = index >= 0 ? entries[index + (target.dataset.direction === 'up' ? -1 : 1)] : null; if (folder && sibling) { movePlaylistFolderBlock(folder, sibling, target.dataset.direction === 'up', list); renumberPlaylistItems(); }
      } else if (action === 'playlist-copy-item') { const item = target.closest('[data-playlist-item]'); if (item) { const copy = item.cloneNode(true); copy.classList.remove('is-dragging'); item.parentElement.insertBefore(copy, item.nextSibling); renumberPlaylistItems(); }
     } else if (action === 'playlist-duplicate') { const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); toast('Playlist duplicada.'); state.playlistId = null; state.view = 'playlists'; state.playlistSection = 'playlists'; await renderView();
     } else if (action === 'playlist-delete') { if (!confirm(translateText('Excluir esta playlist? Os arquivos de mídia continuarão disponíveis para outras playlists.'))) return; const base = playlistBase(target.dataset.orgId || state.user.organizationId); await request(`${base}/playlists/${target.dataset.id}`, { method: 'DELETE' }); toast('Playlist excluída.'); state.playlistId = null; await renderView();
@@ -2698,6 +3185,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'terminal-location') { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${target.dataset.id}` : `/api/studio/terminals/${target.dataset.id}`; const detail = await request(endpoint); const terminal = detail.terminal || {}; openModal('Definir localização', `<p class="muted-copy">Clique no mapa para marcar o ponto real do terminal ou ajuste as coordenadas abaixo.</p><div class="field"><label>Nome/local</label><input name="locationLabel" value="${escapeHtml(terminal.location_label || '')}" placeholder="Recepção Matriz"></div><div class="split-grid"><div class="field"><label>Latitude</label><input name="latitude" type="number" step="0.000001" inputmode="decimal" min="-90" max="90" value="${escapeHtml(terminal.latitude ?? '')}" required></div><div class="field"><label>Longitude</label><input name="longitude" type="number" step="0.000001" inputmode="decimal" min="-180" max="180" value="${escapeHtml(terminal.longitude ?? '')}" required></div></div>`, 'Salvar localização', async (form) => { const orgId = target.dataset.orgId || state.user.organizationId; const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; await request(`${base}/terminals/${target.dataset.id}/location`, { method: 'PUT', body: JSON.stringify({ locationLabel: form.get('locationLabel'), latitude: form.get('latitude'), longitude: form.get('longitude') }) }); invalidateDashboardMap(); }); }
   } catch (error) { toast(error.message, true); }
 });
+document.getElementById('content').addEventListener('change', async (event) => { const input = event.target.closest('[data-media-library-upload]'); if (!input || !input.files?.length) return; const orgId = input.dataset.orgId || playlistTargetOrg(); try { if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.'); await uploadPlaylistFiles(input.files, orgId, state.mediaFolderId); toast('Arquivos enviados para a biblioteca.'); } catch (error) { toast(error.message, true); } finally { input.value = ''; } });
 document.getElementById('content').addEventListener('change', async (event) => { const organizationSelect = event.target.closest('[data-media-organization]'); if (!organizationSelect) return; state.playlistOrganizationId = organizationSelect.value; state.mediaFolderId = ''; await renderView(); });
 function mediaOrganizationBase(orgId) { return state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; }
 async function moveMediaAssetToFolder(assetId, folderId, orgId) { const base = mediaOrganizationBase(orgId || playlistTargetOrg()); await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) }); }
@@ -2922,6 +3410,7 @@ async function handleMediaDrop(event) {
       const editor = document.querySelector('[data-playlist-editor]');
       if (!editor) return true;
       const targetItem = target.closest?.('[data-playlist-item]');
+      const targetList = target.closest?.('[data-playlist-items]') || editor.querySelector('[data-playlist-items]');
       const insertBefore = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
       let assets = [];
       if (files.length) {
@@ -2930,7 +3419,7 @@ async function handleMediaDrop(event) {
         assets = [payload];
       }
       const normalizedAssets = assets.map((asset) => ({ ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }));
-      if (insertPlaylistAssetsAt(normalizedAssets, targetItem, insertBefore)) await savePlaylistEditor();
+      if (insertPlaylistAssetsAt(normalizedAssets, targetItem, insertBefore, targetList)) await savePlaylistEditor();
       return true;
     }
     if (library) {
@@ -3020,10 +3509,12 @@ function restorePlaylistPreview(editor) {
 }
 document.getElementById('content').addEventListener('drop', (event) => { handleMediaDrop(event); }, true);
 
-function openPlaylistCard(card) {
+function openPlaylistCard(card, sourceOverride = '') {
   const edit = card?.querySelector('[data-action="playlist-edit"]');
   if (!edit) return;
-  const source = state.playlistSection !== 'playlists' && Object.prototype.hasOwnProperty.call(programmingAssociationLabels, state.playlistSection) ? state.playlistSection : 'files';
+  const source = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, sourceOverride)
+    ? sourceOverride
+    : state.playlistSection !== 'playlists' && Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistSection) ? state.playlistSection : 'files';
   state.programmingExpanded = true;
   state.contentsExpanded = false;
   state.view = 'playlists';
@@ -3035,7 +3526,7 @@ function openPlaylistCard(card) {
   state.playlistOrganizationId = edit.dataset.orgId || state.user.organizationId;
   state.lastPlaylistId = state.playlistId;
   state.lastPlaylistOrganizationId = state.playlistOrganizationId;
-  renderView();
+  return renderView();
 }
 function syncPlaylistCardNavigation(scope = document) {
   scope.querySelectorAll?.('[data-playlist-card]').forEach((card) => {
@@ -3114,7 +3605,7 @@ const playlistContextualSourceMeta = {
 function playlistContextualSourceMarkup(source) {
   const meta = playlistContextualSourceMeta[source];
   if (!meta) return '';
-  const sourceIcons = { news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
+  const sourceIcons = { frame: 'layout', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
   return `<div class="playlist-context-source" data-playlist-context-source="${escapeHtml(source)}"><div class="playlist-source-heading"><div><h3>${escapeHtml(meta.title)}</h3><small>${escapeHtml(meta.description)}</small></div><span class="playlist-source-status">Biblioteca</span></div><div class="playlist-source-empty"><div class="playlist-source-empty-icon">${icon(sourceIcons[source] || 'folder')}</div><strong>${escapeHtml(meta.emptyTitle)}</strong><span>${escapeHtml(meta.emptyCopy)}</span></div></div>`;
 }
 
@@ -3123,16 +3614,268 @@ playlistEditorMarkup = function playlistEditorMarkupWithSources(playlist, assets
   const markup = basePlaylistEditorMarkupWithSources(playlist, assets, orgId);
   const contextualSources = Object.keys(playlistContextualSourceMeta);
   const source = contextualSources.includes(state.playlistLibrarySource) ? state.playlistLibrarySource : 'files';
-  if (source === 'files') return markup;
   const root = document.createElement('div');
   root.innerHTML = markup;
   const editor = root.querySelector('[data-playlist-editor]');
   const column = editor?.querySelector('.playlist-library-column');
   if (!editor || !column) return markup;
   editor.dataset.playlistLibrarySource = source;
-  column.innerHTML = playlistContextualSourceMarkup(source);
+  if (source !== 'files') column.innerHTML = playlistContextualSourceMarkup(source);
   return root.innerHTML;
 };
+
+const playlistEditorMarkupBeforeRegionGroups = playlistEditorMarkup;
+playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, assets, orgId) {
+  const markup = playlistEditorMarkupBeforeRegionGroups(playlist, assets, orgId);
+  const root = document.createElement('div');
+  root.innerHTML = markup;
+  const editor = root.querySelector('[data-playlist-editor]');
+  const list = editor?.querySelector('[data-playlist-items]');
+  if (!editor || !list) return markup;
+
+  const source = editor.dataset.playlistLibrarySource || 'files';
+  if (source !== 'files') editor.querySelector('[data-playlist-frame-panel]')?.remove();
+
+  const configuredZones = Array.isArray(currentPlaylistFrameZones) ? currentPlaylistFrameZones : [];
+  const isFooterZone = (zoneOrId) => String(typeof zoneOrId === 'object' ? zoneOrId?.id : zoneOrId || '').toLowerCase() === 'footer';
+  const playableZones = configuredZones.filter((zone) => !isFooterZone(zone));
+  const zones = playableZones.length ? playableZones : [{ id: 'main', label: 'Tela principal' }];
+  const defaultZone = zones[0];
+  const groups = new Map(zones.map((zone) => [zone.id, []]));
+  let legacyFooterItems = 0;
+  const originalNodes = [...list.children];
+  const consumed = new Set();
+
+  originalNodes.forEach((node) => {
+    if (consumed.has(node) || node.matches('.playlist-items-empty, .playlist-region-empty')) return;
+    if (node.matches('[data-playlist-hidden-drive-item]')) {
+      const zoneId = defaultZone.id;
+      node.dataset.zoneId = zoneId;
+      groups.get(zoneId)?.push(node);
+      return;
+    }
+    if (!node.matches('[data-playlist-item], [data-playlist-folder-item], [data-playlist-module-resource]')) return;
+    const block = node.matches('[data-playlist-folder-item]') ? playlistFolderBlockNodes(node) : [node];
+    block.forEach((entry) => consumed.add(entry));
+    if (node.matches('[data-playlist-item]') && isFooterZone(node.dataset.zoneId)) {
+      legacyFooterItems += 1;
+      block.forEach((entry) => entry.remove());
+      return;
+    }
+    const requestedZoneId = node.matches('[data-playlist-item]') ? node.dataset.zoneId : defaultZone.id;
+    const zone = zones.find((candidate) => candidate.id === requestedZoneId) || defaultZone;
+    block.forEach((entry) => {
+      if (entry.matches('[data-playlist-item]')) {
+        entry.dataset.zoneId = zone.id;
+        entry.querySelector('.playlist-item-region, .playlist-item-region-label')?.remove();
+      } else if (entry.matches('[data-playlist-hidden-drive-item]')) entry.dataset.zoneId = zone.id;
+      groups.get(zone.id)?.push(entry);
+    });
+  });
+
+  const regionGroups = document.createElement('div');
+  regionGroups.className = 'playlist-region-groups';
+  regionGroups.dataset.playlistRegions = '';
+  regionGroups.dataset.selectedZone = zones[0].id;
+  regionGroups.setAttribute('aria-label', 'Conteúdo separado por região da diagramação');
+  const regionNav = document.createElement('aside');
+  regionNav.className = 'playlist-region-nav';
+  regionNav.setAttribute('aria-label', 'Regiões da playlist');
+  const regionWorkspace = document.createElement('div');
+  regionWorkspace.className = 'playlist-region-workspace';
+  zones.forEach((zone, zoneIndex) => {
+    const zoneEntries = groups.get(zone.id) || [];
+    const entryCount = zoneEntries.filter((entry) => entry.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')).length;
+    const select = document.createElement('button');
+    select.type = 'button';
+    select.className = 'playlist-region-select';
+    select.dataset.action = 'playlist-region-select';
+    select.dataset.zoneId = zone.id;
+    select.setAttribute('aria-pressed', String(zoneIndex === 0));
+    select.innerHTML = `<span class="playlist-region-select-title">${escapeHtml(zone.label)}</span><span class="playlist-region-select-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span><span class="playlist-region-select-hint">Sequência independente</span>`;
+    regionNav.append(select);
+    const panel = document.createElement('section');
+    panel.className = 'playlist-region-panel';
+    panel.dataset.playlistRegion = '';
+    panel.dataset.zoneId = zone.id;
+    panel.hidden = zoneIndex !== 0;
+    const panelHeader = document.createElement('div');
+    panelHeader.className = 'playlist-region-panel-heading';
+    panelHeader.innerHTML = `<div><h4>${escapeHtml(zone.label)}</h4><p>Ordem de reprodução desta região</p></div><span class="playlist-region-count" data-playlist-region-count>${entryCount}</span>`;
+    const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
+    if (itemSearchField) {
+      itemSearchField.querySelector('span')?.classList.add('playlist-item-search-label-sr');
+      panelHeader.insertBefore(itemSearchField, panelHeader.querySelector('.playlist-region-count'));
+    }
+    if (source === 'files') {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn btn-secondary btn-sm playlist-region-add';
+      add.dataset.action = 'playlist-region-add-media';
+      add.dataset.zoneId = zone.id;
+      add.innerHTML = `${icon('plus')}<span>Adicionar mídia</span>`;
+      panelHeader.append(add);
+    }
+    const content = document.createElement('div');
+    content.className = 'playlist-region-content';
+    const zoneList = document.createElement('div');
+    zoneList.className = 'playlist-items playlist-dropzone playlist-region-list';
+    zoneList.dataset.playlistItems = '';
+    zoneList.dataset.playlistDropzone = '';
+    zoneList.dataset.zoneId = zone.id;
+    zoneList.setAttribute('aria-label', `Mídias da região ${zone.label}`);
+    zoneEntries.forEach((entry) => zoneList.append(entry));
+    if (!zoneEntries.some((entry) => entry.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]'))) {
+      const empty = document.createElement('div');
+      empty.className = 'playlist-region-empty';
+      empty.textContent = source === 'files' ? 'Arraste mídias da Biblioteca para esta região ou use “Adicionar mídia”.' : 'Nenhuma mídia nesta região.';
+      zoneList.append(empty);
+    }
+    const searchEmpty = document.createElement('div');
+    searchEmpty.className = 'playlist-region-empty playlist-region-search-empty';
+    searchEmpty.dataset.playlistRegionSearchEmpty = '';
+    searchEmpty.hidden = true;
+    searchEmpty.textContent = 'Nenhuma mídia corresponde à pesquisa nesta região.';
+    zoneList.append(searchEmpty);
+    content.append(zoneList);
+    panel.append(panelHeader, content);
+    regionWorkspace.append(panel);
+  });
+
+  const itemCount = [...regionWorkspace.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')].length;
+  const count = editor.querySelector('[data-playlist-item-count]');
+  if (count) count.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'itens'}`;
+  if (legacyFooterItems) {
+    const notice = document.createElement('div');
+    notice.className = 'playlist-legacy-footer-notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = `${legacyFooterItems} mídia${legacyFooterItems === 1 ? '' : 's'} antiga${legacyFooterItems === 1 ? '' : 's'} do rodapé foi${legacyFooterItems === 1 ? '' : 'ram'} retirada${legacyFooterItems === 1 ? '' : 's'} da sequência. Os arquivos continuam na Biblioteca; salve a playlist para confirmar a remoção.`;
+    regionGroups.append(notice);
+  }
+  regionGroups.append(regionNav, regionWorkspace);
+  list.replaceWith(regionGroups);
+  return root.innerHTML;
+};
+
+const playlistRegionShuffleSnapshots = new WeakMap();
+renumberPlaylistItems = function renumberPlaylistItemsByRegion() {
+  const editor = document.querySelector('[data-playlist-editor]');
+  if (!editor) return;
+  let total = 0;
+  editor.querySelectorAll('[data-playlist-region]:not(.playlist-region-footer)').forEach((region) => {
+    const list = region.querySelector('[data-playlist-items]');
+    const entries = playlistVisibleEntryNodes(list);
+    entries.forEach((row, index) => {
+      const order = row.querySelector('.playlist-order');
+      if (order) order.textContent = String(index + 1);
+      row.querySelector('[data-direction="up"]')?.toggleAttribute('disabled', index === 0);
+      row.querySelector('[data-direction="down"]')?.toggleAttribute('disabled', index === entries.length - 1);
+    });
+    const count = region.querySelector('[data-playlist-region-count]');
+    if (count) count.textContent = String(entries.length);
+    const navCount = [...editor.querySelectorAll('[data-action="playlist-region-select"]')].find((button) => button.dataset.zoneId === region.dataset.zoneId)?.querySelector('[data-playlist-region-nav-count]');
+    if (navCount) navCount.textContent = `${entries.length} ${entries.length === 1 ? 'item' : 'itens'}`;
+    total += entries.length;
+  });
+  const count = editor.querySelector('[data-playlist-item-count]');
+  if (count) count.textContent = `${total} ${total === 1 ? 'item' : 'itens'}`;
+};
+applyPlaylistItemSearch = function applyPlaylistItemSearchAcrossRegions(scope = document) {
+  const root = scope.querySelector?.('[data-playlist-editor]') || scope;
+  const input = root.querySelector?.('[data-playlist-item-search]');
+  if (!input) return;
+  const query = normalizeSearch(input.value);
+  const rows = [...root.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')];
+  let visible = 0;
+  rows.forEach((row) => {
+    const matches = !query || normalizeSearch(row.dataset.playlistSearch || row.textContent || '').includes(query);
+    row.hidden = !matches;
+    if (matches) visible += 1;
+  });
+  root.querySelectorAll('[data-playlist-region]:not(.playlist-region-footer)').forEach((region) => {
+    const matches = [...region.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')].filter((row) => !row.hidden).length;
+    region.classList.toggle('playlist-region-no-match', Boolean(query) && matches === 0);
+    region.querySelector('[data-playlist-region-search-empty]')?.toggleAttribute('hidden', !query || matches > 0);
+    const count = region.querySelector('[data-playlist-region-count]');
+    if (count) count.textContent = String(query ? matches : region.querySelectorAll(':scope > .playlist-region-content [data-playlist-item]:not([data-playlist-hidden-drive-item]), :scope > .playlist-region-content [data-playlist-folder-item], :scope > .playlist-region-content [data-playlist-module-resource]').length);
+    const navButton = [...root.querySelectorAll('[data-action="playlist-region-select"]')].find((button) => button.dataset.zoneId === region.dataset.zoneId);
+    const navCount = navButton?.querySelector('[data-playlist-region-nav-count]');
+    if (navCount) navCount.textContent = `${matches} ${matches === 1 ? 'item' : 'itens'}`;
+  });
+  const count = root.querySelector('[data-playlist-item-count]');
+  if (count) count.textContent = query ? `${visible} de ${rows.length} itens` : `${rows.length} ${rows.length === 1 ? 'item' : 'itens'}`;
+  root.querySelector('[data-playlist-item-search-empty]')?.classList.toggle('hidden', !query || visible !== 0 || rows.length === 0);
+};
+const syncPlaylistItemSearchBeforeRegions = syncPlaylistItemSearch;
+syncPlaylistItemSearch = function syncPlaylistItemSearchWithRegionCounts(scope = document) {
+  syncPlaylistItemSearchBeforeRegions(scope);
+  const editor = scope.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
+  if (!editor) return;
+  renumberPlaylistItems();
+};
+shufflePlaylistPreview = function shufflePlaylistPreviewByRegion(editor) {
+  if (!editor) return;
+  const snapshots = new Map();
+  editor.querySelectorAll('[data-playlist-items]').forEach((list) => {
+    const entries = playlistVisibleEntryNodes(list);
+    const blocks = entries.map((node) => playlistEntryBlockNodes(node).filter((entry) => entry.parentElement === list)).filter((block) => block.length);
+    if (blocks.length < 2) return;
+    snapshots.set(list.dataset.zoneId || 'main', blocks.map((block) => block.slice()));
+    const shuffled = blocks.slice();
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+      const randomIndex = Math.floor(Math.random() * (index + 1));
+      [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
+    }
+    if (shuffled.every((block, index) => block[0] === blocks[index][0])) [shuffled[0], shuffled[shuffled.length - 1]] = [shuffled[shuffled.length - 1], shuffled[0]];
+    shuffled.flat().forEach((node) => list.appendChild(node));
+  });
+  if (snapshots.size) playlistRegionShuffleSnapshots.set(editor, snapshots);
+  renumberPlaylistItems();
+};
+restorePlaylistPreview = function restorePlaylistPreviewByRegion(editor) {
+  if (!editor) return;
+  const snapshots = playlistRegionShuffleSnapshots.get(editor);
+  if (snapshots) {
+    editor.querySelectorAll('[data-playlist-items]').forEach((list) => {
+      const blocks = snapshots.get(list.dataset.zoneId || 'main');
+      if (blocks) blocks.flat().forEach((node) => list.appendChild(node));
+    });
+  }
+  playlistRegionShuffleSnapshots.delete(editor);
+  renumberPlaylistItems();
+};
+
+document.getElementById('content')?.addEventListener('click', (event) => {
+  const selectRegion = event.target.closest('[data-action="playlist-region-select"]');
+  const addMedia = event.target.closest('[data-action="playlist-region-add-media"]');
+  if (selectRegion) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const layout = selectRegion.closest('[data-playlist-regions]');
+    const selectedZone = selectRegion.dataset.zoneId;
+    layout.dataset.selectedZone = selectedZone;
+    layout.querySelectorAll('[data-action="playlist-region-select"]').forEach((button) => button.setAttribute('aria-pressed', String(button === selectRegion)));
+    layout.querySelectorAll('[data-playlist-region]').forEach((panel) => { panel.hidden = panel.dataset.zoneId !== selectedZone; });
+    return;
+  }
+  if (!addMedia) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const editor = addMedia.closest('[data-playlist-editor]');
+  const region = addMedia.closest('[data-playlist-region]');
+  const list = region?.querySelector('[data-playlist-items]');
+  const assets = [...(editor?.querySelectorAll('[data-playlist-library-asset]') || [])];
+  if (!editor || !list || !assets.length) return toast('Não há mídias disponíveis na Biblioteca.', true);
+  const body = `<p class="muted-copy">Escolha os arquivos que serão reproduzidos na região <strong>${escapeHtml(region.querySelector('.playlist-region-title')?.textContent || 'selecionada')}</strong>.</p><div class="playlist-region-picker">${assets.map((asset) => `<label><input type="checkbox" name="assetIds" value="${escapeHtml(asset.dataset.assetId)}"><span><strong>${escapeHtml(asset.dataset.assetName || 'Mídia')}</strong><small>${escapeHtml(asset.dataset.assetType || 'Arquivo')}</small></span></label>`).join('')}</div>`;
+  openModal('Adicionar mídia à região', body, 'Adicionar selecionadas', async (form) => {
+    const selectedIds = new Set(form.getAll('assetIds').map(String));
+    const selected = assets.filter((asset) => selectedIds.has(asset.dataset.assetId)).map((asset) => ({ id: asset.dataset.assetId, media_asset_id: asset.dataset.assetId, media_type: asset.dataset.assetType, original_filename: asset.dataset.assetName, url: asset.dataset.assetUrl, mime_type: asset.dataset.assetMime, size_bytes: Number(asset.dataset.assetSize || 0), width: Number(asset.dataset.assetWidth || 0), height: Number(asset.dataset.assetHeight || 0) }));
+    if (!selected.length) throw new Error('Selecione ao menos um arquivo.');
+    insertPlaylistAssetsAt(selected, null, false, list);
+    await savePlaylistEditor({ refresh: false });
+    toast(`${selected.length} mídia${selected.length === 1 ? '' : 's'} adicionada${selected.length === 1 ? '' : 's'} à região.`);
+  }, 'btn-primary', 'playlist-region-picker-modal');
+}, true);
 
 const baseSetHeaderWithPlaylistSources = setHeader;
 setHeader = function setHeaderWithPlaylistEditorContext() {
@@ -3143,19 +3886,6 @@ setHeader = function setHeaderWithPlaylistEditorContext() {
   }
 };
 
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-playlist-section]');
-  const source = button?.dataset.playlistSection;
-  if (!button || !state.user || state.view !== 'playlists' || !state.playlistId || !programmingNavigationSections.some(([section]) => section === source && section !== 'playlists')) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  state.programmingExpanded = true;
-  state.contentsExpanded = false;
-  state.playlistSection = source;
-  state.playlistLibrarySource = source === 'files' ? 'files' : source;
-  state.playlistLibrarySearch = '';
-  void renderView().then(() => syncProgrammingScroll(source));
-}, true);
 
 const playlistCardNavigationObserver = new MutationObserver(() => syncPlaylistCardNavigation(document.getElementById('content')));
 playlistCardNavigationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
@@ -3323,24 +4053,6 @@ function whiteLabelApiUrl(url) {
 const originalWhiteLabelJson = wlJson;
 wlJson = (url, options = {}) => originalWhiteLabelJson(whiteLabelApiUrl(url), options);
 
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const target = event.target.closest('[data-view="custom-app"]');
-  if (!target) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (!canAccessTenantCustomApp()) return;
-  resetWhiteLabelLogoDraft();
-  whiteLabelBuildToken += 1;
-  state.view = 'custom-app';
-  state.organizationId = state.user.organizationId;
-  state.organizationName = state.user.organizationName || 'Aplicativo Personalizado';
-  state.organizationTab = 'white-label';
-  state.organizationReturnView = 'overview';
-  state.organizationListScrollY = 0;
-  state.playlistId = null;
-  state.playlistOrganizationId = null;
-  void renderView();
-}, true);
 
 let tenantBrandingData = null;
 let tenantBrandingInheritanceData = null;
@@ -3556,22 +4268,15 @@ setHeader = function setHeaderWithTenantSections() {
 const baseRenderViewWithTenantSections = renderView;
 renderView = async function renderViewWithTenantSections() {
   if (!['domain', 'tenant-personalization'].includes(state.view) || !canAccessTenantCustomApp()) return baseRenderViewWithTenantSections();
+  const renderGeneration = activeRenderGeneration;
   setHeader(); renderNav(); setLoading();
   try {
     const html = state.view === 'domain' ? await loadTenantDomainView() : await loadTenantPersonalizationView();
+    if (renderGeneration !== renderViewGeneration) return;
     const root = document.getElementById('content'); root.innerHTML = html;
     if (state.view === 'tenant-personalization') { ensureTenantPrimaryColorControl(); bindTenantBackgroundControls(); }
-  } catch (error) { if (error.status === 401) return showLogin(); toast(error.message || 'Não foi possível carregar esta tela.', true); }
+  } catch (error) { if (renderGeneration !== renderViewGeneration) return; if (error.status === 401) return showLogin(); renderViewLoadError(error); }
 };
-document.getElementById('mainNav').addEventListener('click', (event) => {
-  const target = event.target.closest('[data-view="domain"], [data-view="tenant-personalization"]');
-  if (!target) return;
-  event.preventDefault(); event.stopImmediatePropagation();
-  if (!canAccessTenantCustomApp()) return;
-  resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
-  state.view = target.dataset.view; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.playlistId = null; state.playlistOrganizationId = null;
-  void renderView();
-}, true);
 document.getElementById('content').addEventListener('click', async event => {
   const target = event.target.closest('[data-action]');
   if (!target || !['domain', 'tenant-personalization'].includes(state.view)) return;
@@ -3712,16 +4417,12 @@ loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section
 const basePlaylistContextualSourceMarkupWithNews = playlistContextualSourceMarkup;
 playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews(source) {
   if (source !== 'news') return basePlaylistContextualSourceMarkupWithNews(source);
-  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie uma notícia e arraste-a para a playlist quando quiser adicioná-la.</small></div><div class="news-context-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar notícias por nome ou canal"></label></form><button class="btn btn-secondary news-context-create" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
+  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie ou selecione uma notícia para adicionar à playlist.</small></div><div class="news-context-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar notícias por nome ou canal"></label></form><button class="btn btn-secondary" type="button" data-action="external-source-new">' + icon('rss') + '<span>Nova fonte RSS</span></button><button class="btn btn-secondary news-context-create" type="button" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
 };
 const baseRenderNavWithExternalContent = renderNav;
 renderNav = function renderNavWithExternalContent() {
   baseRenderNavWithExternalContent();
   if (state.programmingExpanded || state.contentsExpanded) window.requestAnimationFrame(() => preloadProgrammingData(state.playlistId || state.lastPlaylistId || ''));
-  if (!tenantNewsEnabled()) return;
-  const subnav = document.getElementById('programmingSubnav');
-  if (!subnav || subnav.querySelector('[data-playlist-section="external"]')) return;
-  subnav.insertAdjacentHTML('beforeend', '<button class="nav-subnav-btn ' + (state.playlistSection === 'external' ? 'active' : '') + '" data-view="playlists" data-playlist-section="external">' + icon('rss') + '<span>Informações externas</span></button>');
 };
 const baseSetHeaderWithExternalContent = setHeader;
 setHeader = function setHeaderWithExternalContent() {
@@ -5063,6 +5764,7 @@ googleDriveSourceForm = function techPlayDriveSourceForm(source = null) {
     .replace('Tech Play', 'Tech Player');
 };
 const TECHPLAY_MODULE_UI_CATALOG = Object.freeze({
+  frame: { label: 'Diagramação', icon: 'layout', description: 'Modelos para dividir a tela em regiões e posicionar cada mídia.', actionLabel: 'Nova diagramação', emptyTitle: 'Nenhuma diagramação criada', emptyCopy: 'Escolha um modelo pronto e associe as mídias às regiões da playlist.', types: [['layout', 'Layout de tela']] },
   youtube: { label: 'YouTube', icon: 'youtube', description: 'Canais, playlists, vídeos e lives para exibição nos players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum conteúdo do YouTube configurado', emptyCopy: 'Adicione um canal, playlist, vídeo ou live para começar.', types: [['live', 'Live YouTube'], ['channel', 'Canal'], ['playlist', 'Playlist'], ['video', 'Vídeo']] },
   instagram: { label: 'Instagram', icon: 'instagram', description: 'Fotos, Reels e Stories em um único módulo.', actionLabel: 'Adicionar fonte', emptyTitle: 'Nenhum conteúdo do Instagram configurado', emptyCopy: 'Conecte um perfil ou cadastre uma fonte para começar.', types: [['profile', 'Perfil'], ['photos', 'Fotos'], ['reels', 'Reels'], ['stories', 'Stories']] },
   tiktok: { label: 'TikTok', icon: 'tiktok', description: 'Contas e playlists públicas do TikTok para os players.', actionLabel: 'Adicionar conteúdo', emptyTitle: 'Nenhum recurso do TikTok configurado', emptyCopy: 'Use as áreas de contas ou playlists para começar.', types: [['account', 'Conta TikTok'], ['playlist', 'Playlist TikTok'], ['video', 'Vídeo'], ['profile', 'Perfil'], ['collection', 'Coleção']] },
@@ -5095,8 +5797,16 @@ const TECHPLAY_REFERENCE_ACTIONS = Object.freeze({
 function techPlayReferenceActionButton(moduleKey, action, label, iconName) {
   return `<button class="btn btn-ghost icon-btn techplay-reference-action" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-action="techplay-reference-open" data-module-key="${escapeHtml(moduleKey)}" data-reference-action="${escapeHtml(action)}">${icon(iconName)}</button>`;
 }
-function techPlayReferenceQuickActions(moduleKey) {
+function techPlayReferenceQuickActions(moduleKey, data = null, context = false) {
   if (moduleKey === 'youtube') return '';
+  if (moduleKey === 'frame') {
+    const attached = context ? data?.resources?.find((resource) => resource.attached) : null;
+    if (context && !data) return '<div class="techplay-reference-quick-actions" role="group" aria-label="Ações de diagramação"></div>';
+    const action = attached
+      ? `<button class="btn btn-secondary" type="button" title="Editar diagramação" aria-label="Editar diagramação" data-action="techplay-module-edit" data-module-key="frame" data-resource-id="${escapeHtml(attached.id)}">${icon('edit')}<span>Editar diagramação</span></button>`
+      : `<button class="btn btn-primary" type="button" title="Nova diagramação" aria-label="Nova diagramação" data-action="techplay-module-new" data-module-key="frame" data-resource-type="layout">${icon('layout')}<span>Nova diagramação</span></button>`;
+    return `<div class="techplay-reference-quick-actions" role="group" aria-label="Ações de diagramação">${action}</div>`;
+  }
   return `<div class="techplay-reference-quick-actions" role="group" aria-label="Acessos rápidos de ${escapeHtml(techPlayModuleUi(moduleKey)?.label || moduleKey)}">${(TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).map(([action, label, iconName]) => techPlayReferenceActionButton(moduleKey, action, label, iconName)).join('')}</div>`;
 }
 function techPlayReferenceTypeForAction(moduleKey, action) {
@@ -5208,6 +5918,10 @@ async function refreshTechPlayModuleRoot(root) {
   const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
   const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
   const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
+  if (moduleKey === 'frame') {
+    const quickActions = root.querySelector('.techplay-reference-quick-actions');
+    if (quickActions) quickActions.outerHTML = techPlayReferenceQuickActions(moduleKey, data, root.dataset.moduleContext === 'true');
+  }
   const body = root.querySelector('[data-techplay-module-body]');
   if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : moduleKey === 'youtube' ? techPlayYouTubeBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
   root.dataset.techplayHydration = 'ready';
@@ -5273,8 +5987,8 @@ function techPlayTikTokResourceCard(resource, module, context = false, kind = 'a
   const attached = Boolean(resource.attached);
   const targetButton = context
     ? (attached
-      ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
-      : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
+      ? `<button class="btn btn-ghost icon-btn" title="Desvincular da playlist" aria-label="Desvincular da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
+      : `<button class="btn btn-primary icon-btn" title="Usar nesta playlist" aria-label="Usar nesta playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
     : '';
   const management = !context && techPlayModuleCanManage() ? techPlayTikTokResourceActions(resource, kind) : '';
   const videos = Number(resource.config?.videos || resource.config?.videoCount || 0);
@@ -5436,11 +6150,12 @@ function techPlayModuleResourceCard(resource, module, context = false) {
       ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
       : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
     : '';
-  const management = canManage ? `<button class="btn btn-ghost icon-btn" title="Editar recurso" aria-label="Editar recurso" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir recurso" aria-label="Excluir recurso" data-action="techplay-module-delete" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
+  const resourceLabel = resource.module_key === 'frame' ? 'diagramação' : 'recurso';
+  const management = canManage ? `<button class="btn btn-ghost icon-btn" title="Editar ${resourceLabel}" aria-label="Editar ${resourceLabel}" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir ${resourceLabel}" aria-label="Excluir ${resourceLabel}" data-action="techplay-module-delete" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
   const link = resource.url ? `<a class="techplay-module-resource-link" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer">Abrir fonte</a>` : '';
   const identifier = resource.identifier ? `<small>${escapeHtml(resource.identifier)}</small>` : '';
   const typeLabel = resource.resource_type_label || techPlayModuleTypeLabel(module, resource.resource_type);
-  return `<article class="techplay-module-resource-card ${attached ? 'is-attached' : ''}" draggable="${context ? 'true' : 'false'}" data-techplay-module-resource data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-module-resource-icon">${icon(module.icon)}</div><div class="techplay-module-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span data-resource-type-label>${escapeHtml(typeLabel)}${attached ? ' · Na playlist' : ''}</span>${identifier}${link}</div><div class="actions techplay-module-resource-actions">${targetButton}${management}</div></article>`;
+  return `<article class="techplay-module-resource-card ${attached ? 'is-attached' : ''}" draggable="${context ? 'true' : 'false'}" data-techplay-module-resource data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-resource-name="${escapeHtml(resource.name)}" data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-module-resource-icon">${icon(module.icon)}</div><div class="techplay-module-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span data-resource-type-label>${escapeHtml(typeLabel)}${attached ? ' · Nesta playlist' : ''}</span>${identifier}${link}</div><div class="actions techplay-module-resource-actions">${targetButton}${management}</div></article>`;
 }
 function techPlayModuleBodyMarkup(data, context = false) {
   const module = techPlayModuleUi(data?.module?.key || data?.moduleKey);
@@ -5448,39 +6163,405 @@ function techPlayModuleBodyMarkup(data, context = false) {
   const moduleKey = moduleKeyFromUi(module);
   const resources = data.resources || [];
   const filter = module.types.length > 1 ? `<div class="techplay-module-filters" role="group" aria-label="Filtrar fontes do módulo"><button type="button" class="techplay-module-filter is-active" data-action="techplay-module-filter" data-module-filter="ALL">Todos</button>${module.types.map(([key, label]) => `<button type="button" class="techplay-module-filter" data-action="techplay-module-filter" data-module-filter="${escapeHtml(key)}">${escapeHtml(label)}</button>`).join('')}</div>` : '';
-  return `<section class="panel techplay-module-panel" data-techplay-module-panel data-module-key="${escapeHtml(moduleKey)}"><div class="panel-header"><div><h3>${escapeHtml(module.label)}</h3><small>${resources.length} ${resources.length === 1 ? 'recurso configurado' : 'recursos configurados'} · dados separados por organização</small></div>${context ? '<span class="badge">Biblioteca</span>' : ''}</div>${filter}<div class="techplay-module-resource-list">${resources.length ? resources.map((resource) => techPlayModuleResourceCard(resource, module, context)).join('') : `<div class="empty"><div class="techplay-module-empty-icon">${icon(module.icon)}</div><strong>${escapeHtml(module.emptyTitle)}</strong><span>${escapeHtml(module.emptyCopy)}</span></div>`}</div></section>`;
+  const resourceCountLabel = moduleKey === 'frame' ? (resources.length === 1 ? 'diagramação disponível' : 'diagramações disponíveis') : (resources.length === 1 ? 'recurso configurado' : 'recursos configurados');
+  return `<section class="panel techplay-module-panel" data-techplay-module-panel data-module-key="${escapeHtml(moduleKey)}"><div class="panel-header"><div><h3>${escapeHtml(module.label)}</h3><small>${resources.length} ${resourceCountLabel}${moduleKey === 'frame' ? '' : ' · dados separados por organização'}</small></div>${context ? '<span class="badge">Biblioteca</span>' : ''}</div>${filter}<div class="techplay-module-resource-list">${resources.length ? resources.map((resource) => techPlayModuleResourceCard(resource, module, context)).join('') : `<div class="empty"><div class="techplay-module-empty-icon">${icon(module.icon)}</div><strong>${escapeHtml(module.emptyTitle)}</strong><span>${escapeHtml(module.emptyCopy)}</span></div>`}</div></section>`;
 }
 function techPlayModuleMarkup(data, context = false) {
   const module = techPlayModuleUi(data?.module?.key || data?.moduleKey);
   if (!module) return '<div class="panel"><div class="empty">Módulo indisponível.</div></div>';
   const moduleKey = moduleKeyFromUi(module);
   if (moduleKey === 'tiktok') return techPlayTikTokMarkup(data, context);
-  const heading = context ? `<div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey)}</div>` : `<div class="view-header techplay-reference-heading"><div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(module.description)}</p></div>${techPlayReferenceQuickActions(moduleKey)}</div>`;
+  const heading = context ? `<div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey, data, true)}</div>` : `<div class="view-header techplay-reference-heading"><div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(module.description)}</p></div>${techPlayReferenceQuickActions(moduleKey, data, false)}</div>`;
   const viewClass = context ? 'playlist-context-source techplay-module-context' : 'techplay-module-page';
   return `<div class="${viewClass}" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="${context ? 'true' : 'false'}">${heading}<div data-techplay-module-body>${techPlayModuleBodyMarkup(data, context)}</div></div>`;
 }
 function moduleKeyFromUi(module) { return Object.entries(TECHPLAY_MODULE_UI_CATALOG).find(([, value]) => value === module)?.[0] || ''; }
-function techPlayModuleForm(module, resource = null, preferredType = '') {
+function frameLayoutCanvasMarkup(layout, variant = 'mini') {
+  const zones = Array.isArray(layout?.zones) ? layout.zones : [];
+  const vertical = String(layout?.orientation || '').toLowerCase() === 'portrait' || layout?.aspectRatio === '9:16' || /portrait/.test(String(layout?.key || ''));
+  return `<div class="frame-layout-canvas frame-layout-canvas--${escapeHtml(variant)}${vertical ? ' is-portrait' : ''}" aria-hidden="true">${zones.map((zone, index) => `<span class="frame-layout-canvas-zone" ${variant === 'large' ? `data-frame-zone-index="${index}"` : ''} style="left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 0}%;height:${Number(zone.height) || 0}%">${variant === 'large' ? `${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i>` : ''}</span>`).join('')}</div>`;
+}
+function frameLayoutZoneListMarkup(layout) {
+  return (Array.isArray(layout?.zones) ? layout.zones : []).map((zone, index) => `<li><span>${index + 1}</span><strong>${escapeHtml(zone.label)}</strong></li>`).join('');
+}
+function frameCustomZonesMarkup(zones) {
+  return zones.map((zone, index) => `<article class="frame-custom-zone" data-frame-zone data-zone-id="${escapeHtml(zone.id)}"><div class="frame-custom-zone-heading"><strong>Região ${index + 1}</strong><button class="btn btn-ghost icon-btn" type="button" title="Remover região" aria-label="Remover região" data-action="frame-zone-remove" ${zones.length < 2 ? 'disabled' : ''}>${icon('trash')}</button></div><div class="frame-custom-zone-fields"><label>Nome<input data-zone-label maxlength="60" value="${escapeHtml(zone.label)}" required></label><label>Tipo<select data-zone-type><option value="media" ${zone.id !== 'footer' ? 'selected' : ''}>Área de mídia</option><option value="footer" ${zone.id === 'footer' ? 'selected' : ''}>Rodapé interativo</option></select></label><label>X (%)<input data-zone-x type="number" min="0" max="100" step="0.1" value="${zone.x}"></label><label>Y (%)<input data-zone-y type="number" min="0" max="100" step="0.1" value="${zone.y}"></label><label>Largura (%)<input data-zone-width type="number" min="4" max="100" step="0.1" value="${zone.width}"></label><label>Altura (%)<input data-zone-height type="number" min="4" max="100" step="0.1" value="${zone.height}"></label></div></article>`).join('');
+}
+const frameFooterPresetWidgets = Object.freeze({
+  'brand-clock': ['logo', 'clock'],
+  'weather-clock': ['weather', 'clock'],
+  'market-ticker': ['clock', 'quotes'],
+  'company-info': ['logo', 'clock', 'weather', 'quotes'],
+  custom: ['logo', 'clock']
+});
+function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = []) {
+  const footer = config.footer || {};
+  const selected = new Set(footer.widgets || frameFooterPresetWidgets[footer.templateKey || 'company-info']);
+  const choices = [['logo', 'Logo da empresa', 'brand'], ['clock', 'Hora', 'clock'], ['weather', 'Previsão do tempo', 'weather'], ['quotes', 'Cotações monetárias', 'currency']];
+  const logoOptions = mediaAssets.filter((asset) => asset.media_type === 'IMAGE').map((asset) => `<option value="${escapeHtml(asset.id)}" ${footer.logoAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename || asset.name || 'Imagem')}</option>`).join('');
+  const weatherOptions = weatherResources.map((item) => `<option value="${escapeHtml(item.id)}" ${footer.weatherResourceId === item.id ? 'selected' : ''}>${escapeHtml(item.name || item.identifier || 'Previsão')}</option>`).join('');
+  return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
+    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Rodapé interativo</h4><p>Use hora, previsão, logo e cotações dentro da região de rodapé.</p></div><label class="frame-footer-enable"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}> Ativar</label></div>
+    <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
+      <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small>Você pode trocar os componentes depois de escolher um modelo.</small></div>
+      <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
+      <div class="frame-footer-options-grid"><label>Logo da empresa<select name="footerLogo"><option value="">Sem logo</option>${logoOptions}</select><small>${mediaAssets.some((asset) => asset.media_type === 'IMAGE') ? 'Escolha uma imagem da Biblioteca.' : 'Envie a logo primeiro na Biblioteca.'}</small></label><label>Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label>Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
+      <fieldset class="frame-footer-colors"><legend>Identidade visual</legend><label>Fundo<input name="footerBackground" type="color" value="${escapeHtml(footer.backgroundColor || '#102033')}"></label><label>Texto<input name="footerText" type="color" value="${escapeHtml(footer.textColor || '#FFFFFF')}"></label><label>Destaque<input name="footerAccent" type="color" value="${escapeHtml(footer.accentColor || '#26C281')}"></label></fieldset>
+      <fieldset class="frame-footer-quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
+      <div class="frame-footer-preview" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia do rodapé</strong><small>Arraste os elementos para mudar a ordem</small></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
+    </div>
+    <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
+  </section>`;
+}
+function techPlayModuleForm(module, resource = null, preferredType = '', frameLayouts = [], mediaAssets = [], weatherResources = []) {
   const type = resource?.resource_type || preferredType || module.types[0]?.[0] || '';
   const typeOptions = module.types.map(([key, label]) => `<option value="${escapeHtml(key)}" ${type === key ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
   const moduleKey = moduleKeyFromUi(module);
   const identifierLabel = ['weather', 'flights', 'clock', 'championships'].includes(moduleKey) ? 'Identificador ou configuração' : moduleKey === 'tiktok' ? 'Usuário ou identificador TikTok (opcional)' : 'Usuário, código ou identificador (opcional)';
   const placeholder = moduleKey === 'tiktok' ? '@usuario ou identificador' : '@perfil, cidade, aeroporto ou fuso';
+  if (moduleKey === 'frame') {
+    const savedConfig = resource?.config || {};
+    const selectedLayout = savedConfig.layoutKey || 'fullscreen';
+    const layouts = Array.isArray(frameLayouts) ? frameLayouts : [];
+    const customLayout = { key: 'custom', label: 'Diagramação personalizada', description: 'Defina suas próprias regiões e escolha a posição de cada uma.', zones: savedConfig.layoutKey === 'custom' ? savedConfig.zones : (layouts.find((item) => item.key === selectedLayout)?.zones || layouts.find((item) => item.key === 'footer')?.zones || []) };
+    const activeLayout = selectedLayout === 'custom' ? customLayout : layouts.find((layout) => layout.key === selectedLayout) || layouts[0];
+    const activeZones = customLayout.zones.length ? customLayout.zones : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 82 }, { id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 }];
+    const assignmentCopy = state.view === 'playlists' && state.playlistId
+      ? 'Esta diagramação será associada à playlist atual. Você também poderá reutilizá-la em outras playlists.'
+      : 'Associe a diagramação a uma playlist e escolha a região de cada mídia.';
+    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Escolha um modelo ou monte a divisão da tela arrastando e ajustando cada região.</small></div><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos de diagramação</h4><p>Comece por um modelo pronto ou crie a sua própria divisão.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-layout-detail" aria-live="polite"><div class="frame-layout-detail-copy"><div><h4 data-frame-layout-label>${escapeHtml(activeLayout?.label || 'Modelo de tela')}</h4><p data-frame-layout-description>${escapeHtml(activeLayout?.description || 'Prévia da distribuição das regiões.')}</p></div><ul class="frame-layout-zone-list" data-frame-layout-zones>${frameLayoutZoneListMarkup(activeLayout)}</ul></div><div data-frame-live-preview>${frameLayoutCanvasMarkup(activeLayout, 'large')}</div></section><section class="frame-custom-editor" data-frame-custom-editor ${selectedLayout === 'custom' ? '' : 'hidden'}><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste uma região para posicioná-la; use a alça para redimensionar. Os campos permitem ajustes precisos.</p></div><label>Orientação<select name="frameOrientation"><option value="landscape" ${(savedConfig.orientation || 'landscape') === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${savedConfig.orientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap"><div class="frame-layout-canvas frame-layout-canvas--large${savedConfig.orientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage>${activeZones.map((zone, index) => `<span class="frame-layout-canvas-zone" data-frame-zone-index="${index}" style="left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%">${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i></span>`).join('')}</div><small>Posições e tamanhos em porcentagem da tela.</small></div></div><button class="btn btn-secondary" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources)}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
+  }
   return `<p class="muted-copy">Este cadastro pertence somente ao Tech Player e começa sem contas, referências ou arquivos importados.</p><div class="field"><label>Nome</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Nome para exibir no módulo"></div><div class="field"><label>Tipo</label><select name="resourceType" required>${typeOptions}</select></div><div class="field"><label>URL pública (opcional)</label><input name="url" type="url" maxlength="600" value="${escapeHtml(resource?.url || '')}" placeholder="https://..."></div><div class="field"><label>${escapeHtml(identifierLabel)}</label><input name="identifier" maxlength="180" value="${escapeHtml(resource?.identifier || '')}" placeholder="${escapeHtml(placeholder)}"></div>`;
 }
 async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredType = '') {
   const module = techPlayModuleUi(moduleKey);
   if (!module || !techPlayModuleCanManage()) return;
   let resource = null;
-  if (resourceId) resource = (await requestCached(techPlayModulePath(moduleKey))).resources?.find((item) => item.id === resourceId) || null;
+  let moduleData = null;
+  let mediaAssets = [];
+  let weatherResources = [];
+  if (resourceId || moduleKey === 'frame') moduleData = await requestCached(techPlayModulePath(moduleKey));
+  if (moduleKey === 'frame') {
+    const base = techPlayModuleBasePath();
+    const [media, weather] = await Promise.all([
+      requestCached(`${base}/media`).catch(() => ({ assets: [] })),
+      requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] }))
+    ]);
+    mediaAssets = media.assets || [];
+    weatherResources = weather.resources || [];
+  }
+  if (resourceId) resource = moduleData?.resources?.find((item) => item.id === resourceId) || null;
+  const frameLayouts = moduleKey === 'frame' ? (moduleData?.layouts || []) : [];
   const title = resource ? `Editar ${module.label}` : moduleKey === 'tiktok' && preferredType === 'account' ? 'Adicionar conta TikTok' : moduleKey === 'tiktok' && preferredType === 'playlist' ? 'Criar playlist TikTok' : `Adicionar em ${module.label}`;
-  openModal(title, techPlayModuleForm(module, resource, preferredType), 'Salvar', async (form) => {
-    const body = Object.fromEntries(form.entries());
+  openModal(title, techPlayModuleForm(module, resource, preferredType, frameLayouts, mediaAssets, weatherResources), 'Salvar', async (form) => {
+    let body = Object.fromEntries(form.entries());
+    if (moduleKey === 'frame') {
+      const formElement = document.querySelector('#activeModal');
+      const selectedLayoutKey = formElement.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
+      const selectedLayout = frameLayouts.find((item) => item.key === selectedLayoutKey);
+      let zones = selectedLayoutKey === 'custom' ? [...formElement.querySelectorAll('[data-frame-zone]')].map((card, index) => ({
+        id: card.querySelector('[data-zone-type]')?.value === 'footer' ? 'footer' : String(card.dataset.zoneId || `region-${index + 1}`),
+        label: String(card.querySelector('[data-zone-label]')?.value || `Região ${index + 1}`).trim(),
+        x: Number(card.querySelector('[data-zone-x]')?.value), y: Number(card.querySelector('[data-zone-y]')?.value),
+        width: Number(card.querySelector('[data-zone-width]')?.value), height: Number(card.querySelector('[data-zone-height]')?.value)
+      })) : (selectedLayout?.zones || []);
+      const footerEnabled = formElement.querySelector('[name="footerEnabled"]')?.checked === true;
+      if (footerEnabled && !zones.some((zone) => zone.id === 'footer')) throw new Error('A diagramação precisa ter uma região do tipo “Rodapé interativo”.');
+      const widgets = [...formElement.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip);
+      if (footerEnabled && widgets.length === 0) throw new Error('Selecione pelo menos uma informação para exibir no rodapé.');
+      const currencyPairs = [...formElement.querySelectorAll('[name="currencyPair"]:checked')].map((input) => input.value);
+      body = {
+        name: String(formElement.querySelector('[name="name"]')?.value || '').trim(),
+        resourceType: 'layout',
+        config: {
+          layoutKey: selectedLayoutKey,
+          layoutLabel: selectedLayoutKey === 'custom' ? 'Diagramação personalizada' : (selectedLayout?.label || 'Tela inteira'),
+          orientation: selectedLayoutKey === 'custom' ? formElement.querySelector('[name="frameOrientation"]')?.value || 'landscape' : selectedLayout?.orientation || 'landscape',
+          ...(selectedLayoutKey === 'custom' ? { baseLayoutKey: formElement.querySelector('[data-frame-base-layout]')?.value || 'footer', zones } : {}),
+          footer: {
+            enabled: footerEnabled,
+            templateKey: formElement.querySelector('[name="footerTemplate"]')?.value || 'custom',
+            backgroundColor: formElement.querySelector('[name="footerBackground"]')?.value || '#102033',
+            textColor: formElement.querySelector('[name="footerText"]')?.value || '#FFFFFF',
+            accentColor: formElement.querySelector('[name="footerAccent"]')?.value || '#26C281',
+            logoAssetId: formElement.querySelector('[name="footerLogo"]')?.value || null,
+            weatherResourceId: formElement.querySelector('[name="footerWeather"]')?.value || null,
+            timezone: formElement.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
+            widgets, currencyPairs
+          }
+        }
+      };
+    }
     const endpoint = resource ? techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(resource.id)}`) : techPlayModulePath(moduleKey, '/resources');
-    await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) });
-    toast(resource ? 'Recurso atualizado.' : 'Recurso adicionado.');
-  });
+    const saved = await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    const attachToCurrentPlaylist = moduleKey === 'frame' && !resource && state.view === 'playlists' && state.playlistId;
+    if (attachToCurrentPlaylist) {
+      const resourceId = saved.resource?.id;
+      if (!resourceId) throw new Error('A diagramação foi criada, mas não foi possível associá-la à playlist.');
+      await request(techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: state.playlistId }) });
+      toast('Diagramação criada e associada à playlist.');
+    } else {
+      toast(resource ? 'Recurso atualizado.' : 'Recurso adicionado.');
+    }
+  }, 'btn-primary', moduleKey === 'frame' ? 'frame-editor-modal' : '');
+  if (moduleKey === 'frame') {
+    const modal = document.getElementById('activeModal');
+    let customZones = [...(resource?.config?.layoutKey === 'custom' ? resource.config.zones : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []))].map((zone) => ({ ...zone }));
+    let baseLayoutKey = resource?.config?.baseLayoutKey || resource?.config?.layoutKey || 'footer';
+    const selectedKey = () => modal?.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
+    const collectZones = () => [...modal.querySelectorAll('[data-frame-zone]')].map((card, index) => ({ id: card.querySelector('[data-zone-type]')?.value === 'footer' ? 'footer' : card.dataset.zoneId || `region-${index + 1}`, label: card.querySelector('[data-zone-label]')?.value || `Região ${index + 1}`, x: Number(card.querySelector('[data-zone-x]')?.value) || 0, y: Number(card.querySelector('[data-zone-y]')?.value) || 0, width: Number(card.querySelector('[data-zone-width]')?.value) || 4, height: Number(card.querySelector('[data-zone-height]')?.value) || 4 }));
+    const renderCustomZones = () => {
+      if (!modal) return;
+      const list = modal.querySelector('[data-frame-custom-zones]');
+      const stage = modal.querySelector('[data-frame-custom-stage]');
+      if (!list || !stage) return;
+      list.innerHTML = frameCustomZonesMarkup(customZones);
+      stage.innerHTML = customZones.map((zone, index) => `<span class="frame-layout-canvas-zone" data-frame-zone-index="${index}" style="left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%">${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i></span>`).join('');
+      stage.classList.toggle('is-portrait', modal.querySelector('[name="frameOrientation"]')?.value === 'portrait');
+      list.querySelectorAll('[data-action="frame-zone-remove"]').forEach((button) => button.addEventListener('click', () => {
+        const card = button.closest('[data-frame-zone]');
+        customZones = collectZones().filter((_, index) => index !== [...list.children].indexOf(card));
+        if (!customZones.length) customZones = [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 100 }];
+        renderCustomZones(); updateFramePreview();
+      }));
+    };
+    const updateFramePreview = (preferredFooterOrder = []) => {
+      if (!modal) return;
+      const key = selectedKey();
+      const layout = key === 'custom' ? { key, label: 'Diagramação personalizada', description: 'Sua divisão de tela, ajustada por você.', orientation: modal.querySelector('[name="frameOrientation"]')?.value || 'landscape', zones: collectZones() } : frameLayouts.find((item) => item.key === key) || frameLayouts[0];
+      if (layout) {
+        modal.querySelector('[data-frame-layout-label]').textContent = layout.label;
+        modal.querySelector('[data-frame-layout-description]').textContent = layout.description;
+        modal.querySelector('[data-frame-layout-zones]').innerHTML = frameLayoutZoneListMarkup(layout);
+        modal.querySelector('[data-frame-live-preview]').innerHTML = frameLayoutCanvasMarkup(layout, 'large');
+      }
+      modal.querySelector('[data-frame-custom-editor]').hidden = key !== 'custom';
+      const hasFooter = (key === 'custom' ? collectZones() : (layout?.zones || [])).some((zone) => zone.id === 'footer');
+      modal.querySelector('[data-frame-footer-warning]').hidden = hasFooter || !modal.querySelector('[name="footerEnabled"]')?.checked;
+      modal.querySelector('[data-frame-footer-fields]').hidden = !modal.querySelector('[name="footerEnabled"]')?.checked;
+      const stage = modal.querySelector('[data-frame-custom-stage]');
+      if (stage && key === 'custom') {
+        stage.querySelectorAll('[data-frame-zone-index]').forEach((el, index) => {
+          const zone = collectZones()[index]; if (!zone) return;
+          el.style.left = `${zone.x}%`; el.style.top = `${zone.y}%`; el.style.width = `${zone.width}%`; el.style.height = `${zone.height}%`; el.firstChild.textContent = zone.label;
+        });
+      }
+      const preview = modal.querySelector('[data-frame-footer-preview]');
+      if (preview) {
+        const colors = [modal.querySelector('[name="footerBackground"]')?.value, modal.querySelector('[name="footerText"]')?.value, modal.querySelector('[name="footerAccent"]')?.value];
+        preview.style.backgroundColor = colors[0] || '#102033'; preview.style.color = colors[1] || '#fff'; preview.style.setProperty('--frame-footer-accent', colors[2] || '#26c281');
+        const chipList = preview.querySelector('[data-footer-preview-widgets]');
+        const currentOrder = [...chipList.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip);
+        const checked = [...modal.querySelectorAll('[name="footerWidget"]:checked')].map((input) => input.value);
+        const preferred = [...preferredFooterOrder, ...currentOrder, ...checked];
+        const order = [...new Set(preferred)].filter((widget) => checked.includes(widget));
+        const widgetGrid = modal.querySelector('[data-frame-footer-widget-grid]');
+        if (widgetGrid) {
+          const allWidgetKeys = [...widgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].map((item) => item.dataset.frameFooterWidgetItem);
+          const fullOrder = [...order, ...allWidgetKeys.filter((widget) => !order.includes(widget))];
+          for (const widget of fullOrder) {
+            const item = [...widgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].find((entry) => entry.dataset.frameFooterWidgetItem === widget);
+            if (item) widgetGrid.appendChild(item);
+          }
+        }
+        const labels = {
+          logo: modal.querySelector('[name="footerLogo"]')?.selectedOptions[0]?.textContent || 'Logo da empresa',
+          clock: '12:45',
+          weather: modal.querySelector('[name="footerWeather"]')?.value ? modal.querySelector('[name="footerWeather"]')?.selectedOptions[0]?.textContent : 'Previsão do tempo',
+          quotes: currencyPreviewLabel(modal) || 'USD/BRL'
+        };
+        const icons = { logo: 'brand', clock: 'clock', weather: 'weather', quotes: 'currency' };
+        chipList.innerHTML = order.map((widget, index) => `<div class="frame-footer-preview-widget" data-footer-widget-chip="${widget}" draggable="true" tabindex="0" role="listitem" aria-label="${escapeHtml(labels[widget])}; elemento ${index + 1}. Use as setas para reorganizar." title="Arraste para mudar a posição; use as setas esquerda e direita"><span class="frame-footer-preview-grip" aria-hidden="true">⠿</span>${icon(icons[widget], 'icon frame-footer-preview-icon')}<span class="frame-footer-preview-value">${escapeHtml(labels[widget])}</span></div>`).join('');
+      }
+    };
+    const ensureFooterRegion = () => {
+      const key = selectedKey();
+      const template = frameLayouts.find((item) => item.key === key);
+      if (key !== 'custom' && !(template?.zones || []).some((zone) => zone.id === 'footer')) {
+        baseLayoutKey = key;
+        modal.querySelector('[data-frame-base-layout]').value = key;
+        const source = template?.zones || [];
+        customZones = source.filter((zone) => zone.id !== 'footer').map((zone) => ({ ...zone, height: Math.max(4, Math.min(zone.height, 82 - zone.y)) }));
+        customZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 });
+        modal.querySelector('[name="frameLayout"][value="custom"]').checked = true;
+        renderCustomZones();
+      } else if (key === 'custom' && !collectZones().some((zone) => zone.id === 'footer')) {
+        customZones = collectZones().map((zone) => ({ ...zone, height: Math.max(4, Math.min(zone.height, 82 - zone.y)) }));
+        customZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 });
+        renderCustomZones();
+      }
+      updateFramePreview();
+    };
+    const footerPreviewWidgets = modal?.querySelector('[data-footer-preview-widgets]');
+    let draggedFooterWidgetKey = '';
+    footerPreviewWidgets?.addEventListener('dragstart', (event) => {
+      const chip = event.target.closest('[data-footer-widget-chip]');
+      if (!chip) return;
+      draggedFooterWidgetKey = chip.dataset.footerWidgetChip;
+      chip.classList.add('is-dragging');
+      if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', draggedFooterWidgetKey); }
+    });
+    footerPreviewWidgets?.addEventListener('dragover', (event) => {
+      const target = event.target.closest('[data-footer-widget-chip]');
+      const source = [...footerPreviewWidgets.querySelectorAll('[data-footer-widget-chip]')].find((chip) => chip.dataset.footerWidgetChip === draggedFooterWidgetKey);
+      if (!source || !target || source === target) return;
+      event.preventDefault();
+      const rect = target.getBoundingClientRect();
+      footerPreviewWidgets.insertBefore(source, event.clientX > rect.left + rect.width / 2 ? target.nextSibling : target);
+    });
+    footerPreviewWidgets?.addEventListener('drop', (event) => { event.preventDefault(); updateFramePreview([...footerPreviewWidgets.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip)); });
+    footerPreviewWidgets?.addEventListener('dragend', (event) => {
+      event.target.closest('[data-footer-widget-chip]')?.classList.remove('is-dragging');
+      draggedFooterWidgetKey = '';
+      updateFramePreview([...footerPreviewWidgets.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip));
+    });
+    footerPreviewWidgets?.addEventListener('keydown', (event) => {
+      const chip = event.target.closest('[data-footer-widget-chip]');
+      if (!chip || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      const items = [...footerPreviewWidgets.querySelectorAll('[data-footer-widget-chip]')];
+      const index = items.indexOf(chip);
+      const nextIndex = Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)));
+      if (nextIndex === index) return;
+      event.preventDefault();
+      const order = items.map((item) => item.dataset.footerWidgetChip);
+      order.splice(index, 1); order.splice(nextIndex, 0, chip.dataset.footerWidgetChip);
+      updateFramePreview(order);
+      [...modal.querySelectorAll('[data-footer-widget-chip]')].find((item) => item.dataset.footerWidgetChip === chip.dataset.footerWidgetChip)?.focus();
+    });
+    const footerWidgetGrid = modal?.querySelector('[data-frame-footer-widget-grid]');
+    let draggedFooterChoiceKey = '';
+    footerWidgetGrid?.addEventListener('dragstart', (event) => {
+      const handle = event.target.closest('[data-footer-widget-drag-handle]');
+      if (!handle) return;
+      draggedFooterChoiceKey = handle.dataset.footerWidgetDragHandle;
+      handle.closest('[data-frame-footer-widget-item]')?.classList.add('is-dragging');
+      if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', draggedFooterChoiceKey); }
+    });
+    footerWidgetGrid?.addEventListener('dragover', (event) => {
+      const target = event.target.closest('[data-frame-footer-widget-item]');
+      const source = [...footerWidgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].find((item) => item.dataset.frameFooterWidgetItem === draggedFooterChoiceKey);
+      if (!source || !target || source === target) return;
+      event.preventDefault();
+      const rect = target.getBoundingClientRect();
+      footerWidgetGrid.insertBefore(source, event.clientX > rect.left + rect.width / 2 ? target.nextSibling : target);
+    });
+    footerWidgetGrid?.addEventListener('drop', (event) => { event.preventDefault(); updateFramePreview([...footerWidgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].map((item) => item.dataset.frameFooterWidgetItem)); });
+    footerWidgetGrid?.addEventListener('dragend', (event) => {
+      event.target.closest('[data-frame-footer-widget-item]')?.classList.remove('is-dragging');
+      draggedFooterChoiceKey = '';
+      updateFramePreview([...footerWidgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].map((item) => item.dataset.frameFooterWidgetItem));
+    });
+    modal?.addEventListener('change', (event) => {
+      const target = event.target;
+      if (target.matches('[name="frameLayout"]')) {
+        const key = target.value;
+        if (key !== 'custom') { baseLayoutKey = key; customZones = (frameLayouts.find((item) => item.key === key)?.zones || []).map((zone) => ({ ...zone })); modal.querySelector('[data-frame-base-layout]').value = key; }
+        else renderCustomZones();
+        updateFramePreview();
+      } else if (target.matches('[name="footerEnabled"]')) {
+        if (target.checked) ensureFooterRegion(); else updateFramePreview();
+      } else if (target.matches('[name="footerTemplate"]')) {
+        const widgets = frameFooterPresetWidgets[target.value] || [];
+        modal.querySelectorAll('[name="footerWidget"]').forEach((input) => { input.checked = widgets.includes(input.value); });
+        const colors = { 'company-info': ['#102033', '#FFFFFF', '#26C281'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
+        if (colors) ['footerBackground', 'footerText', 'footerAccent'].forEach((name, index) => { modal.querySelector(`[name="${name}"]`).value = colors[index]; });
+        updateFramePreview(widgets);
+      } else if (target.matches('[name="frameOrientation"]')) updateFramePreview();
+      else if (target.matches('[data-zone-type]')) {
+        const card = target.closest('[data-frame-zone]');
+        if (target.value === 'footer') { if (modal.querySelector('[data-frame-zone][data-zone-id="footer"]') && card.dataset.zoneId !== 'footer') { target.value = 'media'; toast('Só pode haver uma região de rodapé.', true); } else { card.dataset.zoneId = 'footer'; card.querySelector('[data-zone-label]').value ||= 'Rodapé'; } }
+        else if (card.dataset.zoneId === 'footer') card.dataset.zoneId = `region-${[...card.parentElement.children].indexOf(card) + 1}`;
+        updateFramePreview();
+      } else if (target.matches('[data-zone-label]')) updateFramePreview();
+      else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) updateFramePreview();
+    });
+    modal?.addEventListener('input', (event) => {
+      const card = event.target.closest('[data-frame-zone]');
+      if (!card) return;
+      const index = [...card.parentElement.children].indexOf(card);
+      customZones[index] = collectZones()[index];
+      updateFramePreview();
+    });
+    modal?.querySelector('[data-action="frame-zone-add"]')?.addEventListener('click', () => {
+      customZones = collectZones();
+      if (customZones.length >= 12) { toast('A diagramação aceita até 12 regiões.', true); return; }
+      customZones.push({ id: `region-${customZones.length + 1}`, label: `Região ${customZones.length + 1}`, x: 5, y: 5, width: 40, height: 40 });
+      renderCustomZones(); updateFramePreview();
+    });
+    const stage = modal?.querySelector('[data-frame-custom-stage]');
+    let drag = null;
+    stage?.addEventListener('pointerdown', (event) => {
+      const zone = event.target.closest('[data-frame-zone-index]');
+      if (!zone) return;
+      event.preventDefault();
+      const zones = collectZones(); const rect = stage.getBoundingClientRect(); const index = Number(zone.dataset.frameZoneIndex);
+      drag = { index, resize: event.target.classList.contains('frame-zone-resize-handle'), startX: event.clientX, startY: event.clientY, rect, zone: zones[index] };
+      stage.setPointerCapture(event.pointerId);
+    });
+    const snapToNearest = (value, candidates, threshold) => {
+      let closest = value;
+      let distance = threshold + 0.001;
+      for (const candidate of candidates) {
+        const delta = Math.abs(candidate - value);
+        if (delta <= threshold && delta < distance) { closest = candidate; distance = delta; }
+      }
+      return { value: closest, snapped: Math.abs(closest - value) > 0.001 };
+    };
+    stage?.addEventListener('pointermove', (event) => {
+      if (!drag) return;
+      const dx = (event.clientX - drag.startX) / drag.rect.width * 100;
+      const dy = (event.clientY - drag.startY) / drag.rect.height * 100;
+      const zone = { ...drag.zone };
+      const zones = collectZones();
+      const others = zones.filter((_, index) => index !== drag.index);
+      const thresholdX = 12 / drag.rect.width * 100;
+      const thresholdY = 12 / drag.rect.height * 100;
+      const overlaps = (startA, endA, startB, endB) => startA < endB - 0.01 && endA > startB + 0.01;
+      let snappedX = false;
+      let snappedY = false;
+      if (drag.resize) {
+        const right = Math.max(zone.x + 4, Math.min(100, drag.zone.x + drag.zone.width + dx));
+        const bottom = Math.max(zone.y + 4, Math.min(100, drag.zone.y + drag.zone.height + dy));
+        const rightEdges = [100, ...others.filter((other) => overlaps(zone.y, zone.y + zone.height, other.y, other.y + other.height)).flatMap((other) => [other.x, other.x + other.width])].filter((edge) => edge >= zone.x + 4);
+        const bottomEdges = [100, ...others.filter((other) => overlaps(zone.x, right, other.x, other.x + other.width)).flatMap((other) => [other.y, other.y + other.height])].filter((edge) => edge >= zone.y + 4);
+        const snapRight = snapToNearest(right, rightEdges, thresholdX);
+        const snapBottom = snapToNearest(bottom, bottomEdges, thresholdY);
+        zone.width = Math.max(4, Math.min(100 - zone.x, snapRight.value - zone.x));
+        zone.height = Math.max(4, Math.min(100 - zone.y, snapBottom.value - zone.y));
+        snappedX = snapRight.snapped; snappedY = snapBottom.snapped;
+      } else {
+        zone.x = Math.max(0, Math.min(100 - zone.width, drag.zone.x + dx));
+        zone.y = Math.max(0, Math.min(100 - zone.height, drag.zone.y + dy));
+        const leftEdges = [0, 100 - zone.width, ...others.filter((other) => overlaps(zone.y, zone.y + zone.height, other.y, other.y + other.height)).flatMap((other) => [other.x + other.width, other.x - zone.width])];
+        const topEdges = [0, 100 - zone.height, ...others.filter((other) => overlaps(zone.x, zone.x + zone.width, other.x, other.x + other.width)).flatMap((other) => [other.y + other.height, other.y - zone.height])];
+        const snapLeft = snapToNearest(zone.x, leftEdges, thresholdX);
+        const snapTop = snapToNearest(zone.y, topEdges, thresholdY);
+        zone.x = Math.max(0, Math.min(100 - zone.width, snapLeft.value));
+        zone.y = Math.max(0, Math.min(100 - zone.height, snapTop.value));
+        snappedX = snapLeft.snapped; snappedY = snapTop.snapped;
+      }
+      customZones[drag.index] = zone;
+      const card = modal.querySelectorAll('[data-frame-zone]')[drag.index];
+      if (card) {
+        for (const [selector, value] of [['[data-zone-x]', zone.x], ['[data-zone-y]', zone.y], ['[data-zone-width]', zone.width], ['[data-zone-height]', zone.height]]) card.querySelector(selector).value = Number(value.toFixed(1));
+      }
+      const stageZone = stage.querySelector('[data-frame-zone-index="' + drag.index + '"]');
+      stageZone?.classList.toggle('is-snapping', snappedX || snappedY);
+      stage.classList.toggle('is-snapping', snappedX || snappedY);
+      updateFramePreview();
+    });
+    const finishFrameDrag = () => {
+      if (!drag) return;
+      drag = null;
+      stage?.classList.remove('is-snapping');
+      stage?.querySelectorAll('.is-snapping').forEach((zone) => zone.classList.remove('is-snapping'));
+    };
+    stage?.addEventListener('pointerup', finishFrameDrag);
+    stage?.addEventListener('pointercancel', finishFrameDrag);
+    renderCustomZones(); updateFramePreview();
+  }
 }
+function currencyPreviewLabel(modal) { const pairs = [...modal.querySelectorAll('[name="currencyPair"]:checked')].map((input) => input.value); return pairs.length ? `${pairs[0]}　5,40` : ''; }
 function techPlayModuleShellMarkup(moduleKey) {
   const module = techPlayModuleUi(moduleKey);
   if (!module) return '';
@@ -5491,7 +6572,7 @@ function techPlayModuleContextShellMarkup(moduleKey) {
   const module = techPlayModuleUi(moduleKey);
   if (!module) return '';
   if (moduleKey === 'tiktok') return techPlayTikTokShellMarkup(true);
-  return `<div class="playlist-context-source techplay-module-context" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="true"><div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey)}</div><div data-techplay-module-body><section class="panel techplay-module-panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando ${escapeHtml(module.label)}…</div></section></div></div>`;
+  return `<div class="playlist-context-source techplay-module-context" data-techplay-module-view data-module-key="${escapeHtml(moduleKey)}" data-module-context="true"><div class="playlist-source-heading techplay-reference-heading"><div><h3>${icon(module.icon)}${escapeHtml(module.label)}</h3><small>${escapeHtml(module.description)}</small></div>${techPlayReferenceQuickActions(moduleKey, null, true)}</div><div data-techplay-module-body><section class="panel techplay-module-panel"><div class="empty techplay-module-loading"><span class="loading-spinner" aria-hidden="true"></span>Carregando ${escapeHtml(module.label)}…</div></section></div></div>`;
 }
 async function hydrateTechPlayModule(root) {
   if (!root || root.dataset.techplayHydration) return;
@@ -5503,6 +6584,10 @@ async function hydrateTechPlayModule(root) {
     const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
     const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
     const data = await requestCached(`${techPlayModulePath(moduleKey)}${query}`);
+    if (moduleKey === 'frame') {
+      const quickActions = root.querySelector('.techplay-reference-quick-actions');
+      if (quickActions) quickActions.outerHTML = techPlayReferenceQuickActions(moduleKey, data, root.dataset.moduleContext === 'true');
+    }
     if (body) body.innerHTML = moduleKey === 'tiktok' ? techPlayTikTokBodyMarkup(data, root.dataset.moduleContext === 'true') : moduleKey === 'youtube' ? techPlayYouTubeBodyMarkup(data, root.dataset.moduleContext === 'true') : techPlayModuleBodyMarkup(data, root.dataset.moduleContext === 'true');
     root.dataset.techplayHydration = 'ready';
   } catch (error) {
@@ -5513,8 +6598,9 @@ async function hydrateTechPlayModule(root) {
 }
 const baseRenderViewWithoutBlocking = renderView;
 renderView = async function renderViewWithoutBlocking() {
+  const renderGeneration = activeRenderGeneration;
   await baseRenderViewWithoutBlocking();
-  finishViewTransition();
+  if (renderGeneration !== renderViewGeneration) return;
   document.querySelectorAll('[data-techplay-module-view]').forEach((root) => {
     if (!root.dataset.techplayHydration) void hydrateTechPlayModule(root);
   });
@@ -5932,6 +7018,8 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   if (!draggedBlock.includes(dropTarget)) {
     movePlaylistFolderBlock(draggedFolder, dropTarget, before, list);
   }
+  const assignedZoneId = list.dataset.zoneId || list.closest('[data-playlist-region]')?.dataset.zoneId || 'main';
+  playlistFolderBlockNodes(draggedFolder).forEach((node) => { node.dataset.zoneId = assignedZoneId; });
   draggedFolder.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
   renumberPlaylistItems();
@@ -5972,6 +7060,7 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   } else if (!target) {
     list.appendChild(draggedItem);
   }
+  draggedItem.dataset.zoneId = list.dataset.zoneId || list.closest('[data-playlist-region]')?.dataset.zoneId || 'main';
   draggedItem.classList.remove('is-dragging');
   zone.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
@@ -6077,19 +7166,96 @@ const baseNavItemsWithInstallApp = navItems;
 navItems = function navItemsWithInstallApp() { const items = baseNavItemsWithInstallApp(); return items.some(([id]) => id === 'install-app') ? items : [...items, ['install-app', 'Instalar o app']]; };
 function installAppViewMarkup(platform = 'android') { const tabs = [['android', 'Android'], ['windows', 'Windows'], ['roku', 'Roku'], ['samsung', 'Samsung Tizen'], ['lg', 'LG webOS'], ['raspberry', 'Raspberry Pi']]; const selected = ['android', 'windows'].includes(platform) ? platform : 'android'; const unavailable = new Set(['roku', 'samsung', 'lg', 'raspberry']); const tabMarkup = tabs.map(([key, label]) => `<button type="button" class="install-app-tab ${selected === key ? 'is-active' : ''} ${unavailable.has(key) ? 'is-disabled' : ''}" data-install-platform="${key}" ${unavailable.has(key) ? 'disabled' : ''}>${icon(key === 'windows' ? 'windows' : key === 'android' ? 'android' : 'monitor')}<span>${label}</span>${unavailable.has(key) ? '<small>Em breve</small>' : ''}</button>`).join(''); const windows = selected === 'windows'; return `<div class="view-header install-app-header"><div><h2><span class="install-app-title-icon">${icon('monitor')}</span>Instalar o app</h2><p>O app Tec Play roda nas suas telas e exibe os conteúdos dos seus canais.</p></div></div><section class="install-app-tabs" role="tablist">${tabMarkup}</section><section class="panel install-app-card"><div class="panel-header"><div><h3>${windows ? 'Player Windows' : 'Android TV / Google TV'}</h3><small>${windows ? 'Aplicativo para Windows.' : 'Aplicativo para Android TV, Google TV e dispositivos compatíveis.'}</small></div><span class="badge badge-pending">${windows ? 'Versão disponível' : 'Recomendado'}</span></div><div class="install-app-body"><p>${windows ? 'O player abre em tela cheia, mantém a tela acesa e inicia junto com o Windows.' : 'Instale o aplicativo na sua tela e ative-o com o código exibido pelo player.'}</p><ol class="install-app-steps"><li><strong>${windows ? 'Baixe o instalador' : 'Abra a loja de aplicativos'}</strong><span>${windows ? 'Baixe a versão compatível com o computador.' : 'Pesquise por Tec Play quando o link estiver disponível.'}</span></li><li><strong>${windows ? 'Execute o instalador' : 'Instale e abra o app'}</strong><span>${windows ? 'O aplicativo será preparado para iniciar em tela cheia.' : 'O aplicativo ficará pronto para receber a configuração.'}</span></li><li><strong>Ative a tela</strong><span>O app mostrará um código de 6 caracteres para vincular a tela a um canal.</span></li></ol></div><div class="install-app-actions"><button class="btn btn-primary" type="button" disabled>${icon('download')}${windows ? 'Baixar para Windows' : 'Abrir na Google Play'}</button><button class="btn btn-secondary" type="button" disabled>${icon('link')}Copiar link</button></div></section>`; }
 const baseRenderViewWithInstallApp = renderView;
-renderView = async function renderViewWithInstallApp() { if (state.view === 'install-app') { setHeader(); renderNav(); document.getElementById('content').innerHTML = installAppViewMarkup(window.__tecPlayInstallPlatform || 'android'); return; } return baseRenderViewWithInstallApp(); };
-document.getElementById('content').addEventListener('click', (event) => { const tab = event.target.closest('[data-install-platform]'); if (!tab || tab.disabled) return; window.__tecPlayInstallPlatform = tab.dataset.installPlatform; document.getElementById('content').innerHTML = installAppViewMarkup(window.__tecPlayInstallPlatform); });
-async function openScreenActivationWizard() { const data = await request('/api/studio/licenses'); const available = data.licenses.filter((license) => license.status === 'AVAILABLE'); openModal('Ativar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o Tec Play na TV. O aplicativo exibirá um código de 6 caracteres.</p><div class="field"><label>Código da tela</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Já instalei o app</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">Agora identifique a tela e escolha o canal que ela exibirá.</p><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div><div class="field"><label>Canal / licença</label><select name="licenseId" required>${available.map((license) => `<option value="${escapeHtml(license.id)}">${escapeHtml(license.license_number)}</option>`).join('')}</select></div><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Nome</span><b>→</b><span>Canal</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => { if (!available.length) throw new Error('Todas as licenças deste cliente já estão em uso.'); await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: form.get('licenseId') }) }); toast('Tela ativada com sucesso.'); }); const modal = document.querySelector('#activeModal'); modal?.querySelector('[data-activation-next]')?.addEventListener('click', () => { const code = modal.querySelector('[name="activationCode"]'); if (!code.reportValidity()) return; modal.querySelector('[data-activation-step="1"]').hidden = true; modal.querySelector('[data-activation-step="2"]').hidden = false; modal.querySelector('[data-activation-step="2"] input')?.focus(); }); }
+async function loadInstallAppView(platform = 'android') {
+  const selected = platform === 'windows' ? 'windows' : 'android';
+  let html = installAppViewMarkup(selected);
+  let builds = [];
+  let loadError = null;
+  if (selected === 'android') {
+    try { builds = (await requestCached('/api/studio/android-builds')).builds || []; }
+    catch (error) { loadError = error; }
+  }
+  const currentBuild = builds.find((job) => job.is_current && job.status === 'SUCCESS' && job.artifact_path);
+  const inProgress = builds.find((job) => job.is_current && ['QUEUED', 'BUILDING'].includes(job.status));
+  const latestFailure = builds.find((job) => job.is_current && job.status === 'FAILED');
+  const apkPath = currentBuild ? `/api/studio/android-builds/${encodeURIComponent(currentBuild.id)}/download` : '';
+  const status = selected === 'windows'
+    ? '<span class="badge badge-pending">Indisponível</span>'
+    : currentBuild ? '<span class="badge badge-active">APK atual pronto</span>'
+      : inProgress ? '<span class="badge badge-pending">Build em andamento</span>'
+        : '<span class="badge badge-pending">APK não disponível</span>';
+  const notice = selected === 'windows'
+    ? '<div class="install-app-notice"><strong>Player para Windows ainda não está disponível.</strong><span>Use o aplicativo Android em uma TV Box ou Android TV.</span></div>'
+    : loadError
+      ? `<div class="install-app-notice is-warning"><strong>Não foi possível consultar o APK desta empresa.</strong><span>${escapeHtml(loadError.detail || 'Verifique se a empresa tem acesso à configuração de aplicativo personalizado.')}</span></div>`
+      : currentBuild
+        ? `<div class="install-app-notice is-ready"><strong>Versão ${escapeHtml(currentBuild.version_name || 'atual')} pronta para instalar.</strong><span>Baixe o APK desta empresa e instale na TV Box. Depois, abra o app para ativar a tela.</span></div>`
+        : inProgress
+          ? `<div class="install-app-notice"><strong>O APK está sendo preparado.</strong><span>${escapeHtml(inProgress.progress_phase || 'Aguarde a conclusão da compilação e atualize esta página.')}</span><button class="btn btn-secondary" type="button" data-action="install-app-refresh">Atualizar status</button></div>`
+          : `<div class="install-app-notice ${latestFailure ? 'is-warning' : ''}"><strong>${latestFailure ? 'A última compilação não foi concluída.' : 'Ainda não há um APK pronto para esta empresa.'}</strong><span>${latestFailure ? escapeHtml(latestFailure.error_summary || 'Revise o aplicativo personalizado e gere uma nova versão.') : 'Configure o Aplicativo Personalizado da empresa e gere uma versão Android para disponibilizar o download.'}</span></div>`;
+  const card = selected === 'windows'
+    ? `<section class="panel install-app-card"><div class="panel-header"><div><h3>Player Windows</h3><small>Aplicativo para computadores Windows.</small></div>${status}</div><div class="install-app-body">${notice}</div></section>`
+    : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o Tec Player</strong><span>A TV exibirá um código para vincular o dispositivo à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${currentBuild ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
+  return html.replace(/<section class="panel install-app-card">[\s\S]*?<\/section>/, card);
+}
+renderView = async function renderViewWithInstallApp() { if (state.view === 'install-app') { setHeader(); renderNav(); document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform || 'android'); return; } return baseRenderViewWithInstallApp(); };
+document.getElementById('content').addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-install-platform], [data-action="install-app-refresh"], [data-action="install-app-copy-link"]');
+  if (!target) return;
+  if (target.matches('[data-install-platform]')) {
+    if (target.disabled) return;
+    window.__tecPlayInstallPlatform = target.dataset.installPlatform;
+    document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform);
+  } else if (target.dataset.action === 'install-app-refresh') {
+    document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform || 'android');
+  } else {
+    try { await navigator.clipboard.writeText(new URL(target.dataset.url, location.href).href); toast('Link do APK copiado.'); }
+    catch { toast('Não foi possível copiar o link neste navegador.', true); }
+  }
+});
+async function openScreenActivationWizard() {
+  const [data, billing] = await Promise.all([
+    request('/api/studio/licenses'),
+    request('/api/studio/billing/status').catch((error) => {
+      if (error.status !== 404) throw error;
+      return { organization: { name: state.organizationName || state.user?.organizationName || '' }, screen: { priceConfigured: false, checkoutEnabled: false } };
+    }),
+  ]);
+  const available = data.licenses.filter((license) => license.status === 'AVAILABLE');
+  const companyName = billing.organization?.name || state.organizationName || state.user?.organizationName || 'empresa atual';
+  const billingMessage = billing.screen?.priceConfigured
+    ? 'O pagamento será feito para esta tela durante a ativação.'
+    : 'A cobrança será feita por tela nesta empresa. O preço e o provedor de pagamento ainda não foram configurados.';
+  const availableMessage = available.length
+    ? `<div class="screen-billing-availability"><strong>${available.length} tela${available.length === 1 ? '' : 's'} já contratada${available.length === 1 ? '' : 's'} disponível${available.length === 1 ? '' : 'is'}</strong><span>Esta ativação usará uma das telas disponíveis para ${escapeHtml(companyName)}.</span></div>`
+    : `<div class="screen-billing-availability is-pending"><strong>Esta empresa ainda não tem telas contratadas disponíveis</strong><span>${escapeHtml(billingMessage)}</span><button type="button" class="btn btn-secondary" disabled>Pagamento online em preparação</button></div>`;
+  openModal('Adicionar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o Tec Play na TV. O aplicativo exibirá um código de 6 caracteres.</p><div class="field"><label>Código da tela</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Continuar</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">A nova tela será adicionada diretamente à empresa selecionada.</p><div class="field"><label>Empresa</label><input value="${escapeHtml(companyName)}" readonly></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div>${availableMessage}<input type="hidden" name="licenseId" value="${escapeHtml(available[0]?.id || '')}"><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Empresa</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => {
+    if (!available.length) throw new Error('Não foi possível concluir: configure o preço por tela e o provedor de pagamento para iniciar a cobrança.');
+    await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: available[0].id }) });
+    toast('Tela ativada com sucesso.');
+  });
+  const modal = document.querySelector('#activeModal');
+  const submitButton = modal?.querySelector('button[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
+  modal?.querySelector('[data-activation-next]')?.addEventListener('click', () => {
+    const code = modal.querySelector('[name="activationCode"]');
+    if (!code.reportValidity()) return;
+    modal.querySelector('[data-activation-step="1"]').hidden = true;
+    modal.querySelector('[data-activation-step="2"]').hidden = false;
+    if (submitButton) {
+      submitButton.disabled = !available.length;
+      submitButton.textContent = available.length ? 'Ativar tela' : 'Pagamento indisponível';
+    }
+    modal.querySelector('[data-activation-step="2"] input[name="terminalName"]')?.focus();
+  });
+}
 const baseLoadTerminalsWithScreenActivation = loadTerminals;
-loadTerminals = async function loadTerminalsWithScreenActivation() { const html = await baseLoadTerminalsWithScreenActivation(); return html.replace('<div class="view-header"><div><h2>Players</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div>', '<div class="view-header"><div><h2>Players</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div><button class="btn btn-primary" type="button" data-action="activate-screen">'+icon('monitor')+'Ativar tela</button></div>').replace('<div class="view-header"><div><h2>Terminais</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div>', '<div class="view-header"><div><h2>Terminais</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div><button class="btn btn-primary" type="button" data-action="activate-screen">'+icon('monitor')+'Ativar tela</button></div>'); };
+loadTerminals = async function loadTerminalsWithScreenActivation() { return baseLoadTerminalsWithScreenActivation(); };
 document.getElementById('content').addEventListener('click', (event) => { if (event.target.closest('[data-action="activate-screen"]')) openScreenActivationWizard().catch((error) => toast(error.message, true)); });
-const baseLoadActivationsWithScreenAction = loadActivations;
-loadActivations = async function loadActivationsWithScreenAction() { const html = await baseLoadActivationsWithScreenAction(); return html.replace('<button class="btn btn-primary" data-action="activate-request" data-code="">'+icon('activations')+'Ativar Player</button>', '<div class="activation-header-actions"><button class="btn btn-secondary" type="button" data-action="activate-request" data-code="">'+icon('activations')+'Ativar Player</button><button class="btn btn-primary" type="button" data-action="activate-screen">'+icon('monitor')+'Ativar tela</button></div>'); };
-
 const baseLoadOrganizationsWithCompanyCards = loadOrganizations;
 loadOrganizations = async function loadOrganizationsWithCompanyCards() {
-  const data = state.user?.role === 'SUPER_ADMIN' ? await request('/api/admin/customers') : await request('/api/org/children');
-  const current = state.user?.role === 'SUPER_ADMIN' ? null : { id: state.user?.organizationRootId || state.user?.organizationId || '', name: state.user?.organizationRootName || (state.user?.organizationType === 'CUSTOMER' ? state.user?.organizationName : 'Emédia') || 'Emédia', status: 'ACTIVE', current: true };
+  const data = state.user?.role === 'SUPER_ADMIN' ? await requestCached('/api/admin/customers') : await requestCached('/api/org/children');
+  const current = state.user?.role === 'SUPER_ADMIN' ? null : { ...(data.summary || {}), id: state.user?.organizationRootId || state.user?.organizationId || '', name: state.user?.organizationRootName || (state.user?.organizationType === 'CUSTOMER' ? state.user?.organizationName : 'Emédia') || 'Emédia', status: 'ACTIVE', current: true };
   const listed = data.organizations || data.customers || [];
   const normalized = state.user?.role === 'SUPER_ADMIN'
     ? listed.map((organization) => ({ ...organization, id: String(organization.id || '').startsWith('customer-') ? organization.id : `customer-${organization.id}` }))
@@ -6098,77 +7264,109 @@ loadOrganizations = async function loadOrganizationsWithCompanyCards() {
   if (state.user?.role !== 'SUPER_ADMIN' && current?.id) organizationChildrenCache.set(current.id, listed);
   const cardOrganizations = state.user?.role === 'SUPER_ADMIN' ? await Promise.all(organizations.map(async (organization) => { const children = (await request(`/api/admin/organizations/${encodeURIComponent(organization.id)}/children`)).organizations || []; organizationChildrenCache.set(organization.id, children); return { ...organization, companyCount: children.length + 1 }; })) : organizations;
   const isSuperAdmin = state.user?.role === 'SUPER_ADMIN';
+  const canCreateCompany = isSuperAdmin || (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN');
   const pickerTitle = isSuperAdmin ? 'Escolha uma organização' : 'Escolha uma empresa';
   const pickerAction = isSuperAdmin ? 'Selecionar organização' : 'Selecionar empresa';
-  return `<div class="linked-companies-page"><div class="view-header"><div><h2>${pickerTitle}</h2></div><div class="view-actions"><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div><div class="linked-companies-toolbar"><input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-organization-search><button type="button" class="btn btn-ghost" data-action="refresh-organizations" title="Atualizar empresas">↻</button></div><div class="linked-companies-grid">${cardOrganizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); return `<article class="linked-company-card" data-company-card data-name="${name.toLowerCase()}"><div class="linked-company-cover"><button type="button" class="btn icon-btn" aria-label="Empresa principal">${icon('star')}</button>${organization.current ? '<span class="linked-company-badge">Administrador</span>' : ''}</div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span>${isSuperAdmin ? `<span>Empresas: ${organization.companyCount || 1}</span>` : ''}</div><button type="button" class="btn btn-secondary" data-action="organization-detail" data-id="${escapeHtml(organization.id || '')}" data-name="${name}">${pickerAction}</button></div></article>`; }).join('')}</div></div>`;
+  const createAction = isSuperAdmin ? 'new-customer' : 'new-organization';
+  const createLabel = isSuperAdmin ? 'Nova organização' : 'Nova empresa';
+  const createCard = canCreateCompany ? `<button type="button" class="linked-company-create-card" data-action="${createAction}"><span class="linked-company-create-icon">${icon('plus')}</span><strong>${createLabel}</strong><small>Cadastre uma empresa para organizar usuários e telas.</small></button>` : '';
+  const cards = cardOrganizations.map((organization) => {
+    const rawName = organization.name || 'Empresa';
+    const name = escapeHtml(rawName);
+    const initial = escapeHtml(rawName.trim().charAt(0).toUpperCase());
+    const status = String(organization.status || 'ACTIVE').toUpperCase();
+    const totalTerminals = Number(organization.total_terminals ?? organization.terminal_count ?? 0);
+    const activeTerminals = Math.min(totalTerminals, Number(organization.online_terminals ?? organization.active_terminals ?? 0));
+    const inactiveTerminals = Math.max(0, totalTerminals - activeTerminals);
+    const statusLabel = status === 'ACTIVE' ? 'Ativa' : status === 'SUSPENDED' ? 'Suspensa' : 'Cancelada';
+    return `<article class="linked-company-card" data-company-card data-status="${escapeHtml(status)}" data-name="${escapeHtml(rawName.toLowerCase())}"><div class="linked-company-cover"><span class="linked-company-badge">${organization.current ? 'Empresa principal' : 'Empresa vinculada'}</span>${isSuperAdmin ? `<span class="linked-company-badge">${organization.companyCount || 1} ${organization.companyCount === 1 ? 'empresa' : 'empresas'}</span>` : ''}</div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p class="linked-company-country">Brasil</p><div class="linked-company-meta"><span class="linked-company-status ${status === 'ACTIVE' ? 'is-active' : 'is-inactive'}">${statusLabel}</span></div><div class="linked-company-terminal-summary" aria-label="${activeTerminals} terminais ativos e ${inactiveTerminals} telas inativas"><span class="linked-company-terminal-count is-active" title="Terminais ativos"><i aria-hidden="true"></i><span>${activeTerminals}</span></span><span class="linked-company-terminal-count is-inactive" title="Telas inativas"><i aria-hidden="true"></i><span>${inactiveTerminals}</span></span></div><div class="linked-company-actions"><button type="button" class="btn btn-secondary" data-action="organization-detail" data-id="${escapeHtml(organization.id || '')}" data-name="${name}">${pickerAction}</button></div></div></article>`;
+  }).join('');
+  return `<div class="linked-companies-page"><div class="view-header"><div><h2>${pickerTitle}</h2><p>Selecione a empresa que você quer administrar nesta sessão.</p></div></div><div class="linked-companies-toolbar"><input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-organization-search><select aria-label="Filtrar empresas por status" data-organization-status-filter><option value="ALL">Todas as empresas</option><option value="ACTIVE">Ativas</option><option value="SUSPENDED">Suspensas</option><option value="CANCELLED">Canceladas</option></select><button type="button" class="btn btn-ghost" data-action="refresh-organizations" title="Atualizar empresas">↻</button></div><div class="linked-companies-grid">${createCard}${cards}</div></div>`;
 };
 
 const baseLoadOrganizationsWithCompanyActions = loadOrganizations;
 loadOrganizations = async function loadOrganizationsWithCompanyActions() {
-  const html = await baseLoadOrganizationsWithCompanyActions();
-  const action = state.user?.role === 'SUPER_ADMIN' ? 'new-customer' : 'new-organization';
-  const label = state.user?.role === 'SUPER_ADMIN' ? 'Novo cliente' : 'Nova empresa vinculada';
-  return html.replace('<div class="view-header"><div><h2>Escolha uma organização</h2></div><div class="view-actions"><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>', `<div class="view-header"><div class="organization-picker-heading"><h2>${state.user?.role === 'SUPER_ADMIN' ? 'Escolha uma organização' : 'Escolha uma empresa'}</h2><button class="btn btn-primary" type="button" data-action="${action}">${icon('plus')}${label}</button></div><div class="organization-picker-nav-actions"><button class="btn btn-secondary" type="button" data-action="go-overview">← Voltar</button><button type="button" class="btn btn-danger" data-action="profile-logout">Sair</button></div></div>`);
+  return baseLoadOrganizationsWithCompanyActions();
 };
-document.getElementById('content')?.addEventListener('input', (event) => { const input = event.target.closest('[data-organization-search]'); if (!input) return; const query = input.value.trim().toLowerCase(); document.querySelectorAll('[data-company-card]').forEach((card) => { card.hidden = query && !card.dataset.name.includes(query); }); });
+function filterOrganizationCards() { const query = document.querySelector('[data-organization-search]')?.value.trim().toLowerCase() || ''; const status = document.querySelector('[data-organization-status-filter]')?.value || 'ALL'; document.querySelectorAll('[data-company-card]').forEach((card) => { card.hidden = (query && !card.dataset.name.includes(query)) || (status !== 'ALL' && card.dataset.status !== status); }); }
+document.getElementById('content')?.addEventListener('input', (event) => { if (event.target.closest('[data-organization-search]')) filterOrganizationCards(); });
+document.getElementById('content')?.addEventListener('change', (event) => { if (event.target.closest('[data-organization-status-filter]')) filterOrganizationCards(); });
 document.getElementById('content')?.addEventListener('click', (event) => { if (event.target.closest('[data-action="refresh-organizations"]')) { void renderView(); } });
-document.addEventListener('click', (event) => { const toggle = event.target.closest('[data-action="toggle-sidebar"]'); if (!toggle) return; const shell = document.getElementById('appShell'); if (!shell) return; const collapsed = shell.classList.toggle('sidebar-collapsed'); localStorage.setItem('tecplay-sidebar-collapsed', collapsed ? '1' : '0'); toggle.setAttribute('aria-label', collapsed ? 'Expandir menu' : 'Recolher menu'); toggle.title = collapsed ? 'Expandir menu' : 'Recolher menu'; });
+document.addEventListener('click', (event) => { const toggle = event.target.closest('[data-action="toggle-sidebar"]'); if (!toggle) return; const shell = document.getElementById('appShell'); if (!shell) return; const collapsed = shell.classList.toggle('sidebar-collapsed'); setSidebarFlyoutOpenKey(); localStorage.setItem('tecplay-sidebar-collapsed', collapsed ? '1' : '0'); toggle.setAttribute('aria-label', collapsed ? 'Expandir menu' : 'Recolher menu'); toggle.title = collapsed ? 'Expandir menu' : 'Recolher menu'; renderNav(); });
 if (localStorage.getItem('tecplay-sidebar-collapsed') === '1') document.getElementById('appShell')?.classList.add('sidebar-collapsed');
+if (window.matchMedia?.('(max-width: 700px)').matches) document.getElementById('appShell')?.classList.add('sidebar-collapsed');
+function isTenantAccountRootScope() {
+  const user = state.user;
+  const rootId = String(user?.organizationRootId || user?.organizationId || '');
+  return user?.role === 'TENANT_ADMIN'
+    && user?.organizationRole === 'ADMIN'
+    && Boolean(rootId)
+    && String(user.organizationId || '') === rootId
+    && !state.organizationId;
+}
+function shouldUseCompanyPickerShell() {
+  return (state.view === 'organizations' && !state.organizationId)
+    || (state.organizationTab === 'children' && Boolean(state.organizationId))
+    || (state.view === 'store' && isTenantAccountRootScope());
+}
 const baseShowAppWithCompanyPicker = showApp;
 showApp = async function showAppWithCompanyPicker() {
   if (state.user && state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationRootId && state.organizationId === state.user.organizationRootId) {
     try {
-      const linked = await request('/api/org/children');
+      const linked = await requestCached('/api/org/children');
       if ((linked.organizations || []).length > 0) { state.organizationId = null; state.organizationName = ''; state.view = 'organizations'; }
     } catch (_) { /* a failed optional lookup must not block login */ }
   }
-  document.getElementById('appShell')?.classList.toggle('company-picker-mode', state.view === 'organizations' && !state.organizationId);
+  document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
   const result = await baseShowAppWithCompanyPicker();
   refreshUserProfileHeader();
   return result;
 };
-document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
+const refreshProfileHeaderBase = refreshUserProfileHeader;
+refreshUserProfileHeader = function refreshProfileMenuData() {
+  refreshProfileHeaderBase();
+  const profile = readUserProfile();
+  const name = String(profile.name || state.user?.name || '').trim();
+  const menuAvatar = document.querySelector('#userProfileMenu [data-user-avatar]');
+  const menuName = document.getElementById('userMenuName');
+  const email = document.getElementById('userEmail');
+  if (menuName) menuName.textContent = name;
+  if (email) email.textContent = state.user?.email || '';
+  if (menuAvatar) {
+    menuAvatar.textContent = name ? name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() : 'DL';
+    menuAvatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : '';
+    menuAvatar.style.backgroundSize = 'cover';
+    menuAvatar.style.backgroundPosition = 'top center';
+    menuAvatar.style.color = profile.avatar ? 'transparent' : '';
+  }
+  const settingsLink = document.querySelector('[data-profile-view="organization-settings"]');
+  if (settingsLink) settingsLink.hidden = !(state.organizationId || state.user?.organizationId || state.user?.organizationRootId);
+  const storeLink = document.querySelector('[data-profile-view="store"]');
+  if (storeLink) storeLink.hidden = !canAccessTecPlayStore();
+};
+document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); if (open) applyTheme(document.documentElement.dataset.theme); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
+document.getElementById('userProfileMenu')?.addEventListener('click', (event) => { const button = event.target.closest('[data-profile-view]'); if (!button) return; event.preventDefault(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); void navigateAppView(button); });
 document.addEventListener('click', (event) => { if (!event.target.closest('.user-profile-wrap')) { document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); } const action = event.target.closest('[data-action]')?.dataset.action; if (action === 'profile-logout') document.getElementById('logoutBtn')?.click(); if (action === 'edit-profile') toast('A edição do perfil será disponibilizada nesta área.'); });
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
-renderView = async function renderViewWithPickerShell() { if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} } const companyPickerMode = (state.view === 'organizations' && !state.organizationId) || (state.organizationTab === 'children' && Boolean(state.organizationId)); document.getElementById('appShell')?.classList.toggle('company-picker-mode', companyPickerMode); const result = await baseRenderViewWithPickerShell(); if (typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader(); return result; };
+renderView = async function renderViewWithPickerShell() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} }
+  document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
+  const renderGeneration = activeRenderGeneration;
+  const result = await baseRenderViewWithPickerShell();
+  if (renderGeneration === renderViewGeneration && typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader();
+  return result;
+};
 function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
 function readUserProfile() { const serverProfile = state.user ? { name: state.user.name || '', avatar: state.user.avatar || '' } : {}; try { const local = JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); return { ...local, ...serverProfile, avatar: serverProfile.avatar || local.avatar || '' }; } catch (_) { return serverProfile; } }
 function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || 'Emédia'; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } if (state.user && profile.avatar && !state.user.avatar && !state.user._profileMigrated) { state.user._profileMigrated = true; void request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name || state.user.name || 'Usuário', avatar: profile.avatar }) }).then((result) => { if (result.user) state.user = result.user; }).catch(() => {}); } }
 function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Perfil', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar perfil', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const savedUser = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name, avatar }) }); state.user = savedUser.user || { ...state.user, name, avatar }; try { localStorage.setItem(profileStorageKey(), JSON.stringify({ name, avatar })); } catch (_) {} refreshUserProfileHeader(); toast('Perfil atualizado.'); }); }
-document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); openProfileEditor(); }, true);
+document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
 refreshUserProfileHeader();
-document.getElementById('mainNav')?.addEventListener('click', (event) => { const button = event.target.closest('[data-view="organizations"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); void renderViewQueued(); }, true);
-document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
+document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
 
 // Keep the selected company as the active scope while navigating the application.
-document.getElementById('mainNav')?.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-view]');
-  if (!button || !state.organizationId || button.dataset.view === 'organizations') return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  const view = button.dataset.view;
-  const programmingSource = button.dataset.playlistSection;
-  if (view === 'playlists' && programmingSource && !['playlists', 'external'].includes(programmingSource) && !state.playlistId) {
-    state.view = 'contents';
-    state.contentSection = programmingSource === 'files' ? 'files' : programmingSource;
-    state.contentsExpanded = true;
-    state.programmingExpanded = false;
-    state.reportsExpanded = false;
-    void renderViewQueued();
-    return;
-  }
-  if (button.dataset.programmingToggle !== undefined) { const wasActive = state.view === 'playlists'; state.view = 'playlists'; state.playlistSection = 'playlists'; state.programmingExpanded = wasActive ? !state.programmingExpanded : true; state.contentsExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
-  if (button.dataset.contentsToggle !== undefined) { const wasActive = state.view === 'contents'; state.view = 'contents'; state.contentSection = 'files'; state.contentsExpanded = wasActive ? !state.contentsExpanded : true; state.programmingExpanded = false; state.reportsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
-  if (button.dataset.reportsToggle !== undefined) { const wasActive = state.view === 'reports'; state.view = 'reports'; state.reportsExpanded = wasActive ? !state.reportsExpanded : true; state.programmingExpanded = false; state.contentsExpanded = false; if (wasActive) renderNav(); else void renderViewQueued(); return; }
-  state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
-  state.view = view;
-  if (view === 'playlists') { state.playlistSection = button.dataset.playlistSection || 'playlists'; state.programmingExpanded = true; }
-  if (view === 'contents') { state.contentSection = button.dataset.contentSection || 'files'; state.contentsExpanded = true; }
-  if (view === 'reports') state.reportsExpanded = true;
-  void renderViewQueued();
-}, true);
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action="go-overview"]');
   if (!button || !state.organizationId) return;
@@ -6182,7 +7380,7 @@ document.addEventListener('click', (event) => {
   if (!button) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  state.programmingExpanded = false; state.contentsExpanded = false; state.reportsExpanded = false;
+  state.programmingExpanded = false; state.contentsExpanded = false;
   state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations';
   try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
   void renderViewQueued();
@@ -6258,14 +7456,92 @@ document.addEventListener('click', (event) => {
 async function loadOrganizationSettingsScreen() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/users`); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Visualizador'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Configurações</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${users.length} usuários</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; }
 
 const renderViewBeforeOrganizationSettings = renderView;
-renderView = async function renderViewWithOrganizationSettings() { if (state.view === 'organization-settings' && !(state.organizationId || state.user?.organizationId)) { state.view = 'organizations'; return renderViewBeforeOrganizationSettings(); } if (state.view === 'organization-settings') { setHeader(); renderNav(); setLoading(); try { document.getElementById('content').innerHTML = await loadOrganizationSettingsScreen(); } catch (error) { if (error.status === 401) return showLogin(); document.getElementById('content').innerHTML = '<div class="empty">Não foi possível carregar os usuários desta empresa.</div>'; } return; } return renderViewBeforeOrganizationSettings(); };
+renderView = async function renderViewWithOrganizationSettings() {
+  if (state.view === 'organization-settings' && !(state.organizationId || state.user?.organizationId)) {
+    state.view = 'organizations';
+    return renderViewBeforeOrganizationSettings();
+  }
+  if (state.view === 'organization-settings') {
+    const renderGeneration = activeRenderGeneration;
+    setHeader(); renderNav(); setLoading();
+    try {
+      const html = await loadOrganizationSettingsScreen();
+      if (renderGeneration !== renderViewGeneration) return;
+      document.getElementById('content').innerHTML = html;
+    } catch (error) {
+      if (renderGeneration !== renderViewGeneration) return;
+      if (error.status === 401) return showLogin();
+      renderViewLoadError(error);
+    }
+    return;
+  }
+  return renderViewBeforeOrganizationSettings();
+};
 function organizationUsersPath(orgId) { return state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users` : '/api/org/users'; }
 function openScopedOrganizationUserEdit(user) { const orgId = state.organizationId || state.user?.organizationId; openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>E-mail</label><input name="email" type="email" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="VIEWER" ${user.role === 'VIEWER' ? 'selected' : ''}>Visualizador</option></select></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; await request(path, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Usuário atualizado.'); }); }
 document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target || !state.organizationId) return; if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha</label><input name="password" type="password" minlength="8" required></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR">Editor</option><option value="VIEWER" selected>Visualizador</option></select></div>', 'Criar', async (form) => { await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } }, true);
 loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Visualizador'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Configurações</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${users.length} usuários</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
 function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
-async function loadSamCompanySwitcherOptions() { const list = document.querySelector('[data-company-switcher-list]'); if (!list || !state.user) return; list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>'; try { let organizations = []; let action = ''; if (state.user.role === 'SUPER_ADMIN') { const data = await request('/api/admin/customers'); organizations = (data.organizations || data.customers || []).filter(x => !x.status || x.status === 'ACTIVE').map(x => ({ ...x, id: String(x.id).startsWith('customer-') ? String(x.id) : `customer-${x.id}` })); action = 'company-switch-superadmin'; } else if (state.user.role === 'TENANT_ADMIN') { const data = await request('/api/org/children'); const root = { id: state.user.organizationRootId || state.user.organizationId, name: state.user.organizationRootName || state.user.organizationName, isParent: true }; organizations = root.id ? [root, ...(data.organizations || [])] : (data.organizations || []); action = state.user.organizationRole === 'ADMIN' ? 'company-switch-tenant' : ''; } else { organizations = [{ id: state.user.organizationId, name: state.user.organizationName, current: true }]; } const activeId = String(state.organizationId || state.user.organizationId || ''); const unique = organizations.filter((x, i, a) => x.id && a.findIndex(y => String(y.id) === String(x.id)) === i).map(x => ({ ...x, current: String(x.id) === activeId })); const current = unique.find(x => x.current); const others = unique.filter(x => !x.current).sort((a,b) => String(a.name).localeCompare(String(b.name), 'pt-BR')); list.innerHTML = [...(current ? [current] : []), ...others].slice(0, 5).map(x => `<button type="button" class="topbar-company-option ${x.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(x.id)}" data-name="${escapeHtml(x.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(x.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(x.name)}</strong><small>${x.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${x.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`).join(''); } catch (_) { list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>'; } }
-document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); if (!target) return; const action = target.dataset.action; if (action === 'open-company-picker-dropdown') { event.preventDefault(); event.stopImmediatePropagation(); const root = document.querySelector('[data-company-switcher]'); const menu = document.getElementById('companySwitcherMenu'); const open = root?.classList.toggle('is-open'); if (menu) menu.hidden = !open; document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', String(Boolean(open))); if (open) await loadSamCompanySwitcherOptions(); } }, true);
+async function loadSamCompanySwitcherOptions() {
+  const list = document.querySelector('[data-company-switcher-list]');
+  if (!list || !state.user) return;
+  const search = document.querySelector('[data-company-switcher-search]');
+  if (search) search.value = '';
+  list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
+  try {
+    let organizations = [];
+    let action = '';
+    if (state.user.role === 'SUPER_ADMIN') {
+      const data = await requestCached('/api/admin/customers');
+      organizations = (data.organizations || data.customers || []).filter(x => !x.status || x.status === 'ACTIVE').map(x => ({ ...x, id: String(x.id).startsWith('customer-') ? String(x.id) : `customer-${x.id}` }));
+      action = 'company-switch-superadmin';
+    } else if (state.user.role === 'TENANT_ADMIN') {
+      const data = await requestCached('/api/org/children');
+      const root = { id: state.user.organizationRootId || state.user.organizationId, name: state.user.organizationRootName || state.user.organizationName, isParent: true };
+      organizations = root.id ? [root, ...(data.organizations || [])] : (data.organizations || []);
+      action = state.user.organizationRole === 'ADMIN' ? 'company-switch-tenant' : '';
+    } else {
+      organizations = [{ id: state.user.organizationId, name: state.user.organizationName, current: true }];
+    }
+    const activeId = String(state.organizationId || state.user.organizationId || '');
+    const unique = organizations
+      .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
+      .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
+    const current = unique.find(organization => organization.current);
+    const others = unique.filter(organization => !organization.current).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    list.innerHTML = [...(current ? [current] : []), ...others].map(organization => `<button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(organization.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`).join('');
+    filterCompanySwitcherOptions();
+  } catch (_) {
+    list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>';
+  }
+}
+function normalizeCompanySearch(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+}
+function filterCompanySwitcherOptions() {
+  const list = document.querySelector('[data-company-switcher-list]');
+  if (!list) return;
+  const query = normalizeCompanySearch(document.querySelector('[data-company-switcher-search]')?.value);
+  const options = [...list.querySelectorAll('.topbar-company-option')];
+  let visible = 0;
+  options.forEach(option => {
+    const matches = normalizeCompanySearch(option.dataset.name).includes(query);
+    option.hidden = !matches;
+    if (matches) visible += 1;
+  });
+  let empty = list.querySelector('[data-company-search-empty]');
+  if (!visible) {
+    if (!empty) {
+      empty = document.createElement('p');
+      empty.className = 'topbar-company-message';
+      empty.dataset.companySearchEmpty = '';
+      empty.textContent = options.length ? 'Nenhuma empresa encontrada.' : 'Nenhuma empresa disponível.';
+      list.append(empty);
+    }
+  } else empty?.remove();
+}
+document.querySelector('[data-company-switcher-search]')?.addEventListener('input', filterCompanySwitcherOptions);
+document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); if (!target) return; const action = target.dataset.action; if (action === 'open-company-picker-dropdown') { event.preventDefault(); event.stopImmediatePropagation(); const root = document.querySelector('[data-company-switcher]'); const menu = document.getElementById('companySwitcherMenu'); const open = root?.classList.toggle('is-open'); if (menu) menu.hidden = !open; document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', String(Boolean(open))); if (open) { document.querySelector('[data-company-switcher-search]')?.focus({ preventScroll: true }); await loadSamCompanySwitcherOptions(); } } }, true);
 
 
 // Ensure session data is available before the compact selector loads its options.
@@ -6330,3 +7606,136 @@ document.addEventListener('click', async (event) => {
   }
 }, true);
 new MutationObserver(restoreSamCompanySwitcher).observe(document.body, { childList: true, subtree: true }); restoreSamCompanySwitcher();
+
+let tecPlayStoreCart = [];
+let tecPlayStoreCategory = 'all';
+let tecPlayStoreCatalog = null;
+function canAccessTecPlayStore() {
+  const user = state.user;
+  if (user?.role !== 'TENANT_ADMIN' || user?.organizationRole !== 'ADMIN') return false;
+  const rootId = String(user.organizationRootId || user.organizationId || '');
+  const activeId = String(state.organizationId || user.organizationId || '');
+  return Boolean(rootId && activeId === rootId);
+}
+const baseNavItemsWithStore = navItems;
+navItems = function navItemsWithoutAccountShortcuts() {
+  const items = baseNavItemsWithStore().filter(([id]) => id !== 'licenses' && id !== 'store');
+  if (!items.some(([id]) => id === 'contents')) {
+    const programmingIndex = items.findIndex(([id]) => id === 'playlists');
+    items.splice(programmingIndex >= 0 ? programmingIndex + 1 : items.length, 0, ['contents', 'Biblioteca']);
+  }
+  return items;
+};
+const baseSetHeaderWithStore = setHeader;
+setHeader = function setHeaderWithStore() {
+  baseSetHeaderWithStore();
+  if (state.view === 'store') {
+    document.getElementById('pageTitle').textContent = 'Loja';
+    document.getElementById('pageSubtitle').textContent = 'Módulos para as empresas da sua conta.';
+  }
+};
+function tecPlayStoreProducts() { return tecPlayStoreCatalog?.products || []; }
+function tecPlayStoreCartMarkup() {
+  const products = tecPlayStoreProducts();
+  const totalUnits = tecPlayStoreCart.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+  const items = tecPlayStoreCart.length ? tecPlayStoreCart.map((item, index) => {
+    const product = products.find((entry) => entry.id === item.productId);
+    if (!product) return '';
+    const detail = product.billingScope === 'ORGANIZATION' ? item.organizationName : 'Compartilhado com todas as empresas';
+    return `<div class="store-cart-item"><strong>${escapeHtml(product.name)}</strong><span>${escapeHtml(detail)} · Mensal</span><button type="button" class="btn btn-ghost icon-btn" data-action="store-remove-item" data-index="${index}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
+  }).join('') : '<p class="store-cart-empty">Adicione módulos para montar uma prévia do pedido.</p>';
+  return `<aside class="store-cart"><div class="store-cart-header"><h3>Prévia do pedido</h3><span class="store-cart-count">${totalUnits}</span></div><div class="store-cart-items">${items}</div><div class="store-cart-footer"><small>Preços e provedor de pagamento ainda não foram configurados. Esta prévia não cria um pedido nem inicia uma cobrança.</small><button class="btn btn-primary" type="button" disabled>Pagamento online em preparação</button>${tecPlayStoreCart.length ? '<button class="btn btn-ghost" type="button" data-action="store-clear-cart">Limpar prévia</button>' : ''}</div></aside>`;
+}
+function tecPlayStoreMarkup(data) {
+  const products = data.products || [];
+  const categories = [['all', 'Todos'], ['modules', 'Módulos']];
+  const cards = products.map((product) => {
+    const scope = product.billingScope === 'ACCOUNT' ? 'Uma assinatura para toda a conta' : 'Assinatura individual por empresa';
+    return `<article class="store-product-card" data-store-product-card data-category="${escapeHtml(product.category)}" data-name="${escapeHtml(product.name.toLowerCase())}"><div class="store-product-head"><span class="store-product-icon">${icon(product.icon || 'grid')}</span><span class="store-product-type">MÓDULO</span></div><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description)}</p><div class="store-product-meta"><span class="store-scope-badge">${escapeHtml(scope)}</span><span>Cobrança mensal · preço a configurar</span></div><button type="button" class="btn btn-secondary" data-action="store-add-product" data-product-id="${escapeHtml(product.id)}">Adicionar à prévia</button></article>`;
+  }).join('');
+  return `<div class="store-page"><div class="view-header"><div><h2>Loja</h2><p>Escolha módulos para as empresas da sua conta TecPlay.</p></div></div><div class="store-payment-notice">${icon('info')}<div><strong>Catálogo preparado para pagamento online</strong><span>O checkout só será habilitado depois de configurar preços e conectar o provedor de pagamento. A contratação de telas será iniciada diretamente na página Telas.</span></div></div><div class="store-layout"><section><div class="store-toolbar"><input class="store-search" type="search" placeholder="Buscar módulo" aria-label="Buscar na Loja" data-store-search></div><div class="store-categories" role="tablist" aria-label="Categorias da Loja">${categories.map(([key, label]) => `<button type="button" class="store-category ${tecPlayStoreCategory === key ? 'is-selected' : ''}" data-store-category="${key}" aria-pressed="${tecPlayStoreCategory === key}">${label}</button>`).join('')}</div><div class="store-product-grid">${cards || '<div class="empty">Nenhum produto disponível.</div>'}</div></section>${tecPlayStoreCartMarkup()}</div></div>`;
+}
+function filterTecPlayStore() {
+  const query = document.querySelector('[data-store-search]')?.value.trim().toLowerCase() || '';
+  document.querySelectorAll('[data-store-product-card]').forEach((card) => {
+    card.hidden = (tecPlayStoreCategory !== 'all' && card.dataset.category !== tecPlayStoreCategory) || (query && !card.dataset.name.includes(query));
+  });
+}
+function openTecPlayStoreProduct(productId) {
+  const product = tecPlayStoreProducts().find((entry) => entry.id === productId);
+  if (!product) return;
+  let fields = '';
+  if (product.billingScope === 'ORGANIZATION') {
+    const organizations = (tecPlayStoreCatalog?.organizations || []).filter((organization) => organization.isAccount || organization.status === 'ACTIVE');
+    fields = `<div class="field"><label>Empresa</label><select name="organizationId" required>${organizations.map((organization) => `<option value="${escapeHtml(organization.id)}">${escapeHtml(organization.name)}</option>`).join('')}</select></div><div class="store-scope-description">Este módulo teria uma cobrança mensal separada para cada empresa selecionada.</div>`;
+  } else {
+    fields = '<div class="store-scope-description">Uma assinatura mensal cobriria a empresa principal e todas as empresas vinculadas à conta.</div>';
+  }
+  openModal(`Adicionar ${product.name}`, `${fields}<p class="muted-copy">Esta é somente uma prévia. A compra online ainda não pode ser concluída.</p>`, 'Adicionar à prévia', async (form) => {
+    const organizationId = product.billingScope === 'ORGANIZATION' ? String(form.get('organizationId') || '') : '';
+    const organization = (tecPlayStoreCatalog?.organizations || []).find((entry) => String(entry.id) === organizationId);
+    if (product.billingScope === 'ORGANIZATION' && !organization) throw new Error('Selecione uma empresa válida.');
+    if (product.billingScope === 'ACCOUNT' && tecPlayStoreCart.some((item) => item.productId === product.id)) { toast('Este módulo já está na prévia do pedido.'); return false; }
+    if (organizationId && tecPlayStoreCart.some((item) => item.productId === product.id && item.organizationId === organizationId)) { toast('Este módulo já está na prévia para essa empresa.'); return false; }
+    tecPlayStoreCart.push({ productId: product.id, quantity, organizationId, organizationName: organization?.name || '' });
+    toast('Item adicionado à prévia. Nenhuma compra ou cobrança foi criada.');
+  });
+}
+document.getElementById('content')?.addEventListener('input', (event) => { if (event.target.closest('[data-store-search]')) filterTecPlayStore(); });
+document.getElementById('content')?.addEventListener('click', (event) => {
+  const category = event.target.closest('[data-store-category]');
+  if (category) { tecPlayStoreCategory = category.dataset.storeCategory || 'all'; document.querySelectorAll('[data-store-category]').forEach((button) => { const selected = button === category; button.classList.toggle('is-selected', selected); button.setAttribute('aria-pressed', String(selected)); }); return filterTecPlayStore(); }
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  if (target.dataset.action === 'store-add-product') { event.preventDefault(); openTecPlayStoreProduct(target.dataset.productId); }
+  else if (target.dataset.action === 'store-remove-item') { tecPlayStoreCart.splice(Number(target.dataset.index), 1); void renderViewQueued(); }
+  else if (target.dataset.action === 'store-clear-cart') { tecPlayStoreCart = []; void renderViewQueued(); }
+}, true);
+const baseRenderViewWithStore = renderView;
+renderView = async function renderViewWithStore() {
+  if (state.view !== 'store') return baseRenderViewWithStore();
+  if (!canAccessTecPlayStore()) { state.view = 'overview'; return baseRenderViewWithStore(); }
+  const renderGeneration = activeRenderGeneration;
+  setHeader(); renderNav();
+  const root = document.getElementById('content');
+  root.innerHTML = '<div class="store-page"><div class="empty">Carregando a Loja…</div></div>';
+  try {
+    tecPlayStoreCatalog = await request('/api/studio/store/catalog');
+    if (renderGeneration !== renderViewGeneration) return;
+    root.innerHTML = tecPlayStoreMarkup(tecPlayStoreCatalog);
+  } catch (error) {
+    if (renderGeneration !== renderViewGeneration) return;
+    if (error.status === 401) return showLogin();
+    renderViewLoadError(error);
+  }
+};
+const renderViewBeforeGenerationGuard = renderView;
+renderView = async function renderViewWithGenerationGuard(requestedGeneration, loadingMessage) {
+  const generation = Number.isSafeInteger(requestedGeneration) ? requestedGeneration : ++renderViewQueueVersion;
+  if (generation !== renderViewQueueVersion) return;
+  renderViewGeneration = generation;
+  activeRenderGeneration = generation;
+  currentViewLoadingMessage = typeof loadingMessage === 'string' && loadingMessage.trim() ? loadingMessage : 'Carregando...';
+  beginViewTransition(currentViewLoadingMessage);
+  try {
+    return await renderViewBeforeGenerationGuard();
+  } catch (error) {
+    if (generation !== renderViewGeneration) return;
+    if (error.status === 401) return showLogin();
+    console.warn('[TechPlay] Não foi possível carregar a tela.', error);
+    renderViewLoadError(error);
+  } finally {
+    if (generation === renderViewGeneration) finishViewTransition();
+  }
+};
+
+const syncPlaylistLibrarySearchBeforeInlinePlacement = syncPlaylistLibrarySearch;
+syncPlaylistLibrarySearch = function syncPlaylistLibrarySearchInlinePlacement(scope = document) {
+  syncPlaylistLibrarySearchBeforeInlinePlacement(scope);
+  const editor = scope.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
+  const filters = editor?.querySelector('[data-playlist-library-filters]');
+  const search = editor?.querySelector('[data-playlist-library-search-field]');
+  const sort = filters?.querySelector('.playlist-library-sort');
+  if (filters && search && sort && (search.parentElement !== filters || search.nextElementSibling !== sort)) filters.insertBefore(search, sort);
+};
+syncPlaylistLibrarySearch(document);

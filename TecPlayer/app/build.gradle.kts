@@ -12,9 +12,10 @@ val wlVersionName = providers.gradleProperty("wlVersionName").orElse("0.1.0").ge
 val wlVersionCode = providers.gradleProperty("wlVersionCode").orElse("1").get().toInt()
 val wlPrimaryColor = providers.gradleProperty("wlPrimaryColor").orElse("#66CCFF").get()
 val wlBackgroundColor = providers.gradleProperty("wlBackgroundColor").orElse("#080B10").get()
+val wlApiBaseUrl = providers.gradleProperty("wlApiBaseUrl").orElse("http://192.168.100.10:3100").get().trimEnd('/')
 
-android { namespace = "com.techplay.tecplayer"; compileSdk = 37; buildToolsVersion = "36.0.0"
-    defaultConfig { applicationId = wlApplicationId; minSdk = 23; targetSdk = 35; versionCode = wlVersionCode; versionName = wlVersionName; resValue("string", "app_name", wlDisplayName); resValue("color", "primary_color", wlPrimaryColor); resValue("color", "background_color", wlBackgroundColor); buildConfigField("String", "API_BASE_URL", "\"http://192.168.100.10:3100\"") }
+android { namespace = "com.techplay.tecplayer"; compileSdk = 35; buildToolsVersion = "35.0.0"
+    defaultConfig { applicationId = wlApplicationId; minSdk = 23; targetSdk = 35; versionCode = wlVersionCode; versionName = wlVersionName; resValue("string", "app_name", wlDisplayName); resValue("color", "primary_color", wlPrimaryColor); resValue("color", "background_color", wlBackgroundColor); buildConfigField("String", "API_BASE_URL", "\"$wlApiBaseUrl\"") }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

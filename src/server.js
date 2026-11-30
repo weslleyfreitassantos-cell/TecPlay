@@ -21,6 +21,7 @@ const { seedDatabase } = require('./seed');
 const { createBuildWorker } = require('./android-build-worker');
 const { createTecRedesClient } = require('./tecredes-client');
 const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
+const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 
 const PORT = Number(process.env.PORT || 3100);
@@ -350,6 +351,7 @@ async function customerSummary(db, where = '', params = []) {
     COUNT(DISTINCT CASE WHEN l.status = 'EXPIRED' THEN l.id END) AS expired_licenses,
     COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals,
     COUNT(DISTINCT t.id) AS total_terminals,
+    COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ? THEN t.id END) AS online_terminals,
     COUNT(DISTINCT CASE WHEN d.status = 'AUTHORIZED' THEN d.id END) AS authorized_devices,
     COUNT(DISTINCT u.id) AS user_count
     FROM customers c
@@ -358,7 +360,7 @@ async function customerSummary(db, where = '', params = []) {
     LEFT JOIN devices d ON d.terminal_id = t.id
     LEFT JOIN users u ON u.customer_id = c.id
     ${where ? `WHERE ${where}` : ''}
-    GROUP BY c.id ORDER BY c.name COLLATE NOCASE`, params);
+    GROUP BY c.id ORDER BY c.name COLLATE NOCASE`, [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), ...params]);
 }
 
 async function playerState(db, deviceUuid) {
@@ -540,7 +542,16 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
 }
 
 async function createApp(options = {}) {
-  const db = await openDatabase(options.dbPath || process.env.DATABASE_PATH || './data/techplay.db');
+  const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
+  const db = await openDatabase(databasePath);
+  const persistSessions = options.persistSessions ?? (process.env.NODE_ENV === 'production' || databasePath !== ':memory:');
+  const sessionStorePath = options.sessionStorePath || path.join(path.dirname(path.resolve(databasePath)), 'techplay-sessions.sqlite');
+  const sessionStore = persistSessions ? new SQLiteStore({
+    dir: path.dirname(sessionStorePath),
+    db: path.basename(sessionStorePath),
+    table: 'sessions',
+    createDirIfNotExists: true
+  }) : null;
   if (options.seed) await seedDatabase(db);
   const tecredes = createTecRedesClient({
     baseUrl: options.tecredesBaseUrl,
@@ -548,6 +559,8 @@ async function createApp(options = {}) {
     fetchImpl: options.tecredesFetch
   });
   const weatherFetch = options.weatherFetch || globalThis.fetch;
+  const currencyFetch = options.currencyFetch || globalThis.fetch;
+  const currencyRateCache = new Map();
   const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
   const resolveIpv4 = options.ipv4Resolver || ((hostname) => dns.resolve4(hostname));
   const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
@@ -558,13 +571,7 @@ async function createApp(options = {}) {
   app.use(express.json({ limit: '100kb' }));
   app.use(session({
     secret: options.sessionSecret || process.env.TECHPLAY_SESSION_SECRET || 'techplay-local-only',
-    ...(process.env.NODE_ENV === 'production' ? {
-      store: new SQLiteStore({
-        dir: path.dirname(path.resolve(process.env.DATABASE_PATH || './data/techplay.db')),
-        db: 'techplay-sessions.sqlite',
-        table: 'sessions',
-      }),
-    } : {}),
+    ...(sessionStore ? { store: sessionStore } : {}),
     resave: false, saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8 * 60 * 60 * 1000 }
   }));
@@ -738,10 +745,13 @@ async function createApp(options = {}) {
       WHERE pmr.playlist_id=? AND pmr.organization_id=?
       ORDER BY pmr.sort_order, pmr.created_at`, [playlistId, orgId]);
     for (const resource of playlist.module_resources) {
-      if (resource.module_key !== 'weather') continue;
-      try { await refreshWeatherResource(resource); } catch (error) { resource.weather_error = error.message; }
       try { resource.config = JSON.parse(resource.config_json || '{}'); } catch (_) { resource.config = {}; }
+      if (resource.module_key === 'weather') {
+        try { await refreshWeatherResource(resource); } catch (error) { resource.weather_error = error.message; }
+        try { resource.config = JSON.parse(resource.config_json || '{}'); } catch (_) { resource.config = {}; }
+      }
     }
+    playlist.frame = playlist.module_resources.find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
     return playlist;
   }
   async function mediaRows(orgId, folderId = null, includeFolders = false) {
@@ -1166,12 +1176,19 @@ async function createApp(options = {}) {
       : [];
     if (folderInstances.length !== folderInstanceIds.length) throw Object.assign(new Error('A pasta da playlist não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_FOLDER_INSTANCE_INVALID' });
     const foldersById = new Map(folderInstances.map((folder) => [folder.id, folder]));
+    const attachedFrame = playlistId ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]) : null;
+    let frameZones = null;
+    if (attachedFrame) { try { frameZones = JSON.parse(attachedFrame.config_json || '{}').zones || null; } catch (_) { frameZones = null; } }
+    const playableFrameZones = Array.isArray(frameZones) ? frameZones.filter((zone) => String(zone?.id || '').toLowerCase() !== 'footer') : null;
+    const defaultPlayableZoneId = playableFrameZones?.[0]?.id || 'main';
     return normalized.map((item, index) => {
       const asset = assetsById.get(ids[index]);
       const requestedDuration = item.durationSeconds ?? item.duration_seconds;
       const duration = normalizePlaylistDuration(asset?.media_type, requestedDuration, asset?.media_type === 'VIDEO' ? -1 : 10);
       const folderInstanceId = clean(item.folderInstanceId || item.folder_instance_id, 120) || null;
-      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), folderInstanceId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
+      const requestedZoneId = clean(item.zoneId || item.zone_id, 60) || defaultPlayableZoneId;
+      const zoneId = requestedZoneId.toLowerCase() === 'footer' || (playableFrameZones?.length && !playableFrameZones.some((zone) => zone.id === requestedZoneId)) ? defaultPlayableZoneId : requestedZoneId;
+      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
     });
   }
   async function createPlaylistForOrganization(req, res, orgId) {
@@ -1182,7 +1199,7 @@ async function createApp(options = {}) {
       const items = await assertPlaylistItems(orgId, req.body.items);
       await withTransaction(db, async () => {
         await run(db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, clean(req.body.description, 500) || null, playbackMode, req.session.user.id, stamp, stamp]);
-        for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, stamp, stamp]);
+        for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.zoneId, stamp, stamp]);
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CREATED', null, { organizationId: orgId, itemCount: items.length });
       });
       return ok(res, { playlist: await playlistDetail(orgId, playlistId) });
@@ -1193,13 +1210,30 @@ async function createApp(options = {}) {
     const name = clean(req.body.name ?? current.name, 160); if (!name) return fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
     try {
       const items = await assertPlaylistItems(orgId, req.body.items ?? current.items, playlistId);
+      const matchedCurrentItemIds = new Set();
+      const playlistItems = items.map((item) => {
+        const existing = current.items.find((candidate) => !matchedCurrentItemIds.has(candidate.id)
+          && candidate.media_asset_id === item.id
+          && (candidate.drive_folder_instance_id || null) === (item.folderInstanceId || null));
+        if (existing) matchedCurrentItemIds.add(existing.id);
+        return { ...item, playlistItemId: existing?.id || id() };
+      });
       const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, current.playback_mode);
       const stamp = nowIso();
       await withTransaction(db, async () => {
         await run(db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, clean(req.body.description ?? current.description, 500) || null, playbackMode, stamp, playlistId, orgId]);
         if (req.body.items !== undefined) {
-          await run(db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
-          for (const item of items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, stamp, stamp]);
+          const retainedIds = [];
+          for (const item of playlistItems) {
+            retainedIds.push(item.playlistItemId);
+            if (matchedCurrentItemIds.has(item.playlistItemId)) {
+              await run(db, `UPDATE playlist_items SET drive_folder_instance_id=?,sort_order=?,duration_seconds=?,muted=?,zone_id=?,updated_at=? WHERE id=? AND playlist_id=?`, [item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.zoneId, stamp, item.playlistItemId, playlistId]);
+            } else {
+              await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [item.playlistItemId, playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.zoneId, stamp, stamp]);
+            }
+          }
+          if (retainedIds.length) await run(db, `DELETE FROM playlist_items WHERE playlist_id=? AND id NOT IN (${retainedIds.map(() => '?').join(',')})`, [playlistId, ...retainedIds]);
+          else await run(db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
           if (Array.isArray(req.body.folderInstances)) {
             const folderInstances = req.body.folderInstances
               .map((folder) => ({ id: clean(folder.id || folder.instanceId || folder.instance_id, 120), sourceName: clean(folder.sourceName || folder.source_name, 140), playbackMode: normalizeDrivePlaylistPlaybackMode(folder.playbackMode || folder.playback_mode), itemsPerTurn: normalizeDriveItemsPerTurn(folder.itemsPerTurn ?? folder.items_per_turn, 0), muted: normalizeBooleanFlag(folder.muted) ? 1 : 0, sortOrder: Number.isInteger(Number(folder.sortOrder ?? folder.sort_order)) ? Number(folder.sortOrder ?? folder.sort_order) : 0 }))
@@ -1247,7 +1281,8 @@ async function createApp(options = {}) {
         folderInstanceIds.set(folder.id, newFolderId);
         await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), stamp, stamp]);
       }
-      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, stamp, stamp]);
+      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
+      if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, stamp, stamp]);
       const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
       for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), normalizeDriveItemsPerTurn(driveSource.items_per_turn), normalizeBooleanFlag(driveSource.muted) ? 1 : 0, stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', newId, 'PLAYLIST_CREATED', null, { organizationId: orgId, duplicatedFrom: source.id });
@@ -1495,10 +1530,14 @@ async function createApp(options = {}) {
     if (!active) return fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
     const playlistItemId = clean(req.body.playlistItemId || req.body.playlist_item_id, 100);
     const mediaAssetId = clean(req.body.mediaAssetId || req.body.media_asset_id, 100);
-    const item = await get(db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
+    let item = await get(db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
-    if (!item || item.media_asset_id !== mediaAssetId) return fail(res, 400, 'PLAYBACK_ITEM_INVALID', 'Conteúdo fora da playlist ativa.');
+    if (!item && mediaAssetId) item = await get(db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
+      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id]);
+    if (!item) return ok(res, { event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST' });
+    if (item.media_asset_id !== mediaAssetId) return fail(res, 400, 'PLAYBACK_ITEM_INVALID', 'Conteúdo fora da playlist ativa.');
     const playedAt = req.body.playedAt || req.body.played_at || nowIso(); const parsed = new Date(playedAt);
     if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) return fail(res, 400, 'INVALID_PLAYED_AT', 'Horário de reprodução inválido.');
     const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
@@ -2181,7 +2220,12 @@ async function createApp(options = {}) {
     const row = await get(db, 'SELECT n.*, s.name AS source_name FROM news_items n LEFT JOIN external_content_sources s ON s.id=n.source_id WHERE n.id=?', [newsId]);
     return ok(res, { news: publicNews(row) });
   }
-  const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { files: 30 }, fileFilter: (req, file, callback) => { const extension = path.extname(file.originalname || '').toLowerCase(); const valid = mediaTypeForMime(file.mimetype) && ((file.mimetype === 'image/jpeg' && ['.jpg', '.jpeg'].includes(extension)) || (file.mimetype === 'image/png' && extension === '.png') || (file.mimetype === 'image/webp' && extension === '.webp') || (file.mimetype === 'video/mp4' && extension === '.mp4')); callback(null, Boolean(valid)); } });
+  function failMediaUpload(res, error, singular = false) {
+    if (error?.code === 'LIMIT_FILE_SIZE') return fail(res, 413, 'MEDIA_FILE_TOO_LARGE', 'Cada arquivo pode ter até 50 MB.');
+    if (error?.code === 'LIMIT_FILE_COUNT') return fail(res, 400, 'MEDIA_BATCH_TOO_LARGE', 'Envie até 5 arquivos por vez.');
+    return fail(res, 400, 'INVALID_MEDIA_UPLOAD', singular ? 'Não foi possível processar o arquivo enviado.' : 'Não foi possível processar os arquivos enviados.');
+  }
+  const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { files: 5, fileSize: 50 * 1024 * 1024 }, fileFilter: (req, file, callback) => { const extension = path.extname(file.originalname || '').toLowerCase(); const valid = mediaTypeForMime(file.mimetype) && ((file.mimetype === 'image/jpeg' && ['.jpg', '.jpeg'].includes(extension)) || (file.mimetype === 'image/png' && extension === '.png') || (file.mimetype === 'image/webp' && extension === '.webp') || (file.mimetype === 'video/mp4' && extension === '.mp4')); callback(null, Boolean(valid)); } });
   const newsLogoUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
     try {
@@ -2417,6 +2461,9 @@ async function createApp(options = {}) {
   function parseModuleConfig(value) { try { return value && typeof value === 'string' ? JSON.parse(value || '{}') : (value && typeof value === 'object' ? value : {}); } catch (_) { return {}; } }
   function moduleResourceConfig(value, moduleKey = '') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    if (moduleKey === 'frame') {
+      return normalizeFrameConfig(value) || {};
+    }
     const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
     const output = {};
     for (const key of allowed) {
@@ -2440,6 +2487,48 @@ async function createApp(options = {}) {
     const serialized = JSON.stringify(moduleResourceConfig(config, 'weather'));
     if (serialized !== String(resource.config_json || '{}')) { await run(db, 'UPDATE techplay_module_resources SET identifier=?,config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [location.city || resource.identifier || resource.name, serialized, nowIso(), resource.id, resource.organization_id, 'weather']); resource.config_json = serialized; resource.identifier = location.city || resource.identifier; }
     return resource;
+  }
+  async function frameCurrencyRate(pair) {
+    const [base, quote] = String(pair || '').toUpperCase().split('/');
+    if (!['USD', 'EUR', 'GBP'].includes(base) || quote !== 'BRL') return { base, quote, rate: null, date: null, unavailable: true };
+    const key = `${base}/${quote}`;
+    const cached = currencyRateCache.get(key);
+    if (cached && Date.now() - cached.cachedAt < 60 * 60 * 1000) return { ...cached.value };
+    try {
+      const response = await currencyFetch(`https://api.frankfurter.dev/v2/rate/${base}/${quote}`, { headers: { accept: 'application/json', 'user-agent': 'TechPlay/1.0 footer-rates' }, signal: AbortSignal.timeout(6000) });
+      if (!response?.ok) throw new Error('Currency rate provider unavailable');
+      const payload = await response.json();
+      const rate = Number(payload?.rate);
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error('Currency rate is invalid');
+      const value = { base, quote, rate, date: clean(payload.date, 20) || null, unavailable: false };
+      currencyRateCache.set(key, { value, cachedAt: Date.now() });
+      return value;
+    } catch (_) {
+      return cached ? { ...cached.value, stale: true } : { base, quote, rate: null, date: null, unavailable: true };
+    }
+  }
+  async function playerFrameFooter(footer, orgId, deviceUuid) {
+    if (!footer?.enabled) return null;
+    const result = { ...footer };
+    if (footer.logoAssetId) {
+      const logo = await get(db, 'SELECT id FROM media_assets WHERE id=? AND organization_id=? AND media_type=?', [footer.logoAssetId, orgId, 'IMAGE']);
+      result.logo_url = logo ? `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(logo.id)}` : null;
+    } else result.logo_url = null;
+    if (footer.widgets?.includes('weather') && footer.weatherResourceId) {
+      const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [footer.weatherResourceId, orgId, 'weather', 'ACTIVE']);
+      if (resource) {
+        try {
+          const refreshed = await refreshWeatherResource(resource);
+          const config = parseModuleConfig(refreshed.config_json);
+          result.weather = { city: clean(config.city || refreshed.identifier || refreshed.name, 120), timezone: clean(config.timezone, 80) || footer.timezone, unit: config.unit || 'CELSIUS', forecast: config.forecast || null };
+        } catch (_) {
+          const config = parseModuleConfig(resource.config_json);
+          result.weather = { city: clean(config.city || resource.identifier || resource.name, 120), timezone: clean(config.timezone, 80) || footer.timezone, unit: config.unit || 'CELSIUS', forecast: config.forecast || null, unavailable: true };
+        }
+      } else result.weather = { city: '', forecast: null, unavailable: true };
+    }
+    if (footer.widgets?.includes('quotes')) result.rates = await Promise.all((footer.currencyPairs || []).map(frameCurrencyRate));
+    return result;
   }
   function moduleResourcePublic(resource) {
     if (!resource) return null;
@@ -2506,7 +2595,7 @@ async function createApp(options = {}) {
       const playlistId = clean(req.query.playlistId || req.query.playlist_id, 100);
       if (playlistId && !(await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE']))) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
       const resources = await moduleResourceRows(orgId, module.key, playlistId);
-      return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic) });
+      return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic), ...(module.key === 'frame' ? { layouts: Object.values(FRAME_LAYOUTS) } : {}) });
     });
     app.get(`${prefix}/techplay/modules/weather/geocode`, ...viewerMiddleware, async (req, res) => {
       try { const locations = await weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome informado.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ok(res, { locations }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
@@ -2582,11 +2671,12 @@ async function createApp(options = {}) {
       const resourceUrl = req.body.url ? validExternalUrl(req.body.url) : null;
       const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
       const identifier = clean(req.body.identifier || req.body.handle || req.body.city || submittedConfig.city || req.body.code, 180) || null;
-      if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe um nome, um tipo válido e uma URL HTTP ou HTTPS válida.');
+      const normalizedConfig = moduleResourceConfig(submittedConfig, module.key);
+      if (!name || !type || (req.body.url && !resourceUrl) || (module.key === 'frame' && !normalizedConfig.layoutKey)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Confira o modelo, as regiões e as opções do rodapé.');
       const resourceId = id(), stamp = nowIso(), orgId = moduleRouteOrganizationId(req);
       await run(db, `INSERT INTO techplay_module_resources
         (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(moduleResourceConfig(submittedConfig, module.key)), 'ACTIVE', stamp, stamp]);
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(normalizedConfig), 'ACTIVE', stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_CREATED', null, { organizationId: orgId, moduleKey: module.key, resourceType: type.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
       return ok(res, { resource: moduleResourcePublic(resource) });
@@ -2603,8 +2693,9 @@ async function createApp(options = {}) {
       const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
       const identifier = req.body.identifier === undefined && req.body.handle === undefined ? clean(submittedConfig.city || current.identifier, 180) || null : clean(req.body.identifier || req.body.handle, 180) || null;
       const status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : current.status;
-      if (!name || !type || (req.body.url && !resourceUrl)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Informe uma alteração válida para o recurso.');
-      const config = req.body.config === undefined ? current.config_json : JSON.stringify(moduleResourceConfig(submittedConfig, module.key));
+      const normalizedConfig = req.body.config === undefined ? null : moduleResourceConfig(submittedConfig, module.key);
+      if (!name || !type || (req.body.url && !resourceUrl) || (module.key === 'frame' && req.body.config !== undefined && !normalizedConfig.layoutKey)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Confira o modelo, as regiões e as opções do rodapé.');
+      const config = req.body.config === undefined ? current.config_json : JSON.stringify(normalizedConfig);
       await run(db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, nowIso(), resourceId, orgId, module.key]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_UPDATED', null, { organizationId: orgId, moduleKey: module.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
@@ -2747,6 +2838,10 @@ async function createApp(options = {}) {
       const stamp = nowIso();
       const existing = await get(db, 'SELECT id FROM playlist_techplay_module_resources WHERE playlist_id=? AND resource_id=?', [playlistId, resourceId]);
       if (existing) return ok(res, { attached: false, alreadyAttached: true, playlistId, resourceId });
+      if (module.key === 'frame') {
+        const currentFrame = await get(db, `SELECT r.id FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]);
+        if (currentFrame) return fail(res, 409, 'PLAYLIST_FRAME_ALREADY_ASSIGNED', 'Esta playlist já tem uma diagramação. Desvincule a atual antes de escolher outra.');
+      }
       const order = await get(db, 'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [playlistId]);
       await withTransaction(db, async () => {
         await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, orgId, resourceId, Number(order?.next_order || 0), Number(req.body.durationSeconds || 10), stamp, stamp]);
@@ -3010,15 +3105,15 @@ async function createApp(options = {}) {
   app.patch(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => updateMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
-  app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
+  app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
   app.delete(`${currentPlaylistPrefix}/media/empty`, playlistManager, async (req, res) => emptyMediaLibrary(req, res, organizationId(req)));
   app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
-  app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
+  app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
   app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
   app.get(`${currentPlaylistPrefix}/media/:assetId/thumbnail`, playlistViewer, async (req, res) => sendMediaThumbnail(req, res, organizationId(req), req.params.assetId));
-  app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(asset.mime_type).sendFile(file); });
+  app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/playlist`, playlistManager, async (req, res) => terminalAssignment(req, res, organizationId(req), req.params.terminalId));
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/location`, playlistManager, async (req, res) => saveTerminalLocation(req, res, organizationId(req), req.params.terminalId));
 
@@ -3037,15 +3132,15 @@ async function createApp(options = {}) {
   app.patch('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => updateMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
-  app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar os arquivos enviados.') : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
+  app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
   app.delete('/api/organizations/:orgId/media/empty', organizationPathMiddleware(), async (req, res) => emptyMediaLibrary(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));
-  app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? fail(res, 400, 'INVALID_MEDIA_UPLOAD', 'Não foi possível processar o arquivo enviado.') : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
+  app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
   app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', organizationPathMiddleware(), async (req, res) => addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));
   app.get('/api/organizations/:orgId/media/:assetId/thumbnail', organizationPathMiddleware(), async (req, res) => sendMediaThumbnail(req, res, req.params.orgId, req.params.assetId));
-  app.get('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(file); });
+  app.get('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
   app.put('/api/organizations/:orgId/terminals/:terminalId/playlist', organizationPathMiddleware(), async (req, res) => terminalAssignment(req, res, req.params.orgId, req.params.terminalId));
   app.put('/api/organizations/:orgId/terminals/:terminalId/location', organizationPathMiddleware(), async (req, res) => saveTerminalLocation(req, res, req.params.orgId, req.params.terminalId));
 
@@ -3100,9 +3195,20 @@ async function createApp(options = {}) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
     if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
-    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
-    const manifestItems = items.map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
+    const manifestItems = items.filter((item) => String(item.zone_id || '').toLowerCase() !== 'footer').map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
+    const frameResource = row.playlist_id ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
+    let frame = null;
+    if (frameResource) {
+      const config = parseModuleConfig(frameResource.config_json);
+      const layout = normalizeFrameConfig(config);
+      if (layout) {
+        const zones = layout.zones.map((zone) => ({ ...zone, items: manifestItems.filter((item) => item.zone_id === zone.id) }));
+        const footer = await playerFrameFooter(layout.footer, row.organization_id, deviceUuid);
+        frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, zones, ...(footer ? { footer } : {}) };
+      }
+    }
     const playbackSlots = [];
     const driveSourceSlots = new Map();
     for (const item of manifestItems) {
@@ -3120,12 +3226,12 @@ async function createApp(options = {}) {
         playbackSlots.push({ slot_id: item.playlist_item_id, type: 'ITEM', playback_mode: 'ALL', items: [item] });
       }
     }
-    return ok(res, { manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots } : null });
+    return ok(res, { manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots, frame } : null });
   });
   app.post('/api/player/playback', async (req, res) => {
     try { return await recordPlayback(req, res); } catch (error) { return fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.', { detail: error.message }); }
   });
-  app.get('/api/player/media/:deviceUuid/:assetId', async (req, res) => { const asset = await get(db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(file); });
+  app.get('/api/player/media/:deviceUuid/:assetId', async (req, res) => { const asset = await get(db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
 
   function validApplicationId(value) { return /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(String(value || '')) && !String(value).includes('..'); }
   function publicBuildErrorSummary(value) {
@@ -4586,13 +4692,83 @@ async function createApp(options = {}) {
   app.post('/api/organizations/:orgId/licenses/bulk-suspend',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'suspend'));
   app.post('/api/organizations/:orgId/licenses/bulk-reactivate',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'reactivate'));
   app.post('/api/organizations/:orgId/licenses/bulk-validity',requireManageableOrganization(db),async(req,res)=>targetBulk(req,res,'validity'));
-  app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => { const parentId = req.session.user.organizationRootId || req.session.user.organizationId; return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [parentId]) }); });
-  app.get('/api/admin/organizations/:orgId/children', requireRole('SUPER_ADMIN'), async (req, res) => { const parentId = clean(req.params.orgId, 100); if (!(await organizationExists(parentId))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [parentId]) }); });
+  app.get('/api/org/children', requireOrganizationRole('ADMIN','EDITOR','VIEWER'), async (req, res) => {
+    const parentId = req.session.user.organizationRootId || req.session.user.organizationId;
+    const organizations = await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses,
+      COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses,
+      COUNT(DISTINCT CASE WHEN l.status = 'AVAILABLE' THEN l.id END) AS available_licenses,
+      COUNT(DISTINCT t.id) AS total_terminals,
+      COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals,
+      COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ? THEN t.id END) AS online_terminals,
+      COUNT(DISTINCT u.id) AS users
+      FROM organizations o
+      LEFT JOIN licenses l ON l.allocated_organization_id = o.id
+      LEFT JOIN terminals t ON t.organization_id = o.id
+      LEFT JOIN devices d ON d.terminal_id = t.id
+      LEFT JOIN memberships m ON m.organization_id=o.id
+      LEFT JOIN users u ON u.id=m.user_id
+      WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), parentId]);
+    const summary = await get(db, `SELECT COUNT(*) AS total_licenses,
+      COUNT(CASE WHEN status = 'ACTIVE' THEN 1 END) AS used_licenses,
+      COUNT(CASE WHEN status = 'AVAILABLE' AND allocated_organization_id = ? THEN 1 END) AS available_licenses,
+      (SELECT COUNT(*) FROM terminals WHERE organization_id = ?) AS total_terminals,
+      (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals,
+      (SELECT COUNT(DISTINCT t.id) FROM terminals t JOIN devices d ON d.terminal_id=t.id WHERE t.organization_id = ? AND t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_terminals
+      FROM licenses WHERE owner_organization_id = ?`, [parentId, parentId, parentId, parentId, new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), parentId]);
+    return ok(res, { organizations, summary: summary || { total_licenses: 0, used_licenses: 0, available_licenses: 0 } });
+  });
+  app.get('/api/studio/store/catalog', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const account = await get(db, 'SELECT id, name, parent_organization_id FROM organizations WHERE id=?', [req.session.user.organizationId]);
+    if (!account || account.parent_organization_id) return fail(res, 403, 'STORE_OWNER_REQUIRED', 'A Loja fica disponível para o administrador da conta principal.');
+    const organizations = await all(db, 'SELECT id, name, status FROM organizations WHERE parent_organization_id=? AND type=\'LINKED\' ORDER BY name', [account.id]);
+    return ok(res, {
+      account: { id: account.id, name: account.name },
+      organizations: [{ id: account.id, name: account.name, status: 'ACTIVE', isAccount: true }, ...organizations],
+      products: [
+        { id: 'crm', name: 'CRM', category: 'modules', icon: 'users', billingScope: 'ACCOUNT', billingUnit: 'ACCOUNT', interval: 'MONTHLY', purchasable: false, priceConfigured: false, providerProductId: null, description: 'Uma assinatura mensal compartilhada por todas as empresas da conta.' },
+        { id: 'queue-system', name: 'Sistema de filas', category: 'modules', icon: 'list', billingScope: 'ORGANIZATION', billingUnit: 'ORGANIZATION', interval: 'MONTHLY', purchasable: false, priceConfigured: false, providerProductId: null, description: 'A assinatura é contratada separadamente para cada empresa que usar o módulo.' }
+      ],
+      payment: { checkoutEnabled: false, provider: null, status: 'NOT_CONFIGURED' }
+    });
+  });
+  app.get('/api/studio/billing/status', requireTenant, async (req, res) => {
+    const organizationIdValue = organizationId(req);
+    const organization = await get(db, 'SELECT id, name FROM organizations WHERE id=?', [organizationIdValue]);
+    return ok(res, {
+      organization: organization || { id: organizationIdValue, name: '' },
+      screen: { billingScope: 'ORGANIZATION', billingUnit: 'SCREEN', interval: 'MONTHLY', price: null, priceConfigured: false, checkoutEnabled: false },
+      payment: { checkoutEnabled: false, provider: null, status: 'NOT_CONFIGURED' }
+    });
+  });
+  app.get('/api/admin/organizations/:orgId/children', requireRole('SUPER_ADMIN'), async (req, res) => { const parentId = clean(req.params.orgId, 100); if (!(await organizationExists(parentId))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT t.id) AS total_terminals, COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals, COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ? THEN t.id END) AS online_terminals, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), parentId]) }); });
   app.post('/api/org/children', requireOrganizationRole('ADMIN'), async (req, res) => {
     const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da organização.');
+    const licenseQuantity = req.body.licenseQuantity === undefined || req.body.licenseQuantity === null || String(req.body.licenseQuantity).trim() === '' ? 0 : Number(req.body.licenseQuantity);
+    if (!Number.isInteger(licenseQuantity) || licenseQuantity < 0 || licenseQuantity > 100000) return fail(res, 400, 'INVALID_LICENSE_QUANTITY', 'Informe uma quantidade inteira de licenças entre 0 e 100.000.');
     const duplicate = await get(db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?)', [req.session.user.organizationId, name]);
     if (duplicate) return fail(res, 409, 'ORGANIZATION_NAME_IN_USE', 'Já existe uma empresa com esse nome.');
-    const childId=id(), stamp=nowIso(); await withTransaction(db, async()=>{ await run(db, `INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?, ?, ?, 'LINKED','ACTIVE',?,?)`, [childId,name,req.session.user.organizationId,stamp,stamp]); for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db,'INSERT OR IGNORE INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)',[childId,feature]); for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db,'INSERT OR IGNORE INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)',[childId,permission]); await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',childId,'ORGANIZATION_CREATED',null,{name,parentOrganizationId:req.session.user.organizationId}); }); return ok(res,{organization:await get(db,'SELECT * FROM organizations WHERE id=?',[childId])});
+    const childId=id(), stamp=nowIso(), parentId=req.session.user.organizationId;
+    try {
+      const allocatedIds = await withTransaction(db, async () => {
+        await run(db, `INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?, ?, ?, 'LINKED','ACTIVE',?,?)`, [childId,name,parentId,stamp,stamp]);
+        for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db,'INSERT OR IGNORE INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)',[childId,feature]);
+        for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db,'INSERT OR IGNORE INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)',[childId,permission]);
+        const available = await all(db, `SELECT id FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE' ORDER BY license_number LIMIT ?`, [parentId,parentId,licenseQuantity]);
+        if (available.length < licenseQuantity) {
+          const count = await get(db, `SELECT COUNT(*) AS available FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'`, [parentId,parentId]);
+          throw Object.assign(new Error(`Há somente ${Number(count?.available || 0)} licença(s) disponível(is) para distribuir.`), { statusCode: 409, code: 'INSUFFICIENT_AVAILABLE_LICENSES' });
+        }
+        for (const license of available) {
+          await run(db, 'UPDATE licenses SET allocated_organization_id=?, updated_at=? WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status=\'AVAILABLE\'', [childId,nowIso(),license.id,parentId,parentId]);
+          await audit(db,req.session.user.id,req.session.user.customerId,'LICENSE',license.id,'LICENSE_ALLOCATED',null,{organizationId:childId});
+        }
+        await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',childId,'ORGANIZATION_CREATED',null,{name,parentOrganizationId:parentId,licenseQuantity:available.length});
+        return available.map((license) => license.id);
+      });
+      return ok(res,{organization:await get(db,'SELECT * FROM organizations WHERE id=?',[childId]),allocatedLicenses:allocatedIds.length});
+    } catch (error) {
+      return fail(res,error.statusCode||500,error.code||'ORGANIZATION_CREATE_FAILED',error.message);
+    }
   });
   app.patch('/api/org/children/:id', requireOrganizationRole('ADMIN'), async (req, res) => {
     const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=? AND type=\'LINKED\'', [req.params.id, req.session.user.organizationId]);
@@ -4642,7 +4818,36 @@ async function createApp(options = {}) {
     });
     return ok(res, { deleted: true, organizationId: child.id });
   });
-  app.post('/api/org/children/:id/allocate', requireOrganizationRole('ADMIN'), async (req,res)=>{ const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]); if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.'); const ids=Array.isArray(req.body.licenseIds)?req.body.licenseIds.map((v)=>clean(v,80)):[]; if(!ids.length)return fail(res,400,'LICENSES_REQUIRED','Informe licenças.'); try{await withTransaction(db,async()=>{for(const licenseId of ids){const license=await get(db,'SELECT * FROM licenses WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status=\'AVAILABLE\'',[licenseId,req.session.user.organizationId,req.session.user.organizationId]);if(!license)throw Object.assign(new Error('Licença indisponível para alocação.'),{statusCode:409,code:'LICENSE_UNAVAILABLE'});await run(db,'UPDATE licenses SET allocated_organization_id=?, updated_at=? WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status=\'AVAILABLE\'',[child.id,nowIso(),licenseId,req.session.user.organizationId,req.session.user.organizationId]);await audit(db,req.session.user.id,req.session.user.customerId,'LICENSE',licenseId,'LICENSE_ALLOCATED',null,{organizationId:child.id});}});return ok(res,{organization:child,licenseIds:ids});}catch(e){return fail(res,e.statusCode||500,e.code||'ALLOCATION_FAILED',e.message);}});
+  app.post('/api/org/children/:id/allocate', requireOrganizationRole('ADMIN'), async (req, res) => {
+    const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?', [req.params.id, req.session.user.organizationId]);
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const licenseIds = Array.isArray(req.body.licenseIds) ? [...new Set(req.body.licenseIds.map((value) => clean(value, 80)).filter(Boolean))] : [];
+    const quantity = Number(req.body.quantity);
+    if (!licenseIds.length && (!Number.isInteger(quantity) || quantity < 1)) return fail(res, 400, 'LICENSES_REQUIRED', 'Informe uma quantidade de licenças válida.');
+    try {
+      const allocatedIds = await withTransaction(db, async () => {
+        let ids = licenseIds;
+        if (!ids.length) {
+          const countRow = await get(db, `SELECT COUNT(*) AS available FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'`, [req.session.user.organizationId, req.session.user.organizationId]);
+          const availableCount = Number(countRow?.available || 0);
+          if (quantity > availableCount) throw Object.assign(new Error(`Há somente ${availableCount} licença(s) disponível(is) para distribuir.`), { statusCode: 409, code: 'INSUFFICIENT_AVAILABLE_LICENSES' });
+          const available = await all(db, `SELECT id FROM licenses WHERE owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE' ORDER BY license_number LIMIT ?`, [req.session.user.organizationId, req.session.user.organizationId, quantity]);
+          if (available.length !== quantity) throw Object.assign(new Error('A quantidade disponível mudou. Atualize a lista e tente novamente.'), { statusCode: 409, code: 'LICENSE_AVAILABILITY_CHANGED' });
+          ids = available.map((license) => license.id);
+        }
+        for (const licenseId of ids) {
+          const license = await get(db, `SELECT id FROM licenses WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'`, [licenseId, req.session.user.organizationId, req.session.user.organizationId]);
+          if (!license) throw Object.assign(new Error('Licença indisponível para alocação.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+          await run(db, `UPDATE licenses SET allocated_organization_id=?, updated_at=? WHERE id=? AND owner_organization_id=? AND allocated_organization_id=? AND status='AVAILABLE'`, [child.id, nowIso(), licenseId, req.session.user.organizationId, req.session.user.organizationId]);
+          await audit(db, req.session.user.id, req.session.user.customerId, 'LICENSE', licenseId, 'LICENSE_ALLOCATED', null, { organizationId: child.id });
+        }
+        return ids;
+      });
+      return ok(res, { organization: child, quantity: allocatedIds.length, licenseIds: allocatedIds });
+    } catch (error) {
+      return fail(res, error.statusCode || 500, error.code || 'ALLOCATION_FAILED', error.message);
+    }
+  });
   app.post('/api/org/children/:id/reclaim', requireOrganizationRole('ADMIN'), async (req, res) => {
     const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?', [req.params.id, req.session.user.organizationId]);
     if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
@@ -4721,6 +4926,15 @@ async function createApp(options = {}) {
   app.get('/api/studio/licenses', requireTenant, async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, t.name AS terminal_name
     FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
     WHERE l.customer_id = ? AND l.allocated_organization_id = ? ORDER BY l.license_number`, [tenantId(req), organizationId(req)]) }));
+  app.get('/api/studio/licenses/summary', requireTenant, async (req, res) => {
+    const summary = await get(db, `SELECT COUNT(*) AS total_licenses,
+      COUNT(CASE WHEN status = 'ACTIVE' THEN 1 END) AS used_licenses,
+      COUNT(CASE WHEN status = 'AVAILABLE' THEN 1 END) AS available_licenses,
+      COUNT(CASE WHEN status = 'SUSPENDED' THEN 1 END) AS suspended_licenses,
+      COUNT(CASE WHEN status = 'EXPIRED' THEN 1 END) AS expired_licenses
+      FROM licenses WHERE customer_id = ? AND allocated_organization_id = ?`, [tenantId(req), organizationId(req)]);
+    return ok(res, { summary: Object.fromEntries(Object.entries(summary || {}).map(([key, value]) => [key, Number(value || 0)])) });
+  });
   app.get('/api/studio/licenses/:id', requireTenant, async (req, res) => {
     const license = await getLicenseDetail(db, req.params.id);
     if (!license || license.customer_id !== tenantId(req)) return fail(res, 404, 'LICENSE_NOT_FOUND', 'Licença não encontrada.');
@@ -4972,10 +5186,10 @@ async function createApp(options = {}) {
     const base = path.resolve(path.join(__dirname, '..', 'artifacts', 'android')), artifact = path.resolve(job.artifact_path);
     if (!artifact.startsWith(base + path.sep) || !fs.existsSync(artifact)) return fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
     await audit(db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', job.organization_id, 'ANDROID_APK_DOWNLOADED', null, { jobId: job.id });
-    return res.download(artifact, job.artifact_filename);
+    return res.download(artifact, job.artifact_filename, { dotfiles: 'allow' });
   });
   app.get('/api/admin/android-builds/:id', requireRole('SUPER_ADMIN'), async (req,res)=>{const job=await get(db,'SELECT * FROM android_build_jobs WHERE id=?',[clean(req.params.id,100)]);if(!job)return fail(res,404,'BUILD_NOT_FOUND','Build não encontrado.');return ok(res,{job:{...job,error_summary:publicBuildErrorSummary(job.error_summary)}});});
-  app.get('/api/admin/android-builds/:id/download', requireRole('SUPER_ADMIN'), async(req,res)=>{const job=await get(db,'SELECT * FROM android_build_jobs WHERE id=?',[clean(req.params.id,100)]);if(!job||job.status!=='SUCCESS'||!job.artifact_path)return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');const base=path.resolve(path.join(__dirname,'..','artifacts','android'));const artifact=path.resolve(job.artifact_path);if(!artifact.startsWith(base+path.sep)||!fs.existsSync(artifact))return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');await audit(db,req.session.user.id,req.session.user.customerId,'ANDROID_BUILD',job.organization_id,'ANDROID_APK_DOWNLOADED',null,{jobId:job.id});return res.download(artifact,job.artifact_filename);});
+  app.get('/api/admin/android-builds/:id/download', requireRole('SUPER_ADMIN'), async(req,res)=>{const job=await get(db,'SELECT * FROM android_build_jobs WHERE id=?',[clean(req.params.id,100)]);if(!job||job.status!=='SUCCESS'||!job.artifact_path)return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');const base=path.resolve(path.join(__dirname,'..','artifacts','android'));const artifact=path.resolve(job.artifact_path);if(!artifact.startsWith(base+path.sep)||!fs.existsSync(artifact))return fail(res,404,'ARTIFACT_NOT_AVAILABLE','APK não disponível.');await audit(db,req.session.user.id,req.session.user.customerId,'ANDROID_BUILD',job.organization_id,'ANDROID_APK_DOWNLOADED',null,{jobId:job.id});return res.download(artifact,job.artifact_filename,{dotfiles:'allow'});});
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
@@ -4983,7 +5197,14 @@ async function createApp(options = {}) {
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });
   const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
-  return { app, db, close: () => closeDatabase(db) };
+  return {
+    app,
+    db,
+    close: async () => {
+      if (sessionStore?.db?.close) await new Promise((resolve, reject) => sessionStore.db.close((error) => error ? reject(error) : resolve()));
+      await closeDatabase(db);
+    }
+  };
 }
 
 async function start() {
