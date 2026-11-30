@@ -3013,6 +3013,7 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 #mainNav .nav-btn:hover, #mainNav .nav-btn.active, #mainNav .nav-group-toggle:hover, #mainNav .nav-group-toggle.active, #mainNav .nav-subnav-btn:hover, #mainNav .nav-subnav-btn.active { color: #fff; background: rgba(255,255,255,.09); border-color: transparent; border-radius: 10px; box-shadow: none; transform: none; }
 #mainNav .nav-btn.active .icon, #mainNav .nav-btn:hover .icon { color: inherit; }
 #mainNav .nav-btn.active, #mainNav .nav-subnav-btn.active { background: linear-gradient(105deg, #2f80e7, #2860aa); color: #fff; border-color: transparent; box-shadow: 0 4px 10px rgba(25,101,190,.22); }
+#appShell:not(.sidebar-collapsed) #mainNav .nav-group-toggle.active:not(:hover):not(:focus-visible) { background: transparent; box-shadow: none; }
 /* Tipografia dos grupos e itens, conforme o menu do NeoNews. */
 #mainNav .nav-group-label { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; letter-spacing: normal; text-transform: none; }
 #mainNav .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 500; line-height: 20px; }
