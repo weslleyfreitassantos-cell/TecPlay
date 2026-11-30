@@ -1125,6 +1125,7 @@ function renderNav() {
   }).join('');
   nav.innerHTML = groupsMarkup;
   nav.querySelectorAll('details[data-nav-group]').forEach(group => group.addEventListener('toggle', () => {
+    if (document.querySelector('[data-sidebar-search]')?.value.trim() || group.dataset.searchRestoring === 'true') { delete group.dataset.searchRestoring; return; }
     if (document.getElementById('appShell')?.classList.contains('sidebar-collapsed')) {
       if (!group.open && sidebarFlyoutOpenKey !== group.dataset.navGroup) return;
       if (group.open) {
@@ -1150,8 +1151,13 @@ function applySidebarMenuSearch() {
     button.hidden = Boolean(query && !normalizeSearch(button.textContent || '').includes(query));
   });
   document.querySelectorAll('#mainNav .nav-group').forEach((group) => {
-    const visibleItems = [...group.querySelectorAll(':scope > .nav-group-items .nav-btn')].some((button) => !button.hidden);
-    group.hidden = Boolean(query && !visibleItems);
+    const groupMatch = query && normalizeSearch(group.querySelector('.nav-group-label')?.textContent || '').includes(query);
+    const buttons = [...group.querySelectorAll(':scope > .nav-group-items .nav-btn')];
+    if (groupMatch) buttons.forEach((button) => { button.hidden = false; });
+    const visibleItems = buttons.some((button) => !button.hidden);
+    group.hidden = Boolean(query && !visibleItems && !groupMatch);
+    if (query && !group.hidden) group.open = true;
+    if (!query) { const previous = state.navGroupExpanded[group.dataset.navGroup] !== false; if (group.open !== previous) { group.dataset.searchRestoring = 'true'; group.open = previous; } }
   });
 }
 
