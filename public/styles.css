@@ -3045,3 +3045,8 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 :root[data-theme="light"] .sidebar-menu-search input { color: #fff; }
 :root[data-theme="light"] .topbar .user-profile-trigger .user-label strong { color: #fff; }
 :root[data-theme="light"] .topbar .user-profile-trigger .user-label small { color: rgba(255,255,255,.65); }
+/* Cabeçalho claro da escolha de empresa: texto escuro sobre fundo claro. */
+:root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-trigger, :root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger { color: #17324a; background: rgba(20,50,75,.06); border-color: rgba(20,50,75,.18); }
+:root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger .user-label strong { color: #17324a; }
+:root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger .user-label small, :root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-icon, :root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-chevron, :root[data-theme="light"] #appShell.company-picker-mode .topbar .profile-menu-chevron { color: #526b80; }
+:root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-trigger:hover, :root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger:hover { background: rgba(20,50,75,.12); }
