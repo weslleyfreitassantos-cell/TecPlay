@@ -1139,8 +1139,23 @@ function renderNav() {
     state.navGroupExpanded[group.dataset.navGroup] = group.open;
     try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
   }));
+  applySidebarMenuSearch();
   syncProgrammingRail();
 }
+
+function applySidebarMenuSearch() {
+  const input = document.querySelector('[data-sidebar-search]');
+  const query = normalizeSearch(input?.value || '');
+  document.querySelectorAll('#mainNav .nav-btn').forEach((button) => {
+    button.hidden = Boolean(query && !normalizeSearch(button.textContent || '').includes(query));
+  });
+  document.querySelectorAll('#mainNav .nav-group').forEach((group) => {
+    const visibleItems = [...group.querySelectorAll(':scope > .nav-group-items .nav-btn')].some((button) => !button.hidden);
+    group.hidden = Boolean(query && !visibleItems);
+  });
+}
+
+document.querySelector('[data-sidebar-search]')?.addEventListener('input', applySidebarMenuSearch);
 let mainNavRouteIntent = 0;
 function closeMainNavSections(active = '') {
   state.programmingExpanded = false;
