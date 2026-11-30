@@ -1062,6 +1062,46 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 :root[data-theme="light"] .studio-branding-actions .btn-primary,
 :root[data-theme="light"] .wl-logo-actions .btn-primary { color: #ffffff; box-shadow: 0 4px 10px rgba(8,122,67,.2); }
 
+/* NeoNews visual language: neutral dark surfaces and restrained light cards. */
+:root {
+  --bg: #171717;
+  --surface: #222222;
+  --surface-2: #292929;
+  --surface-3: #333333;
+  --line: rgba(255, 255, 255, .12);
+  --text: #f4f4f4;
+  --muted: #b4b4b4;
+  --brand-primary: #2bd576;
+  --blue: #65b9ff;
+}
+:root[data-theme="light"] {
+  --bg: #f1f2f3;
+  --surface: #ffffff;
+  --surface-2: #f7f7f7;
+  --surface-3: #e9eaeb;
+  --line: rgba(18, 35, 52, .12);
+  --text: #17324a;
+  --muted: #62778b;
+  --brand-primary: #0a8f68;
+  --blue: #176fa8;
+}
+body { font-family: Inter, Arial, sans-serif; background: var(--bg); color: var(--text); }
+.sidebar { background: #171717; border-right-color: rgba(255,255,255,.1); }
+.topbar { background: #1d1d1d; border-bottom-color: rgba(255,255,255,.1); }
+.topbar.overview-clean { background: var(--bg); }
+.topbar-division-picker, .sidebar-division-picker { border-color: rgba(101,185,255,.42); background: #294b67; }
+.panel, .stat-card, .linked-company-card, .modal { background: var(--surface); border-color: var(--line); }
+.panel-header { border-bottom-color: var(--line); }
+.btn { border-radius: 7px; }
+.btn-primary { background: var(--brand-primary); border-color: var(--brand-primary); }
+input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #000); border-color: color-mix(in srgb, var(--blue) 34%, var(--line)); }
+:root[data-theme="light"] .sidebar { background: #14324b; border-right-color: rgba(20,50,75,.2); }
+:root[data-theme="light"] .topbar { background: #163550; border-bottom-color: rgba(20,50,75,.22); }
+:root[data-theme="light"] .topbar.overview-clean { background: #163550; color: #f7fbff; border-bottom-color: rgba(20,50,75,.22); }
+:root[data-theme="light"] .topbar-division-picker, :root[data-theme="light"] .sidebar-division-picker { color: #f7fbff; background: #294b67; border-color: rgba(101,185,255,.5); }
+:root[data-theme="light"] .panel, :root[data-theme="light"] .stat-card, :root[data-theme="light"] .linked-company-card { box-shadow: 0 8px 24px rgba(23,50,74,.06); }
+:root[data-theme="light"] input, :root[data-theme="light"] select, :root[data-theme="light"] textarea { background: #ffffff; }
+
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 18px; margin-top: 18px; }
 .dashboard-stack { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .85fr); align-items: stretch; gap: 28px; margin-top: 18px; }
 .dashboard-chart-card, .dashboard-map-card { min-width: 0; }
