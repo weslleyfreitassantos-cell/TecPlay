@@ -3012,6 +3012,11 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 #mainNav .nav-group-label { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; letter-spacing: normal; text-transform: none; }
 #mainNav .nav-btn, #mainNav .nav-subnav-btn { font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 500; line-height: 20px; }
 .sidebar-collapsed #mainNav .nav-group-label { font-size: 10px; line-height: 1.2; }
+
+/* O seletor acompanha o relevo suave do cabeçalho nos dois temas. */
+#appShell .topbar .header-language-trigger { color: #f5f8fc; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.14); box-shadow: none; }
+#appShell .topbar .header-language-trigger:hover, #appShell .topbar .header-language-picker.is-open .header-language-trigger { color: #fff; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); }
+#appShell .topbar .header-language-icon, #appShell .topbar .header-language-chevron { color: rgba(255,255,255,.75); }
 .topbar .user-profile-trigger .user-label strong { color: #fff; font-size: 14px; font-weight: 400; }
 .topbar .user-profile-trigger .user-label small { color: rgba(255,255,255,.65); font-size: 11px; font-weight: 400; }
 :root[data-theme="light"] .sidebar-menu-search { color: rgba(255,255,255,.84); background: rgba(255,255,255,.09); }
