@@ -831,6 +831,7 @@ const ICONS = {
   folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  trashSelected: '<path d="M3 7h11M6 7l1 12h6l1-12M7 7V4h4v3M9 10v5"/><circle cx="18" cy="17" r="4"/><path d="m16.5 17 1 1 2-2"/>',
   store: '<path d="M4 9h16l-1.2-5H5.2L4 9Z"/><path d="M5 9v11h14V9M9 20v-6h6v6M4 9a2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0"/>',
   users: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="3"/><path d="M16 4.5a3 3 0 0 1 0 5.8M17 15h1a3 3 0 0 1 3 3v2"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/>',
@@ -4005,7 +4006,7 @@ function syncPlaylistClearControl(scope = document) {
     removeSelected.dataset.action = 'playlist-remove-selected';
     removeSelected.title = 'Excluir itens selecionados da playlist';
     removeSelected.setAttribute('aria-label', 'Excluir itens selecionados da playlist');
-    removeSelected.innerHTML = `${icon('trash')}<span>Excluir selecionados</span>`;
+    removeSelected.innerHTML = `${icon('trashSelected')}<span>Excluir selecionados</span>`;
     actions.appendChild(removeSelected);
   }
   const selectedRows = playlistSelectableRows(editor).filter((row) => row.classList.contains('is-selected'));
