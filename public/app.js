@@ -7449,20 +7449,6 @@ showApp = async function showAppWithCompanyPicker() {
 const refreshProfileHeaderBase = refreshUserProfileHeader;
 refreshUserProfileHeader = function refreshProfileMenuData() {
   refreshProfileHeaderBase();
-  const profile = readUserProfile();
-  const name = String(profile.name || state.user?.name || '').trim();
-  const menuAvatar = document.querySelector('#userProfileMenu [data-user-avatar]');
-  const menuName = document.getElementById('userMenuName');
-  const email = document.getElementById('userEmail');
-  if (menuName) menuName.textContent = name;
-  if (email) email.textContent = state.user?.email || '';
-  if (menuAvatar) {
-    menuAvatar.textContent = name ? name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() : 'DL';
-    menuAvatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : '';
-    menuAvatar.style.backgroundSize = 'cover';
-    menuAvatar.style.backgroundPosition = 'top center';
-    menuAvatar.style.color = profile.avatar ? 'transparent' : '';
-  }
   const storeLink = document.querySelector('[data-profile-view="store"]');
   const storeSection = storeLink?.closest('[data-profile-menu-section="company"]');
   const storeAllowed = canAccessTecPlayStore();

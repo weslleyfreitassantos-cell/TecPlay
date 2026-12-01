@@ -18,6 +18,15 @@ test('Cabeçalho global oferece empresa, idioma, tema e perfil em todas as pági
   assert.match(stylesSource, /\.topbar \{[^}]*display: flex/);
 });
 
+test('Menu do perfil não repete a identificação já exibida no cabeçalho', () => {
+  assert.doesNotMatch(indexSource, /profile-menu-account|userMenuName|userEmail/);
+  assert.match(indexSource, /data-action="edit-profile"/);
+  assert.match(indexSource, /id="themeToggle"/);
+  assert.match(indexSource, /data-profile-view="store"/);
+  assert.match(indexSource, /data-action="profile-logout"/);
+  assert.doesNotMatch(stylesSource, /profile-menu-account|profile-menu-avatar|profile-menu-account-copy/);
+});
+
 test('Tipografia global, botões e recolhimento seguem os novos padrões', () => {
   assert.match(stylesSource, /body \{ font-size: 15px; \}/);
   assert.match(stylesSource, /--ui-control-height: 36px; --ui-icon-button-size: 36px/);
