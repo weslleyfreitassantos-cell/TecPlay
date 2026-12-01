@@ -2149,6 +2149,8 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .techplay-reference-quick-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .techplay-reference-action { width: 40px; min-width: 40px; height: 40px; padding: 9px; color: var(--blue); border-color: color-mix(in srgb, var(--blue) 48%, var(--line)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
 .techplay-reference-action:hover { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 58%, var(--line)); transform: translateY(-1px); }
+.techplay-youtube-quick-actions .techplay-youtube-mode-button { width: 40px; min-width: 40px; height: 40px; padding: 9px; color: var(--muted); }
+.techplay-youtube-quick-actions .techplay-youtube-mode-button:hover, .techplay-youtube-quick-actions .techplay-youtube-mode-button.is-active { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 58%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
 .techplay-reference-modal-backdrop { z-index: 100; }
 .techplay-reference-modal { width: min(1280px, calc(100vw - 48px)); max-height: min(920px, calc(100dvh - 28px)); overflow: hidden; border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); box-shadow: 0 28px 90px rgba(0,0,0,.6), 0 0 0 1px color-mix(in srgb, var(--blue) 10%, transparent); }
 .techplay-reference-modal .modal-header { align-items: flex-start; justify-content: space-between; gap: 18px; padding: 24px 28px; background: linear-gradient(120deg, color-mix(in srgb, var(--blue) 10%, transparent), transparent 68%); }
@@ -2682,6 +2684,8 @@ details { interpolate-size: allow-keywords; }
   background: color-mix(in srgb, var(--brand-primary) 7%, var(--surface));
 }
 .programming-source-tabs .programming-back-tab:hover { border-color: var(--brand-primary); }
+.programming-source-tabs > .content-source-tab:not(.programming-back-tab):not(.playlist-save-tab) { flex: 0 0 40px; width: 40px; min-width: 40px; max-width: 40px; padding: 8px; }
+.programming-source-tabs > .content-source-tab:not(.programming-back-tab):not(.playlist-save-tab) > .icon { width: 18px; height: 18px; flex-basis: 18px; }
 .programming-source-tabs .playlist-save-tab {
   margin-left: 0;
   border-color: var(--brand-primary);

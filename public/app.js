@@ -23,7 +23,7 @@ function readNavGroupExpanded() {
     return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
   } catch (_) { return defaults; }
 }
-const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 let currentPlaylistFrameZones = [];
 const organizationChildrenCache = new Map();
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
@@ -970,7 +970,7 @@ function programmingSourceTabsMarkup() {
   const sourceTabs = sections.map(([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Imagens e vídeos' : sourceLabel;
     const active = state.playlistLibrarySource === section;
-    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
+    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
   }).join('');
   return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${sourceTabs}</nav>`;
 }
@@ -5868,9 +5868,11 @@ function techPlayModuleTypeLabel(module, type) { return module?.types?.find(([ke
 const TECHPLAY_REFERENCE_ACTIONS = Object.freeze({
   youtube: [
     ['lives', 'Lives', 'video'],
+    ['channel', 'Canais', 'customers'],
+    ['playlist', 'Playlists', 'playlists'],
+    ['video', 'Vídeos', 'play'],
     ['devices', 'Dispositivos Ativos', 'simulator'],
     ['shorts', 'Shorts', 'play'],
-    ['playlist', 'Playlist YouTube', 'playlists'],
     ['download', 'Baixar mídia', 'download'],
     ['subtitles', 'Adicionar legendas', 'news']
   ],
@@ -5881,11 +5883,21 @@ const TECHPLAY_REFERENCE_ACTIONS = Object.freeze({
   championships: [['competition', 'Adicionar campeonato', 'trophy']],
   clock: [['timezone', 'Adicionar fuso horário', 'clock']]
 });
+const youtubePlaylistTypeSections = Object.freeze([
+  ['live', 'Lives', 'video'],
+  ['channel', 'Canais', 'customers'],
+  ['playlist', 'Playlists', 'playlists'],
+  ['video', 'Vídeos', 'play']
+]);
 function techPlayReferenceActionButton(moduleKey, action, label, iconName) {
   return `<button class="btn btn-ghost icon-btn techplay-reference-action" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-action="techplay-reference-open" data-module-key="${escapeHtml(moduleKey)}" data-reference-action="${escapeHtml(action)}">${icon(iconName)}</button>`;
 }
+function techPlayYouTubeQuickActions() {
+  const selected = youtubePlaylistTypeSections.some(([type]) => type === state.youtubePlaylistType) ? state.youtubePlaylistType : 'live';
+  return `<div class="techplay-reference-quick-actions techplay-youtube-quick-actions" role="group" aria-label="Tipos de conteúdo do YouTube">${youtubePlaylistTypeSections.map(([type, label, iconName]) => `<button class="btn btn-ghost icon-btn techplay-youtube-mode-button${selected === type ? ' is-active' : ''}" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="${selected === type}" data-action="techplay-youtube-mode" data-youtube-playlist-type="${type}">${icon(iconName)}</button>`).join('')}</div>`;
+}
 function techPlayReferenceQuickActions(moduleKey, data = null, context = false) {
-  if (moduleKey === 'youtube') return '';
+  if (moduleKey === 'youtube') return context ? techPlayYouTubeQuickActions() : '';
   if (moduleKey === 'frame') {
     const attached = context ? data?.resources?.find((resource) => resource.attached) : null;
     if (context && !data) return '<div class="techplay-reference-quick-actions" role="group" aria-label="Ações de diagramação"></div>';
@@ -5897,13 +5909,14 @@ function techPlayReferenceQuickActions(moduleKey, data = null, context = false) 
   return `<div class="techplay-reference-quick-actions" role="group" aria-label="Acessos rápidos de ${escapeHtml(techPlayModuleUi(moduleKey)?.label || moduleKey)}">${(TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).map(([action, label, iconName]) => techPlayReferenceActionButton(moduleKey, action, label, iconName)).join('')}</div>`;
 }
 function techPlayReferenceTypeForAction(moduleKey, action) {
-  const map = { lives: 'live', shorts: 'video', playlist: 'playlist', photos: 'photos', reels: 'reels', stories: 'stories', radio: 'radio', city: 'city', airport: 'airport', competition: 'competition', timezone: 'timezone' };
+  const map = { lives: 'live', live: 'live', channel: 'channel', playlist: 'playlist', video: 'video', shorts: 'video', photos: 'photos', reels: 'reels', stories: 'stories', radio: 'radio', city: 'city', airport: 'airport', competition: 'competition', timezone: 'timezone' };
   return map[action] || techPlayModuleUi(moduleKey)?.types?.[0]?.[0] || '';
 }
 function techPlayReferenceActionTitle(moduleKey, action) {
+  if (moduleKey === 'youtube') return youtubePlaylistTypeSections.find(([key]) => key === action)?.[1] || (TECHPLAY_REFERENCE_ACTIONS.youtube || []).find(([key]) => key === action)?.[1] || techPlayModuleUi(moduleKey)?.label || 'Configurar módulo';
   return (TECHPLAY_REFERENCE_ACTIONS[moduleKey] || []).find(([key]) => key === action)?.[1] || techPlayModuleUi(moduleKey)?.label || 'Configurar módulo';
 }
-function techPlayReferenceResourceRows(resources, moduleKey, action = '') {
+function techPlayReferenceResourceRows(resources, moduleKey, action = '', context = false) {
   const wantedType = action ? techPlayReferenceTypeForAction(moduleKey, action) : '';
   const visible = wantedType ? resources.filter((resource) => String(resource.resource_type || '') === wantedType) : resources;
   if (!visible.length) return `<div class="empty techplay-reference-empty"><div class="techplay-module-empty-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><strong>Nenhum recurso configurado</strong><span>Esta área começa vazia no Tech Player. Adicione uma referência para começar.</span></div>`;
@@ -5911,7 +5924,10 @@ function techPlayReferenceResourceRows(resources, moduleKey, action = '') {
     const typeLabel = resource.resource_type_label || techPlayModuleTypeLabel(techPlayModuleUi(moduleKey), resource.resource_type);
     const reference = resource.identifier || resource.url || 'Sem referência pública';
     const management = techPlayModuleCanManage() ? `<button class="btn btn-ghost icon-btn" type="button" title="Editar" aria-label="Editar" data-action="techplay-reference-edit" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir" aria-label="Excluir" data-action="techplay-reference-delete" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
-    return `<article class="techplay-reference-resource" data-techplay-reference-resource data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-reference-resource-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><div class="techplay-reference-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(typeLabel)} · ${escapeHtml(reference)}</span><small>Adicionado ${escapeHtml(date(resource.created_at))} · Verificado ${escapeHtml(date(resource.updated_at))}</small></div><div class="actions"><button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-reference-preview" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('eye')}</button>${management}</div></article>`;
+    const playlistAction = context ? (resource.attached
+      ? `<button class="btn btn-ghost icon-btn" type="button" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
+      : `<button class="btn btn-primary icon-btn" type="button" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`) : '';
+    return `<article class="techplay-reference-resource ${resource.attached ? 'is-attached' : ''}" data-techplay-module-resource data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}" data-techplay-reference-resource data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-reference-resource-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><div class="techplay-reference-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(typeLabel)} · ${escapeHtml(reference)}${resource.attached ? ' · Na playlist' : ''}</span><small>Adicionado ${escapeHtml(date(resource.created_at))} · Verificado ${escapeHtml(date(resource.updated_at))}</small></div><div class="actions">${playlistAction}<button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-reference-preview" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('eye')}</button>${management}</div></article>`;
   }).join('')}</div>`;
 }
 function techPlayReferenceCreateForm(moduleKey, action, resources) {
@@ -5920,7 +5936,7 @@ function techPlayReferenceCreateForm(moduleKey, action, resources) {
   const isYouTube = moduleKey === 'youtube';
   const isInstagram = moduleKey === 'instagram';
   const isMusic = moduleKey === 'music';
-  const placeholder = isYouTube ? 'Nome do canal, playlist ou vídeo' : isInstagram ? 'Nome do perfil ou fonte' : isMusic ? 'Nome da playlist' : `Nome para exibir em ${label}`;
+  const placeholder = isYouTube ? ({ channel: 'Nome do canal', playlist: 'Nome da playlist', video: 'Nome do vídeo' }[action] || 'Nome da live') : isInstagram ? 'Nome do perfil ou fonte' : isMusic ? 'Nome da playlist' : `Nome para exibir em ${label}`;
   const identifierPlaceholder = isInstagram ? '@perfil do Instagram' : isYouTube ? 'Canal, URL ou identificador' : moduleKey === 'weather' ? 'Cidade e estado' : moduleKey === 'flights' ? 'Código do aeroporto' : moduleKey === 'clock' ? 'America/Sao_Paulo' : 'Identificador opcional';
   return `<form class="techplay-reference-create-form" data-techplay-reference-create-form data-module-key="${escapeHtml(moduleKey)}" data-resource-type="${escapeHtml(type)}"><div class="techplay-reference-form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="160" required placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>URL pública</label><input name="url" type="url" maxlength="600" placeholder="https://..."></div><div class="field"><label>Identificador</label><input name="identifier" maxlength="180" placeholder="${escapeHtml(identifierPlaceholder)}"></div></div><button class="btn btn-primary" type="submit">${icon('plus')}<span>Adicionar</span></button></form>`;
 }
@@ -5949,12 +5965,17 @@ function techPlayReferenceYoutubePanel(action, resources, context = false) {
   if (action === 'devices') return `<div class="techplay-reference-status-panel"><div class="techplay-reference-status-icon">${icon('simulator')}</div><strong>Nenhum dispositivo ativo</strong><span>Os dispositivos conectados ao Tech Player aparecerão aqui quando forem ativados.</span></div>`;
   if (action === 'download') return `<div class="techplay-reference-tool-panel"><h4>Baixar mídia</h4><p>Informe um link público para preparar a mídia no ambiente do Tech Player.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do YouTube"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="download">Preparar</button></div><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
   if (action === 'subtitles') return `<div class="techplay-reference-tool-panel"><h4>Adicionar legendas</h4><p>Associe uma legenda a uma mídia do YouTube antes de enviar para a programação.</p><div class="techplay-reference-inline-form"><input type="url" data-techplay-reference-url placeholder="https://youtube.com/watch?v=..." aria-label="Link do vídeo"><button class="btn btn-secondary" type="button" data-action="techplay-reference-tool" data-tool="subtitles">Analisar</button></div><label class="techplay-reference-file-field">${icon('upload')}<span>Selecionar arquivo .srt ou .vtt</span><input type="file" accept=".srt,.vtt" data-techplay-reference-file hidden></label><div class="techplay-reference-tool-message" data-techplay-reference-message></div></div>`;
-  if (action === 'lives') return techPlayYoutubeLivePanel(resources, context);
-  return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-search-row"><input type="search" data-techplay-reference-search placeholder="Pesquisar ${escapeHtml(action === 'playlist' ? 'playlists' : action === 'shorts' ? 'Shorts' : 'lives')}..." aria-label="Pesquisar"><button class="btn btn-secondary" type="button" data-action="techplay-reference-search-clear" title="Limpar pesquisa" aria-label="Limpar pesquisa">${icon('close')}</button></div><small class="techplay-reference-count">${resources.length} recurso(s) nesta área</small>${techPlayReferenceCreateForm('youtube', action, resources)}${techPlayReferenceResourceRows(resources, 'youtube', action)}</div>`;
+  if (action === 'lives' || action === 'live') return techPlayYoutubeLivePanel(resources, context);
+  const type = techPlayReferenceTypeForAction('youtube', action);
+  const filteredCount = resources.filter((resource) => String(resource.resource_type || '').toLowerCase() === type).length;
+  const collectionLabel = action === 'channel' ? 'canais' : action === 'playlist' ? 'playlists' : action === 'video' || action === 'shorts' ? (action === 'shorts' ? 'Shorts' : 'vídeos') : 'lives';
+  return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-search-row"><input type="search" data-techplay-reference-search placeholder="Pesquisar ${escapeHtml(collectionLabel)}..." aria-label="Pesquisar ${escapeHtml(collectionLabel)}"><button class="btn btn-secondary" type="button" data-action="techplay-reference-search-clear" title="Limpar pesquisa" aria-label="Limpar pesquisa">${icon('close')}</button></div><small class="techplay-reference-count">${filteredCount} ${escapeHtml(collectionLabel)} nesta área</small>${techPlayReferenceCreateForm('youtube', action, resources)}${techPlayReferenceResourceRows(resources, 'youtube', action, context)}</div>`;
 }
 function techPlayYouTubeBodyMarkup(data, context = false) {
   const resources = data.resources || [];
-  const action = youtubeSubnavigationSections.some(([key]) => key === state.youtubeMode) ? state.youtubeMode : 'lives';
+  const action = context
+    ? (youtubePlaylistTypeSections.some(([type]) => type === state.youtubePlaylistType) ? state.youtubePlaylistType : 'live')
+    : (youtubeSubnavigationSections.some(([key]) => key === state.youtubeMode) ? state.youtubeMode : 'lives');
   return `<section class="panel techplay-module-panel techplay-youtube-panel" data-techplay-module-panel data-module-key="youtube" data-youtube-mode-panel="${escapeHtml(action)}">${techPlayReferenceYoutubePanel(action, resources, context)}</section>`;
 }
 function techPlayReferenceInstagramPanel(action, resources) {
@@ -6005,6 +6026,7 @@ async function refreshTechPlayModuleRoot(root) {
   const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
   const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
   const data = await request(`${techPlayModulePath(moduleKey)}${query}`);
+  if (moduleKey === 'youtube') root.techPlayYoutubeResources = data.resources || [];
   if (moduleKey === 'frame') {
     const quickActions = root.querySelector('.techplay-reference-quick-actions');
     if (quickActions) quickActions.outerHTML = techPlayReferenceQuickActions(moduleKey, data, root.dataset.moduleContext === 'true');
@@ -6671,6 +6693,7 @@ async function hydrateTechPlayModule(root) {
     const playlistId = root.dataset.moduleContext === 'true' ? root.closest('[data-playlist-editor]')?.dataset.playlistId || '' : '';
     const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
     const data = await requestCached(`${techPlayModulePath(moduleKey)}${query}`);
+    if (moduleKey === 'youtube') root.techPlayYoutubeResources = data.resources || [];
     if (moduleKey === 'frame') {
       const quickActions = root.querySelector('.techplay-reference-quick-actions');
       if (quickActions) quickActions.outerHTML = techPlayReferenceQuickActions(moduleKey, data, root.dataset.moduleContext === 'true');
@@ -6709,11 +6732,25 @@ techPlayModuleObserver.observe(document.getElementById('content'), { childList: 
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action]');
   const action = target?.dataset.action;
-  if (!target || !['techplay-module-new', 'techplay-module-edit', 'techplay-module-delete', 'techplay-module-attach', 'techplay-module-detach', 'techplay-module-filter', 'techplay-reference-open', 'techplay-youtube-live-copy', 'techplay-youtube-live-stop', 'techplay-tiktok-open', 'techplay-tiktok-mode', 'techplay-tiktok-copy', 'techplay-tiktok-refresh', 'techplay-tiktok-disconnect', 'techplay-tiktok-open-playlist'].includes(action)) return;
+  if (!target || !['techplay-module-new', 'techplay-module-edit', 'techplay-module-delete', 'techplay-module-attach', 'techplay-module-detach', 'techplay-module-filter', 'techplay-reference-open', 'techplay-youtube-mode', 'techplay-youtube-live-copy', 'techplay-youtube-live-stop', 'techplay-tiktok-open', 'techplay-tiktok-mode', 'techplay-tiktok-copy', 'techplay-tiktok-refresh', 'techplay-tiktok-disconnect', 'techplay-tiktok-open-playlist'].includes(action)) return;
   event.preventDefault();
   try {
     const moduleKey = target.dataset.moduleKey || target.closest('[data-module-key]')?.dataset.moduleKey;
     if (action === 'techplay-reference-open') return await openTechPlayReferenceModal(moduleKey, target.dataset.referenceAction || '');
+    if (action === 'techplay-youtube-mode') {
+      const root = target.closest('[data-techplay-module-view][data-module-context="true"]');
+      const mode = target.dataset.youtubePlaylistType || '';
+      if (!root || !youtubePlaylistTypeSections.some(([type]) => type === mode)) return;
+      state.youtubePlaylistType = mode;
+      root.querySelectorAll('[data-action="techplay-youtube-mode"]').forEach((button) => {
+        const active = button.dataset.youtubePlaylistType === mode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      const body = root.querySelector('[data-techplay-module-body]');
+      if (body) body.innerHTML = techPlayYouTubeBodyMarkup({ resources: root.techPlayYoutubeResources || [] }, true);
+      return;
+    }
     if (action === 'techplay-youtube-live-copy') {
       const value = target.dataset.copyValue || '';
       if (!value) return;

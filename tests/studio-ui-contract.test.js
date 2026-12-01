@@ -455,19 +455,20 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame'\)/);
   assert.doesNotMatch(appSource, /data-programming-files/);
   assert.match(appSource, /function playlistContentSourcePickerMarkup\(activeSource\)/);
-  assert.match(appSource, /data-playlist-source-picker/);
+  assert.match(appSource, /data-playlist-editor-source/);
   assert.match(appSource, /\['news', 'Notícias', 'news'\]/);
   assert.match(appSource, /data-action="external-source-new"/);
 });
 
 test('Arquivos abre a biblioteca independente com envio por botão', () => {
-  assert.match(appSource, /state\.view === 'contents' \? state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
+  assert.match(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
+  assert.match(appSource, /state\.view === 'contents' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
   assert.match(appSource, /data-media-library-upload data-org-id="\$\{escapeHtml\(orgId\)\}" accept="\$\{MEDIA_LIBRARY_ACCEPT\}" multiple/);
   assert.match(appSource, /JPG, PNG, WebP e MP4/);
-  assert.match(appSource, /<select data-playlist-source-picker/);
+  assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
-  assert.match(appSource, /const source = state\.playlistSection !== 'playlists'/);
+  assert.match(appSource, /state\.playlistLibrarySource = source;/);
 });
 
 test('Programação acompanha a opção selecionada com rolagem suave', () => {
@@ -722,16 +723,20 @@ test('YouTube usa seis opções-filhas no menu lateral e abre o painel escolhido
 test('YouTube e TikTok ficam em Arquivos e podem ser associados dentro da playlist', () => {
   assert.doesNotMatch(appSource, /function programmingSubnavMarkup\(\) \{/);
   assert.match(appSource, /playlistContentSourceSections = \[.*\['youtube', 'YouTube', 'youtube'\].*\['tiktok', 'TikTok', 'tiktok'\]/);
-  assert.match(appSource, /data-playlist-source-picker/);
+  assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /data-playlist-section="youtube" data-youtube-child/);
   assert.doesNotMatch(appSource, /data-playlist-section="tiktok" data-tiktok-child/);
   assert.match(appSource, /function techPlayYouTubeBodyMarkup\(/);
   assert.match(appSource, /moduleKey === 'youtube' \? techPlayYouTubeBodyMarkup/);
   assert.match(appSource, /techPlayTikTokBodyMarkup\(data, context\)/);
+  assert.match(appSource, /youtubePlaylistTypeSections = Object\.freeze/);
+  assert.match(appSource, /data-youtube-playlist-type=/);
+  assert.match(appSource, /techPlayReferenceResourceRows\(resources, 'youtube', action, context\)/);
+  assert.match(appSource, /data-action="techplay-module-attach" data-module-key="\$\{escapeHtml\(moduleKey\)\}"/);
 });
 
 test('YouTube não repete ações rápidas no cabeçalho quando usa o menu lateral', () => {
-  assert.match(appSource, /function techPlayReferenceQuickActions\(moduleKey\) \{\s*if \(moduleKey === 'youtube'\) return '';/);
+  assert.match(appSource, /function techPlayReferenceQuickActions\(moduleKey, data = null, context = false\) \{\s*if \(moduleKey === 'youtube'\) return context \? techPlayYouTubeQuickActions\(\) : '';/);
 });
 
 test('Filhos do YouTube e TikTok têm ícones e estados independentes', () => {
