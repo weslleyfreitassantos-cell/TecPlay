@@ -471,7 +471,7 @@ test('Arquivos abre a biblioteca independente com envio por botão', () => {
   assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /state\.playlistLibrarySource = source;/);
-  assert.doesNotMatch(stylesSource, /\.playlist-editor\[data-playlist-library-source="files"\] \.playlist-name-search-row \{ margin-top: 59px; \}/);
+  assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="files"\] \.playlist-name-search-row \{ margin-top: 15px; \}/);
 });
 
 test('Programação acompanha a opção selecionada com rolagem suave', () => {
