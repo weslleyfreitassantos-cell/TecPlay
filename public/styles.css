@@ -3088,7 +3088,7 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .header-language-trigger:hover, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .user-profile-trigger:hover, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .user-profile-trigger[aria-expanded="true"] { color: #17324a; background: rgba(20,50,75,.12); }
 
 /* Mantém a barra superior na mesma cor da visão geral em todas as páginas. */
-:root #appShell .topbar { color: #f5f8fc; background: #081522; border-bottom-color: rgba(151,188,211,.2); }
+:root #appShell .topbar { color: var(--text); background: var(--bg); border-bottom-color: var(--line); }
 :root[data-theme="light"] #appShell .topbar { color: #f5f8fc; background: #163550; border-bottom-color: rgba(20,50,75,.22); }
 :root[data-theme="light"] #appShell .topbar .header-language-trigger, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .header-language-trigger, :root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-trigger { color: #f5f8fc; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.14); }
 :root[data-theme="light"] #appShell .topbar .header-language-trigger:hover, :root[data-theme="light"] #appShell .topbar .header-language-picker.is-open .header-language-trigger, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .header-language-trigger:hover, :root[data-theme="light"] #appShell.company-picker-mode .topbar .header-language-trigger:hover { color: #fff; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); }

@@ -27,6 +27,11 @@ test('Menu do perfil não repete a identificação já exibida no cabeçalho', (
   assert.doesNotMatch(stylesSource, /profile-menu-account|profile-menu-avatar|profile-menu-account-copy/);
 });
 
+test('Cabeçalho segue a paleta do tema escuro e mantém o contraste claro', () => {
+  assert.match(stylesSource, /:root #appShell \.topbar \{[^}]*color: var\(--text\); background: var\(--bg\); border-bottom-color: var\(--line\);/);
+  assert.match(stylesSource, /:root\[data-theme="light"\] #appShell \.topbar \{[^}]*background: #163550/);
+});
+
 test('Tipografia global, botões e recolhimento seguem os novos padrões', () => {
   assert.match(stylesSource, /body \{ font-size: 15px; \}/);
   assert.match(stylesSource, /--ui-control-height: 36px; --ui-icon-button-size: 36px/);
