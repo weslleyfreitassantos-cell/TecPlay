@@ -390,6 +390,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .sidebar-collapsed #mainNav .nav-group .nav-btn { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 8px 10px; text-align: left; }
 .sidebar-collapsed #mainNav .nav-group .nav-btn > .icon { width: 16px; height: 16px; flex: 0 0 16px; }
 .sidebar-collapsed #mainNav .nav-group .nav-btn span { display: inline; max-width: none; opacity: 1; overflow: visible; text-align: left; transform: none; white-space: normal; font-size: 12px; }
+.sidebar-collapsed #mainNav .nav-group > .nav-group-items { color: #e7f1f8; background: #14324b; border-color: rgba(183, 211, 231, .24); box-shadow: 0 14px 32px rgba(5, 16, 29, .4); }
+.sidebar-collapsed #mainNav .nav-group > .nav-group-items .nav-btn:not(.active) { color: #d9e8f4; }
+.sidebar-collapsed #mainNav .nav-group > .nav-group-items .nav-btn:hover:not(.active) { color: #fff; background: rgba(255, 255, 255, .1); }
 .install-app-header h2 { display: flex; align-items: center; gap: 10px; }
 .install-app-title-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid color-mix(in srgb, var(--brand-primary) 25%, var(--line)); border-radius: 12px; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
 .install-app-title-icon .icon { width: 21px; height: 21px; }
