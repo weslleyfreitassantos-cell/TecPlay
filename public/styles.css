@@ -193,7 +193,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .topbar-division-picker .sidebar-division-icon { width: 34px; height: 34px; }
 .topbar-division-picker .sidebar-division-copy { text-align: left; }
 .topbar-division-picker .sidebar-division-arrow { margin-left: auto; }
-.topbar-company-switcher { position: relative; z-index: 120; flex: 0 0 auto; margin-right: auto; }
+.topbar-company-switcher { position: relative; z-index: 120; flex: 0 0 auto; margin-right: auto; margin-left: 12px; }
 .topbar-company-avatar { font-size: 14px; font-weight: 800; }
 .topbar-company-chevron { width: 16px; height: 16px; flex: 0 0 16px; margin-left: auto; color: #dbe8f7; transition: transform .18s ease; }
 .topbar-company-switcher.is-open .topbar-company-chevron { transform: rotate(180deg); }
@@ -470,7 +470,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .topbar .topbar-division-picker { min-width: 188px; min-height: 42px; padding: 5px 9px; gap: 8px; border-radius: 11px; }
 .topbar .topbar-company-avatar { width: 30px; height: 30px; }
 .topbar .header-language-trigger { min-width: 218px; }
-@media (max-width: 700px) { .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 14px; } .topbar-company-switcher { flex: 1 1 210px; min-width: 0; } .topbar-division-picker { min-width: 0; max-width: 100%; min-height: 46px; padding: 6px 9px; gap: 8px; } .topbar-division-picker .sidebar-division-copy { flex: 1 1 auto; } .topbar-division-picker .sidebar-division-copy strong { max-width: 32vw; } .topbar .user-tools { flex: 0 1 auto; gap: 7px; } .topbar-company-menu { right: auto; left: 0; } }
+@media (max-width: 700px) { .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 14px; } .topbar-company-switcher { flex: 1 1 210px; min-width: 0; margin-left: 0; } .topbar-division-picker { min-width: 0; max-width: 100%; min-height: 46px; padding: 6px 9px; gap: 8px; } .topbar-division-picker .sidebar-division-copy { flex: 1 1 auto; } .topbar-division-picker .sidebar-division-copy strong { max-width: 32vw; } .topbar .user-tools { flex: 0 1 auto; gap: 7px; } .topbar-company-menu { right: auto; left: 0; } }
 @media (max-width: 480px) { .topbar-company-switcher { flex-basis: 100%; } .topbar-division-picker { width: 100%; } .topbar-division-picker .sidebar-division-copy strong { max-width: calc(100vw - 150px); } .topbar .user-tools { width: 100%; flex: 1 1 100%; justify-content: flex-end; } }
 .topbar .user-avatar { position: relative; z-index: 1; transition: transform .18s ease, box-shadow .18s ease; }
 .topbar .user-avatar:hover { z-index: 210; transform: scale(1.35); transform-origin: top right; box-shadow: 0 10px 24px rgba(0,0,0,.24); }
