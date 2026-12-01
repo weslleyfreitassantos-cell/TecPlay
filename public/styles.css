@@ -1352,7 +1352,6 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-name-field { display: grid; width: min(100%, 520px); gap: 3px; margin-top: 0; }
 .playlist-name-field label { color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 1.5; }
 .playlist-name-search-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 12px; margin-top: 0; }
-.playlist-editor[data-playlist-library-source="files"] .playlist-name-search-row { margin-top: 59px; }
 .playlist-name-search-row > .field, .playlist-item-search-field { margin: 0; }
 .playlist-item-search-field { display: block; flex: 0 1 210px; width: 210px; max-width: 100%; min-width: 150px; }
 .playlist-item-search-field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1499,6 +1498,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-library-panel-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; margin-left: auto; }
 .media-library-panel-tools .media-view-modes { margin-left: 2px; }
 .media-library-panel-tools > .btn { min-height: 34px; padding: 6px 10px; }
+.media-library-panel-tools > .btn.icon-btn { flex: 0 0 var(--ui-icon-button-size); width: var(--ui-icon-button-size); min-width: var(--ui-icon-button-size); max-width: var(--ui-icon-button-size); height: var(--ui-icon-button-size); min-height: var(--ui-icon-button-size); padding: 8px; }
 .media-new-folder-button { width: 34px; min-width: 34px; height: 34px; padding: 7px; }
 .media-clear-files-button { white-space: nowrap; }
 .media-new-folder-button .icon { width: 16px; height: 16px; }
@@ -2684,8 +2684,6 @@ details { interpolate-size: allow-keywords; }
   background: color-mix(in srgb, var(--brand-primary) 7%, var(--surface));
 }
 .programming-source-tabs .programming-back-tab:hover { border-color: var(--brand-primary); }
-.programming-source-tabs > .content-source-tab:not(.programming-back-tab):not(.playlist-save-tab) { flex: 0 0 40px; width: 40px; min-width: 40px; max-width: 40px; padding: 8px; }
-.programming-source-tabs > .content-source-tab:not(.programming-back-tab):not(.playlist-save-tab) > .icon { width: 18px; height: 18px; flex-basis: 18px; }
 .programming-source-tabs .playlist-save-tab {
   margin-left: 0;
   border-color: var(--brand-primary);

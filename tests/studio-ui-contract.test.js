@@ -447,15 +447,15 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   const navigationDefinition = appSource.match(/function navItems\(\) \{[\s\S]*?\nconst playlistContentSourceSections/);
   assert.ok(navigationDefinition, 'navItems deve estar definido antes das seções de programação');
   assert.doesNotMatch(navigationDefinition[0], /\['contents', 'Conteúdos'\]/);
-  assert.match(appSource, /\['playlists', 'Playlists', 'play'\]/);
-  assert.match(appSource, /items\.splice\(programmingIndex >= 0 \? programmingIndex \+ 1 : items\.length, 0, \['contents', 'Arquivos'\]\)/);
-  assert.match(appSource, /\['files', 'Imagens e vídeos', 'folder'\]/);
+  assert.match(appSource, /\['playlists', 'Programação'\]/);
+  assert.match(appSource, /items\.splice\(programmingIndex >= 0 \? programmingIndex \+ 1 : items\.length, 0, \['contents', 'Biblioteca'\]\)/);
+  assert.match(appSource, /\['files', 'Biblioteca', 'folder'\]/);
   assert.doesNotMatch(appSource, /items\.push\(\['news', 'Notícias'\]\)/);
   assert.match(appSource, /data-news-playlist-source/);
   assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame'\)/);
   assert.doesNotMatch(appSource, /data-programming-files/);
-  assert.match(appSource, /function playlistContentSourcePickerMarkup\(activeSource\)/);
   assert.match(appSource, /data-playlist-editor-source/);
+  assert.match(appSource, /data-playlist-editor-source="\$\{escapeHtml\(section\)\}"[^>]*>\$\{icon\(iconName\)\}<span>\$\{escapeHtml\(label\)\}<\/span>/);
   assert.match(appSource, /\['news', 'Notícias', 'news'\]/);
   assert.match(appSource, /data-action="external-source-new"/);
 });
@@ -464,11 +464,14 @@ test('Arquivos abre a biblioteca independente com envio por botão', () => {
   assert.match(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
   assert.match(appSource, /state\.view === 'contents' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
+  assert.match(appSource, /class="btn btn-primary icon-btn media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<\/button>/);
+  assert.match(appSource, /class="btn btn-danger icon-btn media-clear-files-button"[^>]*title="Esvaziar arquivos" aria-label="Esvaziar arquivos">\$\{icon\('trash'\)\}<\/button>/);
   assert.match(appSource, /data-media-library-upload data-org-id="\$\{escapeHtml\(orgId\)\}" accept="\$\{MEDIA_LIBRARY_ACCEPT\}" multiple/);
   assert.match(appSource, /JPG, PNG, WebP e MP4/);
   assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /state\.playlistLibrarySource = source;/);
+  assert.doesNotMatch(stylesSource, /\.playlist-editor\[data-playlist-library-source="files"\] \.playlist-name-search-row \{ margin-top: 59px; \}/);
 });
 
 test('Programação acompanha a opção selecionada com rolagem suave', () => {
