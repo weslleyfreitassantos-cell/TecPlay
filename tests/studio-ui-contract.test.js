@@ -472,6 +472,8 @@ test('Arquivos abre a biblioteca independente com envio por botão', () => {
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /state\.playlistLibrarySource = source;/);
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="files"\] \.playlist-name-search-row \{ margin-top: 15px; \}/);
+  assert.match(stylesSource, /\.media-library-panel-tools > \.media-library-upload-button \{ color: #fff; background: #2678cf; border-color: #2678cf; \}/);
+  assert.match(stylesSource, /\.media-library-panel-tools > \.media-library-upload-button:disabled \{ color: #fff; background: #4d7094; border-color: #4d7094; opacity: 1; \}/);
 });
 
 test('Programação acompanha a opção selecionada com rolagem suave', () => {

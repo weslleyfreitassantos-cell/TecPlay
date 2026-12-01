@@ -1500,6 +1500,9 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-library-panel-tools .media-view-modes { margin-left: 2px; }
 .media-library-panel-tools > .btn { min-height: 34px; padding: 6px 10px; }
 .media-library-panel-tools > .btn.icon-btn { flex: 0 0 var(--ui-icon-button-size); width: var(--ui-icon-button-size); min-width: var(--ui-icon-button-size); max-width: var(--ui-icon-button-size); height: var(--ui-icon-button-size); min-height: var(--ui-icon-button-size); padding: 8px; }
+.media-library-panel-tools > .media-library-upload-button { color: #fff; background: #2678cf; border-color: #2678cf; }
+.media-library-panel-tools > .media-library-upload-button:hover { color: #fff; background: #1f69b6; border-color: #1f69b6; }
+.media-library-panel-tools > .media-library-upload-button:disabled { color: #fff; background: #4d7094; border-color: #4d7094; opacity: 1; }
 .media-new-folder-button { width: 34px; min-width: 34px; height: 34px; padding: 7px; }
 .media-clear-files-button { white-space: nowrap; }
 .media-new-folder-button .icon { width: 16px; height: 16px; }
