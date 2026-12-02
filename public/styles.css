@@ -3128,12 +3128,12 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
   .playlist-items-panel > .playlist-items-heading { align-items: center; }
   .playlist-library-filters {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr) minmax(118px, .72fr);
+    grid-template-columns: minmax(0, 1fr) minmax(118px, .72fr);
     align-items: end;
     gap: 8px;
     margin: 0 0 10px;
   }
-  .playlist-library-type-filters { align-self: end; flex-wrap: nowrap; }
+  .playlist-library-type-filters { align-self: center; flex-wrap: nowrap; }
   .playlist-library-filters .playlist-library-search { min-width: 0; margin: 0; }
   .playlist-library-sort { width: 100%; min-width: 0; }
   .playlist-items-panel > .playlist-name-field { gap: 4px; margin-bottom: 10px; }

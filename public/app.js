@@ -7885,7 +7885,10 @@ syncPlaylistLibrarySearch = function syncPlaylistLibrarySearchInlinePlacement(sc
   const editor = scope.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
   const filters = editor?.querySelector('[data-playlist-library-filters]');
   const search = editor?.querySelector('[data-playlist-library-search-field]');
+  const heading = editor?.querySelector('.playlist-library-column > .playlist-section-heading');
+  const typeFilters = filters?.querySelector('.playlist-library-type-filters');
   const sort = filters?.querySelector('.playlist-library-sort');
+  if (heading && typeFilters && typeFilters.parentElement !== heading) heading.append(typeFilters);
   if (filters && search && sort && (search.parentElement !== filters || search.nextElementSibling !== sort)) filters.insertBefore(search, sort);
 };
 syncPlaylistLibrarySearch(document);
