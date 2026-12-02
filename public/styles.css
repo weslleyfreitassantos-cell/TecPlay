@@ -3108,3 +3108,34 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
 :root[data-theme="light"] #appShell .topbar .user-profile-trigger:hover, :root[data-theme="light"] #appShell .topbar .user-profile-trigger[aria-expanded="true"], :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .user-profile-trigger:hover, :root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger:hover { color: #fff; background: rgba(255,255,255,.12); }
 :root[data-theme="light"] #appShell .topbar .user-profile-trigger .user-label strong, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .user-profile-trigger .user-label strong, :root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger .user-label strong { color: #fff; }
 :root[data-theme="light"] #appShell .topbar .user-profile-trigger .user-label small, :root[data-theme="light"] #appShell .topbar:not(.overview-clean) .user-profile-trigger .user-label small, :root[data-theme="light"] #appShell.company-picker-mode .topbar .user-profile-trigger .user-label small { color: rgba(255,255,255,.65); }
+
+/* Editor da playlist: mantém os títulos e os campos das duas colunas na mesma grade. */
+@media (min-width: 1401px) {
+  .playlist-library-column > .playlist-section-heading,
+  .playlist-items-panel > .playlist-items-heading {
+    min-height: 44px;
+    margin-bottom: 8px;
+  }
+  .playlist-library-column > .playlist-section-heading {
+    display: flex;
+    align-items: center;
+  }
+  .playlist-library-column > .playlist-section-heading > div {
+    display: grid;
+    align-content: center;
+    gap: 3px;
+  }
+  .playlist-items-panel > .playlist-items-heading { align-items: center; }
+  .playlist-library-filters {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) minmax(118px, .72fr);
+    align-items: end;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .playlist-library-type-filters { align-self: end; flex-wrap: nowrap; }
+  .playlist-library-filters .playlist-library-search { min-width: 0; margin: 0; }
+  .playlist-library-sort { width: 100%; min-width: 0; }
+  .playlist-items-panel > .playlist-name-field { gap: 4px; margin-bottom: 10px; }
+  .playlist-toolbar-row { margin-bottom: 10px; }
+}
