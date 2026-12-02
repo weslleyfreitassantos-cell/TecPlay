@@ -500,7 +500,9 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /function updatePlaylistDropIndicator/);
   assert.match(app, /data-playlist-drop-indicator/);
   assert.match(app, /application\/x-tecplay-media/);
-  assert.match(app, /data-playlist-dropzone><div class="playlist-name-search-row"/);
+  assert.match(app, /data-playlist-dropzone><label class="playlist-item-search-field"/);
+  assert.match(app, /<section class="playlist-items-panel"><div class="playlist-section-heading playlist-items-heading"><div class="playlist-items-heading-title"><h3 id="playlist-items-title">Itens da playlist[\s\S]*?class="btn btn-ghost playlist-mode-toggle"[\s\S]*?<\/div><div class="field playlist-name-field">/);
+  assert.match(app, /playlist-items-heading-title[\s\S]*class="btn btn-ghost playlist-mode-toggle"/);
   assert.match(app, /setData\('application\/x-tecplay-media', JSON\.stringify\(payload\)\)/);
   assert.match(app, /data-playlist-library-asset/);
   assert.match(app, /data-action="media-delete"/);
@@ -660,7 +662,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /function applyPlaylistItemSearch/);
   assert.match(app, /data-google-drive-search/);
   assert.match(app, /function applyGoogleDriveSearch/);
-  assert.match(styles, /\.playlist-name-search-row/);
+  assert.match(styles, /\.playlist-items-panel/);
+  assert.match(styles, /\.playlist-items-heading \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(styles, /\.google-drive-search-field/);
   assert.match(styles, /\.playlist-library-search/);
   assert.doesNotMatch(styles, /\.playlist-editor \.playlist-library-column \{ display: none; \}/);

@@ -485,7 +485,7 @@ test('Arquivos abre a biblioteca independente com envio por botão', () => {
   assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /state\.playlistLibrarySource = source;/);
-  assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="files"\] \.playlist-name-search-row \{ margin-top: 15px; \}/);
+  assert.match(stylesSource, /\.playlist-library-column, \.playlist-items-panel \{ padding: 14px; border: 1px solid var\(--line\); border-radius: 12px; background: var\(--surface-2\)/);
   assert.match(stylesSource, /\.media-library-panel-tools > \.media-library-upload-button \{ color: #fff; background: #2678cf; border-color: #2678cf; \}/);
   assert.match(stylesSource, /\.media-library-panel-tools > \.media-library-upload-button:disabled \{ color: #fff; background: #4d7094; border-color: #4d7094; opacity: 1; \}/);
 });
@@ -603,8 +603,8 @@ test('Google Drive e playlist oferecem buscas independentes no editor', () => {
   assert.match(appSource, /function applyPlaylistItemSearch/);
   assert.match(appSource, /data-google-drive-search/);
   assert.match(appSource, /function applyGoogleDriveSearch/);
-  assert.match(stylesSource, /\.playlist-name-search-row/);
-  assert.match(stylesSource, /\.playlist-name-search-row > \.field, \.playlist-item-search-field \{ margin: 0; \}/);
+  assert.match(stylesSource, /\.playlist-item-search-field \{[^}]*margin: 0; \}/);
+  assert.doesNotMatch(stylesSource, /\.playlist-name-search-row/);
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="drive"\] \.playlist-layout/);
   assert.match(stylesSource, /\.google-drive-search-field/);
   assert.match(stylesSource, /\.google-drive-playlist-source \.google-drive-search-field \{ margin-inline: 0; \}/);
