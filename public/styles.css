@@ -3120,7 +3120,7 @@ body, button, input, select, textarea { font-family: "IBM Plex Sans", "Segoe UI"
     display: flex;
     align-items: center;
   }
-  .playlist-library-column > .playlist-section-heading > div {
+  .playlist-library-column > .playlist-section-heading > div:first-child {
     display: grid;
     align-content: center;
     gap: 3px;
