@@ -1963,8 +1963,14 @@ function syncPlaylistEditorHeaderActions(scope = document) {
   save.setAttribute('aria-label', 'Salvar playlist');
   save.innerHTML = `${icon('save')}<span>Salvar playlist</span>`;
   const back = header.querySelector('[data-action="playlist-back"]');
-  if (back) header.append(back);
-  header.append(save);
+  let headerActions = header.querySelector('.playlist-editor-header-actions');
+  if (!headerActions) {
+    headerActions = document.createElement('div');
+    headerActions.className = 'playlist-editor-header-actions';
+    header.append(headerActions);
+  }
+  if (back) headerActions.append(back);
+  headerActions.append(save);
   if (sourceTabs.parentElement !== editor) editor.insertBefore(sourceTabs, editor.firstElementChild);
 
   const nameField = editor.querySelector('.playlist-name-field');
@@ -4152,7 +4158,7 @@ function normalizeTopRightBackButtons(scope = document) {
     const header = button.closest('.view-header');
     if (!header) return;
     button.classList.add('top-right-back-button');
-    if (button.parentElement !== header && !button.closest('.playlist-editor-actions')) header.append(button);
+    if (button.parentElement !== header && !button.closest('.playlist-editor-actions, .playlist-editor-header-actions')) header.append(button);
   });
 }
 const topRightBackButtonObserver = new MutationObserver(() => normalizeTopRightBackButtons(document.getElementById('content')));
