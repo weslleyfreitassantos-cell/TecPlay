@@ -2676,10 +2676,14 @@ details { interpolate-size: allow-keywords; }
   overflow-y: hidden;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted) 48%, transparent) transparent;
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in srgb, var(--brand-primary) 78%, var(--muted)) color-mix(in srgb, var(--surface-3) 88%, transparent);
   -webkit-overflow-scrolling: touch;
 }
+.content-source-tabs::-webkit-scrollbar { height: 10px; }
+.content-source-tabs::-webkit-scrollbar-track { border-radius: 999px; background: color-mix(in srgb, var(--surface-3) 88%, transparent); }
+.content-source-tabs::-webkit-scrollbar-thumb { min-width: 48px; border: 2px solid var(--surface); border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 78%, var(--muted)); }
+.content-source-tabs::-webkit-scrollbar-thumb:hover { background: var(--brand-primary); }
 .content-source-tab {
   display: inline-flex;
   align-items: center;
