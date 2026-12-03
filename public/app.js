@@ -5830,6 +5830,10 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   filterBar.innerHTML = '<label class="media-library-search"><span>Pesquisar arquivo</span><input type="search" data-media-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo" value="' + escapeHtml(state.mediaSearch) + '"></label><label class="media-library-sort"><span>Ordenar por envio</span><select data-media-library-sort aria-label="Ordenar arquivos por data de envio"><option value="recent" ' + (state.mediaLibrarySort === 'recent' ? 'selected' : '') + '>Mais recentes</option><option value="oldest" ' + (state.mediaLibrarySort === 'oldest' ? 'selected' : '') + '>Mais antigos</option></select></label><div class="media-library-type-filters" role="group" aria-label="Filtrar arquivos"><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="ALL" aria-pressed="false">Todos</button><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="IMAGE" aria-pressed="false">Imagens</button><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="VIDEO" aria-pressed="false">Vídeos</button><button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="AUDIO" aria-pressed="false">Áudios</button></div>';
   panelHeader?.after(filterBar);
   if (folderBar) filterBar.after(folderBar);
+  const typeFilters = filterBar.querySelector('.media-library-type-filters');
+  const libraryToolbar = panel.querySelector('.media-library-toolbar');
+  const dropHint = libraryToolbar?.querySelector('.muted-copy');
+  if (typeFilters && dropHint) dropHint.replaceWith(typeFilters);
   const viewModes = panel.querySelector('.media-view-modes');
   const panelTools = panelHeader?.querySelector('.media-library-panel-tools');
   if (viewModes && panelTools) panelTools.appendChild(viewModes);
