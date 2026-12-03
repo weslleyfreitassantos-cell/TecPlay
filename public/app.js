@@ -1957,11 +1957,14 @@ function syncPlaylistEditorHeaderActions(scope = document) {
   const sourceTabs = scope.querySelector('[aria-label="Navegação e fontes de conteúdo da playlist"]');
   if (!header || !editor || !save || !sourceTabs) return;
   header.querySelector('.detail-title p')?.remove();
-  save.className = 'btn btn-primary icon-btn playlist-save-icon';
+  save.className = 'btn btn-primary playlist-save-header-action';
   save.type = 'button';
-  save.title = 'Salvar playlist';
-  save.setAttribute('aria-label', 'Salvar playlist');
-  save.innerHTML = icon('save');
+  save.title = 'Salvar';
+  save.setAttribute('aria-label', 'Salvar');
+  save.innerHTML = `${icon('save')}<span>Salvar</span>`;
+  const back = header.querySelector('[data-action="playlist-back"]');
+  if (back) header.append(back);
+  header.append(save);
   if (sourceTabs.parentElement !== editor) editor.insertBefore(sourceTabs, editor.firstElementChild);
 
   const nameField = editor.querySelector('.playlist-name-field');
@@ -1974,7 +1977,6 @@ function syncPlaylistEditorHeaderActions(scope = document) {
   } else if (nameField.nextElementSibling !== toolbar) {
     nameField.insertAdjacentElement('afterend', toolbar);
   }
-  if (save.parentElement !== toolbar) toolbar.append(save);
 }
 const playlistEditorHeaderObserver = new MutationObserver(() => syncPlaylistEditorHeaderActions(document.getElementById('content')));
 playlistEditorHeaderObserver.observe(document.getElementById('content'), { childList: true });
