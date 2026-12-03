@@ -1959,9 +1959,9 @@ function syncPlaylistEditorHeaderActions(scope = document) {
   header.querySelector('.detail-title p')?.remove();
   save.className = 'btn btn-primary playlist-save-header-action';
   save.type = 'button';
-  save.title = 'Salvar';
-  save.setAttribute('aria-label', 'Salvar');
-  save.innerHTML = `${icon('save')}<span>Salvar</span>`;
+  save.title = 'Salvar playlist';
+  save.setAttribute('aria-label', 'Salvar playlist');
+  save.innerHTML = `${icon('save')}<span>Salvar playlist</span>`;
   const back = header.querySelector('[data-action="playlist-back"]');
   if (back) header.append(back);
   header.append(save);
