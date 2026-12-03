@@ -3052,8 +3052,10 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 .view-header:has(+ .playlist-editor) .playlist-save-header-action .icon { width: 16px; height: 16px; }
 .media-library-row-actions { gap: 5px; }
 .media-library-row-actions .media-library-row-edit,
+.media-library-row-actions .media-library-row-duplicate,
 .media-library-row-actions .media-library-row-delete { width: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
 .media-library-row-actions .media-library-row-edit .icon,
+.media-library-row-actions .media-library-row-duplicate .icon,
 .media-library-row-actions .media-library-row-delete .icon { width: 14px; height: 14px; }
 @media (max-width: 700px) {
   .playlist-items-panel { grid-template-columns: minmax(0, 1fr); }

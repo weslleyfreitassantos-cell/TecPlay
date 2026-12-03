@@ -1476,6 +1476,31 @@ async function createApp(options = {}) {
     if (storagePath) await fs.promises.rm(storagePath, { force: true }).catch(() => {});
     return ok(res, { deleted: true, assetId });
   }
+  async function duplicateMediaAsset(req, res, orgId, assetId) {
+    const source = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!source) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    const duplicateId = id();
+    const parsedName = path.parse(source.original_filename || 'arquivo');
+    const duplicateName = `${parsedName.name} (cópia)${parsedName.ext}`.slice(0, 240);
+    const extension = path.extname(source.original_filename || source.storage_key).toLowerCase() || mediaExtension(source.mime_type);
+    const storageKey = `${orgId}/${duplicateId}${extension}`;
+    const sourcePath = isRemoteMediaAsset(source) ? null : mediaStoragePath(source.storage_key);
+    const targetPath = sourcePath ? mediaStoragePath(storageKey) : null;
+    if (sourcePath && (!fs.existsSync(sourcePath) || !targetPath)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'O arquivo original não está disponível para duplicação.');
+    const stamp = nowIso();
+    try {
+      if (sourcePath) {
+        await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
+        await fs.promises.copyFile(sourcePath, targetPath);
+      }
+      await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [duplicateId, orgId, source.folder_id || null, source.source_type, source.media_type, duplicateName, storageKey, source.mime_type, source.size_bytes, source.sha256, source.width, source.height, source.duration, source.remote_source_id || null, source.remote_file_id || null, source.remote_public_token || null, stamp, stamp]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', duplicateId, 'MEDIA_ASSET_DUPLICATED', source.original_filename, { organizationId: orgId, sourceAssetId: source.id });
+      return res.status(201).json({ success: true, asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [duplicateId])) });
+    } catch (error) {
+      if (targetPath) await fs.promises.rm(targetPath, { force: true }).catch(() => {});
+      return fail(res, error.statusCode || 500, error.code || 'MEDIA_DUPLICATE_FAILED', error.message || 'Não foi possível duplicar o arquivo.');
+    }
+  }
   async function importMediaAssetToOrganization(source, orgId, actor) {
     const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=?', [orgId, source.sha256, source.media_type]);
     if (existing) return existing;
@@ -3108,6 +3133,7 @@ async function createApp(options = {}) {
   app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
   app.delete(`${currentPlaylistPrefix}/media/empty`, playlistManager, async (req, res) => emptyMediaLibrary(req, res, organizationId(req)));
   app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
+  app.post(`${currentPlaylistPrefix}/media/:assetId/duplicate`, playlistManager, async (req, res) => duplicateMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
   app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
@@ -3135,6 +3161,7 @@ async function createApp(options = {}) {
   app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
   app.delete('/api/organizations/:orgId/media/empty', organizationPathMiddleware(), async (req, res) => emptyMediaLibrary(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));
+  app.post('/api/organizations/:orgId/media/:assetId/duplicate', organizationPathMiddleware(), async (req, res) => duplicateMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
   app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
