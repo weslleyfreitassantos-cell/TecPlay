@@ -3029,6 +3029,11 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 .playlist-editor-header-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
 .view-header:has(+ .playlist-editor) .playlist-save-header-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 16px; white-space: nowrap; }
 .view-header:has(+ .playlist-editor) .playlist-save-header-action .icon { width: 16px; height: 16px; }
+.media-library-row-actions { gap: 5px; }
+.media-library-row-actions .media-library-row-edit,
+.media-library-row-actions .media-library-row-delete { width: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
+.media-library-row-actions .media-library-row-edit .icon,
+.media-library-row-actions .media-library-row-delete .icon { width: 14px; height: 14px; }
 @media (max-width: 700px) {
   .playlist-items-panel { grid-template-columns: minmax(0, 1fr); }
   .playlist-items-panel > .playlist-name-field, .playlist-toolbar-row { grid-column: 1; }
