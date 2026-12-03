@@ -1227,26 +1227,36 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .dashboard-quick-action { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 9px 7px; border: 0; border-bottom: 1px solid var(--line); color: var(--text); background: transparent; cursor: pointer; text-align: left; }
 .dashboard-quick-action:last-child { border-bottom: 0; }
 .dashboard-quick-action:hover { background: color-mix(in srgb, var(--brand-primary) 7%, transparent); }
-.dashboard-quick-action-icon { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border-radius: 8px; color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); }
+.dashboard-quick-action-icon { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border-radius: 8px; color: var(--dashboard-card-accent, var(--brand-primary)); background: color-mix(in srgb, var(--dashboard-card-accent, var(--brand-primary)) 13%, var(--surface)); }
 .dashboard-quick-action-icon .icon { width: 18px; height: 18px; }
 .dashboard-quick-action > span:last-child { display: grid; min-width: 0; gap: 3px; }
 .dashboard-quick-action strong { font-size: 11.5px; }
 .dashboard-quick-action small { overflow: hidden; color: var(--muted); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
-.dashboard-storage-panel { padding-bottom: 18px; }
+.dashboard-storage-panel { --dashboard-card-accent: #3187e8; padding-bottom: 18px; border-color: color-mix(in srgb, var(--dashboard-card-accent) 28%, var(--line)); border-top: 3px solid color-mix(in srgb, var(--dashboard-card-accent) 72%, var(--line)); background: color-mix(in srgb, var(--dashboard-card-accent) 7%, var(--surface)); }
 .dashboard-storage-heading { display: flex; align-items: center; gap: 8px; padding: 13px 18px 8px; }
 .dashboard-storage-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: #2378c9; background: #eaf4ff; }
 .dashboard-storage-icon .icon { width: 17px; height: 17px; }
 .dashboard-storage-heading strong { font-size: 12px; }
 .dashboard-storage-info { display: grid; width: 14px; height: 14px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 9px; font-weight: 800; }
-.dashboard-storage-heading b { margin-left: auto; padding: 5px 9px; border-radius: 999px; color: #268354; background: #e8f6ee; font-size: 10.5px; }
+.dashboard-storage-heading b { margin-left: auto; padding: 5px 9px; border-radius: 999px; color: color-mix(in srgb, var(--dashboard-card-accent) 82%, var(--text)); background: color-mix(in srgb, var(--dashboard-card-accent) 14%, var(--surface)); font-size: 10.5px; }
 .dashboard-storage-total { display: flex; align-items: baseline; gap: 7px; padding: 0 18px 9px; }
 .dashboard-storage-total strong { color: var(--text); font-size: 28px; line-height: 1; }
 .dashboard-storage-total span { color: var(--muted); font-size: 11.5px; }
 .dashboard-storage-track { height: 7px; margin: 0 18px; overflow: hidden; border-radius: 3px; background: var(--surface-3); }
-.dashboard-storage-track span { display: block; height: 100%; border-radius: inherit; background: var(--brand-primary); }
+.dashboard-storage-track span { display: block; height: 100%; border-radius: inherit; background: var(--dashboard-card-accent); }
 .dashboard-storage-thresholds { display: flex; justify-content: space-between; padding: 3px 28px 0 68%; color: var(--muted); font-size: 10px; }
 .dashboard-storage-empty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 18px 0; color: var(--muted); font-size: 11.5px; text-align: center; }
 .dashboard-storage-empty .icon { width: 22px; height: 22px; color: #168b48; }
+.dashboard-fleet-panel { --dashboard-card-accent: #11a985; border-color: color-mix(in srgb, var(--dashboard-card-accent) 26%, var(--line)); border-top: 3px solid color-mix(in srgb, var(--dashboard-card-accent) 72%, var(--line)); background: color-mix(in srgb, var(--dashboard-card-accent) 7%, var(--surface)); }
+.dashboard-fleet-panel .eyebrow { color: var(--dashboard-card-accent); }
+.dashboard-fleet-total strong { color: color-mix(in srgb, var(--dashboard-card-accent) 80%, var(--text)); }
+.dashboard-quick-panel { --dashboard-card-accent: #8b63dd; border-color: color-mix(in srgb, var(--dashboard-card-accent) 25%, var(--line)); border-top: 3px solid color-mix(in srgb, var(--dashboard-card-accent) 72%, var(--line)); background: color-mix(in srgb, var(--dashboard-card-accent) 7%, var(--surface)); }
+.dashboard-quick-panel .eyebrow { color: var(--dashboard-card-accent); }
+.dashboard-quick-panel .dashboard-quick-action:hover { background: color-mix(in srgb, var(--dashboard-card-accent) 8%, transparent); }
+.dashboard-quick-panel .dashboard-quick-action[data-view="terminals"] .dashboard-quick-action-icon { --dashboard-card-accent: #3187e8; }
+.dashboard-quick-panel .dashboard-quick-action[data-view="playlists"] .dashboard-quick-action-icon { --dashboard-card-accent: #8b63dd; }
+.dashboard-quick-panel .dashboard-quick-action[data-view="licenses"] .dashboard-quick-action-icon { --dashboard-card-accent: #d48a13; }
+.dashboard-quick-panel .dashboard-quick-action[data-view="customers"] .dashboard-quick-action-icon { --dashboard-card-accent: #11a985; }
 .dashboard-map-heading-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--brand-primary); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand-primary) 16%, transparent), 0 0 18px color-mix(in srgb, var(--brand-primary) 55%, transparent); }
 .dashboard-map-meta { display: flex; flex-wrap: wrap; gap: 7px 16px; color: rgba(194,211,230,.72); }
 .dashboard-map-meta span { position: relative; }
