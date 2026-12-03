@@ -3793,20 +3793,11 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     panel.hidden = zoneIndex !== 0;
     const panelHeader = document.createElement('div');
     panelHeader.className = 'playlist-region-panel-heading';
-    panelHeader.innerHTML = `<div><h4>${escapeHtml(zone.label)}</h4><p>Ordem de reprodução desta região</p></div><span class="playlist-region-count" data-playlist-region-count>${entryCount}</span>`;
+    panelHeader.innerHTML = `<div><h4>${escapeHtml(zone.label)}</h4><p>Ordem de reprodução desta região</p></div>`;
     const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
     if (itemSearchField) {
       itemSearchField.querySelector('span')?.classList.add('playlist-item-search-label-sr');
-      panelHeader.insertBefore(itemSearchField, panelHeader.querySelector('.playlist-region-count'));
-    }
-    if (source === 'files') {
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'btn btn-secondary btn-sm playlist-region-add';
-      add.dataset.action = 'playlist-region-add-media';
-      add.dataset.zoneId = zone.id;
-      add.innerHTML = `${icon('plus')}<span>Adicionar mídia</span>`;
-      panelHeader.append(add);
+      panelHeader.append(itemSearchField);
     }
     const content = document.createElement('div');
     content.className = 'playlist-region-content';
@@ -3820,7 +3811,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     if (!zoneEntries.some((entry) => entry.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]'))) {
       const empty = document.createElement('div');
       empty.className = 'playlist-region-empty';
-      empty.textContent = source === 'files' ? 'Arraste mídias da Biblioteca para esta região ou use “Adicionar mídia”.' : 'Nenhuma mídia nesta região.';
+      empty.textContent = source === 'files' ? 'Arraste mídias da Biblioteca para esta região.' : 'Nenhuma mídia nesta região.';
       zoneList.append(empty);
     }
     const searchEmpty = document.createElement('div');

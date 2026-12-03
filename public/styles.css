@@ -2766,7 +2766,7 @@ details { interpolate-size: allow-keywords; }
 .playlist-region-panel-heading p { margin: 3px 0 0; color: var(--muted); font-size: 10.5px; }
 .playlist-region-count { display: inline-flex; min-width: 22px; height: 22px; align-items: center; justify-content: center; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); color: var(--brand-primary); font-size: 11px; font-weight: 700; }
 .playlist-region-add { flex: 0 0 auto; }
-.playlist-region-panel-heading .playlist-item-search-field { flex: 0 1 210px; }
+.playlist-region-panel-heading .playlist-item-search-field { flex: 0 1 260px; width: 260px; margin-left: auto; }
 .playlist-region-panel-heading .playlist-item-search-field input { width: 100%; height: 36px; min-height: 36px; }
 .playlist-region-content { min-width: 0; }
 .playlist-items.playlist-region-list { min-height: 88px; margin: 0; padding: 12px; border: 0; border-radius: 0; background: transparent; }
