@@ -1851,12 +1851,13 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-library-grid.media-view-small .media-library-card-preview .media-thumb { min-height: 0; }
 .media-library-grid.media-view-small .media-library-card-body { min-height: 160px; gap: 5px; padding: 10px; }
 .media-library-grid.media-view-small .media-file-meta { font-size: 10.5px; }
-.media-library-grid.media-view-small .media-library-card-actions { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 4px; }
-.media-library-grid.media-view-small .media-library-card-actions .btn { width: 28px; min-width: 28px; min-height: 28px; flex: 0 0 28px; padding: 5px; }
-.media-library-grid.media-view-small .media-library-card-actions .media-add-button { width: 28px; min-width: 28px; flex: 0 0 28px; }
-.media-library-grid.media-view-small .media-library-card-actions .media-delete-button { width: 28px; min-width: 28px; flex: 0 0 28px; }
+.media-library-grid.media-view-small .media-library-card-actions { display: flex; justify-content: flex-start; flex-wrap: nowrap; gap: 2px; }
+.media-library-grid.media-view-small .media-library-card-actions .btn { width: 22px; min-width: 22px; min-height: 22px; flex: 0 0 22px; padding: 4px; }
+.media-library-grid.media-view-small .media-library-card-actions .btn .icon { width: 13px; height: 13px; }
+.media-library-grid.media-view-small .media-library-card-actions .media-add-button { width: 22px; min-width: 22px; flex: 0 0 22px; }
+.media-library-grid.media-view-small .media-library-card-actions .media-delete-button { width: 22px; min-width: 22px; flex: 0 0 22px; }
 .media-library-grid.media-view-small .media-library-card-actions .media-edit-button,
-.media-library-grid.media-view-small .media-library-card-actions .media-duplicate-button { width: 28px; min-width: 28px; flex: 0 0 28px; }
+.media-library-grid.media-view-small .media-library-card-actions .media-duplicate-button { width: 22px; min-width: 22px; flex: 0 0 22px; }
 .media-library-grid.media-view-list { grid-template-columns: 1fr; }
 .media-library-grid.media-view-list .media-library-card { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
 .media-library-grid.media-view-list .media-library-card { min-height: 0; }
