@@ -1753,6 +1753,16 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .external-folder-card-heading h3 .icon { width: 17px; height: 17px; color: var(--brand-primary); }
 .external-folder-card-heading small { display: block; margin-top: 5px; color: var(--muted); }
 .external-reference-card { min-width: 0; }
+.playlist-rss-context-source { min-height: 100%; }
+.playlist-rss-context-source .playlist-source-heading { align-items: center; }
+.playlist-rss-context-source .playlist-source-heading .btn { flex: 0 0 auto; }
+.playlist-rss-source-list .playlist-rss-reference-grid { gap: 8px; padding: 0; }
+.playlist-rss-source-list .external-folder-card { padding: 10px; border-radius: 9px; }
+.playlist-rss-source-list .external-folder-card-heading { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.playlist-rss-source-list .external-folder-card-heading h3 { font-size: 13px; }
+.playlist-rss-source-list .external-folder-card-heading .actions { gap: 4px; margin-left: auto; }
+.playlist-rss-source-list .external-folder-card-heading .icon-btn { width: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
+.playlist-rss-source-list .external-reference-link { margin-top: 8px; padding: 8px; }
 .external-reference-link { display: grid; gap: 5px; margin-top: 14px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .external-reference-link span { color: var(--muted); font-size: 11.5px; font-weight: 700; }
 .external-reference-link a { overflow-wrap: anywhere; color: var(--brand-primary); font-size: 12px; }

@@ -46,7 +46,7 @@ function restoreViewState() {
     } else if (moveActivationsIntoScreens) {
       state.playlistId = null;
     } else if (saved.playlistId) {
-      const playlistSources = ['files', 'frame', 'drive', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock'];
+      const playlistSources = ['files', 'frame', 'drive', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'rss'];
       state.playlistSection = playlistSources.includes(saved.playlistSection) ? saved.playlistSection : 'files';
       state.playlistLibrarySource = state.playlistSection;
     } else {
@@ -941,8 +941,8 @@ function rememberOrganizationList() { if (!state.organizationId) { state.organiz
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
 function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
 function navItems() { const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId; if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])]; const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação']]; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização']); if (activeOrganization) items.push(['organization-settings', 'Configurações']); return items; }
-const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock']];
-const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame'), ['external', 'Informações externas', 'rss']];
+const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock'], ['rss', 'RSS', 'rss']];
+const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Informações externas', 'rss']];
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
@@ -3674,6 +3674,12 @@ function syncPlaylistCardNavigation(scope = document) {
 }
 
 const playlistContextualSourceMeta = {
+  rss: {
+    title: 'RSS',
+    description: 'Fontes RSS cadastradas para esta empresa',
+    emptyTitle: 'Nenhuma fonte RSS cadastrada',
+    emptyCopy: 'Cadastre uma fonte RSS para usá-la nas notícias desta empresa.'
+  },
   news: {
     title: 'Notícias',
     description: 'Notícias criadas para esta organização',
@@ -3739,7 +3745,8 @@ const playlistContextualSourceMeta = {
 function playlistContextualSourceMarkup(source) {
   const meta = playlistContextualSourceMeta[source];
   if (!meta) return '';
-  const sourceIcons = { frame: 'layout', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
+  if (source === 'rss') return `<div class="playlist-context-source playlist-rss-context-source" data-playlist-context-source="rss"><div class="playlist-source-heading"><div><h3>RSS</h3><small>Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.</small></div><button class="btn btn-secondary" type="button" data-action="external-source-new">${icon('rss')}<span>Adicionar fonte RSS</span></button></div><div data-external-content-view data-playlist-rss-sources class="playlist-rss-source-list"><div class="empty">Carregando fontes RSS…</div></div></div>`;
+  const sourceIcons = { frame: 'layout', rss: 'rss', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
   return `<div class="playlist-context-source" data-playlist-context-source="${escapeHtml(source)}"><div class="playlist-source-heading"><div><h3>${escapeHtml(meta.title)}</h3><small>${escapeHtml(meta.description)}</small></div><span class="playlist-source-status">Biblioteca</span></div><div class="playlist-source-empty"><div class="playlist-source-empty-icon">${icon(sourceIcons[source] || 'folder')}</div><strong>${escapeHtml(meta.emptyTitle)}</strong><span>${escapeHtml(meta.emptyCopy)}</span></div></div>`;
 }
 
@@ -5102,10 +5109,19 @@ async function openExternalSourcePreview(sourceId, sourceName = 'Fonte RSS') {
     if (body) body.innerHTML = '<div class="empty"><strong>Não foi possível carregar o RSS</strong><span>Verifique o link da fonte e tente novamente.</span></div>';
   }
 }
-function externalContentMarkup(data) {
+function externalContentMarkup(data, compact = false) {
   const sources = data.sources || [];
+  if (compact) return '<div class="external-folder-grid external-reference-grid playlist-rss-reference-grid">' + (sources.length ? sources.map(externalReferenceCardMarkup).join('') : '<div class="empty"><strong>Nenhuma fonte RSS cadastrada</strong>Use “Adicionar fonte RSS” para cadastrar a primeira fonte desta empresa.</div>') + '</div>';
   return '<section class="panel"><div class="panel-header"><div><h3>Fontes e referências</h3><small>Canais RSS usados pelas notícias</small></div><small>' + sources.length + ' ' + (sources.length === 1 ? 'fonte' : 'fontes') + '</small></div><div class="external-folder-grid external-reference-grid">' + (sources.length ? sources.map(externalReferenceCardMarkup).join('') : '<div class="empty"><strong>Nenhuma fonte cadastrada</strong>Clique em “Adicionar fonte e referência” para começar.</div>') + '</div></section>';
 }
+const setHeaderBeforeRssSource = setHeader;
+setHeader = function setHeaderWithRssSource() {
+  setHeaderBeforeRssSource();
+  if (state.view === 'playlists' && state.playlistId && state.playlistSection === 'rss') {
+    document.getElementById('pageTitle').textContent = 'RSS';
+    document.getElementById('pageSubtitle').textContent = 'Fontes RSS cadastradas para esta empresa';
+  }
+};
 async function hydrateNewsView(root) {
   const search = String(root.dataset.newsSearch || '').trim();
   if (root.dataset.newsHydration === 'loading') return;
@@ -5131,7 +5147,7 @@ async function hydrateExternalContent(root) {
   if (root.dataset.externalHydration) return;
   root.dataset.externalHydration = 'loading';
   if (!tenantNewsEnabled()) { root.innerHTML = '<div class="panel"><div class="empty">Esta área está disponível para administradores de clientes.</div></div>'; root.dataset.externalHydration = 'ready'; return; }
-  try { root.innerHTML = externalContentMarkup(await request('/api/org/external-content')); root.dataset.externalHydration = 'ready'; } catch (_) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as informações externas.</div></div>'; root.dataset.externalHydration = 'error'; }
+  try { root.innerHTML = externalContentMarkup(await request('/api/org/external-content'), root.hasAttribute('data-playlist-rss-sources')); root.dataset.externalHydration = 'ready'; } catch (_) { root.innerHTML = '<div class="panel"><div class="empty">Não foi possível carregar as informações externas.</div></div>'; root.dataset.externalHydration = 'error'; }
 }
 const newsHydrationObserver = new MutationObserver(() => {
   document.querySelectorAll('[data-news-view]').forEach((root) => { if (!root.dataset.newsHydration) void hydrateNewsView(root); });
@@ -5656,10 +5672,14 @@ document.getElementById('modalRoot').addEventListener('drop', (event) => {
   addNewsBuilderElement(form, key, { x: ((event.clientX - rect.left) / rect.width) * 100, y: ((event.clientY - rect.top) / rect.height) * 100 });
   event.preventDefault();
 });
+async function refreshExternalSourceLists() {
+  const roots = [...document.querySelectorAll('[data-external-content-view]')];
+  for (const root of roots) { delete root.dataset.externalHydration; await hydrateExternalContent(root); }
+}
 async function openExternalSourceEditor(sourceId = null) {
   const data = await request('/api/org/external-content'), source = sourceId ? (data.sources || []).find((entry) => entry.id === sourceId) : null;
   const body = '<div class="field"><label>Nome da fonte</label><input name="name" required maxlength="140" value="' + escapeHtml(source?.name || '') + '" placeholder="G1"></div><div class="field"><label>Link da referência</label><input name="url" type="url" required value="' + escapeHtml(source?.url || '') + '" placeholder="https://exemplo.com/feed.xml"></div>';
-  openModal(source ? 'Editar fonte e referência' : 'Adicionar fonte e referência', body, 'Salvar', async (form) => { await request(source ? '/api/org/external-content/sources/' + encodeURIComponent(source.id) : '/api/org/external-content/sources', { method: source ? 'PATCH' : 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Fonte e referência salvas.'); });
+  openModal(source ? 'Editar fonte RSS' : 'Adicionar fonte RSS', body, 'Salvar', async (form) => { await request(source ? '/api/org/external-content/sources/' + encodeURIComponent(source.id) : '/api/org/external-content/sources', { method: source ? 'PATCH' : 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Fonte RSS salva.'); await refreshExternalSourceLists(); });
 }
 document.getElementById('modalRoot').addEventListener('input', (event) => { const form = event.target.closest('[data-news-form]'); if (form) { if (event.target.matches('[name="qrSize"]')) updateNewsQrLayoutFromField(form); syncNewsPreview(form); } });
 document.getElementById('modalRoot').addEventListener('change', (event) => { const form = event.target.closest('[data-news-form]'); if (form) { if (event.target.matches('[name="qrSize"]')) updateNewsQrLayoutFromField(form); syncNewsPreview(form); } });
