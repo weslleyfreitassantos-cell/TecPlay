@@ -26,6 +26,7 @@ function readNavGroupExpanded() {
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 let currentPlaylistFrameZones = [];
 let currentPlaylistFrameResource = null;
+let currentPlaylistSequenceSelection = { playlistId: '', zoneId: '' };
 const organizationChildrenCache = new Map();
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
 function restoreViewState() {
@@ -3773,6 +3774,11 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   const firstZone = zones[0];
   const singleFullscreenZone = zones.length === 1 && Number(firstZone.x || 0) === 0 && Number(firstZone.y || 0) === 0 && Number(firstZone.width || 100) >= 99.9 && Number(firstZone.height || 100) >= 99.9;
   const sequenceMode = zones.every((zone) => /^sequence-\d+$/.test(String(zone.id || ''))) || singleFullscreenZone;
+  const rememberedSequenceZone = currentPlaylistSequenceSelection.playlistId === editor.dataset.playlistId
+    && zones.some((zone) => zone.id === currentPlaylistSequenceSelection.zoneId)
+    ? currentPlaylistSequenceSelection.zoneId
+    : zones[0].id;
+  currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId: rememberedSequenceZone };
   editor.dataset.playlistSequenceMode = sequenceMode ? 'true' : 'false';
   editor.dataset.frameResourceId = editor.querySelector('[data-action="techplay-module-edit"][data-module-key="frame"]')?.dataset.resourceId || '';
   const defaultZone = zones[0];
@@ -3811,7 +3817,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   const regionGroups = document.createElement('div');
   regionGroups.className = `playlist-region-groups${sequenceMode ? ' playlist-sequence-groups' : ''}`;
   regionGroups.dataset.playlistRegions = '';
-  regionGroups.dataset.selectedZone = zones[0].id;
+  regionGroups.dataset.selectedZone = rememberedSequenceZone;
   regionGroups.setAttribute('aria-label', 'Conteúdo separado por região da diagramação');
   const regionNav = document.createElement('aside');
   regionNav.className = 'playlist-region-nav';
@@ -3835,7 +3841,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     select.className = 'playlist-region-select';
     select.dataset.action = 'playlist-region-select';
     select.dataset.zoneId = zone.id;
-    select.setAttribute('aria-pressed', 'false');
+      select.setAttribute('aria-pressed', String(sequenceMode ? zone.id === rememberedSequenceZone : zoneIndex === 0));
     if (sequenceMode) {
       select.classList.add('playlist-sequence-select');
       select.setAttribute('aria-label', `Abrir bloco ${zoneIndex + 1}`);
@@ -3864,7 +3870,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     panel.className = 'playlist-region-panel';
     panel.dataset.playlistRegion = '';
     panel.dataset.zoneId = zone.id;
-    panel.hidden = sequenceMode || zoneIndex !== 0;
+    panel.hidden = sequenceMode ? zone.id !== rememberedSequenceZone : zoneIndex !== 0;
     const panelHeader = document.createElement('div');
     panelHeader.className = 'playlist-region-panel-heading';
     panelHeader.innerHTML = `<div><h4>${sequenceMode ? `Bloco ${zoneIndex + 1}` : escapeHtml(zone.label)}</h4><p>${sequenceMode ? 'Sequência em tela cheia' : 'Ordem de reprodução desta região'}</p></div>`;
@@ -4032,11 +4038,10 @@ document.getElementById('content')?.addEventListener('click', (event) => {
     event.stopImmediatePropagation();
     const layout = sequenceSelect.closest('[data-playlist-regions]');
     const selectedZone = sequenceSelect.dataset.zoneId;
-    const alreadyOpen = layout.dataset.expandedZone === selectedZone;
-    layout.dataset.expandedZone = alreadyOpen ? '' : selectedZone;
+    currentPlaylistSequenceSelection = { playlistId: sequenceSelect.closest('[data-playlist-editor]')?.dataset.playlistId || '', zoneId: selectedZone };
     layout.dataset.selectedZone = selectedZone;
-    layout.querySelectorAll('[data-action="playlist-region-select"]').forEach((button) => button.setAttribute('aria-pressed', String(!alreadyOpen && button === sequenceSelect)));
-    layout.querySelectorAll('[data-playlist-region]').forEach((panel) => { panel.hidden = alreadyOpen || panel.dataset.zoneId !== selectedZone; });
+    layout.querySelectorAll('[data-action="playlist-region-select"]').forEach((button) => button.setAttribute('aria-pressed', String(button === sequenceSelect)));
+    layout.querySelectorAll('[data-playlist-region]').forEach((panel) => { panel.hidden = panel.dataset.zoneId !== selectedZone; });
     return;
   }
   const regionToggle = event.target.closest('[data-action="playlist-region-toggle"]');
@@ -4133,6 +4138,7 @@ async function removePlaylistSequenceBlock(editor, zoneId) {
     groups.querySelector(`.playlist-sequence-entry:has([data-action="playlist-region-select"][data-zone-id="${CSS.escape(zoneId)}"])`)?.remove();
     const keptPanels = [...groups.querySelectorAll('[data-playlist-region]')];
     const zones = playlistSequenceZones(keptPanels.length);
+    currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId: zones[0].id };
     keptPanels.forEach((panel, index) => {
       const oldId = panel.dataset.zoneId;
       const nextId = zones[index].id;
