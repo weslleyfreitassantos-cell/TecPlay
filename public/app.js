@@ -842,7 +842,7 @@ const ICONS = {
   currency: '<path d="M3 7h18M3 17h18"/><path d="M12 3v18M7.5 10.5c.6-1 1.6-1.5 3-1.5h2.8a2.2 2.2 0 0 1 0 4.4h-2.6a2.2 2.2 0 0 0 0 4.4h2.8c1.2 0 2.2-.5 2.8-1.5"/>'
 };
 
-const icon = (name, className = 'icon') => `<svg class="${className}${name === 'trash' ? ' trash-icon' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+const icon = (name, className = 'icon') => `<svg class="${className}${['trash', 'trashSelected'].includes(name) ? ' trash-icon' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
 const date = (value) => value ? new Date(value).toLocaleString(currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const STATUS_LABELS = { ACTIVE: 'Ativo', AUTHORIZED: 'Autorizado', AVAILABLE: 'Disponível', PENDING: 'Pendente', SUSPENDED: 'Suspenso', REVOKED: 'Revogado', EXPIRED: 'Expirado', CANCELLED: 'Cancelado', INACTIVE: 'Inativo', ONLINE: 'Online', OFFLINE: 'Offline', NEVER: 'Nunca comunicou' };
