@@ -57,6 +57,10 @@ class MainActivity : Activity() {
     private var isPlayingMedia = false
     private var currentItems = emptyList<JSONObject>()
     private var currentItemIndex = 0
+    private var currentPlaybackSlots = emptyList<JSONObject>()
+    private var currentPlaybackSlotIndex = 0
+    private var currentPlaybackSlotItemOffset = 0
+    private val playbackSlotCursors = mutableMapOf<String, Int>()
     private var currentFrame: JSONObject? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
@@ -200,6 +204,8 @@ class MainActivity : Activity() {
                 val manifest = response.optJSONObject("manifest")
                 val itemsJson = manifest?.optJSONArray("items") ?: JSONArray()
                 val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
+                val slotsJson = manifest?.optJSONArray("playback_slots") ?: JSONArray()
+                val slots = (0 until slotsJson.length()).mapNotNull { slotsJson.optJSONObject(it) }
                 val frame = manifest?.optJSONObject("frame")
                 applyPlaybackOrientation(frame)
                 if (manifest == null || items.isEmpty()) {
@@ -216,11 +222,18 @@ class MainActivity : Activity() {
                     val previousSignature = prefs.getString("playlist_signature", "") ?: ""
                     if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
                         currentItems = items
+                        currentPlaybackSlots = if (slots.isNotEmpty()) slots else items.mapIndexed { index, item ->
+                            JSONObject().put("slot_id", item.optString("playlist_item_id", index.toString()))
+                                .put("playback_mode", "ALL").put("items", JSONArray().put(item))
+                        }
                         currentFrame = frame
                         currentPlaylistId = playlistId
                         currentPlaylistVersion = playlistVersion
                         prefs.edit().putString("playlist_signature", itemSignature).apply()
                         currentItemIndex = 0
+                        currentPlaybackSlotIndex = 0
+                        currentPlaybackSlotItemOffset = 0
+                        playbackSlotCursors.clear()
                         playCurrentItem()
                     }
                 }
@@ -284,10 +297,10 @@ class MainActivity : Activity() {
                 return
             }
         }
-        if (currentItems.isEmpty()) return
+        if (currentItems.isEmpty() && currentPlaybackSlots.isEmpty()) return
         stopCurrentMedia()
         val generation = ++playbackGeneration
-        val item = currentItems[currentItemIndex.coerceIn(0, currentItems.lastIndex)]
+        val item = activePlaybackItem() ?: return
         val url = item.optString("url")
         val mediaType = item.optString("type").uppercase()
         if (url.isBlank()) {
@@ -609,9 +622,41 @@ class MainActivity : Activity() {
     }
 
     private fun advanceToNextItem() {
-        if (currentItems.isEmpty()) return
-        currentItemIndex = (currentItemIndex + 1) % currentItems.size
+        if (currentFrame?.optBoolean("sequence_mode", false) == true || currentPlaybackSlots.isEmpty()) {
+            if (currentItems.isEmpty()) return
+            currentItemIndex = (currentItemIndex + 1) % currentItems.size
+        } else {
+            val slot = currentPlaybackSlots[currentPlaybackSlotIndex.coerceIn(0, currentPlaybackSlots.lastIndex)]
+            val choices = slot.optJSONArray("items") ?: JSONArray()
+            val slotId = slot.optString("slot_id", currentPlaybackSlotIndex.toString())
+            if (slot.optString("playback_mode") == "ONE_PER_TURN" && choices.length() > 0) {
+                val perTurn = slot.optInt("items_per_turn", 1).coerceIn(1, choices.length())
+                currentPlaybackSlotItemOffset += 1
+                if (currentPlaybackSlotItemOffset >= perTurn) {
+                    val cursor = playbackSlotCursors[slotId] ?: 0
+                    playbackSlotCursors[slotId] = (cursor + perTurn) % choices.length()
+                    currentPlaybackSlotItemOffset = 0
+                    currentPlaybackSlotIndex = (currentPlaybackSlotIndex + 1) % currentPlaybackSlots.size
+                }
+            } else {
+                currentPlaybackSlotItemOffset = 0
+                currentPlaybackSlotIndex = (currentPlaybackSlotIndex + 1) % currentPlaybackSlots.size
+            }
+        }
         playCurrentItem()
+    }
+
+    private fun activePlaybackItem(): JSONObject? {
+        if (currentFrame?.optBoolean("sequence_mode", false) == true || currentPlaybackSlots.isEmpty()) {
+            return currentItems.getOrNull(currentItemIndex.coerceIn(0, (currentItems.size - 1).coerceAtLeast(0)))
+        }
+        val slot = currentPlaybackSlots.getOrNull(currentPlaybackSlotIndex) ?: return null
+        val items = slot.optJSONArray("items") ?: return null
+        if (items.length() == 0) return null
+        val slotId = slot.optString("slot_id", currentPlaybackSlotIndex.toString())
+        val cursor = playbackSlotCursors[slotId] ?: 0
+        val offset = if (slot.optString("playback_mode") == "ONE_PER_TURN") currentPlaybackSlotItemOffset else 0
+        return items.optJSONObject((cursor + offset) % items.length())
     }
 
     private fun recordPlayback(item: JSONObject, durationSeconds: Int) {

@@ -658,6 +658,25 @@ async function migrateLegacy(db) {
   await addColumn('playlist_google_drive_instances', 'items_per_turn', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('playlist_google_drive_instances', 'muted', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('playlist_google_drive_instances', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_google_drive_instances', 'duration_seconds', 'REAL NOT NULL DEFAULT 0');
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_groupings (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    default_duration_seconds REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (organization_id, name)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_grouping_items (
+    grouping_id TEXT NOT NULL REFERENCES playlist_groupings(id) ON DELETE CASCADE,
+    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    duration_seconds REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (grouping_id, media_asset_id)
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_groupings_org_name ON playlist_groupings(organization_id, name COLLATE NOCASE)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_grouping_items_media ON playlist_grouping_items(media_asset_id)');
   await run(db, `INSERT OR IGNORE INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at)
     SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,0,created_at,updated_at
     FROM playlist_google_drive_sources`);

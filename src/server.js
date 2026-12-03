@@ -725,8 +725,8 @@ async function createApp(options = {}) {
     const where = orgId ? 'WHERE p.organization_id=?' : '';
     const rows = await all(db, `SELECT p.*,o.name AS organization_name,
       (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id=p.id) AS item_count,
-      (SELECT COALESCE(SUM(CASE WHEN pi.duration_seconds > 0 THEN pi.duration_seconds ELSE COALESCE(ma.duration, 0) END), 0)
-       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=p.id) AS duration_seconds,
+      (SELECT COALESCE(SUM(CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds > 0 THEN pi.duration_seconds ELSE COALESCE(ma.duration, CASE WHEN ma.media_type='IMAGE' THEN 10 ELSE 0 END) END), 0)
+       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id WHERE pi.playlist_id=p.id) AS duration_seconds,
       (SELECT COUNT(*) FROM terminal_playlist_assignments tpa WHERE tpa.playlist_id=p.id AND tpa.active=1) AS terminal_count
       FROM playlists p JOIN organizations o ON o.id=p.organization_id ${where} ORDER BY p.updated_at DESC, p.name COLLATE NOCASE`, params);
     if (!rows.length) return rows;
@@ -754,7 +754,7 @@ async function createApp(options = {}) {
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
     playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
-    playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at
+    playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at
       FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
       pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
@@ -771,6 +771,126 @@ async function createApp(options = {}) {
     }
     playlist.frame = playlist.module_resources.find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
     return playlist;
+  }
+  async function playlistGroupingRows(orgId) {
+    const groups = await all(db, `SELECT g.*, COUNT(gi.media_asset_id) AS asset_count
+      FROM playlist_groupings g LEFT JOIN playlist_grouping_items gi ON gi.grouping_id=g.id
+      WHERE g.organization_id=? GROUP BY g.id ORDER BY g.name COLLATE NOCASE`, [orgId]);
+    for (const group of groups) group.items = await all(db, `SELECT gi.media_asset_id,gi.sort_order,gi.duration_seconds,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height,ma.duration AS natural_duration
+      FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id WHERE gi.grouping_id=? ORDER BY gi.sort_order`, [group.id]);
+    return groups;
+  }
+  async function syncPlaylistGroupingInstances(orgId, groupingId, groupName, defaultDurationSeconds, items) {
+    const sourceId = `LOCAL_GROUPING:${groupingId}`;
+    const instances = await all(db, 'SELECT * FROM playlist_google_drive_instances WHERE organization_id=? AND source_id=?', [orgId, sourceId]);
+    for (const instance of instances) {
+      const stamp = nowIso();
+      await withTransaction(db, async () => {
+        await run(db, 'UPDATE playlist_google_drive_instances SET source_name=?,updated_at=? WHERE id=?', [groupName, stamp, instance.id]);
+        await run(db, 'UPDATE playlist_google_drive_sources SET source_name=?,updated_at=? WHERE playlist_id=? AND organization_id=? AND source_id=?', [groupName, stamp, instance.playlist_id, orgId, sourceId]);
+        await run(db, 'DELETE FROM playlist_items WHERE playlist_id=? AND drive_folder_instance_id=?', [instance.playlist_id, instance.id]);
+        let offset = 0;
+        for (const item of items) {
+          const duration = Number(instance.duration_seconds || defaultDurationSeconds || item.duration_seconds || (item.media_type === 'IMAGE' ? 10 : -1));
+          await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), instance.playlist_id, item.media_asset_id, instance.id, Number(instance.sort_order || 0) * 1000 + offset++, duration, 0, 'main', stamp, stamp]);
+        }
+        await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, instance.playlist_id, orgId]);
+      });
+    }
+  }
+  async function savePlaylistGrouping(req, res, orgId, groupingId = '') {
+    const name = clean(req.body.name, 140);
+    if (!name) return fail(res, 400, 'INVALID_PLAYLIST_GROUPING', 'Informe o nome do agrupamento.');
+    const defaultDurationSeconds = Math.max(0, Math.min(86400, Number(req.body.defaultDurationSeconds ?? req.body.default_duration_seconds) || 0));
+    const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
+    const assetIds = requestedItems.map((item) => clean(typeof item === 'string' ? item : item.mediaAssetId || item.media_asset_id, 100)).filter(Boolean);
+    if (new Set(assetIds).size !== assetIds.length) return fail(res, 400, 'DUPLICATE_GROUPING_ASSET', 'Um arquivo não pode aparecer duas vezes no mesmo agrupamento.');
+    const assets = assetIds.length ? await all(db, `SELECT id,media_type,duration FROM media_assets WHERE organization_id=? AND id IN (${assetIds.map(() => '?').join(',')})`, [orgId, ...assetIds]) : [];
+    if (assets.length !== assetIds.length) return fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Um arquivo selecionado pertence a outra empresa ou não está mais disponível.');
+    if (assets.some((asset) => !['IMAGE', 'VIDEO'].includes(asset.media_type))) return fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'Agrupamentos aceitam imagens e vídeos reproduzíveis.');
+    const assetById = new Map(assets.map((asset) => [asset.id, asset]));
+    const items = assetIds.map((assetId, index) => {
+      const requested = requestedItems[index];
+      const duration = typeof requested === 'object' ? Number(requested.durationSeconds ?? requested.duration_seconds) || 0 : 0;
+      return { media_asset_id: assetId, media_type: assetById.get(assetId).media_type, duration_seconds: duration };
+    });
+    const stamp = nowIso();
+    const idValue = groupingId || id();
+    const existing = groupingId ? await get(db, 'SELECT * FROM playlist_groupings WHERE id=? AND organization_id=?', [groupingId, orgId]) : null;
+    if (groupingId && !existing) return fail(res, 404, 'PLAYLIST_GROUPING_NOT_FOUND', 'Agrupamento não encontrado.');
+    try {
+      await withTransaction(db, async () => {
+        if (existing) await run(db, 'UPDATE playlist_groupings SET name=?,default_duration_seconds=?,updated_at=? WHERE id=? AND organization_id=?', [name, defaultDurationSeconds, stamp, idValue, orgId]);
+        else await run(db, 'INSERT INTO playlist_groupings(id,organization_id,name,default_duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?)', [idValue, orgId, name, defaultDurationSeconds, stamp, stamp]);
+        await run(db, 'DELETE FROM playlist_grouping_items WHERE grouping_id=?', [idValue]);
+        for (const [index, item] of items.entries()) await run(db, 'INSERT INTO playlist_grouping_items(grouping_id,media_asset_id,sort_order,duration_seconds) VALUES(?,?,?,?)', [idValue, item.media_asset_id, index, item.duration_seconds]);
+      });
+    } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'PLAYLIST_GROUPING_EXISTS', 'Já existe um agrupamento com esse nome.'); throw error; }
+    await syncPlaylistGroupingInstances(orgId, idValue, name, defaultDurationSeconds, items);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', idValue, existing ? 'PLAYLIST_GROUPING_UPDATED' : 'PLAYLIST_GROUPING_CREATED', existing?.name || null, { organizationId: orgId, name, assetCount: items.length });
+    return ok(res, { grouping: { id: idValue, organization_id: orgId, name, default_duration_seconds: defaultDurationSeconds, asset_count: items.length, created_at: existing?.created_at || stamp, updated_at: stamp } });
+  }
+  async function duplicatePlaylistGrouping(req, res, orgId, groupingId) {
+    const grouping = await get(db, 'SELECT * FROM playlist_groupings WHERE id=? AND organization_id=?', [groupingId, orgId]);
+    if (!grouping) return fail(res, 404, 'PLAYLIST_GROUPING_NOT_FOUND', 'Agrupamento não encontrado.');
+    let copyName = clean(req.body.name, 140) || `${grouping.name} (cópia)`;
+    if (!req.body.name) {
+      let suffix = 2;
+      while (await get(db, 'SELECT id FROM playlist_groupings WHERE organization_id=? AND name=? COLLATE NOCASE', [orgId, copyName])) copyName = `${grouping.name} (cópia ${suffix++})`;
+    }
+    const copyId = id(), stamp = nowIso();
+    try {
+      await withTransaction(db, async () => {
+        await run(db, 'INSERT INTO playlist_groupings(id,organization_id,name,default_duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?)', [copyId, orgId, copyName, grouping.default_duration_seconds, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_grouping_items(grouping_id,media_asset_id,sort_order,duration_seconds) SELECT ?,media_asset_id,sort_order,duration_seconds FROM playlist_grouping_items WHERE grouping_id=?', [copyId, groupingId]);
+      });
+    } catch (error) { if (String(error.message || '').includes('UNIQUE')) return fail(res, 409, 'PLAYLIST_GROUPING_EXISTS', 'Já existe um agrupamento com esse nome.'); throw error; }
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', copyId, 'PLAYLIST_GROUPING_DUPLICATED', null, { organizationId: orgId, sourceGroupingId: groupingId, name: copyName });
+    return ok(res, { grouping: { id: copyId, organization_id: orgId, name: copyName, default_duration_seconds: grouping.default_duration_seconds, asset_count: Number((await get(db, 'SELECT COUNT(*) AS count FROM playlist_grouping_items WHERE grouping_id=?', [copyId]))?.count || 0), created_at: stamp, updated_at: stamp } });
+  }
+  async function deletePlaylistGrouping(req, res, orgId, groupingId) {
+    const grouping = await get(db, 'SELECT * FROM playlist_groupings WHERE id=? AND organization_id=?', [groupingId, orgId]);
+    if (!grouping) return fail(res, 404, 'PLAYLIST_GROUPING_NOT_FOUND', 'Agrupamento não encontrado.');
+    const sourceId = `LOCAL_GROUPING:${groupingId}`;
+    const instances = await all(db, 'SELECT id,playlist_id FROM playlist_google_drive_instances WHERE organization_id=? AND source_id=?', [orgId, sourceId]);
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      for (const instance of instances) {
+        await run(db, 'DELETE FROM playlist_items WHERE playlist_id=? AND drive_folder_instance_id=?', [instance.playlist_id, instance.id]);
+        await run(db, 'DELETE FROM playlist_google_drive_instances WHERE id=?', [instance.id]);
+        await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, instance.playlist_id, orgId]);
+      }
+      await run(db, 'DELETE FROM playlist_google_drive_sources WHERE organization_id=? AND source_id=?', [orgId, sourceId]);
+      await run(db, 'DELETE FROM playlist_groupings WHERE id=? AND organization_id=?', [groupingId, orgId]);
+    });
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', groupingId, 'PLAYLIST_GROUPING_DELETED', grouping.name, { organizationId: orgId, detachedPlaylistCount: instances.length });
+    return ok(res, { deleted: true, detachedPlaylistCount: instances.length });
+  }
+  async function attachPlaylistGrouping(req, res, orgId, playlistId) {
+    const groupingId = clean(req.body.groupingId || req.body.grouping_id, 100);
+    const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    const grouping = await get(db, 'SELECT * FROM playlist_groupings WHERE id=? AND organization_id=?', [groupingId, orgId]);
+    if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    if (!grouping) return fail(res, 404, 'PLAYLIST_GROUPING_NOT_FOUND', 'Agrupamento não encontrado.');
+    const items = await all(db, `SELECT gi.media_asset_id,gi.duration_seconds,ma.media_type,ma.duration
+      FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id
+      WHERE gi.grouping_id=? ORDER BY gi.sort_order,ma.created_at`, [groupingId]);
+    if (!items.length) return fail(res, 400, 'EMPTY_PLAYLIST_GROUPING', 'Adicione imagens ou vídeos ao agrupamento antes de colocá-lo na playlist.');
+    const zoneId = clean(req.body.zoneId || req.body.zone_id, 100) || 'main';
+    const sourceId = `LOCAL_GROUPING:${groupingId}`, instanceId = id(), stamp = nowIso();
+    const sortOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1000) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1000) + 1000;
+    const defaultDuration = Number(grouping.default_duration_seconds || 0);
+    await withTransaction(db, async () => {
+      await run(db, 'INSERT OR IGNORE INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), playlistId, orgId, sourceId, grouping.name, 'ALL', 0, 0, stamp, stamp]);
+      await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [instanceId, playlistId, orgId, sourceId, grouping.name, 'ALL', 0, 0, Math.floor(sortOrder / 1000), defaultDuration, stamp, stamp]);
+      for (const [index, item] of items.entries()) {
+        const duration = defaultDuration || Number(item.duration_seconds || (item.media_type === 'IMAGE' ? 10 : -1));
+        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), playlistId, item.media_asset_id, instanceId, sortOrder + index, duration, 0, zoneId, stamp, stamp]);
+      }
+      await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+    });
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_GROUPING_ATTACHED', null, { organizationId: orgId, groupingId, instanceId, itemCount: items.length });
+    return ok(res, { instanceId, playlistId, groupingId });
   }
   async function mediaRows(orgId, folderId = null, includeFolders = false) {
     const params = [];
@@ -1255,13 +1375,23 @@ async function createApp(options = {}) {
           else await run(db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
           if (Array.isArray(req.body.folderInstances)) {
             const folderInstances = req.body.folderInstances
-              .map((folder) => ({ id: clean(folder.id || folder.instanceId || folder.instance_id, 120), sourceName: clean(folder.sourceName || folder.source_name, 140), playbackMode: normalizeDrivePlaylistPlaybackMode(folder.playbackMode || folder.playback_mode), itemsPerTurn: normalizeDriveItemsPerTurn(folder.itemsPerTurn ?? folder.items_per_turn, 0), muted: normalizeBooleanFlag(folder.muted) ? 1 : 0, sortOrder: Number.isInteger(Number(folder.sortOrder ?? folder.sort_order)) ? Number(folder.sortOrder ?? folder.sort_order) : 0 }))
+              .map((folder) => ({ id: clean(folder.id || folder.instanceId || folder.instance_id, 120), sourceName: clean(folder.sourceName || folder.source_name, 140), playbackMode: normalizeDrivePlaylistPlaybackMode(folder.playbackMode || folder.playback_mode), itemsPerTurn: normalizeDriveItemsPerTurn(folder.itemsPerTurn ?? folder.items_per_turn, 0), muted: normalizeBooleanFlag(folder.muted) ? 1 : 0, sortOrder: Number.isInteger(Number(folder.sortOrder ?? folder.sort_order)) ? Number(folder.sortOrder ?? folder.sort_order) : 0, durationSeconds: Math.max(0, Math.min(86400, Number(folder.durationSeconds ?? folder.duration_seconds) || 0)) }))
               .filter((folder) => folder.id);
             const folderIds = folderInstances.map((folder) => folder.id);
-            const existingFolders = folderIds.length ? await all(db, `SELECT id FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? AND id IN (${folderIds.map(() => '?').join(',')})`, [playlistId, orgId, ...folderIds]) : [];
+            const existingFolders = folderIds.length ? await all(db, `SELECT id,source_id FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? AND id IN (${folderIds.map(() => '?').join(',')})`, [playlistId, orgId, ...folderIds]) : [];
             const existingFolderIds = new Set(existingFolders.map((folder) => folder.id));
             if (existingFolderIds.size !== folderIds.length) throw Object.assign(new Error('Uma pasta da playlist não foi encontrada.'), { statusCode: 400, code: 'PLAYLIST_FOLDER_INSTANCE_INVALID' });
-            for (const folder of folderInstances) await run(db, 'UPDATE playlist_google_drive_instances SET source_name=?,playback_mode=?,items_per_turn=?,muted=?,sort_order=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [folder.sourceName || 'Pasta do Google Drive', folder.playbackMode, folder.itemsPerTurn, folder.muted, folder.sortOrder, stamp, folder.id, playlistId, orgId]);
+            const sourceByFolderId = new Map(existingFolders.map((folder) => [folder.id, folder.source_id]));
+            for (const folder of folderInstances) {
+              await run(db, 'UPDATE playlist_google_drive_instances SET source_name=?,playback_mode=?,items_per_turn=?,muted=?,sort_order=?,duration_seconds=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [folder.sourceName || 'Pasta da playlist', folder.playbackMode, folder.itemsPerTurn, folder.muted, folder.sortOrder, folder.durationSeconds, stamp, folder.id, playlistId, orgId]);
+              if (folder.durationSeconds === 0 && String(sourceByFolderId.get(folder.id) || '').startsWith('LOCAL_GROUPING:')) {
+                await run(db, `UPDATE playlist_items SET duration_seconds=COALESCE(
+                  (SELECT NULLIF(g.default_duration_seconds,0) FROM playlist_groupings g WHERE g.id=?),
+                  (SELECT NULLIF(gi.duration_seconds,0) FROM playlist_grouping_items gi WHERE gi.grouping_id=? AND gi.media_asset_id=playlist_items.media_asset_id),
+                  (SELECT CASE WHEN ma.media_type='IMAGE' THEN 10 WHEN COALESCE(ma.duration,0)>0 THEN ma.duration ELSE -1 END FROM media_assets ma WHERE ma.id=playlist_items.media_asset_id)
+                ),updated_at=? WHERE playlist_id=? AND drive_folder_instance_id=?`, [String(sourceByFolderId.get(folder.id)).slice('LOCAL_GROUPING:'.length), String(sourceByFolderId.get(folder.id)).slice('LOCAL_GROUPING:'.length), stamp, playlistId, folder.id]);
+              }
+            }
             if (folderIds.length) await run(db, `DELETE FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? AND id NOT IN (${folderIds.map(() => '?').join(',')})`, [playlistId, orgId, ...folderIds]);
             else await run(db, 'DELETE FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
             await run(db, `DELETE FROM playlist_items
@@ -1298,7 +1428,7 @@ async function createApp(options = {}) {
       for (const folder of (source.google_drive_instances || [])) {
         const newFolderId = id();
         folderInstanceIds.set(folder.id, newFolderId);
-        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), stamp, stamp]);
       }
       for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
       if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, stamp, stamp]);
@@ -2991,7 +3121,7 @@ async function createApp(options = {}) {
     const stamp = nowIso(), newInstanceId = id();
     try {
       await withTransaction(db, async () => {
-        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [newInstanceId, playlistId, orgId, sourceInstance.source_id, sourceInstance.source_name, sourceInstance.playback_mode, sourceInstance.items_per_turn, sourceInstance.muted, Number.MAX_SAFE_INTEGER, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [newInstanceId, playlistId, orgId, sourceInstance.source_id, sourceInstance.source_name, sourceInstance.playback_mode, sourceInstance.items_per_turn, sourceInstance.muted, Number.MAX_SAFE_INTEGER, Number(sourceInstance.duration_seconds || 0), stamp, stamp]);
         const sourceItems = await all(db, `SELECT pi.*,ma.media_type FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=? AND pi.drive_folder_instance_id=? ORDER BY pi.sort_order,pi.created_at`, [playlistId, instanceId]);
         const maxOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1) + 1;
         for (const item of sourceItems) await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)', [id(), playlistId, item.media_asset_id, newInstanceId, maxOrder + sourceItems.indexOf(item), item.duration_seconds, item.muted, stamp, stamp]);
@@ -3141,7 +3271,13 @@ async function createApp(options = {}) {
   });
   const currentPlaylistPrefix = '/api/org';
   app.get(`${currentPlaylistPrefix}/playlists`, playlistViewer, async (req, res) => ok(res, { playlists: await playlistRows(organizationId(req)) }));
+  app.get(`${currentPlaylistPrefix}/playlist-groupings`, playlistViewer, async (req, res) => ok(res, { groupings: await playlistGroupingRows(organizationId(req)) }));
+  app.post(`${currentPlaylistPrefix}/playlist-groupings`, playlistManager, async (req, res) => savePlaylistGrouping(req, res, organizationId(req)));
+  app.patch(`${currentPlaylistPrefix}/playlist-groupings/:groupingId`, playlistManager, async (req, res) => savePlaylistGrouping(req, res, organizationId(req), req.params.groupingId));
+  app.post(`${currentPlaylistPrefix}/playlist-groupings/:groupingId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistGrouping(req, res, organizationId(req), req.params.groupingId));
+  app.delete(`${currentPlaylistPrefix}/playlist-groupings/:groupingId`, playlistManager, async (req, res) => deletePlaylistGrouping(req, res, organizationId(req), req.params.groupingId));
   app.post(`${currentPlaylistPrefix}/playlists`, playlistManager, async (req, res) => createPlaylistForOrganization(req, res, organizationId(req)));
+  app.post(`${currentPlaylistPrefix}/playlists/:playlistId/groupings`, playlistManager, async (req, res) => attachPlaylistGrouping(req, res, organizationId(req), req.params.playlistId));
   app.get(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistViewer, async (req, res) => { const playlist = await playlistDetail(organizationId(req), req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   app.put(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => updatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.post(`${currentPlaylistPrefix}/playlists/:playlistId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
@@ -3169,7 +3305,13 @@ async function createApp(options = {}) {
   app.get('/api/admin/media/folders', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { folders: await mediaFolders(target && target !== 'all' ? target : null) }); });
   app.get('/api/admin/media', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); const folderId = clean(req.query.folderId, 100) || null; if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); const assets = await mediaRows(target && target !== 'all' ? target : null, folderId, req.query.includeFolders === '1'); return ok(res, { assets: assets.map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(asset.organization_id)}/media`)) }); });
   app.get('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => ok(res, { playlists: await playlistRows(req.params.orgId) }));
+  app.get('/api/organizations/:orgId/playlist-groupings', organizationPathMiddleware(), async (req, res) => ok(res, { groupings: await playlistGroupingRows(req.params.orgId) }));
+  app.post('/api/organizations/:orgId/playlist-groupings', organizationPathMiddleware(), async (req, res) => savePlaylistGrouping(req, res, req.params.orgId));
+  app.patch('/api/organizations/:orgId/playlist-groupings/:groupingId', organizationPathMiddleware(), async (req, res) => savePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
+  app.post('/api/organizations/:orgId/playlist-groupings/:groupingId/duplicate', organizationPathMiddleware(), async (req, res) => duplicatePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
+  app.delete('/api/organizations/:orgId/playlist-groupings/:groupingId', organizationPathMiddleware(), async (req, res) => deletePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
   app.post('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => createPlaylistForOrganization(req, res, req.params.orgId));
+  app.post('/api/organizations/:orgId/playlists/:playlistId/groupings', organizationPathMiddleware(), async (req, res) => attachPlaylistGrouping(req, res, req.params.orgId, req.params.playlistId));
   app.get('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => { const playlist = await playlistDetail(req.params.orgId, req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   app.put('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => updatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.post('/api/organizations/:orgId/playlists/:playlistId/duplicate', organizationPathMiddleware(), async (req, res) => duplicatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
@@ -3243,7 +3385,7 @@ async function createApp(options = {}) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
     if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
-    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
     let manifestItems = items.filter((item) => String(item.zone_id || '').toLowerCase() !== 'footer').map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
     const frameResource = row.playlist_id ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
