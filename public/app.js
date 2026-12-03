@@ -3367,8 +3367,8 @@ document.getElementById('content').addEventListener('change', async (event) => {
 function mediaOrganizationBase(orgId) { return state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; }
 async function moveMediaAssetToFolder(assetId, folderId, orgId) { const base = mediaOrganizationBase(orgId || playlistTargetOrg()); await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) }); }
 async function associateMediaAssetsWithPlaylist(assets, editor) { const base = playlistBase(editor.dataset.orgId); let added = 0; for (const asset of assets || []) { try { await request(`${base}/media/${encodeURIComponent(asset.id)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, durationSeconds: asset.media_type === 'IMAGE' ? 10 : -1 }) }); added += 1; } catch (error) { if (error.code !== 'MEDIA_ALREADY_IN_PLAYLIST') throw error; } } await refreshPlaylistEditor(); return added; }
-document.getElementById('content').addEventListener('dragover', (event) => { const folder = event.target.closest('[data-media-folder-drop]'); if (folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; folder.classList.add('is-drag-over'); } const library = event.target.closest('[data-media-library-dropzone]'); if (library && !folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; library.classList.add('is-drag-over'); } const zone = event.target.closest('[data-playlist-dropzone]'); if (zone) { event.preventDefault(); const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); event.dataTransfer.dropEffect = draggedItem ? 'move' : 'copy'; zone.classList.add('is-dragging'); updatePlaylistDropIndicator(event); } const item = event.target.closest('[data-playlist-item]'); if (item) event.preventDefault(); });
-document.getElementById('content').addEventListener('dragleave', (event) => { event.target.closest('[data-media-folder-drop]')?.classList.remove('is-drag-over'); event.target.closest('[data-media-library-dropzone]')?.classList.remove('is-drag-over'); event.target.closest('[data-playlist-dropzone]')?.classList.remove('is-dragging'); if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget)) clearPlaylistDropIndicator(); });
+document.getElementById('content').addEventListener('dragover', (event) => { const folder = event.target.closest('[data-media-folder-drop]'); if (folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; folder.classList.add('is-drag-over'); } const library = event.target.closest('[data-media-library-dropzone]'); if (library && !folder) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; library.classList.add('is-drag-over'); } const zone = event.target.closest('[data-playlist-dropzone]'); if (zone) { event.preventDefault(); const draggedItem = document.querySelector('[data-playlist-item].is-dragging, [data-playlist-folder-item].is-dragging'); event.dataTransfer.dropEffect = draggedItem ? 'move' : 'copy'; updatePlaylistDropIndicator(event); } const item = event.target.closest('[data-playlist-item]'); if (item) event.preventDefault(); });
+document.getElementById('content').addEventListener('dragleave', (event) => { event.target.closest('[data-media-folder-drop]')?.classList.remove('is-drag-over'); event.target.closest('[data-media-library-dropzone]')?.classList.remove('is-drag-over'); if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget)) clearPlaylistDropIndicator(); });
 document.getElementById('content').addEventListener('drop', async (event) => { const folder = event.target.closest('[data-media-folder-drop]'); if (folder) { event.preventDefault(); folder.classList.remove('is-drag-over'); const files = event.dataTransfer?.files; try { if (files?.length) { const orgId = folder.dataset.folderOrgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa para enviar o arquivo.'); await uploadPlaylistFiles(files, orgId, folder.dataset.folderId || ''); } else { const raw = event.dataTransfer?.getData('application/x-tecplay-library-asset') || event.dataTransfer?.getData('text/plain'); if (raw) { const payload = JSON.parse(raw); const assetId = payload.assetId || payload.media_asset_id; if (!assetId) throw new Error('Não foi possível identificar o arquivo arrastado.'); const folderOrg = folder.dataset.folderOrgId || payload.orgId || playlistTargetOrg(); if (payload.orgId && folderOrg && payload.orgId !== folderOrg) throw new Error('O arquivo e a pasta precisam pertencer à mesma empresa.'); await moveMediaAssetToFolder(assetId, folder.dataset.folderId || '', folderOrg); await renderView(); } } } catch (error) { toast(error.message, true); } return; } const zone = event.target.closest('[data-playlist-dropzone]'); const draggedItem = document.querySelector('[data-playlist-item].is-dragging'); if (zone && draggedItem) { event.preventDefault(); const item = event.target.closest('[data-playlist-item]'); if (item && item !== draggedItem) item.parentElement.insertBefore(draggedItem, event.clientY < item.getBoundingClientRect().top + item.offsetHeight / 2 ? item : item.nextSibling); draggedItem.classList.remove('is-dragging'); zone.classList.remove('is-dragging'); clearPlaylistDropIndicator(); renumberPlaylistItems(); await savePlaylistEditor(); return; } if (zone) { event.preventDefault(); zone.classList.remove('is-dragging'); const editor = document.querySelector('[data-playlist-editor]'); const files = event.dataTransfer?.files; try { if (files?.length) { const assets = await uploadPlaylistFiles(files, editor.dataset.orgId, '', { refresh: false }); const added = await associateMediaAssetsWithPlaylist(assets, editor); toast(`${added} arquivo${added === 1 ? '' : 's'} adicionado${added === 1 ? '' : 's'} automaticamente à playlist.`); } else { const raw = event.dataTransfer?.getData('application/x-tecplay-media') || event.dataTransfer?.getData('text/plain'); if (raw) { const payload = JSON.parse(raw); const added = await associateMediaAssetsWithPlaylist([{ id: payload.media_asset_id, media_type: payload.media_type }], editor); toast(added ? 'Arquivo associado automaticamente à playlist.' : 'O arquivo já estava na playlist.'); } } } catch (error) { toast(error.message, true); } return; } const library = event.target.closest('[data-media-library-dropzone]'); if (library) { event.preventDefault(); library.classList.remove('is-drag-over'); const files = event.dataTransfer?.files; if (!files?.length) return; try { const orgId = playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.'); await uploadPlaylistFiles(files, orgId, state.mediaFolderId); toast('Arquivos enviados para a biblioteca.'); } catch (error) { toast(error.message, true); } } });
 document.getElementById('content').addEventListener('dragstart', (event) => { const mediaAsset = event.target.closest('[data-media-library-asset]'); if (mediaAsset) { const payload = { media_asset_id: mediaAsset.dataset.assetId, media_type: mediaAsset.dataset.assetType, original_filename: mediaAsset.dataset.assetName, mime_type: mediaAsset.dataset.assetMime, size_bytes: Number(mediaAsset.dataset.assetSize || 0), width: Number(mediaAsset.dataset.assetWidth || 0) || null, height: Number(mediaAsset.dataset.assetHeight || 0) || null, duration_seconds: mediaAsset.dataset.assetType === 'IMAGE' ? 10 : -1 }; event.dataTransfer.setData('application/x-tecplay-library-asset', JSON.stringify({ assetId: mediaAsset.dataset.assetId, orgId: mediaAsset.dataset.assetOrgId || '', ...payload })); event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copyMove'; mediaAsset.classList.add('is-dragging'); return; } const libraryAsset = event.target.closest('[data-playlist-library-asset]'); if (libraryAsset) { const payload = { media_asset_id: libraryAsset.dataset.assetId, media_type: libraryAsset.dataset.assetType, original_filename: libraryAsset.dataset.assetName, mime_type: libraryAsset.dataset.assetMime, size_bytes: Number(libraryAsset.dataset.assetSize || 0), width: Number(libraryAsset.dataset.assetWidth || 0) || null, height: Number(libraryAsset.dataset.assetHeight || 0) || null, duration_seconds: libraryAsset.dataset.assetType === 'IMAGE' ? 10 : -1, url: libraryAsset.dataset.assetUrl }; event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copy'; libraryAsset.classList.add('is-dragging'); return; } const item = event.target.closest('[data-playlist-item]'); if (item) { item.classList.add('is-dragging'); event.dataTransfer.effectAllowed = 'move'; } });
 document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-playlist-item]')?.classList.remove('is-dragging'); event.target.closest('[data-playlist-library-asset]')?.classList.remove('is-dragging'); event.target.closest('[data-media-library-asset]')?.classList.remove('is-dragging'); clearPlaylistDropIndicator(); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((folder) => folder.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((library) => library.classList.remove('is-drag-over')); });
@@ -3520,6 +3520,7 @@ function updatePlaylistDropIndicator(event) {
   if (!zone) return;
   const list = zone.querySelector('[data-playlist-items]') || zone;
   const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
+  if (draggedItem || document.querySelector('[data-playlist-folder-item].is-dragging')) return;
   const draggedLibraryAsset = document.querySelector('[data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging');
   const transferTypes = [...(event.dataTransfer?.types || [])];
       const isExternalMedia = transferTypes.includes('Files') || transferTypes.includes('application/x-tecplay-media') || transferTypes.includes('application/x-tecplay-library-asset') || transferTypes.includes('application/x-tecplay-google-drive') || transferTypes.includes('application/x-tecplay-google-drive-folder') || transferTypes.includes('application/x-tecplay-playlist-grouping');
@@ -3529,33 +3530,7 @@ function updatePlaylistDropIndicator(event) {
   const before = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
   positionPlaylistDropIndicator(list, targetItem?.parentElement === list ? targetItem : null, before);
 }
-let playlistDragAutoScrollFrame = 0;
-let playlistDragAutoScrollY = 0;
-function stopPlaylistDragAutoScroll() {
-  if (playlistDragAutoScrollFrame) window.cancelAnimationFrame(playlistDragAutoScrollFrame);
-  playlistDragAutoScrollFrame = 0;
-  playlistDragAutoScrollY = 0;
-}
-function keepPlaylistDragInViewport(event) {
-  const dragging = document.querySelector('[data-playlist-item].is-dragging, [data-playlist-folder-item].is-dragging, [data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging, [data-google-drive-source].is-dragging');
-  if (!dragging) return;
-  const edge = 92;
-  const distanceToTop = edge - event.clientY;
-  const distanceToBottom = event.clientY - (window.innerHeight - edge);
-  playlistDragAutoScrollY = distanceToTop > 0
-    ? -Math.max(2, Math.min(18, Math.round(distanceToTop / 8)))
-    : distanceToBottom > 0
-      ? Math.max(2, Math.min(18, Math.round(distanceToBottom / 8)))
-      : 0;
-  if (!playlistDragAutoScrollY || playlistDragAutoScrollFrame) return;
-  const tick = () => {
-    if (!playlistDragAutoScrollY) { playlistDragAutoScrollFrame = 0; return; }
-    window.scrollBy(0, playlistDragAutoScrollY);
-    playlistDragAutoScrollFrame = window.requestAnimationFrame(tick);
-  };
-  playlistDragAutoScrollFrame = window.requestAnimationFrame(tick);
-}
-function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-playlist-dropzone].is-dragging').forEach((node) => node.classList.remove('is-dragging')); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); }
+function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); }
 async function handleMediaDrop(event) {
   const target = event.target;
   const folder = target.closest?.('[data-media-folder-drop]');
@@ -7500,9 +7475,6 @@ document.getElementById('content').addEventListener('dragend', (event) => event.
 // Pastas são entradas da playlist, não arquivos ocultos. Este listener captura
 // o movimento antes do handler legado de arquivos para preservar a pasta inteira.
 const playlistVisibleEntrySelector = playlistFolderEntrySelector();
-document.getElementById('content').addEventListener('dragover', keepPlaylistDragInViewport, true);
-document.getElementById('content').addEventListener('dragend', stopPlaylistDragAutoScroll, true);
-document.getElementById('content').addEventListener('drop', stopPlaylistDragAutoScroll, true);
 document.getElementById('content').addEventListener('dragstart', (event) => {
   const folder = event.target.closest?.('[data-playlist-folder-item]');
   if (!folder) return;
@@ -7512,14 +7484,15 @@ document.getElementById('content').addEventListener('dragstart', (event) => {
 }, true);
 document.getElementById('content').addEventListener('dragover', (event) => {
   const draggedFolder = document.querySelector('[data-playlist-folder-item].is-dragging');
-  if (!draggedFolder) return;
+  const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
+  if (!draggedFolder && !draggedItem) return;
   const zone = event.target.closest?.('[data-playlist-items]') || event.target.closest?.('[data-playlist-dropzone]');
   if (!zone) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
   const target = playlistDropTargetForEvent(event, list);
-  const draggedBlock = playlistFolderBlockNodes(draggedFolder);
+  const draggedBlock = draggedFolder ? playlistFolderBlockNodes(draggedFolder) : [draggedItem];
   if (draggedBlock.includes(target)) {
     clearPlaylistDropIndicator();
     return;
