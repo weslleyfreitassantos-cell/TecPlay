@@ -194,6 +194,7 @@ function normalizeFrameConfig(value) {
     aspectRatio: base.aspectRatio,
     ...(layoutKey === 'custom' ? { baseLayoutKey } : {}),
     zones,
+    ...(value.sequenceMode === true ? { sequenceMode: true } : {}),
     ...(footer ? { footer } : {})
   };
 }

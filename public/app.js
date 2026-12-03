@@ -25,6 +25,7 @@ function readNavGroupExpanded() {
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 let currentPlaylistFrameZones = [];
+let currentPlaylistFrameResource = null;
 const organizationChildrenCache = new Map();
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
 function restoreViewState() {
@@ -2380,6 +2381,7 @@ function playlistFolderMarkup(entry, index, total) {
 function playlistEditorMarkup(playlist, assets, orgId) {
   const items = playlist.items || [];
   const frameResource = playlist.frame || (playlist.module_resources || []).find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
+  currentPlaylistFrameResource = frameResource;
   currentPlaylistFrameZones = Array.isArray(frameResource?.config?.zones) ? frameResource.config.zones : [];
   const entries = playlistDrivePlaylistEntries(playlist);
   const moduleResources = (playlist.module_resources || []).filter((resource) => resource.module_key !== 'frame');
@@ -3759,6 +3761,11 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   const isFooterZone = (zoneOrId) => String(typeof zoneOrId === 'object' ? zoneOrId?.id : zoneOrId || '').toLowerCase() === 'footer';
   const playableZones = configuredZones.filter((zone) => !isFooterZone(zone));
   const zones = playableZones.length ? playableZones : [{ id: 'main', label: 'Tela principal' }];
+  const firstZone = zones[0];
+  const singleFullscreenZone = zones.length === 1 && Number(firstZone.x || 0) === 0 && Number(firstZone.y || 0) === 0 && Number(firstZone.width || 100) >= 99.9 && Number(firstZone.height || 100) >= 99.9;
+  const sequenceMode = zones.every((zone) => /^sequence-\d+$/.test(String(zone.id || ''))) || singleFullscreenZone;
+  editor.dataset.playlistSequenceMode = sequenceMode ? 'true' : 'false';
+  editor.dataset.frameResourceId = editor.querySelector('[data-action="techplay-module-edit"][data-module-key="frame"]')?.dataset.resourceId || '';
   const defaultZone = zones[0];
   const groups = new Map(zones.map((zone) => [zone.id, []]));
   let legacyFooterItems = 0;
@@ -3793,13 +3800,13 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   });
 
   const regionGroups = document.createElement('div');
-  regionGroups.className = 'playlist-region-groups';
+  regionGroups.className = `playlist-region-groups${sequenceMode ? ' playlist-sequence-groups' : ''}`;
   regionGroups.dataset.playlistRegions = '';
   regionGroups.dataset.selectedZone = zones[0].id;
   regionGroups.setAttribute('aria-label', 'Conteúdo separado por região da diagramação');
   const regionNav = document.createElement('aside');
   regionNav.className = 'playlist-region-nav';
-  regionNav.setAttribute('aria-label', 'Regiões da playlist');
+  regionNav.setAttribute('aria-label', sequenceMode ? 'Blocos em tela cheia' : 'Regiões da playlist');
   const regionToggle = document.createElement('button');
   regionToggle.type = 'button';
   regionToggle.className = 'playlist-region-toggle';
@@ -3808,7 +3815,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   regionToggle.setAttribute('aria-label', 'Recolher regiões');
   regionToggle.title = 'Recolher regiões';
   regionToggle.innerHTML = '<span>Regiões</span><span aria-hidden="true">‹</span>';
-  regionNav.append(regionToggle);
+  if (!sequenceMode) regionNav.append(regionToggle);
   const regionWorkspace = document.createElement('div');
   regionWorkspace.className = 'playlist-region-workspace';
   zones.forEach((zone, zoneIndex) => {
@@ -3819,17 +3826,39 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     select.className = 'playlist-region-select';
     select.dataset.action = 'playlist-region-select';
     select.dataset.zoneId = zone.id;
-    select.setAttribute('aria-pressed', String(zoneIndex === 0));
-    select.innerHTML = `<span class="playlist-region-select-title">${escapeHtml(zone.label)}</span><span class="playlist-region-select-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span><span class="playlist-region-select-hint">Sequência independente</span>`;
-    regionNav.append(select);
+    select.setAttribute('aria-pressed', 'false');
+    if (sequenceMode) {
+      select.classList.add('playlist-sequence-select');
+      select.setAttribute('aria-label', `Abrir bloco ${zoneIndex + 1}`);
+      select.title = `Bloco ${zoneIndex + 1}`;
+      select.innerHTML = `<span class="playlist-sequence-number">${zoneIndex + 1}</span>`;
+      const entry = document.createElement('div');
+      entry.className = 'playlist-sequence-entry';
+      entry.append(select);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-danger icon-btn playlist-sequence-delete';
+      remove.dataset.action = 'playlist-sequence-delete';
+      remove.dataset.zoneId = zone.id;
+      remove.title = `Excluir bloco ${zoneIndex + 1}`;
+      remove.setAttribute('aria-label', `Excluir bloco ${zoneIndex + 1}`);
+      remove.disabled = zones.length <= 1;
+      remove.innerHTML = icon('trash');
+      entry.append(remove);
+      regionNav.append(entry);
+    } else {
+      select.setAttribute('aria-pressed', String(zoneIndex === 0));
+      select.innerHTML = `<span class="playlist-region-select-title">${escapeHtml(zone.label)}</span><span class="playlist-region-select-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span><span class="playlist-region-select-hint">Sequência independente</span>`;
+      regionNav.append(select);
+    }
     const panel = document.createElement('section');
     panel.className = 'playlist-region-panel';
     panel.dataset.playlistRegion = '';
     panel.dataset.zoneId = zone.id;
-    panel.hidden = zoneIndex !== 0;
+    panel.hidden = sequenceMode || zoneIndex !== 0;
     const panelHeader = document.createElement('div');
     panelHeader.className = 'playlist-region-panel-heading';
-    panelHeader.innerHTML = `<div><h4>${escapeHtml(zone.label)}</h4><p>Ordem de reprodução desta região</p></div>`;
+    panelHeader.innerHTML = `<div><h4>${sequenceMode ? `Bloco ${zoneIndex + 1}` : escapeHtml(zone.label)}</h4><p>${sequenceMode ? 'Sequência em tela cheia' : 'Ordem de reprodução desta região'}</p></div>`;
     const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
     if (itemSearchField) {
       itemSearchField.querySelector('span')?.classList.add('playlist-item-search-label-sr');
@@ -3860,6 +3889,15 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     panel.append(panelHeader, content);
     regionWorkspace.append(panel);
   });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'btn btn-secondary icon-btn playlist-sequence-add';
+  add.dataset.action = 'playlist-sequence-add';
+  add.title = 'Adicionar bloco em tela cheia';
+  add.setAttribute('aria-label', 'Adicionar bloco em tela cheia');
+  add.disabled = zones.length >= 12;
+  add.innerHTML = icon('plus');
+  regionNav.append(add);
 
   const itemCount = [...regionWorkspace.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')].length;
   const count = editor.querySelector('[data-playlist-item-count]');
@@ -3965,6 +4003,33 @@ restorePlaylistPreview = function restorePlaylistPreviewByRegion(editor) {
 };
 
 document.getElementById('content')?.addEventListener('click', (event) => {
+  const sequenceAdd = event.target.closest('[data-action="playlist-sequence-add"]');
+  const sequenceDelete = event.target.closest('[data-action="playlist-sequence-delete"]');
+  const sequenceSelect = event.target.closest('[data-action="playlist-region-select"]');
+  if (sequenceAdd) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void addPlaylistSequenceBlock(sequenceAdd.closest('[data-playlist-editor]'));
+    return;
+  }
+  if (sequenceDelete) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void removePlaylistSequenceBlock(sequenceDelete.closest('[data-playlist-editor]'), sequenceDelete.dataset.zoneId);
+    return;
+  }
+  if (sequenceSelect?.closest('.playlist-sequence-groups')) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const layout = sequenceSelect.closest('[data-playlist-regions]');
+    const selectedZone = sequenceSelect.dataset.zoneId;
+    const alreadyOpen = layout.dataset.expandedZone === selectedZone;
+    layout.dataset.expandedZone = alreadyOpen ? '' : selectedZone;
+    layout.dataset.selectedZone = selectedZone;
+    layout.querySelectorAll('[data-action="playlist-region-select"]').forEach((button) => button.setAttribute('aria-pressed', String(!alreadyOpen && button === sequenceSelect)));
+    layout.querySelectorAll('[data-playlist-region]').forEach((panel) => { panel.hidden = alreadyOpen || panel.dataset.zoneId !== selectedZone; });
+    return;
+  }
   const regionToggle = event.target.closest('[data-action="playlist-region-toggle"]');
   if (regionToggle) {
     const layout = regionToggle.closest('[data-playlist-regions]');
@@ -4004,6 +4069,86 @@ document.getElementById('content')?.addEventListener('click', (event) => {
     toast(`${selected.length} mídia${selected.length === 1 ? '' : 's'} adicionada${selected.length === 1 ? '' : 's'} à região.`);
   }, 'btn-primary', 'playlist-region-picker-modal');
 }, true);
+
+function playlistSequenceZones(count) {
+  return Array.from({ length: count }, (_, index) => ({ id: `sequence-${index + 1}`, label: `Bloco ${index + 1}`, x: 0, y: 0, width: 100, height: 100 }));
+}
+async function savePlaylistSequenceConfig(editor, zones, resourceId = '') {
+  const framePath = techPlayModulePath('frame');
+  const orientation = currentPlaylistFrameResource?.config?.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const config = { layoutKey: 'custom', layoutLabel: 'Sequências em tela cheia', orientation, baseLayoutKey: 'fullscreen', sequenceMode: true, zones, footer: { ...(currentPlaylistFrameResource?.config?.footer || {}), enabled: false } };
+  let saved;
+  if (!resourceId) {
+    saved = await request(`${framePath}/resources`, { method: 'POST', body: JSON.stringify({ name: 'Sequências da playlist', resourceType: 'layout', config }) });
+    resourceId = saved.resource?.id;
+    if (!resourceId) throw new Error('Não foi possível criar o recurso de sequência.');
+    await request(`${framePath}/resources/${encodeURIComponent(resourceId)}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+  } else {
+    saved = await request(`${framePath}/resources/${encodeURIComponent(resourceId)}`, { method: 'PATCH', body: JSON.stringify({ config }) });
+  }
+  editor.dataset.frameResourceId = resourceId;
+  currentPlaylistFrameResource = saved.resource || { resource_id: resourceId, id: resourceId, config };
+  currentPlaylistFrameZones = zones;
+  return resourceId;
+}
+async function addPlaylistSequenceBlock(editor) {
+  if (!editor || !techPlayModuleCanManage()) return;
+  const groups = editor.querySelector('[data-playlist-regions]');
+  if (!groups) return;
+  const currentZones = [...groups.querySelectorAll('[data-playlist-region]')];
+  const sequenceMode = editor.dataset.playlistSequenceMode === 'true';
+  if (currentZones.length >= 12) return toast('A playlist pode ter até 12 blocos.', true);
+  const nextCount = sequenceMode ? currentZones.length + 1 : 2;
+  const zones = playlistSequenceZones(nextCount);
+  try {
+    const resourceId = editor.dataset.frameResourceId || '';
+    await savePlaylistSequenceConfig(editor, zones, resourceId);
+    if (!sequenceMode) editor.querySelectorAll('[data-playlist-item], [data-playlist-folder-item], [data-playlist-hidden-drive-item]').forEach((row) => { row.dataset.zoneId = 'sequence-1'; });
+    await savePlaylistEditor({ refresh: false });
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor();
+    document.querySelector(`[data-playlist-editor] [data-action="playlist-region-select"][data-zone-id="sequence-${nextCount}"]`)?.click();
+  } catch (error) {
+    toast(error.message || 'Não foi possível adicionar o bloco.', true);
+  }
+}
+async function removePlaylistSequenceBlock(editor, zoneId) {
+  if (!editor || !zoneId || !confirm('Excluir este bloco e as mídias que pertencem a ele?')) return;
+  const groups = editor.querySelector('[data-playlist-regions]');
+  const panels = [...groups.querySelectorAll('[data-playlist-region]')];
+  if (panels.length <= 1) return toast('A playlist precisa manter pelo menos um bloco.', true);
+  try {
+    const removed = groups.querySelector(`[data-playlist-region][data-zone-id="${CSS.escape(zoneId)}"]`);
+    removed?.querySelectorAll('[data-playlist-item], [data-playlist-folder-item], [data-playlist-hidden-drive-item]').forEach((row) => row.remove());
+    removed?.remove();
+    groups.querySelector(`.playlist-sequence-entry:has([data-action="playlist-region-select"][data-zone-id="${CSS.escape(zoneId)}"])`)?.remove();
+    const keptPanels = [...groups.querySelectorAll('[data-playlist-region]')];
+    const zones = playlistSequenceZones(keptPanels.length);
+    keptPanels.forEach((panel, index) => {
+      const oldId = panel.dataset.zoneId;
+      const nextId = zones[index].id;
+      const select = groups.querySelector(`[data-action="playlist-region-select"][data-zone-id="${CSS.escape(oldId)}"]`);
+      const removeButton = groups.querySelector(`[data-action="playlist-sequence-delete"][data-zone-id="${CSS.escape(oldId)}"]`);
+      panel.dataset.zoneId = nextId;
+      panel.querySelector('[data-playlist-items]').dataset.zoneId = nextId;
+      panel.querySelectorAll('[data-playlist-item], [data-playlist-folder-item], [data-playlist-hidden-drive-item]').forEach((row) => { row.dataset.zoneId = nextId; });
+      panel.querySelector('h4').textContent = `Bloco ${index + 1}`;
+      if (select) {
+        select.dataset.zoneId = nextId;
+        select.title = `Bloco ${index + 1}`;
+        select.setAttribute('aria-label', `Abrir bloco ${index + 1}`);
+        select.querySelector('.playlist-sequence-number').textContent = String(index + 1);
+      }
+      if (removeButton) { removeButton.dataset.zoneId = nextId; removeButton.title = `Excluir bloco ${index + 1}`; removeButton.setAttribute('aria-label', `Excluir bloco ${index + 1}`); }
+    });
+    await savePlaylistSequenceConfig(editor, zones, editor.dataset.frameResourceId || '');
+    await savePlaylistEditor({ refresh: false });
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor();
+  } catch (error) {
+    toast(error.message || 'Não foi possível excluir o bloco.', true);
+  }
+}
 
 const baseSetHeaderWithPlaylistSources = setHeader;
 setHeader = function setHeaderWithPlaylistEditorContext() {
@@ -4098,9 +4243,8 @@ function syncPlaylistClearControl(scope = document) {
       toolbar = document.createElement('div');
       toolbar.className = 'playlist-toolbar-row';
       nameField.insertAdjacentElement('afterend', toolbar);
-    } else if (nameField.nextElementSibling !== toolbar) {
-      nameField.insertAdjacentElement('afterend', toolbar);
     }
+    if (nameField.parentElement !== toolbar) toolbar.insertBefore(nameField, toolbar.firstChild);
     const save = toolbar.querySelector('[data-action="playlist-save"]');
     if (actions.parentElement !== toolbar) toolbar.insertBefore(actions, save || null);
   }

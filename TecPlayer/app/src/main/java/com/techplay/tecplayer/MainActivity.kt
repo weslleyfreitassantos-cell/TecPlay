@@ -279,8 +279,10 @@ class MainActivity : Activity() {
 
     private fun playCurrentItem() {
         currentFrame?.let { frame ->
-            playFrameZones(frame)
-            return
+            if (!frame.optBoolean("sequence_mode", false)) {
+                playFrameZones(frame)
+                return
+            }
         }
         if (currentItems.isEmpty()) return
         stopCurrentMedia()
