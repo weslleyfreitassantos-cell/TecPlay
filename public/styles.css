@@ -1843,12 +1843,15 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-file-meta { display: flex; align-items: baseline; gap: 3px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
 .media-file-added time { overflow: hidden; text-overflow: ellipsis; }
 .media-meta-label { color: var(--text); font-weight: 700; }
-.media-library-grid.media-view-small { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.media-library-grid.media-view-small .media-library-card { min-height: 300px; }
+.media-library-grid.media-view-small { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; }
+.media-library-grid.media-view-small .media-library-card { min-height: 316px; }
 .media-library-grid.media-view-small .media-library-card-preview { flex-basis: 140px; height: 140px; min-height: 140px; padding: 8px; }
 .media-library-grid.media-view-small .media-library-card-preview .media-thumb { min-height: 0; }
-.media-library-grid.media-view-small .media-library-card-body { min-height: 160px; gap: 5px; padding: 10px; }
-.media-library-grid.media-view-small .media-file-meta { font-size: 10.5px; }
+.media-library-grid.media-view-small .media-library-card-body { min-height: 170px; gap: 5px; padding: 10px; }
+.media-library-grid.media-view-small .media-library-card-body > strong { font-size: 11.5px; }
+.media-library-grid.media-view-small .media-file-meta { font-size: 9.5px; }
+.media-library-grid.media-view-small .media-file-added { display: block; overflow: visible; line-height: 1.3; white-space: normal; }
+.media-library-grid.media-view-small .media-file-added time { display: inline; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .media-library-grid.media-view-small .media-library-card-actions { display: flex; justify-content: flex-start; flex-wrap: nowrap; gap: 2px; }
 .media-library-grid.media-view-small .media-library-card-actions .btn { width: 22px; min-width: 22px; min-height: 22px; flex: 0 0 22px; padding: 4px; }
 .media-library-grid.media-view-small .media-library-card-actions .btn .icon { width: 13px; height: 13px; }
@@ -1856,6 +1859,10 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-library-grid.media-view-small .media-library-card-actions .media-delete-button { width: 22px; min-width: 22px; flex: 0 0 22px; }
 .media-library-grid.media-view-small .media-library-card-actions .media-edit-button,
 .media-library-grid.media-view-small .media-library-card-actions .media-duplicate-button { width: 22px; min-width: 22px; flex: 0 0 22px; }
+#appShell .media-library-grid.media-view-small .media-library-card-actions .icon-btn,
+#modalRoot .media-library-grid.media-view-small .media-library-card-actions .icon-btn { flex: 0 0 26px; width: 26px; min-width: 26px; max-width: 26px; height: 26px; min-height: 26px; padding: 5px; }
+#appShell .media-library-grid.media-view-small .media-library-card-actions .icon-btn .icon,
+#modalRoot .media-library-grid.media-view-small .media-library-card-actions .icon-btn .icon { width: 13px; height: 13px; }
 .media-library-grid.media-view-list { grid-template-columns: 1fr; }
 .media-library-grid.media-view-list .media-library-card { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
 .media-library-grid.media-view-list .media-library-card { min-height: 0; }
