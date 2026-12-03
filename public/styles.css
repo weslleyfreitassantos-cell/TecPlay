@@ -3054,9 +3054,9 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 
 /* Keep fullscreen sequence blocks open and visually steady while switching or dropping media. */
 .playlist-sequence-groups .playlist-region-panel[hidden] { display: none !important; }
-.playlist-sequence-groups .playlist-sequence-entry { grid-template-columns: minmax(0, 1fr) 22px; gap: 4px; }
-.playlist-sequence-groups .playlist-sequence-delete { width: 22px !important; min-width: 22px !important; height: 22px !important; min-height: 22px !important; padding: 4px !important; }
-.playlist-sequence-groups .playlist-sequence-delete .icon { width: 12px; height: 12px; }
+.playlist-sequence-groups .playlist-sequence-entry { grid-template-columns: minmax(0, 1fr) 20px; gap: 4px; }
+.playlist-sequence-groups .playlist-sequence-delete { width: 20px !important; min-width: 20px !important; height: 20px !important; min-height: 20px !important; padding: 3px !important; }
+.playlist-sequence-groups .playlist-sequence-delete .icon { width: 10px; height: 10px; }
 .playlist-sequence-groups .playlist-sequence-add { justify-self: start; width: 30px !important; min-width: 30px !important; height: 30px !important; min-height: 30px !important; margin: 2px 0 0 2px; padding: 5px !important; }
 .playlist-sequence-groups .playlist-sequence-select { min-height: 42px; }
 .playlist-toolbar-row .playlist-name-field { margin-left: 0; }
@@ -3066,7 +3066,8 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 button:has(svg.trash-icon) { color: #aebbc7; border-color: color-mix(in srgb, #aebbc7 44%, var(--line)); background: color-mix(in srgb, #aebbc7 8%, var(--surface)); }
 button:has(svg.trash-icon):hover { color: #e2e8ee; border-color: color-mix(in srgb, #aebbc7 66%, var(--line)); background: color-mix(in srgb, #aebbc7 15%, var(--surface)); }
 button:has(svg.trash-icon) > svg.trash-icon { width: 14px; height: 14px; }
-.playlist-sequence-groups .playlist-sequence-delete > svg.trash-icon { width: 11px; height: 11px; }
+.playlist-sequence-groups .playlist-sequence-delete > svg.trash-icon { width: 10px; height: 10px; }
+.playlist-sequence-groups .playlist-sequence-delete:hover { color: #ff6577; border-color: #ff6577; background: color-mix(in srgb, #ff6577 15%, var(--surface)); }
 .view-header:has(+ .playlist-editor) .detail-title { flex: 1 1 auto; }
 .playlist-editor-header-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
 .view-header:has(+ .playlist-editor) .playlist-save-header-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 16px; white-space: nowrap; }
