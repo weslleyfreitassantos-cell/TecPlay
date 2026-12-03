@@ -3863,7 +3863,8 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   if (!editor || !list) return markup;
 
   const source = editor.dataset.playlistLibrarySource || 'files';
-  if (source !== 'files') editor.querySelector('[data-playlist-frame-panel]')?.remove();
+  // Preserve o painel até syncPlaylistClearControl transferir o botão de
+  // diagramação para a barra de ações; o painel visual é removido depois.
 
   const configuredZones = Array.isArray(currentPlaylistFrameZones) ? currentPlaylistFrameZones : [];
   const isFooterZone = (zoneOrId) => String(typeof zoneOrId === 'object' ? zoneOrId?.id : zoneOrId || '').toLowerCase() === 'footer';
