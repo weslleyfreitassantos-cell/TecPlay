@@ -215,8 +215,26 @@ function mediaExtension(mimeType) {
 }
 
 function mediaTypeForMime(mimeType) {
-  return mimeType === 'video/mp4' ? 'VIDEO' : ['image/png', 'image/jpeg', 'image/webp'].includes(mimeType) ? 'IMAGE' : null;
+  return mimeType === 'video/mp4' ? 'VIDEO' : ['image/png', 'image/jpeg', 'image/webp'].includes(mimeType) ? 'IMAGE' : 'FILE';
 }
+
+function mediaUploadExtension(file, mimeType) {
+  const known = mediaExtension(mimeType);
+  if (known) return known;
+  const extension = path.extname(file?.originalname || '').toLowerCase();
+  return /^\.[a-z0-9]{1,16}$/.test(extension) ? extension : '.bin';
+}
+
+function sha256File(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
 
 function isWithinFullHd(width, height) {
   const w = Number(width);
@@ -1170,6 +1188,7 @@ async function createApp(options = {}) {
       if (assets.length !== uniqueIds.length) throw Object.assign(new Error('Mídia fora do escopo da organização.'), { statusCode: 403, code: 'MEDIA_SCOPE_FORBIDDEN' });
     }
     const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
+    if (assets.some((asset) => asset.media_type === 'FILE')) throw Object.assign(new Error('Este tipo de arquivo pode ser guardado na Biblioteca, mas ainda não pode ser reproduzido em uma playlist.'), { statusCode: 400, code: 'MEDIA_TYPE_NOT_PLAYABLE' });
     const folderInstanceIds = [...new Set(normalized.map((item) => clean(item.folderInstanceId || item.folder_instance_id, 120)).filter(Boolean))];
     const folderInstances = folderInstanceIds.length
       ? await all(db, `SELECT id,playlist_id,organization_id FROM playlist_google_drive_instances WHERE organization_id=? AND ${playlistId ? 'playlist_id=? AND ' : ''}id IN (${folderInstanceIds.map(() => '?').join(',')})`, playlistId ? [orgId, playlistId, ...folderInstanceIds] : [orgId, ...folderInstanceIds])
@@ -1324,23 +1343,21 @@ async function createApp(options = {}) {
     try {
       await fs.promises.mkdir(path.join(MEDIA_ROOT, orgId), { recursive: true });
       for (const file of files) {
-        const mediaType = mediaTypeForMime(file.mimetype); const extension = mediaExtension(file.mimetype);
-        if (!mediaType || !extension) throw Object.assign(new Error('Formato não suportado. Use PNG, JPG, WEBP ou MP4.'), { statusCode: 400, code: 'INVALID_MEDIA_TYPE' });
+        const mimeType = clean(file.mimetype, 160) || 'application/octet-stream';
+        const mediaType = mediaTypeForMime(mimeType); const extension = mediaUploadExtension(file, mimeType);
         let metadata = {};
-        if (mediaType === 'IMAGE') metadata = await sharp(file.buffer).metadata();
+        if (mediaType === 'IMAGE') metadata = await sharp(file.path).metadata();
         if (mediaType === 'VIDEO') {
-          metadata = await readVideoMetadata(file.buffer);
-          if (metadata.width && metadata.height && !isWithinFullHd(metadata.width, metadata.height)) {
-            throw Object.assign(new Error('O vídeo precisa estar em Full HD ou menor.'), { statusCode: 400, code: 'VIDEO_RESOLUTION_UNSUPPORTED' });
-          }
+          metadata = await readVideoMetadata(file.path);
         }
-        const digest = crypto.createHash('sha256').update(file.buffer).digest('hex');
-        const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=?', [orgId, digest, mediaType]);
+        const digest = await sha256File(file.path);
+        const originalFilename = path.basename(clean(file.originalname, 240)) || `${id()}${extension}`;
+        const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=? AND original_filename=?', [orgId, digest, mediaType, originalFilename]);
         if (existing) { saved.push(existing); continue; }
         const assetId = id(); const storageKey = `${orgId}/${assetId}${extension}`; const target = mediaStoragePath(storageKey); if (!target) throw new Error('Caminho de mídia inválido.');
-        await fs.promises.writeFile(target, file.buffer); written.push(target);
+        await fs.promises.copyFile(file.path, target); written.push(target);
         const stamp = nowIso();
-        await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES(?, ?, ?, 'UPLOAD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [assetId, orgId, folderId, mediaType, path.basename(clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, file.mimetype, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, stamp]);
+        await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at) VALUES(?, ?, ?, 'UPLOAD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [assetId, orgId, folderId, mediaType, originalFilename, storageKey, mimeType, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, stamp]);
         const asset = await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]); saved.push(asset);
         await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_UPLOADED', null, { organizationId: orgId, sha256: digest, mediaType });
       }
@@ -1430,25 +1447,25 @@ async function createApp(options = {}) {
     if (isRemoteMediaAsset(asset)) return fail(res, 409, 'REMOTE_MEDIA_READ_ONLY', 'Arquivos do Google Drive são atualizados pela sincronização da pasta.');
     const file = req.file;
     if (!file) return fail(res, 400, 'MEDIA_REQUIRED', 'Selecione um arquivo para substituir.');
-    const mediaType = mediaTypeForMime(file.mimetype);
-    const extension = mediaExtension(file.mimetype);
-    if (!mediaType || !extension) return fail(res, 400, 'INVALID_MEDIA_TYPE', 'Formato não suportado. Use PNG, JPG, WEBP ou MP4.');
+    const mimeType = clean(file.mimetype, 160) || 'application/octet-stream';
+    const mediaType = mediaTypeForMime(mimeType);
+    const extension = mediaUploadExtension(file, mimeType);
     let metadata = {};
-    if (mediaType === 'IMAGE') metadata = await sharp(file.buffer).metadata();
+    if (mediaType === 'IMAGE') metadata = await sharp(file.path).metadata();
     if (mediaType === 'VIDEO') {
-      metadata = await readVideoMetadata(file.buffer);
-      if (metadata.width && metadata.height && !isWithinFullHd(metadata.width, metadata.height)) return fail(res, 400, 'VIDEO_RESOLUTION_UNSUPPORTED', 'O vídeo precisa estar em Full HD ou menor.');
+      metadata = await readVideoMetadata(file.path);
     }
-    const digest = crypto.createHash('sha256').update(file.buffer).digest('hex');
+    if (mediaType === 'FILE' && await get(db, 'SELECT id FROM playlist_items WHERE media_asset_id=? LIMIT 1', [assetId])) return fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'O arquivo está em uma playlist. Remova-o da playlist antes de substituí-lo por um tipo não reproduzível.');
+    const digest = await sha256File(file.path);
     const storageKey = `${orgId}/${assetId}${extension}`;
     const targetPath = mediaStoragePath(storageKey);
     if (!targetPath) return fail(res, 500, 'MEDIA_REPLACE_FAILED', 'Caminho de mídia inválido.');
     const previousPath = mediaStoragePath(asset.storage_key);
     await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
     try {
-      await fs.promises.writeFile(targetPath, file.buffer);
+      await fs.promises.copyFile(file.path, targetPath);
       const stamp = nowIso();
-      await run(db, `UPDATE media_assets SET media_type=?,original_filename=?,storage_key=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,updated_at=? WHERE id=? AND organization_id=?`, [mediaType, path.basename(clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, file.mimetype, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, assetId, orgId]);
+      await run(db, `UPDATE media_assets SET media_type=?,original_filename=?,storage_key=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,updated_at=? WHERE id=? AND organization_id=?`, [mediaType, path.basename(clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, mimeType, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, assetId, orgId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_REPLACED', asset.original_filename, { organizationId: orgId, sha256: digest, mediaType });
       if (previousPath && previousPath !== targetPath) await fs.promises.rm(previousPath, { force: true }).catch(() => {});
       return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
@@ -1526,6 +1543,7 @@ async function createApp(options = {}) {
   async function addMediaAssetToPlaylist(req, res, orgId, assetId) {
     let asset = await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]);
     if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (asset.media_type === 'FILE') return fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'Este tipo de arquivo pode ser guardado na Biblioteca, mas ainda não pode ser reproduzido em uma playlist.');
     if (asset.organization_id !== orgId) {
       if (req.session.user?.role !== 'SUPER_ADMIN') return fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Mídia fora do escopo da organização.');
       try { asset = await importMediaAssetToOrganization(asset, orgId, req.session.user); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'MEDIA_IMPORT_FAILED', error.message || 'Não foi possível importar a mídia.'); }
@@ -2246,11 +2264,14 @@ async function createApp(options = {}) {
     return ok(res, { news: publicNews(row) });
   }
   function failMediaUpload(res, error, singular = false) {
-    if (error?.code === 'LIMIT_FILE_SIZE') return fail(res, 413, 'MEDIA_FILE_TOO_LARGE', 'Cada arquivo pode ter até 50 MB.');
-    if (error?.code === 'LIMIT_FILE_COUNT') return fail(res, 400, 'MEDIA_BATCH_TOO_LARGE', 'Envie até 5 arquivos por vez.');
+    if (error?.code === 'LIMIT_FILE_COUNT') return fail(res, 400, 'MEDIA_BATCH_TOO_LARGE', 'Envie até 30 arquivos por vez.');
     return fail(res, 400, 'INVALID_MEDIA_UPLOAD', singular ? 'Não foi possível processar o arquivo enviado.' : 'Não foi possível processar os arquivos enviados.');
   }
-  const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { files: 5, fileSize: 50 * 1024 * 1024 }, fileFilter: (req, file, callback) => { const extension = path.extname(file.originalname || '').toLowerCase(); const valid = mediaTypeForMime(file.mimetype) && ((file.mimetype === 'image/jpeg' && ['.jpg', '.jpeg'].includes(extension)) || (file.mimetype === 'image/png' && extension === '.png') || (file.mimetype === 'image/webp' && extension === '.webp') || (file.mimetype === 'video/mp4' && extension === '.mp4')); callback(null, Boolean(valid)); } });
+  const mediaUpload = multer({ storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
+  function mediaUploadCleanup(req, res, next) {
+    res.on('finish', () => { void Promise.all([...(req.files || []), req.file].filter(Boolean).map((file) => file.path ? fs.promises.rm(file.path, { force: true }).catch(() => {}) : Promise.resolve())); });
+    next();
+  }
   const newsLogoUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR', 'VIEWER'), async (req, res) => {
     try {
@@ -3130,11 +3151,11 @@ async function createApp(options = {}) {
   app.patch(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => updateMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
-  app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
+  app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), mediaUploadCleanup, async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
   app.delete(`${currentPlaylistPrefix}/media/empty`, playlistManager, async (req, res) => emptyMediaLibrary(req, res, organizationId(req)));
   app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/duplicate`, playlistManager, async (req, res) => duplicateMediaAsset(req, res, organizationId(req), req.params.assetId));
-  app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
+  app.put(`${currentPlaylistPrefix}/media/:assetId/file`, playlistManager, (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), mediaUploadCleanup, async (req, res) => replaceMediaAssetFile(req, res, organizationId(req), req.params.assetId));
   app.patch(`${currentPlaylistPrefix}/media/:assetId/folder`, playlistManager, async (req, res) => moveMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.delete(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => deleteMediaAsset(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
@@ -3158,11 +3179,11 @@ async function createApp(options = {}) {
   app.patch('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => updateMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
-  app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
+  app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), mediaUploadCleanup, async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
   app.delete('/api/organizations/:orgId/media/empty', organizationPathMiddleware(), async (req, res) => emptyMediaLibrary(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media/:assetId/duplicate', organizationPathMiddleware(), async (req, res) => duplicateMediaAsset(req, res, req.params.orgId, req.params.assetId));
-  app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
+  app.put('/api/organizations/:orgId/media/:assetId/file', organizationPathMiddleware(), (req, res, next) => mediaUpload.single('file')(req, res, (error) => error ? failMediaUpload(res, error, true) : next()), mediaUploadCleanup, async (req, res) => replaceMediaAssetFile(req, res, req.params.orgId, req.params.assetId));
   app.patch('/api/organizations/:orgId/media/:assetId/folder', organizationPathMiddleware(), async (req, res) => moveMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.delete('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', organizationPathMiddleware(), async (req, res) => addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));

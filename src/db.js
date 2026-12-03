@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS media_assets (
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   folder_id TEXT REFERENCES media_folders(id) ON DELETE SET NULL,
   source_type TEXT NOT NULL DEFAULT 'UPLOAD' CHECK (source_type IN ('UPLOAD','TECH_REDES','GOOGLE_DRIVE','YOUTUBE','RSS','INSTAGRAM','OTHER')),
-  media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO')),
+  media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','FILE')),
   original_filename TEXT NOT NULL,
   storage_key TEXT NOT NULL UNIQUE,
   mime_type TEXT NOT NULL,
@@ -556,6 +556,46 @@ async function migrateLegacy(db) {
   await addColumn('media_assets', 'remote_source_id', 'TEXT');
   await addColumn('media_assets', 'remote_file_id', 'TEXT');
   await addColumn('media_assets', 'remote_public_token', 'TEXT');
+  const mediaAssetsSchema = await get(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name='media_assets'");
+  if (mediaAssetsSchema?.sql && /CHECK\s*\(\s*media_type\s+IN\s*\('IMAGE','VIDEO'\)\s*\)/i.test(mediaAssetsSchema.sql)) {
+    await run(db, 'PRAGMA foreign_keys=OFF');
+    try {
+      await run(db, 'BEGIN IMMEDIATE');
+      await run(db, `CREATE TABLE media_assets_new (
+        id TEXT PRIMARY KEY,
+        organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        folder_id TEXT REFERENCES media_folders(id) ON DELETE SET NULL,
+        source_type TEXT NOT NULL DEFAULT 'UPLOAD' CHECK (source_type IN ('UPLOAD','TECH_REDES','GOOGLE_DRIVE','YOUTUBE','RSS','INSTAGRAM','OTHER')),
+        media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','FILE')),
+        original_filename TEXT NOT NULL,
+        storage_key TEXT NOT NULL UNIQUE,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        width INTEGER,
+        height INTEGER,
+        duration REAL,
+        remote_source_id TEXT,
+        remote_file_id TEXT,
+        remote_public_token TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`);
+      await run(db, `INSERT INTO media_assets_new(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,created_at,updated_at)
+        SELECT id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,created_at,updated_at FROM media_assets`);
+      await run(db, 'DROP TABLE media_assets');
+      await run(db, 'ALTER TABLE media_assets_new RENAME TO media_assets');
+      await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');
+      await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_folder ON media_assets(organization_id, folder_id, created_at DESC)');
+      await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_remote_file ON media_assets(organization_id, source_type, remote_source_id, remote_file_id)');
+      await run(db, 'COMMIT');
+    } catch (error) {
+      await run(db, 'ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      await run(db, 'PRAGMA foreign_keys=ON');
+    }
+  }
   await run(db, `CREATE TABLE IF NOT EXISTS playlists (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
