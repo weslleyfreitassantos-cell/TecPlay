@@ -3064,7 +3064,7 @@ h1, h2, h3, h4, .detail-title { letter-spacing: -.018em; }
 
 /* Use one restrained neutral treatment for every trash icon. */
 button:has(svg.trash-icon) { color: #aebbc7; border-color: color-mix(in srgb, #aebbc7 44%, var(--line)); background: color-mix(in srgb, #aebbc7 8%, var(--surface)); }
-button:has(svg.trash-icon):hover { color: #e2e8ee; border-color: color-mix(in srgb, #aebbc7 66%, var(--line)); background: color-mix(in srgb, #aebbc7 15%, var(--surface)); }
+button:has(svg.trash-icon):hover { color: #ff6577; border-color: #ff6577; background: color-mix(in srgb, #ff6577 15%, var(--surface)); }
 button:has(svg.trash-icon) > svg.trash-icon { width: 14px; height: 14px; }
 .playlist-sequence-groups .playlist-sequence-delete > svg.trash-icon { width: 10px; height: 10px; }
 .playlist-sequence-groups .playlist-sequence-delete:hover { color: #ff6577; border-color: #ff6577; background: color-mix(in srgb, #ff6577 15%, var(--surface)); }
