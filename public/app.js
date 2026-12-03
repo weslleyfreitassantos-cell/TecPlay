@@ -980,6 +980,21 @@ function programmingSourceTabsMarkup() {
   return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${sourceTabs}</nav>`;
 }
 
+function revealActiveContentSourceTab(scope = document) {
+  window.requestAnimationFrame(() => {
+    const nav = scope.querySelector?.('.content-source-tabs');
+    const active = nav?.querySelector('.content-source-tab.active');
+    if (!nav || !active) return;
+    const left = active.offsetLeft;
+    const right = left + active.offsetWidth;
+    const visibleLeft = nav.scrollLeft;
+    const visibleRight = visibleLeft + nav.clientWidth;
+    const edge = 14;
+    if (left < visibleLeft + edge) nav.scrollTo({ left: Math.max(0, left - edge), behavior: 'smooth' });
+    else if (right > visibleRight - edge) nav.scrollTo({ left: right - nav.clientWidth + edge, behavior: 'smooth' });
+  });
+}
+
 function syncContentsYoutubeSubnav() {
   const subnav = document.getElementById('contentsSubnav');
   if (!subnav) return;
@@ -2605,7 +2620,7 @@ renumberPlaylistItems = function renumberPlaylistEntries() { const entries = [..
 async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase(orgId); const [detail, media, groupingResult] = await Promise.all([requestCached(`${base}/playlists/${playlistId}`), requestCached(`${base}/media?includeFolders=1`), requestCached(`${base}/playlist-groupings`)]); state.playlistId = playlistId; state.playlistOrganizationId = orgId; state.lastPlaylistId = playlistId; state.lastPlaylistOrganizationId = orgId; const contextualSource = Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, state.playlistLibrarySource) ? state.playlistLibrarySource : 'files'; state.playlistLibrarySource = contextualSource; state.playlistSection = contextualSource; const playlist = { ...detail.playlist, items: (detail.playlist.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) }; const assets = (media.assets || []).map((asset) => ({ ...asset, url: `${base}/media/${encodeURIComponent(asset.id)}/file` })); state.playlistGroupingAssets = assets; state.playlistGroupings = (groupingResult.groupings || []).map((group) => ({ ...group, items: (group.items || []).map((item) => ({ ...item, url: `${base}/media/${encodeURIComponent(item.media_asset_id)}/file` })) })); preloadPlaylistLibraryThumbnails(assets); return playlistEditorMarkup(playlist, assets, orgId); }
 const baseLoadPlaylistEditorWithLibrary = loadPlaylistEditor;
 loadPlaylistEditor = async function loadPlaylistEditorWithLibraryMetadata(playlistId, orgId) { const html = await baseLoadPlaylistEditorWithLibrary(playlistId, orgId); state.playlistLibraryAssetMeta = new Map((state.playlistGroupingAssets || []).map((asset) => [asset.id, { createdAt: asset.created_at || asset.updated_at || '' }])); return html; };
-async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = `${programmingSourceTabsMarkup()}${await loadPlaylistEditor(state.playlistId, playlistTargetOrg())}`; syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = `${programmingSourceTabsMarkup()}${await loadPlaylistEditor(state.playlistId, playlistTargetOrg())}`; syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); revealActiveContentSourceTab(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
 async function savePlaylistEditor(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const items = [...editor.querySelectorAll('[data-playlist-item]')].map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; return { mediaAssetId: row.dataset.mediaId, sortOrder: index, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); }
 savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = {}) {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -2785,6 +2800,7 @@ async function renderView() {
     contentRoot.innerHTML = state.view === 'playlists' && state.playlistId
         ? `${programmingSourceTabsMarkup()}${html}`
         : html;
+    revealActiveContentSourceTab(contentRoot);
     bindImageThumbnails(contentRoot);
     bindVideoThumbnails(contentRoot);
     if (state.view === 'personalization') {
