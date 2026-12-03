@@ -2406,6 +2406,15 @@ playlistDrivePlaylistEntries = function playlistDrivePlaylistEntriesPreservingBl
   });
   return entries.sort((a, b) => a.order - b.order || a.firstIndex - b.firstIndex);
 };
+function playlistFolderBlockNodes(folder) {
+  if (!folder?.matches?.('[data-playlist-folder-item]')) return [];
+  const instanceId = String(folder.dataset.instanceId || folder.dataset.playlistFolderInstanceId || '');
+  if (!instanceId) return [folder];
+  const editor = folder.closest('[data-playlist-editor]') || folder.parentElement;
+  const relatedItems = [...(editor?.querySelectorAll('[data-playlist-hidden-drive-item][data-playlist-folder-instance-id]') || [])]
+    .filter((item) => item.dataset.playlistFolderInstanceId === instanceId);
+  return [folder, ...relatedItems];
+}
 function playlistHiddenDriveItemMarkup(item, sourceId = '', instanceId = '') {
   const duration = item.duration_seconds === null || item.duration_seconds === undefined ? (item.media_type === 'IMAGE' ? 10 : -1) : Number(item.duration_seconds);
   const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`;
