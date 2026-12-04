@@ -1077,6 +1077,33 @@ function syncProgrammingScroll(section) {
   const pageTop = Math.max(0, window.scrollY + buttonRect.top - Math.round(window.innerHeight * 0.32));
   window.scrollTo({ top: pageTop, behavior: 'smooth' });
 }
+let playlistDragAutoScrollY = 0;
+let playlistDragAutoScrollFrame = 0;
+function stopPlaylistDragAutoScroll() {
+  playlistDragAutoScrollY = 0;
+  if (playlistDragAutoScrollFrame) window.cancelAnimationFrame(playlistDragAutoScrollFrame);
+  playlistDragAutoScrollFrame = 0;
+}
+function keepPlaylistDragInViewport(event) {
+  const zone = event.target?.closest?.('[data-playlist-dropzone]');
+  if (!zone) { stopPlaylistDragAutoScroll(); return; }
+  const edge = Math.max(48, Math.min(96, window.innerHeight * .12));
+  const distance = event.clientY < edge ? event.clientY - edge : event.clientY > window.innerHeight - edge ? event.clientY - (window.innerHeight - edge) : 0;
+  playlistDragAutoScrollY = distance ? Math.sign(distance) * Math.min(24, Math.max(2, Math.ceil(Math.abs(distance) / 7))) : 0;
+  if (!playlistDragAutoScrollY) { stopPlaylistDragAutoScroll(); return; }
+  if (playlistDragAutoScrollFrame) return;
+  const scroll = () => {
+    if (!playlistDragAutoScrollY) { playlistDragAutoScrollFrame = 0; return; }
+    const before = window.scrollY;
+    window.scrollBy(0, playlistDragAutoScrollY);
+    if (window.scrollY === before) { playlistDragAutoScrollY = 0; playlistDragAutoScrollFrame = 0; return; }
+    playlistDragAutoScrollFrame = window.requestAnimationFrame(scroll);
+  };
+  playlistDragAutoScrollFrame = window.requestAnimationFrame(scroll);
+}
+document.addEventListener('dragover', keepPlaylistDragInViewport, true);
+document.addEventListener('dragend', stopPlaylistDragAutoScroll, true);
+document.addEventListener('drop', stopPlaylistDragAutoScroll, true);
 let reportSection = 'plays';
 let sidebarFlyoutOpenKey = '';
 function setSidebarFlyoutOpenKey(key = '') {
@@ -1398,6 +1425,7 @@ function warmNavigationData(button) {
     void loadDashboardMap(admin).catch(() => {});
   } else if (view === 'terminals' || view === 'activations') {
     warm(admin ? '/api/admin/terminals' : '/api/studio/terminals');
+    warm(admin ? '/api/admin/activations' : '/api/studio/activations');
   } else if (view === 'playlists') {
     const orgId = admin ? (state.organizationId || state.playlistOrganizationId || '') : '';
     warm(admin ? `/api/admin/playlists${orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''}` : '/api/org/playlists');
@@ -1658,7 +1686,7 @@ function preloadDashboardMapStyle() {
   if (dashboardMapStyleWarmup) return dashboardMapStyleWarmup;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
-  dashboardMapStyleWarmup = fetch(dashboardMapStyleUrl(), { mode: 'cors', credentials: 'omit', cache: 'force-cache', signal: controller.signal })
+  dashboardMapStyleWarmup = fetch(dashboardMapStyleUrl(), { mode: 'cors', credentials: 'same-origin', cache: 'force-cache', signal: controller.signal })
     .then((response) => response.ok ? response.json() : null)
     .catch(() => null)
     .finally(() => window.clearTimeout(timeout));
@@ -1945,7 +1973,20 @@ function terminalConnectionState(t) { const online = t.connection_status === 'ON
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
 function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL'; document.querySelectorAll('[data-terminal-filter]').forEach((button) => { const active = button.dataset.terminalFilter === selected; button.classList.toggle('is-selected', active); button.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('.terminal-table tbody tr').forEach((row) => { const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE'; row.hidden = selected !== 'ALL' && connection !== selected; }); }
 function terminalTable(terminals, admin) { if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.</div>`; return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th>Terminal</th>${admin ? '<th>Cliente</th>' : ''}<th>Licença</th><th>Dispositivo</th><th>IP do equipamento</th><th>Status</th><th>Playlist</th><th>Localização</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Terminal"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small></td>${admin ? `<td data-label="Cliente">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Licença">${escapeHtml(t.license_number)}</td><td data-label="Dispositivo">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">${escapeHtml(t.device_uuid || '—')}</small></td><td data-label="IP do equipamento"><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Localização">${escapeHtml(t.location_label || 'Sem localização')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar terminal" aria-label="Reativar terminal" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir dispositivo" aria-label="Substituir dispositivo" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar terminal" aria-label="Desativar terminal" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
-async function loadTerminals() { const admin = state.user.role === 'SUPER_ADMIN'; const data = await requestCached(admin ? '/api/admin/terminals' : '/api/studio/terminals'); return `<div class="view-header"><div><h2>Telas</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header terminal-panel-header"><h3>Dispositivos vinculados</h3>${terminalStatusSummary(data.terminals)}<button class="btn btn-primary terminal-panel-add-screen" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button></div>${terminalTable(data.terminals, admin)}</section>`; }
+async function loadTerminals() {
+  const admin = state.user.role === 'SUPER_ADMIN';
+  const [data, activationResult] = await Promise.all([
+    requestCached(admin ? '/api/admin/terminals' : '/api/studio/terminals'),
+    requestCached(admin ? '/api/admin/activations' : '/api/studio/activations').then(value => ({ value })).catch(error => ({ error })),
+  ]);
+  const pendingActivations = (activationResult.value?.activations || []).filter(item => item.status === 'PENDING');
+  const activationPanel = activationResult.error
+    ? `<section class="panel activation-requests-panel"><div class="panel-header"><h3>Solicitações de ativação</h3></div><div class="empty">Não foi possível carregar as solicitações agora.</div></section>`
+    : pendingActivations.length
+      ? `<section class="panel activation-requests-panel"><div class="panel-header"><div><h3>Solicitações de ativação</h3><small>Vincule as TVs que estão aguardando acesso.</small></div><small>${pendingActivations.length} pendentes</small></div>${activationTable(pendingActivations, admin)}</section>`
+      : '';
+  return `<div class="view-header"><div><h2>Telas</h2><p>Hardware, prévia de conteúdo e conectividade dos dispositivos</p></div></div><section class="panel"><div class="panel-header terminal-panel-header"><h3>Dispositivos vinculados</h3>${terminalStatusSummary(data.terminals)}<button class="btn btn-primary terminal-panel-add-screen" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button></div>${terminalTable(data.terminals, admin)}</section>${activationPanel}`;
+}
 function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
 function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
 function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
@@ -2782,7 +2823,6 @@ async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN'
 
 async function renderView() {
   const renderGeneration = activeRenderGeneration;
-  if (state.view === 'contents') state.contentSection = 'files';
   const preserveWhiteLabelScroll = Boolean(state.organizationId && state.organizationTab === 'white-label');
   const scrollY = preserveWhiteLabelScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
   setHeader();
@@ -2798,7 +2838,7 @@ async function renderView() {
                   : state.view === 'licenses' ? await loadLicenses()
                     : state.view === 'terminals' ? await loadTerminals()
                       : state.view === 'news' ? newsViewShellMarkup()
-                        : state.view === 'contents' ? await loadMediaLibrary()
+                        : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : await loadProgrammingPlaceholder(state.contentSection)
                           : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadPlaylists())
                             : state.view === 'activations' ? await loadTerminals()
                               : state.view === 'personalization' ? await loadPersonalizationView()
@@ -2808,7 +2848,7 @@ async function renderView() {
     const contentRoot = document.getElementById('content');
     contentRoot.innerHTML = state.view === 'playlists' && state.playlistId
         ? `${programmingSourceTabsMarkup()}${html}`
-        : html;
+        : state.view === 'contents' ? `${contentsSourceTabsMarkup()}${html}` : html;
     revealActiveContentSourceTab(contentRoot);
     bindImageThumbnails(contentRoot);
     bindVideoThumbnails(contentRoot);
@@ -4586,7 +4626,7 @@ function tenantDomainWizardBody(step, target) {
         <span class="tenant-domain-type-icon">◇</span><span><strong>Domínio raiz</strong><small>O endereço principal · por exemplo, suaempresa.com.br</small></span>${!subdomainSelected ? '<b aria-hidden="true">✓</b>' : ''}
       </button>
     </div>
-    <div class="field tenant-domain-address-field"><label for="tenant-domain-hostname">Qual endereço seus clientes vão acessar?</label><div class="tenant-domain-url-field"><span>https://</span><input id="tenant-domain-hostname" data-tenant-domain-input value="${safeHostname}" placeholder="${subdomainSelected ? 'painel.suaempresa.com.br' : 'suaempresa.com.br'}" autocomplete="url" spellcheck="false"></div><small class="muted-copy">Digite apenas o domínio, sem caminhos ou portas. Você poderá trocar o endereço antes de concluir.</small></div>
+    <div class="field tenant-domain-address-field"><label for="tenant-domain-hostname">Qual endereço seus clientes vão acessar?</label><div class="tenant-domain-url-field"><span>https://</span><input id="tenant-domain-hostname" data-tenant-domain-input value="${safeHostname}" placeholder="${subdomainSelected ? 'painel.suaempresa.com.br' : 'suaempresa.com.br'}" autocomplete="url" spellcheck="false" aria-describedby="tenant-domain-address-help tenant-domain-address-error"></div><small id="tenant-domain-address-help" class="muted-copy">Digite apenas o domínio, sem caminhos ou portas. Você poderá trocar o endereço antes de concluir.</small><small id="tenant-domain-address-error" class="tenant-domain-address-error" data-tenant-domain-error role="status" hidden></small></div>
     <div class="tenant-domain-address-preview"><span>Prévia do endereço</span><strong data-tenant-domain-preview>https://${safeHostname || (subdomainSelected ? 'painel.suaempresa.com.br' : 'suaempresa.com.br')}</strong></div>`;
   }
   if (step === 1) {
@@ -4637,6 +4677,19 @@ function renderTenantDomainCurrent(domain, target) {
     ${tenantDomainDnsRows(domain.hostname, domain.domain_type || 'SUBDOMAIN', target)}${message}
     <div class="actions tenant-domain-actions"><button class="btn btn-primary" type="button" data-action="tenant-domain-verify">Validar apontamento</button><button class="btn btn-secondary" type="button" data-action="tenant-domain-start">Editar domínio</button>${domain.access_url ? `<a class="btn btn-ghost" href="${escapeHtml(domain.access_url)}" target="_blank" rel="noopener">Abrir domínio</a>` : ''}</div></div></section>`;
 }
+function renderTenantDomainLocally() {
+  if (state.view !== 'domain') return;
+  setHeader();
+  renderNav();
+  const domain = tenantDomainCurrent || {};
+  const target = domain.target_host || 'tecplayer.grupotec.dev.br';
+  const content = tenantDomainWizard
+    ? renderTenantDomainWizard(target)
+    : domain.hostname
+      ? renderTenantDomainCurrent(domain, target)
+      : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
+  document.getElementById('content').innerHTML = `<div class="view-header"><div><h2>Domínio</h2><p>Adicione um endereço próprio e configure como a marca da empresa será acessada.</p></div></div>${content}`;
+}
 async function loadTenantDomainView() {
   const [data, brandingData] = await Promise.all([request('/api/studio/domain'), request('/api/studio/branding')]);
   const domain = data.domain || {};
@@ -4676,7 +4729,11 @@ async function loadTenantPersonalizationView() {
   if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
   tenantBackgroundPendingPreviewUrl = '';
   const inherited = Boolean(tenantBrandingInheritanceData.inherited);
-  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div>${tenantBrandingInheritanceMarkup(tenantBrandingInheritanceData)}<fieldset class="tenant-branding-fields" ${inherited ? 'disabled' : ''}><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio deste cliente.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section></fieldset>`;
+  const domainStep = ['Endereço', 'DNS', 'Marca', 'Revisar'][Math.max(0, Math.min(3, Number(tenantDomainWizard?.step) || 0))];
+  const resumeDomain = tenantDomainWizard
+    ? `<section class="panel tenant-domain-resume"><div><strong>Cadastro de domínio em andamento</strong><p>Você está na etapa “${domainStep}”. Salve os ajustes de marca e volte ao cadastro para continuar.</p></div><button class="btn btn-secondary" type="button" data-action="tenant-domain-resume">Voltar ao domínio</button></section>`
+    : '';
+  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div>${resumeDomain}${tenantBrandingInheritanceMarkup(tenantBrandingInheritanceData)}<fieldset class="tenant-branding-fields" ${inherited ? 'disabled' : ''}><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio deste cliente.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section></fieldset>`;
 }
 function ensureTenantPrimaryColorControl() {
   const card = document.querySelector('[data-tenant-background-card]');
@@ -4764,28 +4821,38 @@ document.getElementById('content').addEventListener('click', async event => {
     if (action === 'tenant-domain-start') {
       tenantDomainWizard = { step: 0, hostname: tenantDomainCurrent?.hostname || '', domain_type: tenantDomainCurrent?.domain_type || 'SUBDOMAIN' };
       tenantDomainWizardDismissed = false;
-      return await renderView();
+      return renderTenantDomainLocally();
+    }
+    if (action === 'tenant-domain-resume') {
+      if (!tenantDomainWizard) return;
+      state.view = 'domain';
+      return renderTenantDomainLocally();
     }
     if (action === 'tenant-domain-cancel') {
       tenantDomainWizard = null;
       tenantDomainWizardDismissed = true;
-      return await renderView();
+      return renderTenantDomainLocally();
     }
     if (action === 'tenant-domain-mode') {
       if (tenantDomainWizard) {
         tenantDomainWizard.hostname = readTenantDomainDraftHostname();
         tenantDomainWizard.domain_type = target.dataset.domainType === 'ROOT' ? 'ROOT' : 'SUBDOMAIN';
       }
-      return await renderView();
+      return renderTenantDomainLocally();
     }
     if (action === 'tenant-domain-next') {
       if (tenantDomainWizard) {
-        tenantDomainWizard.hostname = readTenantDomainDraftHostname();
+        if (document.querySelector('[data-tenant-domain-input]')) tenantDomainWizard.hostname = readTenantDomainDraftHostname();
         const error = tenantDomainDraftError(tenantDomainWizard.hostname, tenantDomainWizard.domain_type);
-        if (error) return toast(error, true);
+        if (error) {
+          const errorNode = document.querySelector('[data-tenant-domain-error]');
+          if (errorNode) { errorNode.textContent = error; errorNode.hidden = false; }
+          document.querySelector('[data-tenant-domain-input]')?.focus();
+          return;
+        }
         tenantDomainWizard.step = Math.min(3, tenantDomainWizard.step + 1);
       }
-      return await renderView();
+      return renderTenantDomainLocally();
     }
     if (action === 'tenant-domain-back') {
       if (tenantDomainWizard) {
@@ -4793,7 +4860,7 @@ document.getElementById('content').addEventListener('click', async event => {
         if (hostname) tenantDomainWizard.hostname = hostname;
         tenantDomainWizard.step = Math.max(0, tenantDomainWizard.step - 1);
       }
-      return await renderView();
+      return renderTenantDomainLocally();
     }
     if (action === 'tenant-domain-save') {
       if (!tenantDomainWizard) return;
@@ -4841,8 +4908,16 @@ document.getElementById('content').addEventListener('click', async event => {
 document.getElementById('content').addEventListener('input', event => {
   const input = event.target.closest('[data-tenant-domain-input]');
   if (state.view !== 'domain' || !input || !tenantDomainWizard) return;
+  const hostname = input.value.trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/\.$/, '');
+  tenantDomainWizard.hostname = hostname;
   const preview = document.querySelector('[data-tenant-domain-preview]');
-  if (preview) preview.textContent = 'https://' + (input.value.trim().replace(/^https?:\/\//i, '') || (tenantDomainWizard.domain_type === 'ROOT' ? 'suaempresa.com.br' : 'painel.suaempresa.com.br'));
+  if (preview) preview.textContent = 'https://' + (hostname || (tenantDomainWizard.domain_type === 'ROOT' ? 'suaempresa.com.br' : 'painel.suaempresa.com.br'));
+  const errorNode = document.querySelector('[data-tenant-domain-error]');
+  if (errorNode) {
+    const error = hostname ? tenantDomainDraftError(hostname, tenantDomainWizard.domain_type) : '';
+    errorNode.textContent = error;
+    errorNode.hidden = !error;
+  }
 });
 document.getElementById('content').addEventListener('change', async event => {
   if (state.view !== 'tenant-personalization') return;
@@ -5202,7 +5277,7 @@ function newsTemplatePickerMarkup(data, selectedKey = 'editorial') {
 }
 function newsCardMarkup(item, context = false) {
   const previewUrl = item.preview_url ? tabUrl(item.preview_url) : '';
-  const cardImageUrl = previewUrl;
+  const cardImageUrl = previewUrl || (item.rss_image_url ? tabUrl(item.rss_image_url) : '');
   const cardImage = cardImageUrl ? '<img src="' + escapeHtml(cardImageUrl) + '" alt="Imagem da notícia" loading="lazy" decoding="async">' : '<span class="news-card-preview-missing">Imagem da notícia indisponível</span>';
   const previewAction = ' title="Visualizar notícia configurada" aria-label="Visualizar notícia configurada" data-action="news-preview" data-news-id="' + escapeHtml(item.id) + '"';
   const templateKey = newsTemplateKeyFromItem(item);

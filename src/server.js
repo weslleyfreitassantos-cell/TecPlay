@@ -144,7 +144,7 @@ function domainHostnameMatchesType(hostname, domainType) {
 function normalizeDnsHostname(value) { return String(value ?? '').trim().toLowerCase().replace(/\.$/, ''); }
 function platformCnameTarget() {
   const configured = normalizeDomainHostname(process.env.TECPLAY_CNAME_TARGET || process.env.TEC_PLAY_CNAME_TARGET || process.env.PUBLIC_HOSTNAME || '');
-  return configured || 'app.tecplayer.com';
+  return configured || 'tecplayer.grupotec.dev.br';
 }
 function email(value) { return clean(value, 160).toLowerCase(); }
 function normalizeDrivePlaylistPlaybackMode(value, fallback = 'ALL') {
@@ -1474,6 +1474,13 @@ async function createApp(options = {}) {
       await fs.promises.mkdir(path.join(MEDIA_ROOT, orgId), { recursive: true });
       for (const file of files) {
         const mimeType = clean(file.mimetype, 160) || 'application/octet-stream';
+        const supportedExtension = mediaExtension(mimeType);
+        if (!supportedExtension) {
+          const error = new Error('Formato de arquivo não suportado. Envie uma imagem PNG, JPG, WEBP ou um vídeo MP4.');
+          error.statusCode = 400;
+          error.code = 'UNSUPPORTED_MEDIA_TYPE';
+          throw error;
+        }
         const mediaType = mediaTypeForMime(mimeType); const extension = mediaUploadExtension(file, mimeType);
         let metadata = {};
         if (mediaType === 'IMAGE') metadata = await sharp(file.path).metadata();
@@ -1482,7 +1489,7 @@ async function createApp(options = {}) {
         }
         const digest = await sha256File(file.path);
         const originalFilename = path.basename(clean(file.originalname, 240)) || `${id()}${extension}`;
-        const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=? AND original_filename=?', [orgId, digest, mediaType, originalFilename]);
+        const existing = await get(db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=? AND folder_id IS ? ORDER BY created_at LIMIT 1', [orgId, digest, mediaType, folderId]);
         if (existing) { saved.push(existing); continue; }
         const assetId = id(); const storageKey = `${orgId}/${assetId}${extension}`; const target = mediaStoragePath(storageKey); if (!target) throw new Error('Caminho de mídia inválido.');
         await fs.promises.copyFile(file.path, target); written.push(target);
@@ -2397,7 +2404,7 @@ async function createApp(options = {}) {
     if (error?.code === 'LIMIT_FILE_COUNT') return fail(res, 400, 'MEDIA_BATCH_TOO_LARGE', 'Envie até 30 arquivos por vez.');
     return fail(res, 400, 'INVALID_MEDIA_UPLOAD', singular ? 'Não foi possível processar o arquivo enviado.' : 'Não foi possível processar os arquivos enviados.');
   }
-  const mediaUpload = multer({ storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
+  const mediaUpload = multer({ storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
   function mediaUploadCleanup(req, res, next) {
     res.on('finish', () => { void Promise.all([...(req.files || []), req.file].filter(Boolean).map((file) => file.path ? fs.promises.rm(file.path, { force: true }).catch(() => {}) : Promise.resolve())); });
     next();
@@ -3892,7 +3899,8 @@ async function createApp(options = {}) {
         if (y > 0) { const n = p - fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
         if (y + 1 < fh) { const n = p + fw; if (backgroundMask[n] && !componentSeen[n]) { componentSeen[n] = 1; queue[tail++] = n; } }
       }
-      if (touchesEdge || (!preserveDarkForeground && tail <= total * 0.25)) for (let i = 0; i < tail; i++) removeMask[queue[i]] = 1;
+      const enclosedBackgroundHole = preserveDarkForeground && !darkBackground && tail <= total * 0.05;
+      if (touchesEdge || (!preserveDarkForeground && tail <= total * 0.25) || enclosedBackgroundHole) for (let i = 0; i < tail; i++) removeMask[queue[i]] = 1;
       if (touchesEdge) externalPixels += tail;
     }
     if (externalPixels / total < 0.15) return { status: 'ORIGINAL', confidence: Math.max(0, 1 - (Math.max(maxDistance, cornerSpread) / 180)), buffer: null };
@@ -3907,6 +3915,7 @@ async function createApp(options = {}) {
       let alpha = full.data[i + 3] / 255;
       const nearRemovedBackground = removeMask[p] || (x > 0 && removeMask[p - 1]) || (x + 1 < fw && removeMask[p + 1]) || (y > 0 && removeMask[p - fw]) || (y + 1 < fh && removeMask[p + fw]);
       if (removeMask[p]) alpha = 0;
+      else if (preserveDarkForeground && !darkBackground && colorDistance <= 32) alpha = 0;
       else if (nearRemovedBackground && colorDistance < softTolerance) alpha *= Math.max(0, Math.min(1, (colorDistance - hardTolerance) / (softTolerance - hardTolerance)));
       if (alpha > 0.02 && alpha < 0.96 && colorDistance < softTolerance) {
         for (let channel = 0; channel < 3; channel++) full.data[i + channel] = Math.max(0, Math.min(255, Math.round((color[channel] - background[channel] * (1 - alpha)) / alpha)));
@@ -4115,7 +4124,7 @@ async function createApp(options = {}) {
     const targetHost = platformCnameTarget();
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     const conflict = await get(db, 'SELECT organization_id FROM organization_domains WHERE hostname=? AND organization_id<>?', [hostname, req.whiteLabelOrganization.id]);
-    if (conflict) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
+    if (conflict) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este domínio já está cadastrado em outra empresa.');
     const stamp = nowIso();
     try {
       await run(db, `INSERT INTO organization_domains
@@ -4134,8 +4143,8 @@ async function createApp(options = {}) {
       await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, 'DOMAIN_UPDATED', 'TENANT_DOMAIN', { hostname, domainType });
       return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: targetHost });
     } catch (error) {
-      if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este subdomínio já está cadastrado em outra empresa.');
-      return fail(res, 500, 'DOMAIN_SAVE_FAILED', 'Não foi possível salvar o subdomínio.');
+      if (/UNIQUE|constraint/i.test(error.message || '')) return fail(res, 409, 'DOMAIN_ALREADY_IN_USE', 'Este domínio já está cadastrado em outra empresa.');
+      return fail(res, 500, 'DOMAIN_SAVE_FAILED', 'Não foi possível salvar o domínio.');
     }
   });
   app.post('/api/studio/domain/verify', requireTenantOrganizationAdmin, async (req, res) => {
@@ -4484,7 +4493,7 @@ async function createApp(options = {}) {
   app.get('/api/admin/organizations/:orgId/android-builds', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const builds=await all(db,'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC',[org.id]); return ok(res,{builds:builds.map(job=>({...job,is_current:buildMatchesProfile(job,org,profile),error_summary:publicBuildErrorSummary(job.error_summary)}))}); });
   const uploadAsset = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req,file,cb) => cb(null, ['image/png','image/jpeg','image/webp'].includes(file.mimetype)) });
   app.get('/api/admin/organizations/:orgId/white-label/assets/:kind', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const column={logo:'logo_path',icon:'icon_path',banner:'tv_banner_path',splash:'splash_path','logo-transparent':'logo_transparent_path'}[req.params.kind]; if(!column)return fail(res,400,'INVALID_ASSET','Asset inválido.'); const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const resolved=whiteLabelAssetPath(profile?.[column],org.id); if(!resolved)return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); try{const stat=await fs.promises.stat(resolved); if(!stat.isFile())return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); res.set('Cache-Control','private, no-cache, no-store, must-revalidate'); res.type('png'); return res.send(await fs.promises.readFile(resolved));}catch(e){return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.');} });
-  app.post('/api/admin/organizations/:orgId/white-label/logo/analyze-background', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const currentLogo=whiteLabelAssetPath(profile?.logo_path,org.id); const previousTransparent=profile?.logo_source==='TRANSPARENT'&&profile.logo_path===profile.logo_transparent_path; const original=whiteLabelAssetPath(previousTransparent?profile.logo_original_path:profile?.logo_path,org.id); if(!original||!currentLogo)return fail(res,404,'LOGO_NOT_FOUND','Logo não encontrada.'); const result=await transparentCandidate(await fs.promises.readFile(original)); const dir=path.dirname(original); if(result.status==='REMOVABLE'&&result.buffer){const candidate=path.join(dir,`${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);await fs.promises.writeFile(candidate,result.buffer);await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=?,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,candidate,result.status,result.confidence,nowIso(),org.id]);}else await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=NULL,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,result.status,result.confidence,nowIso(),org.id]); return ok(res,{available:result.status==='REMOVABLE',nativeAlpha:result.status==='NATIVE',status:result.status,confidence:result.confidence,profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
+  app.post('/api/admin/organizations/:orgId/white-label/logo/analyze-background', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const currentLogo=whiteLabelAssetPath(profile?.logo_path,org.id); const previousTransparent=profile?.logo_source==='TRANSPARENT'&&profile.logo_path===profile.logo_transparent_path; const original=whiteLabelAssetPath(previousTransparent?profile.logo_original_path:profile?.logo_path,org.id); if(!original||!currentLogo)return fail(res,404,'LOGO_NOT_FOUND','Logo não encontrada.'); const result=await transparentCandidate(await fs.promises.readFile(original), { preserveDarkForeground: true }); const dir=path.dirname(original); if(result.status==='REMOVABLE'&&result.buffer){const candidate=path.join(dir,`${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);await fs.promises.writeFile(candidate,result.buffer);await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=?,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,candidate,result.status,result.confidence,nowIso(),org.id]);}else await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=NULL,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,result.status,result.confidence,nowIso(),org.id]); return ok(res,{available:result.status==='REMOVABLE',nativeAlpha:result.status==='NATIVE',status:result.status,confidence:result.confidence,profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
   async function applyLogoSource(req,res,source){ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const base=source==='TRANSPARENT'?whiteLabelAssetPath(profile?.logo_transparent_path,org.id):whiteLabelAssetPath(profile?.logo_original_path||profile?.logo_path,org.id); if(!base)return fail(res,404,'LOGO_SOURCE_NOT_FOUND','Fonte da logo não encontrada.'); const dir=path.dirname(base),paths=await writeDerivedFromLogo(base,dir,profile,`${Date.now()}-${crypto.randomUUID()}`); const updates=['logo_path=?','logo_source=?','logo_original_path=COALESCE(logo_original_path,?)']; const params=[base,source,profile.logo_original_path||profile.logo_path]; if(paths.icon){updates.push('icon_path=?','icon_kind=CASE WHEN icon_kind=\'CUSTOM\' THEN icon_kind ELSE \'DERIVED\' END');params.push(paths.icon);} if(paths.banner){updates.push('tv_banner_path=?','tv_banner_kind=CASE WHEN tv_banner_kind=\'CUSTOM\' THEN tv_banner_kind ELSE \'DERIVED\' END');params.push(paths.banner);} if(paths.splash){updates.push('splash_path=?','splash_kind=CASE WHEN splash_kind=\'CUSTOM\' THEN splash_kind ELSE \'DERIVED\' END');params.push(paths.splash);} updates.push('updated_at=?');params.push(nowIso(),org.id); await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,source==='TRANSPARENT'?'WHITE_LABEL_LOGO_BACKGROUND_REMOVED':'WHITE_LABEL_LOGO_ORIGINAL_RESTORED',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); }
   app.post('/api/admin/organizations/:orgId/white-label/logo/apply-transparent', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'TRANSPARENT'));
   app.post('/api/admin/organizations/:orgId/white-label/logo/use-original', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'ORIGINAL'));
@@ -4541,7 +4550,7 @@ async function createApp(options = {}) {
      const previousTransparent = profile?.logo_source === 'TRANSPARENT' && profile.logo_path === profile.logo_transparent_path;
      const original = whiteLabelAssetPath(previousTransparent ? profile.logo_original_path : profile?.logo_path, org.id);
      if (!original || !currentLogo) return fail(res, 404, 'LOGO_NOT_FOUND', 'Logo não encontrada.');
-     const result = await transparentCandidate(await fs.promises.readFile(original));
+     const result = await transparentCandidate(await fs.promises.readFile(original), { preserveDarkForeground: true });
      const dir = path.dirname(original);
      if (result.status === 'REMOVABLE' && result.buffer) {
        const candidate = path.join(dir, `${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);

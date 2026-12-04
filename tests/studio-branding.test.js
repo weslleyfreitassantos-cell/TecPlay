@@ -202,7 +202,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /\/api\/public\/branding/);
   assert.match(appSource, /Logo da tela de login/);
   assert.match(appSource, /function applyFavicon/);
-  assert.match(appSource, /branding\.login_logo_url \|\| branding\.studio_logo_url/);
+  assert.match(appSource, /brand\.login_logo_url \|\| brand\.studio_logo_url/);
   assert.match(appSource, /Logo interna do sistema/);
   assert.match(appSource, /Background da tela de login/);
   assert.match(appSource, /Cor do sistema interno/);
@@ -237,7 +237,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(htmlSource, /data-studio-logo="login"/);
   assert.match(htmlSource, /data-studio-logo="studio"/);
   assert.match(htmlSource, /id="siteFavicon"/);
-  assert.match(htmlSource, /favicon\.svg/);
+  assert.match(htmlSource, /techplay-favicon\.png/);
   assert.doesNotMatch(htmlSource, /Entrar na central/);
   assert.doesNotMatch(htmlSource, /Entrar na central de mídia/);
   assert.match(cssSource, /\.studio-branding-grid/);

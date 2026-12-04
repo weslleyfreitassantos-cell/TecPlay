@@ -24,8 +24,9 @@ test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca
   assert.match(styles, /\.view-transition-progress \{/);
 });
 
-test('Biblioteca geral não mostra as fontes do editor de playlist', () => {
-  assert.match(app, /state\.view === 'contents' \? await loadMediaLibrary\(\)/);
-  assert.match(app, /state\.view === 'playlists' && state\.playlistId\s*\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
-  assert.doesNotMatch(app, /contentRoot\.innerHTML = state\.view === 'contents'[\s\S]*?contentsSourceTabsMarkup\(\)/);
+test('Biblioteca e editor de playlist exibem suas fontes na barra superior', () => {
+  assert.match(app, /function contentsSourceTabsMarkup\(\)/);
+  assert.match(app, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(app, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
+  assert.match(app, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
 });

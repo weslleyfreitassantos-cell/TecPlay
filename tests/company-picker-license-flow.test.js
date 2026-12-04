@@ -11,7 +11,7 @@ test('screen purchase flow replaces license navigation and account-pool distribu
   assert.match(navDefinition, /'terminals', 'Telas'/);
   assert.match(navDefinition, /'playlists', 'Programação'/);
   assert.doesNotMatch(navDefinition, /'licenses'|'store'/);
-  assert.match(app, /const actionHeader = '<div class="view-header"><div><h2>Telas<\/h2><p>Adicione uma tela na empresa atual/);
+  assert.match(app, /async function loadTerminals\(\) \{[\s\S]*?data-action="activate-screen"/);
   assert.match(app, /request\('\/api\/studio\/billing\/status'\)/);
   assert.match(app, /O preço e o provedor de pagamento ainda não foram configurados/);
   assert.doesNotMatch(app, /data-action="allocate-company-licenses"/);
@@ -26,8 +26,8 @@ test('screen purchase flow replaces license navigation and account-pool distribu
 test('Relatórios têm seção própria; Loja e tema ficam no menu de perfil', () => {
   const navRenderer = app.slice(app.indexOf('function renderNav() {'), app.indexOf('function setHeader()'));
   assert.match(app, /\['overview', 'Dashboard'\]/);
-  assert.match(navRenderer, /'operations', 'OPERAÇÃO', new Set\(\['overview',[^\]]*'install-app'\]\)/);
-  assert.match(navRenderer, /'reports', 'RELATÓRIOS', new Set\(\['reports'\]\)/);
+  assert.match(navRenderer, /'operations', 'Operação', new Set\(\['overview',[^\]]*'install-app'\]\)/);
+  assert.match(navRenderer, /'reports', 'Relatórios', new Set\(\['reports'\]\)/);
   assert.doesNotMatch(navRenderer, /'workspace', 'WORKSPACE'/);
   assert.match(index, /id="userProfileMenu"[\s\S]*data-profile-view="store"[\s\S]*Loja de módulos/);
   assert.match(index, /id="userProfileMenu"[\s\S]*id="themeToggle"/);

@@ -922,6 +922,11 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-domain-current-address > span { color: var(--muted); font-size: 11.5px; }
 .tenant-domain-current .tenant-domain-message { margin: 14px 0; }
 .tenant-domain-current .tenant-domain-actions { margin: 18px 0 0; }
+.tenant-domain-resume { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding: 16px 18px; border-color: color-mix(in srgb, var(--blue) 30%, var(--line)); background: var(--blue-soft); }
+.tenant-domain-resume strong { font-size: 13px; }
+.tenant-domain-resume p { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+.tenant-domain-address-error { display: block; margin-top: 7px; color: var(--red); font-size: 11.5px; }
+.tenant-domain-address-error[hidden] { display: none; }
 .tenant-domain-empty { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
 .tenant-domain-empty h3, .tenant-domain-empty p { margin: 0; }
 .tenant-domain-empty p { max-width: 480px; color: var(--muted); }
@@ -950,6 +955,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
   .tenant-domain-brand-preview { grid-template-columns: 48px minmax(0, 1fr) 25px; gap: 10px; padding: 12px; }
   .tenant-domain-brand-logo { width: 48px; height: 48px; }
   .tenant-domain-current-body { padding: 18px 14px; }
+  .tenant-domain-resume { align-items: stretch; flex-direction: column; }
 }
 .studio-branding-card { margin: 0; }
 .studio-branding-preview { min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 18px; border: 1px solid rgba(135,164,198,.16); border-radius: 10px; background: var(--bg); }

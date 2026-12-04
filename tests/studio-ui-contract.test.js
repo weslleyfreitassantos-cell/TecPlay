@@ -45,10 +45,10 @@ test('Menu separa Operação, Relatórios e Administração', () => {
   const navRenderer = appSource.slice(appSource.indexOf('function renderNav() {'), appSource.indexOf('function setHeader()'));
   assert.match(appSource, /const defaults = \{ operations: true, reports: true, administration: true \}/);
   assert.doesNotMatch(navRenderer, /'workspace', 'WORKSPACE'/);
-  assert.match(navRenderer, /'operations', 'OPERAÇÃO', new Set\(\['overview',[^\]]*'contents', 'install-app'\]\)/);
-  assert.match(navRenderer, /'reports', 'RELATÓRIOS', new Set\(\['reports'\]\)/);
+  assert.match(navRenderer, /'operations', 'Operação', new Set\(\['overview',[^\]]*'contents', 'install-app'\]\)/);
+  assert.match(navRenderer, /'reports', 'Relatórios', new Set\(\['reports'\]\)/);
   assert.doesNotMatch(navRenderer, /'activations', 'Ativações'/);
-  assert.match(navRenderer, /'administration', 'ADMINISTRAÇÃO'/);
+  assert.match(navRenderer, /'administration', 'Administração'/);
   assert.match(appSource, /\['terminals', 'Telas'\]/);
   assert.doesNotMatch(navRenderer, /'content', 'CONTEÚDO'/);
   assert.match(stylesSource, /\.nav-group \+ \.nav-group \{[^}]*border-top: 1px solid/);
@@ -56,27 +56,31 @@ test('Menu separa Operação, Relatórios e Administração', () => {
   assert.match(navRenderer, /nav\.innerHTML = groupsMarkup/);
 });
 
-test('Ativações são tratadas dentro de Telas, mantendo o fluxo de ativar e aprovar', () => {
-  assert.match(appSource, /const moveActivationsIntoScreens = saved\.view === 'activations'/);
+test('Solicitações pendentes ficam em Telas sem uma aba independente de ativações', () => {
+  assert.match(appSource, /state\.view === 'activations' \? await loadTerminals\(\)/);
+  assert.match(appSource, /async function loadTerminals\(\) \{[\s\S]*?api\/studio\/activations/);
+  assert.match(appSource, /pendingActivations = \(activationResult\.value\?\.activations \|\| \[\]\)\.filter\(item => item\.status === 'PENDING'\)/);
   assert.match(appSource, /h3>Solicitações de ativação<\/h3>/);
   assert.match(appSource, /data-action="activate-screen"/);
   assert.match(appSource, /data-action="activate-request"/);
 });
 
-test('Licenças da empresa mostram quantidades e a distribuição continua por empresa', () => {
-  assert.match(appSource, /request\('\/api\/studio\/licenses\/summary'\)/);
-  assert.match(appSource, /function licenseSummaryMarkup\(summary, accountScope = false\)/);
-  assert.match(appSource, /function licenseCompanyBalancesMarkup\(companies\)/);
-  assert.match(appSource, /Saldo de licenças da conta/);
-  assert.match(appSource, /Quantidade por empresa/);
+test('A ativação da tela usa a quantidade disponível sem uma seção de licenças no menu', () => {
+  const tenantNavigation = appSource.match(/const items = \[\['overview', 'Dashboard'\], \['terminals', 'Telas'\], \['playlists', 'Programação'\]\][\s\S]*?return items;/)?.[0] || '';
+  assert.ok(tenantNavigation);
+  assert.doesNotMatch(tenantNavigation, /'licenses'/);
+  assert.match(appSource, /const available = data\.licenses\.filter\(\(license\) => license\.status === 'AVAILABLE'\)/);
+  assert.match(appSource, /\$\{available\.length\} tela\$\{available\.length === 1 \? '' : 's'\} já contratada/);
+  assert.match(appSource, /request\('\/api\/studio\/billing\/status'\)/);
+  assert.match(appSource, /if \(!available\.length\) throw new Error/);
 });
 
 test('Previsão do tempo oferece somente os modelos azuis na criação e centraliza o vertical', () => {
   assert.match(appSource, /WEATHER_CREATION_TEMPLATES = Object\.freeze/);
   assert.match(appSource, /WEATHER_CREATION_TEMPLATES\.map/);
   assert.match(appSource, /\['blue-horizontal', 'blue-vertical'\]/);
-  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-heading \{ justify-items: center; text-align: center; \}/);
-  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-details \{ justify-items: center; width: 84%; text-align: center; \}/);
+  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-heading \{[^}]*justify-items: center; text-align: center/);
+  assert.match(stylesSource, /\.weather-template-blue-vertical \.weather-blue-details \{[^}]*justify-items: center; width: 84%; text-align: center/);
   assert.match(appSource, /weather-editor-stage-\$\{escapeHtml\(templateKey\)\}/);
   assert.match(stylesSource, /\.weather-editor-stage-blue-vertical[^}]*aspect-ratio: 9 \/ 16/);
   assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \{ display: block; width: 100% !important; min-width: 0; \}/);
@@ -84,7 +88,7 @@ test('Previsão do tempo oferece somente os modelos azuis na criação e central
 });
 
 test('Editor de previsão mantém salvar/cancelar visíveis e suporta os dois formatos', () => {
-  assert.match(stylesSource, /\.weather-editor-modal \{ display: flex; width: min\(1360px, calc\(100vw - 24px\)\)/);
+  assert.match(stylesSource, /\.news-wizard-modal, \.weather-editor-modal \{ display: flex; width: min\(1560px, 100%\)/);
   assert.match(stylesSource, /\.weather-editor-modal \.modal-body \{ min-height: 0; overflow: auto; flex: 1 1 auto; \}/);
   assert.match(appSource, /weatherEditorMarkup\(resource, selectedTemplate\)/);
   assert.match(appSource, /templateKey: String\(formData\.get\('templateKey'\)/);
@@ -107,8 +111,8 @@ test('Notícias numeradas são exibidas automaticamente em ordem crescente', () 
 });
 
 test('Notícia vertical preserva a imagem inteira acima e centraliza o título abaixo', () => {
-  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: 42%; object-fit: cover; object-position: center top/);
-  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-accent \{ top: 42%; right: 0; bottom: auto; left: 0; z-index: 3; width: 100%; height: 8%; \}/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: var\(--news-image-cut, 42%\); object-fit: cover; object-position: center top/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-accent \{ top: var\(--news-image-cut, 42%\); right: 0; bottom: auto; left: 0; z-index: 3; width: 100%; height: 8%; \}/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-rail \{ display: none; \}/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: clamp\(16px, 5cqw, 32px\)/);
 });
@@ -117,7 +121,7 @@ test('Miniatura e visualização rápida respeitam a orientação vertical salva
   assert.match(appSource, /function newsTemplateKeyFromItem\(item\)/);
   assert.match(appSource, /news-card-preview-vertical/);
   assert.match(appSource, /templateKey: newsTemplateKeyFromItem\(item\)/);
-  assert.match(stylesSource, /\.news-card-preview\.news-card-preview-vertical \{ width: 92px; flex: 0 0 92px; aspect-ratio: 9 \/ 16/);
+  assert.match(stylesSource, /\.news-card-preview\.news-card-preview-vertical \{ width: 72px; flex: 0 0 72px; aspect-ratio: 9 \/ 16/);
 });
 
 test('Visualização rápida reaproveita o template vertical salvo e sua escala', () => {
@@ -150,8 +154,8 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.match(stylesSource, /\.social-login-button \{ display: inline-flex;[^}]*min-height: 46px/);
   assert.match(stylesSource, /\.theme-toggle \[data-theme-label\] \{ display: none; \}/);
   assert.match(stylesSource, /studio-login-real-preview/);
-  assert.match(stylesSource, /--bg: #081321;/);
-  assert.match(stylesSource, /:root\[data-theme="light"\][\s\S]*?--bg: #f7faff;[\s\S]*?--surface-2: #f0f6fc;/);
+  assert.match(stylesSource, /--bg: #081522;/);
+  assert.match(stylesSource, /:root\[data-theme="light"\][\s\S]*?--bg: #f2f7fa;[\s\S]*?--surface-2: #f5f9fb;/);
   assert.match(stylesSource, /studio-login-real-card/);
   assert.match(serverSource, /foregroundDistance/);
 });
@@ -241,7 +245,7 @@ test('configurações da empresa incluem opção de herdar identidade visual por
   assert.match(appSource, /state\.user\.organizationRole === 'ADMIN' && activeOrganization/);
   assert.match(appSource, /tenantBrandingInheritanceMarkup/);
   assert.match(appSource, /source_organization_id: sourceSelector\.value \|\| null/);
-  assert.match(appSource, /data-view="custom-app"/);
+  assert.match(appSource, /data-view="\$\{id\}"/);
   assert.match(appSource, /\/api\/studio\/white-label/);
   assert.match(serverSource, /requireTenantOrganizationAdmin/);
   assert.match(serverSource, /organization\.type IN \('CUSTOMER','LINKED'\)/);
@@ -277,12 +281,12 @@ test('Nova notícia abre seleção de templates antes do editor de conteúdo', (
   assert.match(serverSource, /\['editorial', 'editorial-vertical'\]/);
   assert.match(serverSource, /selectedId \? NEWS_TEMPLATES : NEWS_CREATION_TEMPLATES/);
   assert.match(stylesSource, /@keyframes news-wizard-open/);
-  assert.match(stylesSource, /\.news-wizard-modal \{[^}]*width: min\(1360px, 100%\)[^}]*max-height: min\(920px/);
+  assert.match(stylesSource, /\.news-wizard-modal, \.weather-editor-modal \{[^}]*width: min\(1560px, 100%\)[^}]*max-height: min\(920px/);
   assert.match(stylesSource, /\.news-form-row:not\(\.news-color-row\) \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(stylesSource, /\.news-builder-right \{[^}]*align-content: start/);
   assert.match(appSource, /class="news-builder-right"><div class="news-builder-preview">/);
   assert.match(appSource, /class="news-builder-settings">' \+ settingsFields/);
-  assert.match(stylesSource, /\.news-wizard-modal \{[^}]*display: flex; flex-direction: column/);
+  assert.match(stylesSource, /\.news-wizard-modal, \.weather-editor-modal \{[^}]*display: flex;[^}]*flex-direction: column/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-body \{ flex: 1 1 auto; min-height: 0; overflow: auto; padding:/);
   assert.match(stylesSource, /\.news-wizard-modal \.modal-footer \{ position: sticky; bottom: 0/);
   assert.match(stylesSource, /\.news-wizard-modal \.news-builder-preview \.news-live-preview-vertical \.news-composer-preview \{ display: block; width: auto !important; max-width: 100% !important; height: min\(48vh, 460px\) !important/);
@@ -439,21 +443,15 @@ test('Informações externas mantém a gestão de fontes RSS', () => {
   assert.match(appSource, /function tenantNewsEnabled\(\) \{ return state\.user\?\.role === 'TENANT_ADMIN' && state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'; \}/);
 });
 
-test('Programação abre direto; Arquivos e Relatórios mantêm opções recolhíveis', () => {
-  assert.match(appSource, /function sectionMenuMarkup\(section\) \{/);
-  assert.doesNotMatch(appSource, /content: programmingSubnavMarkup\(\)/);
-  assert.match(appSource, /content: contentsSubnavMarkup\(\)/);
-  assert.match(appSource, /data-view="\$\{menu\.view\}" \$\{menu\.toggle\}/);
-  assert.match(appSource, /state\.contentsExpanded \? sectionMenuMarkup\('contents'\) : ''/);
-  assert.doesNotMatch(appSource, /sectionMenuMarkup\('programming'\)|programmingSubnavMarkup/);
-  assert.doesNotMatch(appSource, /sectionMenuMarkup\('reports'\)/);
+test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {
+  assert.match(appSource, /function contentsSourceTabsMarkup\(\)/);
+  assert.match(appSource, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
+  assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
+  assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
   assert.match(appSource, /key === 'reports' \? reportSubnavMarkup\(\) : groupItems\.map\(renderButton\)\.join\(''\)/);
-  assert.doesNotMatch(appSource, /data-reports-toggle|reportsExpanded/);
-  assert.match(appSource, /<span>Relatório de reprodução<\/span>/);
-  assert.match(appSource, /<span>Relatório de exibição de conteúdo<\/span>/);
-  assert.match(stylesSource, /sidebar-collapsed #mainNav \.nav-subnav \{ display: grid/);
-  assert.match(stylesSource, /sidebar-collapsed #mainNav \.nav-subnav-btn span \{ display: none/);
-  assert.match(stylesSource, /#mainNav \.nav-group\[data-nav-group="reports"\] \.report-subnav \{ margin: 4px 0 5px 10px/);
+  assert.match(appSource, /title="Relatório de reprodução" aria-label="Relatório de reprodução"/);
+  assert.match(appSource, /title="Relatório de exibição de conteúdo" aria-label="Relatório de exibição de conteúdo"/);
 });
 
 test('Programação e Arquivos são entradas separadas; fontes especiais ficam na playlist', () => {
@@ -466,7 +464,7 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   assert.match(appSource, /\['files', 'Biblioteca', 'folder'\]/);
   assert.doesNotMatch(appSource, /items\.push\(\['news', 'Notícias'\]\)/);
   assert.match(appSource, /data-news-playlist-source/);
-  assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame'\)/);
+  assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame' && section !== 'rss'\)/);
   assert.doesNotMatch(appSource, /data-programming-files/);
   assert.match(appSource, /data-playlist-editor-source/);
   assert.match(appSource, /data-playlist-editor-source="\$\{escapeHtml\(section\)\}"[^>]*>\$\{icon\(iconName\)\}<span>\$\{escapeHtml\(label\)\}<\/span>/);
@@ -474,14 +472,16 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   assert.match(appSource, /data-action="external-source-new"/);
 });
 
-test('Arquivos abre a biblioteca independente com envio por botão', () => {
-  assert.match(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
-  assert.match(appSource, /state\.view === 'contents' \? await loadMediaLibrary\(\)/);
+test('Biblioteca abre independente, mantém abas de fontes e aceita formatos suportados pelo servidor', () => {
+  assert.doesNotMatch(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
+  assert.match(appSource, /state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
   assert.match(appSource, /class="btn btn-primary icon-btn media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<\/button>/);
   assert.match(appSource, /class="btn btn-danger icon-btn media-clear-files-button"[^>]*title="Esvaziar arquivos" aria-label="Esvaziar arquivos">\$\{icon\('trash'\)\}<\/button>/);
   assert.match(appSource, /data-media-library-upload data-org-id="\$\{escapeHtml\(orgId\)\}" accept="\$\{MEDIA_LIBRARY_ACCEPT\}" multiple/);
-  assert.match(appSource, /JPG, PNG, WebP e MP4/);
+  assert.match(appSource, /const MEDIA_LIBRARY_ACCEPT = ''/);
+  assert.match(serverSource, /UNSUPPORTED_MEDIA_TYPE/);
   assert.match(appSource, /data-playlist-editor-source/);
   assert.doesNotMatch(appSource, /openProgrammingContentSource\(playlistSection, intent, renderIntent\)/);
   assert.match(appSource, /state\.playlistLibrarySource = source;/);
@@ -496,8 +496,9 @@ test('Programação acompanha a opção selecionada com rolagem suave', () => {
   assert.match(appSource, /const pageTop = Math\.max\(0, window\.scrollY \+ buttonRect\.top/);
   assert.match(appSource, /sidebar\.scrollTo\(\{ top: Math\.max\(0, sidebarTop\), behavior: 'smooth' \}\)/);
   assert.match(appSource, /window\.scrollTo\(\{ top: pageTop, behavior: 'smooth' \}\)/);
-  assert.match(appSource, /function renderMainNavRoute\(intent, message = 'Carregando\.\.\. ', scrollSection = ''\)[\s\S]*?syncProgrammingScroll\(scrollSection\)/);
-  assert.match(appSource, /await renderViewQueued\(\);\s*if \(navigationIntent !== null && navigationIntent !== mainNavRouteIntent\) return;\s*syncProgrammingScroll\(source\)/);
+  assert.match(appSource, /function renderMainNavRoute\(intent, message = 'Carregando\.\.\. ', scrollSection = ''\)[\s\S]*?if \(intent === mainNavRouteIntent && scrollSection && state\.view === 'playlists'\) syncProgrammingScroll\(scrollSection\)/);
+  assert.match(appSource, /function revealActiveContentSourceTab\(scope = document\)/);
+  assert.match(appSource, /revealActiveContentSourceTab\(contentRoot\)/);
 });
 
 test('Google Drive associa a pasta inteira à playlist e sincroniza a associação', () => {
@@ -548,7 +549,7 @@ test('Google Drive pré-carrega miniaturas e abre imagens com cache prioritário
   assert.match(appSource, /preload = 'none'/);
   assert.match(appSource, /\/api\/org\/news\?summary=1/);
   assert.match(appSource, /firstOnly=1/);
-  assert.match(indexSource, /app\.js\?v=20261129-programming-playlist-sources-v1/);
+  assert.match(indexSource, /app\.js\?v=[^"']+/);
 });
 
 test('pré-visualização do RSS preserva e exibe data e horário do XML', () => {
@@ -592,10 +593,10 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 13px/);
   assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 11\.5px/);
-  assert.match(indexSource, /styles\.css\?v=20261129-programming-playlist-sources-v1/);
+  assert.match(indexSource, /styles\.css\?v=[^"']+/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
-  assert.match(indexSource, /app\.js\?v=20261129-programming-playlist-sources-v1/);
+  assert.match(indexSource, /app\.js\?v=[^"']+/);
 });
 
 test('Google Drive e playlist oferecem buscas independentes no editor', () => {
@@ -689,7 +690,6 @@ test('TikTok reaproveita a estrutura completa de configuração do Tech Redes', 
   assert.match(appSource, /is-preview-hidden/);
   assert.match(appSource, /https:\/\/www\.tiktok\.com\/player\/v1/);
   assert.doesNotMatch(appSource, /if \(url\) window\.open\(url, '_blank', 'noopener,noreferrer'\)/);
-  assert.doesNotMatch(appSource, /Voltar para playlists/);
   assert.match(appSource, /metadata\/refresh/);
   assert.match(serverSource, /techplay\/modules\/tiktok\/resources\/:resourceId\/videos/);
   assert.match(serverSource, /resources\/:resourceId\/metadata\/refresh/);

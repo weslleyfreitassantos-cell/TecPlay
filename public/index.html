@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=20261203-media-actions-centered-v78">
+  <link rel="stylesheet" href="/styles.css?v=20261204-operational-fixes-v79">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -49,7 +49,7 @@
         <button type="button" class="sidebar-collapse-button" data-action="toggle-sidebar" aria-label="Recolher menu" title="Recolher menu"><svg class="icon sidebar-collapse-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5-7 7 7 7M19 5l-7 7 7 7"/></svg></button>
       </div>
       <button type="button" class="sidebar-company-choice" data-action="open-company-picker" aria-label="Escolher empresa" title="Escolher empresa"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Escolher empresa</span></button>
-      <label class="sidebar-menu-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input type="search" data-sidebar-search placeholder="Buscar no menu" aria-label="Buscar no menu" autocomplete="off"></label>
+      <label class="sidebar-menu-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input type="search" name="sidebar-search" data-sidebar-search placeholder="Buscar no menu" aria-label="Buscar no menu" autocomplete="off"></label>
       <nav id="mainNav" aria-label="Navegação principal"></nav>
     </aside>
     <main class="main">
@@ -64,7 +64,7 @@
             <p class="topbar-company-menu-heading">Empresas</p>
             <label class="topbar-company-search">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-              <input type="search" data-company-switcher-search placeholder="Buscar empresa" aria-label="Buscar empresa" autocomplete="off">
+              <input type="search" name="company-search" data-company-switcher-search placeholder="Buscar empresa" aria-label="Buscar empresa" autocomplete="off">
             </label>
             <div class="topbar-company-options" data-company-switcher-list aria-live="polite">
               <p class="topbar-company-message">Carregando empresas…</p>
@@ -111,7 +111,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261203-grouping-occurrence-remove-v59"></script>
+  <script src="/app.js?v=20261204-operational-fixes-v60"></script>
   <script src="/platform-admin.js?v=20261125-platform-admin-v1"></script>
 </body>
 </html>
