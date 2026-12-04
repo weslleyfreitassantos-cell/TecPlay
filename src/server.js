@@ -595,6 +595,7 @@ async function createApp(options = {}) {
   }));
   app.use(bindTabSession);
   app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/register', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
   app.locals.db = db;
   let buildCreationLock = Promise.resolve();
@@ -642,6 +643,51 @@ async function createApp(options = {}) {
       req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
+  });
+  app.post('/api/auth/register', async (req, res) => {
+    const name = clean(req.body?.name, 120);
+    const companyName = clean(req.body?.companyName, 120);
+    const userEmail = email(req.body?.email);
+    const password = String(req.body?.password || '');
+    const passwordConfirm = String(req.body?.passwordConfirm || '');
+    const passwordLength = Array.from(password).length;
+
+    if (!name || !companyName) return fail(res, 400, 'REGISTRATION_FIELDS_REQUIRED', 'Informe seu nome e o nome da empresa.');
+    if (userEmail.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(userEmail)) return fail(res, 400, 'INVALID_EMAIL', 'Informe um e-mail válido.');
+    if (passwordLength < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.');
+    if (password !== passwordConfirm) return fail(res, 400, 'PASSWORD_MISMATCH', 'As senhas não coincidem.');
+
+    const customerId = id();
+    const userId = id();
+    const organizationId = `customer-${customerId}`;
+    const stamp = nowIso();
+    const features = ['image', 'video', 'instagram', 'youtube', 'google_drive', 'tiktok', 'rss', 'reports'];
+    const permissions = ['content.view', 'content.create', 'content.edit', 'content.delete', 'youtube.view', 'youtube.create', 'youtube.edit', 'youtube.delete', 'instagram.view', 'instagram.create', 'instagram.edit', 'instagram.delete', 'drive.view', 'drive.create', 'drive.edit', 'drive.delete', 'reports.view', 'reports.export', 'users.view', 'users.create', 'users.edit', 'users.delete', 'licenses.view', 'players.view', 'terminals.view', 'playlists.view', 'playlists.manage'];
+    try {
+      await withTransaction(db, async () => {
+        if (await get(db, 'SELECT id FROM users WHERE email=?', [userEmail])) throw Object.assign(new Error('Este e-mail já está cadastrado.'), { statusCode: 409, code: 'EMAIL_IN_USE' });
+        const baseSlug = slugify(companyName);
+        let customerSlug = baseSlug;
+        let suffix = 1;
+        while (await get(db, 'SELECT id FROM customers WHERE slug=?', [customerSlug])) customerSlug = `${baseSlug}-${suffix++}`;
+
+        await run(db, `INSERT INTO customers(id,name,slug,status,created_at,updated_at) VALUES(?,?,?,'ACTIVE',?,?)`, [customerId, companyName, customerSlug, stamp, stamp]);
+        await run(db, `INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,NULL,'CUSTOMER','ACTIVE',?,?)`, [organizationId, companyName, stamp, stamp]);
+        await run(db, `INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`, [userId, customerId, organizationId, name, userEmail, await bcrypt.hash(password, 10), stamp, stamp]);
+        await run(db, 'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [userId, organizationId, 'ADMIN', stamp]);
+        for (const feature of features) await run(db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
+        for (const permission of permissions) await run(db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
+        await audit(db, null, customerId, 'CUSTOMER', customerId, 'CUSTOMER_CREATED', null, { name: companyName, origin: 'SELF_REGISTRATION' });
+      });
+
+      const user = await get(db, 'SELECT * FROM users WHERE id=?', [userId]);
+      req.session.user = { ...publicUser(user), organizationId, organizationRootId: organizationId, organizationRootName: companyName, organizationName: companyName, organizationType: 'CUSTOMER', organizationRole: 'ADMIN' };
+      return res.status(201).json({ success: true, user: req.session.user });
+    } catch (error) {
+      if (error.statusCode) return fail(res, error.statusCode, error.code, error.message);
+      if (error.code === 'SQLITE_CONSTRAINT' && /users\.email/i.test(error.message || '')) return fail(res, 409, 'EMAIL_IN_USE', 'Este e-mail já está cadastrado.');
+      return fail(res, 500, 'REGISTRATION_FAILED', 'Não foi possível concluir o cadastro. Tente novamente.');
+    }
   });
   app.post('/api/auth/logout', (req, res) => clearTabSession(req, () => ok(res)));
   app.patch('/api/auth/profile', async (req, res) => {

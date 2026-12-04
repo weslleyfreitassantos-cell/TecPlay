@@ -170,6 +170,12 @@ LANGUAGE_TRANSLATIONS.en['Visualizador'] = 'Viewer';
 LANGUAGE_TRANSLATIONS.es['Visualizador'] = 'Visualizador';
 LANGUAGE_TRANSLATIONS.en['Notícias'] = 'News';
 LANGUAGE_TRANSLATIONS.es['Notícias'] = 'Noticias';
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Entre na sua conta': 'Sign in to your account', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Access Tec Player to manage your screens and content.', 'Crie sua conta': 'Create your account', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Create your access and the company you will manage.', 'Seu nome': 'Your name', 'Nome da empresa': 'Company name', 'Confirmar senha': 'Confirm password', 'Criar conta': 'Create account', 'Não tem uma conta?': 'New to Tec Player?', 'Já tem uma conta?': 'Already have an account?', 'Google e Apple ainda não estão conectados. Use seu e-mail e senha.': 'Google and Apple sign-in are not connected yet. Use your email and password.', 'Informe seu nome e o nome da empresa.': 'Enter your name and company name.', 'Informe um e-mail válido.': 'Enter a valid email address.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'Password must have at least 8 characters and no more than 72 bytes.', 'As senhas não coincidem.': 'Passwords do not match.', 'Este e-mail já está cadastrado.': 'This email is already registered.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Account created. Welcome to Tec Player.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Entre na sua conta': 'Inicia sesión en tu cuenta', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Accede a Tec Player para administrar tus pantallas y contenidos.', 'Crie sua conta': 'Crea tu cuenta', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Registra tu acceso y la empresa que administrarás.', 'Seu nome': 'Tu nombre', 'Nome da empresa': 'Nombre de la empresa', 'Confirmar senha': 'Confirmar contraseña', 'Criar conta': 'Crear cuenta', 'Não tem uma conta?': '¿Aún no tienes cuenta?', 'Já tem uma conta?': '¿Ya tienes una cuenta?', 'Google e Apple ainda não estão conectados. Use seu e-mail e senha.': 'Google y Apple aún no están conectados. Usa tu correo y contraseña.', 'Informe seu nome e o nome da empresa.': 'Ingresa tu nombre y el de la empresa.', 'Informe um e-mail válido.': 'Ingresa un correo electrónico válido.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes.', 'As senhas não coincidem.': 'Las contraseñas no coinciden.', 'Este e-mail já está cadastrado.': 'Este correo ya está registrado.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Cuenta creada. Bienvenido a Tec Player.'
+});
 LANGUAGE_TRANSLATIONS.en['Previsão do tempo'] = 'Weather forecast';
 LANGUAGE_TRANSLATIONS.es['Previsão do tempo'] = 'Pronóstico del tiempo';
 LANGUAGE_TRANSLATIONS.en['Música'] = 'Music';
@@ -2896,6 +2902,45 @@ function openReactivation(terminalId) { openModal('Reativar terminal', '<p class
 document.querySelectorAll('[data-language-select]').forEach(select => select.addEventListener('change', event => applyLanguage(event.target.value)));
 document.querySelector('.sidebar-home-button')?.addEventListener('click', () => { void goToOverview(); });
 document.getElementById('themeToggle').addEventListener('click', () => { applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); });
+document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => {
+  setAuthMode(button.dataset.authMode);
+  document.getElementById(button.dataset.authMode === 'register' ? 'registerName' : 'loginEmail')?.focus();
+}));
+document.addEventListener('submit', async (event) => {
+  const form = event.target.closest?.('#loginForm');
+  if (!form || form.dataset.authMode !== 'register') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const submit = form.querySelector('[type="submit"]');
+  const error = document.getElementById('loginError');
+  error.textContent = '';
+  if (submit) submit.disabled = true;
+  try {
+    const data = await request('/api/auth/register', { method: 'POST', body: JSON.stringify({
+      name: document.getElementById('registerName').value,
+      companyName: document.getElementById('registerCompanyName').value,
+      email: document.getElementById('loginEmail').value,
+      password: document.getElementById('loginPassword').value,
+      passwordConfirm: document.getElementById('registerPasswordConfirm').value
+    }) });
+    resetDashboardMapState();
+    state.user = data.user;
+    state.view = 'overview';
+    state.organizationId = null;
+    state.organizationName = '';
+    state.organizationTab = 'summary';
+    state.playlistId = null;
+    try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {}
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    await showApp();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    toast('Cadastro concluído. Bem-vindo ao Tec Player.');
+  } catch (err) {
+    error.textContent = translateText(err.detail || CLIENT_ERROR_MESSAGE);
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}, true);
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
 document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
@@ -3169,6 +3214,21 @@ document.getElementById('content').addEventListener('input', event => {
   markStudioBackgroundDirty();
   syncStudioBackgroundPreview();
 });
+function setAuthMode(mode) {
+  const register = mode === 'register';
+  const form = document.getElementById('loginForm');
+  form.dataset.authMode = register ? 'register' : 'login';
+  document.querySelectorAll('[data-login-only]').forEach(element => element.classList.toggle('hidden', register));
+  document.querySelectorAll('[data-register-only]').forEach(element => element.classList.toggle('hidden', !register));
+  document.querySelectorAll('.auth-register-only').forEach(element => {
+    element.classList.toggle('hidden', !register);
+    element.querySelectorAll('input').forEach(input => { input.disabled = !register; input.required = register; });
+  });
+  document.getElementById('loginPassword').autocomplete = register ? 'new-password' : 'current-password';
+  document.getElementById('loginEmail').autocomplete = register ? 'email' : 'username';
+  document.getElementById('loginError').textContent = '';
+}
+
 async function showLogin() {
   state.user = null;
   const appShell = document.getElementById('appShell');
@@ -3176,6 +3236,7 @@ async function showLogin() {
   appShell.classList.add('hidden');
   loginScreen.classList.remove('hidden');
   loginScreen.classList.add('branding-pending');
+  setAuthMode('login');
   document.getElementById('loginPassword').value = '';
   applyLanguage(currentLanguage());
   await loadPublicBranding();
