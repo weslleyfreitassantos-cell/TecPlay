@@ -4647,6 +4647,8 @@ let tenantBackgroundPendingPreviewUrl = '';
 let tenantDomainWizard = null;
 let tenantDomainWizardDismissed = false;
 let tenantDomainCurrent = null;
+let tenantDomainWizardOrganizationId = '';
+let tenantOrganizationDomains = [];
 let tenantDomainPlatform = 'grupotec.dev.br';
 let tenantDomainAvailabilityTimer = 0;
 let tenantDomainAvailabilitySequence = 0;
@@ -4673,6 +4675,28 @@ function createTenantDomainDraft(domain = tenantDomainCurrent) {
     domain_type: domainType,
     legacySubdomain: domainType === 'SUBDOMAIN' && Boolean(hostname) && !isTenantPlatformSubdomain(hostname)
   };
+}
+function activeTenantDomainOrganizationId() {
+  return String(state.organizationId || state.user?.organizationId || state.user?.organizationRootId || '');
+}
+function renderTenantOrganizationDomains() {
+  const organizations = tenantOrganizationDomains;
+  const selectedOrganizationId = activeTenantDomainOrganizationId();
+  const rows = organizations.map((item) => {
+    const registered = item.domain;
+    const selected = String(item.organization_id || item.id || '') === selectedOrganizationId;
+    const status = registered?.status === 'VERIFIED' ? 'Ativo e validado' : registered?.status === 'ERROR' ? 'Erro no apontamento' : registered?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
+    const type = registered?.domain_type === 'ROOT' ? 'Domínio próprio' : registered ? 'Subdomínio' : '—';
+    const address = registered?.access_url ? `<a href="${escapeHtml(registered.access_url)}" target="_blank" rel="noopener">${escapeHtml(registered.hostname)}</a>` : escapeHtml(registered?.hostname || '—');
+    return `<tr class="${selected ? 'is-selected' : ''}"><td><strong>${item.depth ? '↳ ' : ''}${escapeHtml(item.organization_name)}</strong>${item.parent_organization_name ? `<small>Organização: ${escapeHtml(item.parent_organization_name)}</small>` : ''}${selected ? '<small>Empresa selecionada</small>' : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${registered?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+  }).join('');
+  return `<section class="panel tenant-organization-domains"><div class="panel-header"><div><h3>Domínios da organização</h3><small>Registros de ${escapeHtml(state.user?.organizationRootName || state.organizationName || 'sua empresa')} e das empresas vinculadas.</small></div><small>${organizations.length} organizações</small></div><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
+}
+function renderTenantExistingDomainNotice() {
+  const domain = tenantDomainCurrent;
+  if (!domain?.hostname) return '';
+  const active = String(domain.status || '').toUpperCase() === 'VERIFIED';
+  return `<div class="tenant-domain-existing-notice ${active ? 'is-active' : ''}" role="status"><span aria-hidden="true">${active ? '✓' : 'i'}</span><div><strong>${active ? 'Subdomínio já configurado para esta empresa' : 'Endereço já cadastrado para esta empresa'}</strong><small>https://${escapeHtml(domain.hostname)} · ${tenantDomainStatusLabel(domain.status)}</small></div></div>`;
 }
 function readTenantDomainDraftHostname() {
   const prefixInput = document.querySelector('[data-tenant-domain-prefix]');
@@ -4820,6 +4844,7 @@ function renderTenantDomainWizard(target) {
   const isLastStep = step === headings.length - 1;
   return `<section class="panel tenant-domain-wizard">
     <header class="tenant-domain-wizard-header"><div><span class="tenant-domain-wizard-icon">◎</span><div><h3>${tenantDomainCurrent?.hostname ? 'Editar domínio' : 'Novo domínio'}</h3><small>Seu endereço com a identidade da empresa, em poucos passos</small></div></div><button class="icon-btn" type="button" data-action="tenant-domain-cancel" aria-label="Fechar assistente">×</button></header>
+    ${renderTenantExistingDomainNotice()}
     <div class="tenant-domain-wizard-layout">${tenantDomainStepSidebar(step, managedSubdomain)}<div class="tenant-domain-wizard-main"><div class="tenant-domain-wizard-heading"><small>PASSO ${step + 1}/4</small><h4>${headings[step][0]}</h4><p>${headings[step][1]}</p></div><div class="tenant-domain-wizard-step-body">${tenantDomainWizardBody(step, target)}</div>
     <footer class="tenant-domain-wizard-footer"><button class="btn btn-ghost" type="button" data-action="tenant-domain-cancel">Cancelar</button><div>${step > 0 ? '<button class="btn btn-secondary" type="button" data-action="tenant-domain-back">Anterior</button>' : ''}<button class="btn btn-primary" type="button" data-action="${isLastStep ? 'tenant-domain-save' : 'tenant-domain-next'}">${isLastStep ? 'Cadastrar domínio' : 'Próximo'}</button></div></footer></div></div></section>`;
 }
@@ -4849,16 +4874,25 @@ function renderTenantDomainLocally() {
     : domain.hostname
       ? renderTenantDomainCurrent(domain, target)
       : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
-  document.getElementById('content').innerHTML = `<div class="view-header"><div><h2>Domínio</h2><p>Adicione um endereço próprio e configure como a marca da empresa será acessada.</p></div></div>${content}`;
+  document.getElementById('content').innerHTML = `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da organização e configure o endereço da empresa ativa.</p></div></div>${renderTenantOrganizationDomains()}${content}`;
 }
 async function loadTenantDomainView() {
   const [data, brandingData, organizationsData] = await Promise.all([request('/api/studio/domain'), request('/api/studio/branding'), request('/api/studio/domains')]);
   const domain = data.domain || {};
+  const activeOrganizationId = activeTenantDomainOrganizationId();
+  if (tenantDomainWizardOrganizationId && tenantDomainWizardOrganizationId !== activeOrganizationId) {
+    tenantDomainWizard = null;
+    tenantDomainWizardDismissed = false;
+    tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
+  }
+  tenantDomainWizardOrganizationId = activeOrganizationId;
   tenantDomainPlatform = data.platform_domain || tenantDomainPlatform || 'grupotec.dev.br';
   const target = data.cname_target || domain.target_host || 'app.tecplayer.com';
   tenantBrandingData = brandingData.branding || {};
   tenantDomainCurrent = domain;
   const organizationDomains = organizationsData.organizations || [];
+  tenantOrganizationDomains = organizationDomains;
+  if (domain.hostname && tenantDomainWizard && !tenantDomainWizard.hostname) tenantDomainWizard = createTenantDomainDraft(domain);
   if (!domain.hostname && !tenantDomainWizard && !tenantDomainWizardDismissed) tenantDomainWizard = createTenantDomainDraft();
   else if (domain.hostname && !tenantDomainWizard) tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
   const content = tenantDomainWizard
@@ -4866,15 +4900,7 @@ async function loadTenantDomainView() {
     : domain.hostname
       ? renderTenantDomainCurrent(domain, target)
       : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
-  const domainRows = organizationDomains.map((item) => {
-    const registered = item.domain;
-    const status = registered?.status === 'VERIFIED' ? 'Ativo e validado' : registered?.status === 'ERROR' ? 'Erro no apontamento' : registered?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
-    const type = registered?.domain_type === 'ROOT' ? 'Domínio próprio' : registered ? 'Subdomínio' : '—';
-    const address = registered?.access_url ? `<a href="${escapeHtml(registered.access_url)}" target="_blank" rel="noopener">${escapeHtml(registered.hostname)}</a>` : escapeHtml(registered?.hostname || '—');
-    return `<tr><td><strong>${item.depth ? '↳ ' : ''}${escapeHtml(item.organization_name)}</strong>${item.parent_organization_name ? `<small>Organização: ${escapeHtml(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${registered?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
-  }).join('');
-  const domainsPanel = `<section class="panel tenant-organization-domains"><div class="panel-header"><div><h3>Domínios da organização</h3><small>Registros de ${escapeHtml(state.user?.organizationRootName || state.organizationName || 'sua empresa')} e das empresas vinculadas.</small></div><small>${organizationDomains.length} organizações</small></div><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${domainRows || '<tr><td colspan="4" class="empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
-  return `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da organização e configure o endereço da empresa ativa.</p></div></div>${domainsPanel}${content}`;
+  return `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da organização e configure o endereço da empresa ativa.</p></div></div>${renderTenantOrganizationDomains()}${content}`;
 }
 function tenantBrandingCard(kind, label, description, branding) {
   return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');
@@ -4992,6 +5018,7 @@ document.getElementById('content').addEventListener('click', async event => {
   try {
     if (action === 'tenant-domain-start') {
       tenantDomainWizard = createTenantDomainDraft(tenantDomainCurrent);
+      tenantDomainWizardOrganizationId = activeTenantDomainOrganizationId();
       tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
       tenantDomainWizardDismissed = false;
       return renderTenantDomainLocally();

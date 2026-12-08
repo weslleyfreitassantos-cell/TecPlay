@@ -294,6 +294,10 @@ test('assistente de domínio apresenta endereço, DNS, marca e revisão', async 
   assert.match(appSource, /ALIAS \/ ANAME/);
   assert.match(appSource, /Abrir Personalização/);
   assert.match(appSource, /Cadastrar domínio/);
+  assert.match(appSource, /renderTenantExistingDomainNotice/);
+  assert.match(appSource, /tenantDomainWizardOrganizationId/);
+  assert.match(appSource, /Domínios da organização/);
+  assert.match(appSource, /if \(domain\.hostname && tenantDomainWizard && !tenantDomainWizard\.hostname\) tenantDomainWizard = createTenantDomainDraft\(domain\)/);
 });
 
 test('migração preserva domínios existentes como subdomínios', async () => {

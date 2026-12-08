@@ -858,6 +858,16 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-domain-message.is-success { color: var(--green); }
 .tenant-domain-message.is-error { color: var(--red); }
 .tenant-domain-wizard, .tenant-domain-current { width: 100%; max-width: none; padding: 0; overflow: hidden; }
+.tenant-organization-domains tr.is-selected { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); }
+.tenant-organization-domains tr.is-selected td:first-child { box-shadow: inset 3px 0 var(--blue); }
+.tenant-organization-domains tr td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.tenant-domain-existing-notice { display: flex; align-items: center; gap: 12px; margin: 16px 22px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-radius: 10px; background: var(--blue-soft); }
+.tenant-domain-existing-notice > span { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 50%; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--surface)); font-weight: 800; }
+.tenant-domain-existing-notice > div { display: grid; gap: 3px; min-width: 0; }
+.tenant-domain-existing-notice strong { font-size: 12px; }
+.tenant-domain-existing-notice small { color: var(--muted); overflow-wrap: anywhere; }
+.tenant-domain-existing-notice.is-active { border-color: color-mix(in srgb, var(--green) 35%, var(--line)); background: color-mix(in srgb, var(--green) 9%, var(--surface)); }
+.tenant-domain-existing-notice.is-active > span { color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
 .tenant-domain-wizard-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
 .tenant-domain-wizard-header > div { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tenant-domain-wizard-header h3 { margin: 0; font-size: 16px; }
