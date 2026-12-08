@@ -175,6 +175,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .profile-menu-item .icon { width: 15px; height: 15px; flex: 0 0 15px; color: var(--muted); }
 .user-profile-menu .profile-menu-item:hover { background: var(--surface-3); }
 .user-profile-menu .profile-menu-footer { padding-top: 7px; border-top: 1px solid var(--line); }
+#appShell .user-profile-menu .user-profile-logout { color: #b42332; background: transparent; }
+#appShell .user-profile-menu .user-profile-logout .icon { color: currentColor; }
+#appShell .user-profile-menu .user-profile-logout:is(:hover, :active) { color: #8f1421; background: rgba(180,35,50,.12); }
+#appShell .user-profile-menu .user-profile-logout:focus-visible { color: #8f1421; background: rgba(180,35,50,.12); outline: 2px solid #b42332; outline-offset: -2px; }
+:root[data-theme="dark"] #appShell .user-profile-menu .user-profile-logout { color: #ff9aa5; }
+:root[data-theme="dark"] #appShell .user-profile-menu .user-profile-logout:is(:hover, :active) { color: #fff; background: #a92736; }
+:root[data-theme="dark"] #appShell .user-profile-menu .user-profile-logout:focus-visible { color: #fff; background: #a92736; outline-color: #ff9aa5; }
 .sidebar { --sidebar-inline-padding: 16px; position: sticky; top: 0; z-index: 50; height: 100vh; display: flex; flex-direction: column; gap: var(--space-7); min-width: 0; padding: 14px var(--sidebar-inline-padding) 24px; border-right: 1px solid var(--line); background: #0a111e; transition: padding .32s cubic-bezier(.2,.8,.2,1), border-color .32s ease; }
 .sidebar-company-choice { display: none; }
 .sidebar-menu-search { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; color: #c6d7e5; background: rgba(255,255,255,.08); transition: border-color .18s ease, background .18s ease, color .18s ease; }
