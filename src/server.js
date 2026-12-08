@@ -626,15 +626,26 @@ async function createApp(options = {}) {
 
   app.get('/player-simulator', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'player-simulator.html')));
   app.get('/health', (req, res) => ok(res, { app: 'Tech Play', status: 'ok', database: 'local-sqlite', timestamp: nowIso() }));
+  app.get('/api/public/platform-host/resolve', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const hostname = normalizeDomainHostname(req.query?.hostname);
+    if (!hostname || !isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) {
+      return ok(res, { managed: false });
+    }
+    const organization = await get(db, `SELECT o.id FROM organization_domains od
+      JOIN organizations o ON o.id=od.organization_id
+      WHERE od.hostname=? AND od.domain_type='SUBDOMAIN' AND od.status='VERIFIED' AND o.status='ACTIVE'`, [hostname]);
+    return ok(res, { managed: Boolean(organization) });
+  });
   app.get('/api/public/branding', async (req, res) => {
-    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
+    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
     return ok(res, { branding });
   });
   app.get('/api/public/branding/assets/:kind', async (req, res) => {
     const kind = clean(req.params.kind, 20);
     if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.hostname);
+    const tenantBranding = await verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding?.branding || await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
     const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.brandingOrganization.id) : studioBrandingActivePath(branding, kind);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
@@ -3863,14 +3874,11 @@ async function createApp(options = {}) {
     return { status: 'ERROR', lastError };
   }
   async function refreshPlatformManagedOrganizationDomain(domain, organizationId) {
-    if (!domain || !isPlatformManagedSubdomain(domain.hostname)) return domain;
+    if (!domain || !isPlatformManagedSubdomain(domain.hostname) || isReservedPlatformSubdomain(domain.hostname)) return domain;
     if (domain.domain_type === 'SUBDOMAIN' && domain.status === 'VERIFIED') return domain;
     const checkedAt = nowIso();
-    const { status, lastError } = await checkOrganizationDomainDns({ ...domain, domain_type: 'SUBDOMAIN' });
-    await run(db, `UPDATE organization_domains SET domain_type='SUBDOMAIN',status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [
-      status,
-      lastError,
-      status === 'VERIFIED' ? (domain.verified_at || checkedAt) : null,
+    await run(db, `UPDATE organization_domains SET domain_type='SUBDOMAIN',status='VERIFIED',last_error=NULL,verified_at=COALESCE(verified_at,?),last_checked_at=?,updated_at=? WHERE organization_id=?`, [
+      checkedAt,
       checkedAt,
       checkedAt,
       organizationId
@@ -4241,10 +4249,11 @@ async function createApp(options = {}) {
     let nextVerifiedAt = current?.hostname === hostname && current?.domain_type === domainType ? current.verified_at : null;
     let nextCheckedAt = current?.hostname === hostname && current?.domain_type === domainType ? current.last_checked_at : null;
     if (isPlatformManagedSubdomain(hostname)) {
-      const check = await checkOrganizationDomainDns({ hostname, domain_type: 'SUBDOMAIN', target_host: targetHost });
-      nextStatus = check.status;
-      nextError = check.lastError;
-      nextVerifiedAt = check.status === 'VERIFIED' ? (nextVerifiedAt || stamp) : null;
+      // Wildcard DNS and the shared Cloudflare Worker are provisioned once for
+      // the platform. A tenant prefix needs no per-host DNS validation.
+      nextStatus = 'VERIFIED';
+      nextError = null;
+      nextVerifiedAt = nextVerifiedAt || stamp;
       nextCheckedAt = stamp;
     }
     try {
@@ -4271,6 +4280,11 @@ async function createApp(options = {}) {
   app.post('/api/studio/domain/verify', requireTenantOrganizationAdmin, async (req, res) => {
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um domínio antes de validar.');
+    if (isPlatformManagedSubdomain(current.hostname)) {
+      const checkedAt = nowIso();
+      await run(db, `UPDATE organization_domains SET domain_type='SUBDOMAIN',status='VERIFIED',last_error=NULL,verified_at=COALESCE(verified_at,?),last_checked_at=?,updated_at=? WHERE organization_id=?`, [checkedAt, checkedAt, checkedAt, req.whiteLabelOrganization.id]);
+      return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
+    }
     const checkedAt = nowIso();
     const { status, lastError } = await checkOrganizationDomainDns(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, req.whiteLabelOrganization.id]);
@@ -4324,10 +4338,9 @@ async function createApp(options = {}) {
     let nextVerifiedAt = current?.hostname === hostname && current?.domain_type === domainType ? current.verified_at : null;
     let nextCheckedAt = current?.hostname === hostname && current?.domain_type === domainType ? current.last_checked_at : null;
     if (isPlatformManagedSubdomain(hostname)) {
-      const check = await checkOrganizationDomainDns({ hostname, domain_type: 'SUBDOMAIN', target_host: targetHost });
-      nextStatus = check.status;
-      nextError = check.lastError;
-      nextVerifiedAt = check.status === 'VERIFIED' ? (nextVerifiedAt || stamp) : null;
+      nextStatus = 'VERIFIED';
+      nextError = null;
+      nextVerifiedAt = nextVerifiedAt || stamp;
       nextCheckedAt = stamp;
     }
     try {
@@ -4357,6 +4370,11 @@ async function createApp(options = {}) {
     if (!organization || res.headersSent) return;
     const current = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
     if (!current) return fail(res, 409, 'DOMAIN_NOT_CONFIGURED', 'Cadastre um domínio antes de validar.');
+    if (isPlatformManagedSubdomain(current.hostname)) {
+      const checkedAt = nowIso();
+      await run(db, `UPDATE organization_domains SET domain_type='SUBDOMAIN',status='VERIFIED',last_error=NULL,verified_at=COALESCE(verified_at,?),last_checked_at=?,updated_at=? WHERE organization_id=?`, [checkedAt, checkedAt, checkedAt, organization.id]);
+      return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: current.target_host });
+    }
     const checkedAt = nowIso();
     const { status, lastError } = await checkOrganizationDomainDns(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, organization.id]);

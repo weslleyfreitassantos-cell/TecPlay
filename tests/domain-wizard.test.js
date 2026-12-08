@@ -8,7 +8,7 @@ const sqlite3 = require('sqlite3');
 const { createApp } = require('../src/server');
 const { all, closeDatabase, openDatabase, run } = require('../src/db');
 
-async function setup() {
+async function setup(options = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-domain-wizard-'));
   const previousBrandingDir = process.env.WHITE_LABEL_DATA_DIR;
   process.env.WHITE_LABEL_DATA_DIR = dir;
@@ -23,8 +23,8 @@ async function setup() {
     sessionSecret: crypto.randomUUID(),
     seed: true,
     cnameResolver: async () => [cnameTarget],
-    ipv4Resolver: async () => ['203.0.113.18'],
-    ipv6Resolver: missingIpv6
+    ipv4Resolver: options.ipv4Resolver || (async () => ['203.0.113.18']),
+    ipv6Resolver: options.ipv6Resolver || missingIpv6
   });
   const server = await new Promise(resolve => {
     const httpServer = runtime.app.listen(0, '127.0.0.1', () => resolve(httpServer));
@@ -51,6 +51,38 @@ async function setup() {
     }
   };
 }
+
+test('subdomínio da plataforma ativa sem DNS individual e o resolvedor público só anuncia domínios ativos', async () => {
+  const missingAddress = async () => {
+    const error = new Error('No address record');
+    error.code = 'ENODATA';
+    throw error;
+  };
+  const app = await setup({ ipv4Resolver: missingAddress, ipv6Resolver: missingAddress });
+  try {
+    const login = await app.api('super', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' })
+    });
+    assert.equal(login.status, 200);
+    const organizations = await app.api('super', '/api/admin/customers');
+    const org = organizations.body.customers.find(customer => customer.name === 'Coca-Cola');
+    assert.ok(org);
+    const save = await app.api('super', `/api/admin/organizations/customer-${org.id}/domain`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'automatico.grupotec.dev.br', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(save.status, 200);
+    assert.equal(save.body.domain.status, 'VERIFIED');
+    const resolution = await app.api('anonymous', '/api/public/platform-host/resolve?hostname=automatico.grupotec.dev.br');
+    assert.equal(resolution.status, 200);
+    assert.deepEqual(resolution.body, { success: true, managed: true });
+    const unknown = await app.api('anonymous', '/api/public/platform-host/resolve?hostname=nao-cadastrado.grupotec.dev.br');
+    assert.deepEqual(unknown.body, { success: true, managed: false });
+  } finally {
+    await app.close();
+  }
+});
 
 test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
   const app = await setup();
