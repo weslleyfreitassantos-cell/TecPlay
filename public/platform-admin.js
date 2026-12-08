@@ -4,6 +4,7 @@
   const sections = [
     ['overview', 'Visão geral'],
     ['companies', 'Empresas'],
+    ['domains', 'Domínios'],
     ['licenses', 'Licenças'],
     ['terminals', 'Terminais'],
     ['activations', 'Ativações'],
@@ -50,6 +51,18 @@
       usersButton.title = 'Usuários da plataforma';
       usersButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="3.5"/><path d="M17 11a3.5 3.5 0 0 0 0-7M20 20v-1.5a4.5 4.5 0 0 0-3-4.27"/></svg><span>Usuários</span>';
       group.prepend(usersButton);
+    }
+    if (!group.querySelector('[data-platform-admin-shortcut="domains"]')) {
+      const domainsButton = document.createElement('button');
+      domainsButton.type = 'button';
+      domainsButton.className = `nav-btn${state.view === 'platform-admin' && state.platformAdminSection === 'domains' ? ' active' : ''}`;
+      domainsButton.dataset.view = 'platform-admin';
+      domainsButton.dataset.platformAdminShortcut = 'domains';
+      domainsButton.dataset.platformAdminSection = 'domains';
+      if (state.view === 'platform-admin' && state.platformAdminSection === 'domains') domainsButton.setAttribute('aria-current', 'page');
+      domainsButton.title = 'Domínios das empresas';
+      domainsButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>Domínios</span>';
+      group.append(domainsButton);
     }
     if (!group.querySelector('[data-view="platform-admin"]')) {
       const active = state.view === 'platform-admin' && state.platformAdminSection !== 'users';
@@ -134,6 +147,25 @@
     return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GESTÃO DA PLATAFORMA</p><h2>Empresas</h2><p>Consulte o uso e abra o workspace de cada empresa.</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')} Nova empresa</button></div>
       <label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input type="search" data-platform-company-search placeholder="Buscar por empresa ou identificador" aria-label="Buscar empresas"></label>
       <section class="panel platform-admin-panel"><div class="panel-header"><h3>${number(customers.length)} empresas</h3><small>Os dados de conteúdo permanecem no escopo de cada empresa.</small></div>${companyTable(customers)}</section>`;
+  }
+
+  async function loadAdminDomains() {
+    const customerData = await request('/api/admin/customers');
+    const customers = customerData.customers || [];
+    const trees = await Promise.all(customers.map(async (customer) => {
+      const result = await request(`/api/admin/organizations/${encodeURIComponent(`customer-${customer.id}`)}/domains`);
+      return result.organizations || [];
+    }));
+    const organizations = trees.flat();
+    const rows = organizations.map((item) => {
+      const domain = item.domain;
+      const status = domain?.status === 'VERIFIED' ? 'Ativo e validado' : domain?.status === 'ERROR' ? 'Erro no apontamento' : domain?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
+      const type = domain?.domain_type === 'ROOT' ? 'Domínio próprio' : domain ? 'Subdomínio' : '—';
+      const address = domain?.access_url ? `<a href="${escape(domain.access_url)}" target="_blank" rel="noopener">${escape(domain.hostname)}</a>` : escape(domain?.hostname || '—');
+      const name = `${item.depth ? '↳ ' : ''}${escape(item.organization_name)}`;
+      return `<tr data-platform-domain-row data-search="${escape(`${item.organization_name} ${item.parent_organization_name || ''} ${domain?.hostname || ''}`).toLowerCase()}"><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Organização: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+    }).join('');
+    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GESTÃO DA PLATAFORMA</p><h2>Domínios</h2><p>Consulte os domínios próprios e subdomínios das empresas e subempresas.</p></div></div><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input type="search" data-platform-domain-search placeholder="Buscar por empresa ou domínio" aria-label="Buscar domínios"></label><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios cadastrados</h3><small>O tipo e o status são exibidos separadamente para cada empresa.</small></div><small>${number(organizations.length)} organizações</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa cadastrada.</td></tr>'}</tbody></table></div></section>`;
   }
 
   const platformAdminCompanyActions = (customerId, companyName) => `<div class="platform-admin-company-header-actions">
@@ -252,6 +284,7 @@
     let content;
     if (section === 'overview') content = await loadAdminOverview();
     else if (section === 'companies') content = await loadAdminCompanies();
+    else if (section === 'domains') content = await loadAdminDomains();
     else if (section === 'licenses') content = await loadLicenses();
     else if (section === 'terminals') content = await loadTerminals();
     else if (section === 'activations') content = await loadActivations();
@@ -369,6 +402,15 @@
   });
 
   document.getElementById('content')?.addEventListener('input', (event) => {
+    const domainInput = event.target.closest('[data-platform-domain-search]');
+    if (domainInput) {
+      const query = domainInput.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      document.querySelectorAll('[data-platform-domain-row]').forEach((row) => {
+        const value = row.dataset.search.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        row.hidden = Boolean(query && !value.includes(query));
+      });
+      return;
+    }
     const input = event.target.closest('[data-platform-company-search]');
     if (!input) return;
     const query = input.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
