@@ -29,6 +29,27 @@ let currentPlaylistFrameResource = null;
 let currentPlaylistSequenceSelection = { playlistId: '', zoneId: '' };
 const organizationChildrenCache = new Map();
 const VIEW_STATE_STORAGE_KEY = 'tecplay-last-view';
+function tenantOrganizationPreferenceKey(user) { return user?.id ? `tecplay-last-tenant-organization-${user.id}` : ''; }
+function saveTenantOrganizationPreference(user) {
+  const key = tenantOrganizationPreferenceKey(user);
+  if (user?.role !== 'TENANT_ADMIN' || !key || !user.organizationId) return;
+  try { localStorage.setItem(key, String(user.organizationId)); } catch (_) {}
+}
+async function restoreTenantOrganizationPreference(user) {
+  const key = tenantOrganizationPreferenceKey(user);
+  if (user?.role !== 'TENANT_ADMIN' || !user.organizationRootId || !key) return user;
+  let organizationId = '';
+  try { organizationId = localStorage.getItem(key) || ''; } catch (_) { return user; }
+  if (!organizationId || String(user.organizationId) === organizationId) return user;
+  try {
+    const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId }) });
+    saveTenantOrganizationPreference(switched.user);
+    return switched.user || user;
+  } catch (_) {
+    try { localStorage.removeItem(key); } catch (_) {}
+    return user;
+  }
+}
 function restoreViewState() {
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW_STATE_STORAGE_KEY) || 'null');
@@ -2981,8 +3002,8 @@ document.addEventListener('submit', async (event) => {
 }, true);
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
-document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = data.user; state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
-document.getElementById('logoutBtn').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
+document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
+document.getElementById('logoutBtn').addEventListener('click', async () => { saveTenantOrganizationPreference(state.user); await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('content').addEventListener('input', (event) => { const playlistItemSearch = event.target.closest('[data-playlist-item-search]'); if (playlistItemSearch) { state.playlistItemSearch = playlistItemSearch.value; applyPlaylistItemSearch(); return; } const googleDriveSearch = event.target.closest('[data-google-drive-search]'); if (googleDriveSearch) { state.googleDriveSearch = googleDriveSearch.value; applyGoogleDriveSearch(googleDriveSearch.closest('[data-google-drive-view], [data-google-drive-context-body]') || document); } });
@@ -3309,7 +3330,7 @@ async function showApp() {
   void preloadProgrammingData(state.lastPlaylistId || '');
   appShell.classList.remove('hidden');
 }
-async function bootstrap() { try { const data = await request('/api/auth/me'); if (data.user) { state.user = data.user; await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
+async function bootstrap() { try { const data = await request('/api/auth/me'); if (data.user) { state.user = await restoreTenantOrganizationPreference(data.user); await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
 bootstrap();
 
 // Keep APK generation as one idempotent UI action. This wrapper is installed
@@ -8562,6 +8583,7 @@ document.addEventListener('click', async (event) => {
     }
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
+    saveTenantOrganizationPreference(state.user);
     state.organizationId = null;
     state.organizationName = '';
     state.organizationTab = 'summary';

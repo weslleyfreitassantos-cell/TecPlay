@@ -9,6 +9,16 @@ const stylesSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'style
 const serverSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
 const dbSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'db.js'), 'utf8');
 
+test('sessão da empresa ativa é lembrada por usuário e restaurada com validação do servidor', () => {
+  assert.match(appSource, /function tenantOrganizationPreferenceKey\(user\).*tecplay-last-tenant-organization-\$\{user\.id\}/);
+  assert.match(appSource, /async function restoreTenantOrganizationPreference\(user\)/);
+  assert.match(appSource, /request\('\/api\/org\/switch'.*organizationId/);
+  assert.match(appSource, /state\.user = await restoreTenantOrganizationPreference\(data\.user\)/);
+  assert.match(appSource, /saveTenantOrganizationPreference\(state\.user\); await request\('\/api\/auth\/logout'/);
+  assert.match(appSource, /saveTenantOrganizationPreference\(state\.user\);\s*state\.organizationId = null/);
+  assert.match(appSource, /state\.user = await restoreTenantOrganizationPreference\(data\.user\); await showApp\(\)/);
+});
+
 test('Cabeçalho global oferece empresa, idioma, tema e perfil em todas as páginas', () => {
   assert.match(indexSource, /<header class="topbar">/);
   assert.match(indexSource, /data-company-switcher/);
