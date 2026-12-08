@@ -228,11 +228,11 @@ function isRemoteMediaAsset(asset) {
 }
 
 function mediaExtension(mimeType) {
-  return ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'video/mp4': '.mp4' })[mimeType] || null;
+  return ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'video/mp4': '.mp4', 'audio/mpeg': '.mp3' })[mimeType] || null;
 }
 
 function mediaTypeForMime(mimeType) {
-  return mimeType === 'video/mp4' ? 'VIDEO' : ['image/png', 'image/jpeg', 'image/webp'].includes(mimeType) ? 'IMAGE' : 'FILE';
+  return mimeType === 'video/mp4' ? 'VIDEO' : mimeType === 'audio/mpeg' ? 'AUDIO' : ['image/png', 'image/jpeg', 'image/webp'].includes(mimeType) ? 'IMAGE' : 'FILE';
 }
 
 function mediaUploadExtension(file, mimeType) {
@@ -596,6 +596,7 @@ async function createApp(options = {}) {
   const weatherFetch = options.weatherFetch || globalThis.fetch;
   const currencyFetch = options.currencyFetch || globalThis.fetch;
   const currencyRateCache = new Map();
+  const radioDirectoryCache = new Map();
   const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
   const resolveIpv4 = options.ipv4Resolver || ((hostname) => dns.resolve4(hostname));
   const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
@@ -1365,7 +1366,7 @@ async function createApp(options = {}) {
   function normalizePlaybackMode(value, fallback = 'LOOP') { return String(value || fallback).toUpperCase() === 'RANDOM' ? 'RANDOM' : 'LOOP'; }
   function normalizePlaylistDuration(mediaType, requestedDuration, fallback) {
     const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? fallback : Number(requestedDuration);
-    const valid = mediaType === 'VIDEO'
+    const valid = mediaType === 'VIDEO' || mediaType === 'AUDIO'
       ? duration === -1 || (Number.isFinite(duration) && duration > 0 && duration <= 86400)
       : Number.isFinite(duration) && duration > 0 && duration <= 86400;
     if (!valid) throw Object.assign(new Error('Duração inválida.'), { statusCode: 400, code: 'INVALID_DURATION' });
@@ -1390,6 +1391,7 @@ async function createApp(options = {}) {
     if (folderInstances.length !== folderInstanceIds.length) throw Object.assign(new Error('A pasta da playlist não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_FOLDER_INSTANCE_INVALID' });
     const foldersById = new Map(folderInstances.map((folder) => [folder.id, folder]));
     const attachedFrame = playlistId ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]) : null;
+    if (attachedFrame && assets.some((asset) => asset.media_type === 'AUDIO')) throw Object.assign(new Error('Áudio MP3 pode ser usado em playlists de sequência, mas não em regiões de diagramação.'), { statusCode: 400, code: 'AUDIO_FRAME_UNSUPPORTED' });
     let frameZones = null;
     if (attachedFrame) { try { frameZones = JSON.parse(attachedFrame.config_json || '{}').zones || null; } catch (_) { frameZones = null; } }
     const playableFrameZones = Array.isArray(frameZones) ? frameZones.filter((zone) => String(zone?.id || '').toLowerCase() !== 'footer') : null;
@@ -1397,7 +1399,7 @@ async function createApp(options = {}) {
     return normalized.map((item, index) => {
       const asset = assetsById.get(ids[index]);
       const requestedDuration = item.durationSeconds ?? item.duration_seconds;
-      const duration = normalizePlaylistDuration(asset?.media_type, requestedDuration, asset?.media_type === 'VIDEO' ? -1 : 10);
+      const duration = normalizePlaylistDuration(asset?.media_type, requestedDuration, ['VIDEO', 'AUDIO'].includes(asset?.media_type) ? -1 : 10);
       const folderInstanceId = clean(item.folderInstanceId || item.folder_instance_id, 120) || null;
       const requestedZoneId = clean(item.zoneId || item.zone_id, 60) || defaultPlayableZoneId;
       const zoneId = requestedZoneId.toLowerCase() === 'footer' || (playableFrameZones?.length && !playableFrameZones.some((zone) => zone.id === requestedZoneId)) ? defaultPlayableZoneId : requestedZoneId;
@@ -1556,6 +1558,9 @@ async function createApp(options = {}) {
           throw error;
         }
         const mediaType = mediaTypeForMime(mimeType); const extension = mediaUploadExtension(file, mimeType);
+        if (mediaType === 'AUDIO' && !/\.mp3$/i.test(file.originalname || '')) {
+          const error = new Error('Envie arquivos de áudio MP3.'); error.statusCode = 400; error.code = 'UNSUPPORTED_AUDIO_FORMAT'; throw error;
+        }
         let metadata = {};
         if (mediaType === 'IMAGE') metadata = await sharp(file.path).metadata();
         if (mediaType === 'VIDEO') {
@@ -1763,7 +1768,7 @@ async function createApp(options = {}) {
     if (await get(db, 'SELECT id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id])) return fail(res, 409, 'MEDIA_ALREADY_IN_PLAYLIST', 'Este arquivo já está nesta playlist.');
     const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
     let duration;
-    try { duration = normalizePlaylistDuration(asset.media_type, requestedDuration, asset.media_type === 'VIDEO' ? -1 : 10); } catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_DURATION', error.message || 'Duração inválida.'); }
+    try { duration = normalizePlaylistDuration(asset.media_type, requestedDuration, ['VIDEO', 'AUDIO'].includes(asset.media_type) ? -1 : 10); } catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_DURATION', error.message || 'Duração inválida.'); }
     const stamp = nowIso();
     await withTransaction(db, async () => {
       await run(db, 'UPDATE playlist_items SET sort_order=sort_order+1,updated_at=? WHERE playlist_id=?', [stamp, playlistId]);
@@ -2721,6 +2726,7 @@ async function createApp(options = {}) {
     if (moduleKey === 'frame') {
       return normalizeFrameConfig(value) || {};
     }
+    if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => clean(assetId, 100)).filter(Boolean))].slice(0, 100) };
     const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
     const output = {};
     for (const key of allowed) {
@@ -2854,6 +2860,47 @@ async function createApp(options = {}) {
       const resources = await moduleResourceRows(orgId, module.key, playlistId);
       return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic), ...(module.key === 'frame' ? { layouts: Object.values(FRAME_LAYOUTS) } : {}) });
     });
+    app.get(`${prefix}/techplay/modules/music/radios/search`, ...viewerMiddleware, async (req, res) => {
+      const name = clean(req.query.name, 100);
+      const countryCode = clean(req.query.countryCode, 2).toUpperCase();
+      const genre = clean(req.query.genre, 40).toLowerCase();
+      const allowedCountries = new Set(['BR', 'PT', 'US', 'AR']);
+      const allowedGenres = new Set(['sertanejo', 'pop', 'rock', 'news', 'gospel']);
+      if (countryCode && !allowedCountries.has(countryCode)) return fail(res, 400, 'INVALID_RADIO_COUNTRY', 'País inválido.');
+      if (genre && !allowedGenres.has(genre)) return fail(res, 400, 'INVALID_RADIO_GENRE', 'Gênero inválido.');
+      const cacheKey = `${countryCode}|${genre}|${name.toLocaleLowerCase()}`;
+      const cached = radioDirectoryCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) return ok(res, { stations: cached.stations });
+      const query = new URLSearchParams({ hls: 'false', limit: '100' });
+      if (countryCode) query.set('country', countryCode.toLowerCase());
+      const supportedGenres = new Set(['pop', 'rock', 'news']);
+      if (genre && supportedGenres.has(genre)) query.set('genre', genre);
+      else if (genre || name) query.set('q', genre || name);
+      try {
+        const upstream = await fetch(`https://www.onlineradios.app/api/v1/stations?${query}`, {
+          headers: { 'User-Agent': 'TecPlay/1.0 (radio search)', Accept: 'application/json' },
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!upstream.ok) throw new Error(`Online radio directory returned ${upstream.status}`);
+        const payload = await upstream.json();
+        let stations = Array.isArray(payload.stations) ? payload.stations : [];
+        if (name) stations = stations.filter((station) => `${station.name} ${(station.tags || []).join(' ')}`.toLocaleLowerCase().includes(name.toLocaleLowerCase()));
+        stations = stations.slice(0, 36).filter((station) => validExternalUrl(station.stream_url)).map((station) => ({
+          id: clean(String(station.id), 100), name: clean(station.name, 160), country: clean(station.country, 80), countryCode: clean(station.country, 2).toUpperCase(),
+          tags: clean(Array.isArray(station.tags) ? station.tags.join(', ') : station.tags, 240), codec: clean(station.content_type, 20), bitrate: 0, homepage: validExternalUrl(station.website), stationUrl: validExternalUrl(station.station_url), streamUrl: validExternalUrl(station.stream_url), favicon: validExternalUrl(station.logo_url)
+        })).filter((station) => station.name && station.streamUrl);
+        if (radioDirectoryCache.size >= 50) radioDirectoryCache.delete(radioDirectoryCache.keys().next().value);
+        radioDirectoryCache.set(cacheKey, { stations, expiresAt: Date.now() + 60 * 60 * 1000 });
+        return ok(res, { stations });
+      } catch (_) { return fail(res, 502, 'RADIO_SEARCH_UNAVAILABLE', 'Não foi possível buscar rádios agora. Tente novamente em instantes.'); }
+    });
+    app.post(`${prefix}/techplay/modules/music/upload`, ...managerMiddleware,
+      (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()),
+      mediaUploadCleanup,
+      async (req, res) => {
+        if (!(req.files || []).length || req.files.some((file) => !/\.mp3$/i.test(file.originalname || '') || file.mimetype !== 'audio/mpeg')) return fail(res, 400, 'MP3_REQUIRED', 'Selecione somente arquivos MP3.');
+        return saveMediaUploads(req, res, moduleRouteOrganizationId(req), prefix === '/api/org' ? '/api/org/media' : `/api/organizations/${encodeURIComponent(moduleRouteOrganizationId(req))}/media`);
+      });
     app.get(`${prefix}/techplay/modules/weather/geocode`, ...viewerMiddleware, async (req, res) => {
       try { const locations = await weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome informado.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ok(res, { locations }); } catch (error) { return fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
     });
@@ -2964,6 +3011,13 @@ async function createApp(options = {}) {
       const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
       const resource = await get(db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
       if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      const musicLinks = module.key === 'music' && resource.resource_type === 'playlist' ? await all(db, 'SELECT DISTINCT playlist_id FROM playlist_music_resource_items WHERE resource_id=?', [resourceId]) : [];
+      for (const link of musicLinks) {
+        await withTransaction(db, async () => {
+          await run(db, 'DELETE FROM playlist_items WHERE id IN (SELECT playlist_item_id FROM playlist_music_resource_items WHERE playlist_id=? AND resource_id=?)', [link.playlist_id, resourceId]);
+          await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=?', [nowIso(), link.playlist_id]);
+        });
+      }
       await run(db, 'DELETE FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_DELETED', null, { organizationId: orgId, moduleKey: module.key });
       return ok(res, { deleted: true, resourceId });
@@ -3096,12 +3150,31 @@ async function createApp(options = {}) {
       const existing = await get(db, 'SELECT id FROM playlist_techplay_module_resources WHERE playlist_id=? AND resource_id=?', [playlistId, resourceId]);
       if (existing) return ok(res, { attached: false, alreadyAttached: true, playlistId, resourceId });
       if (module.key === 'frame') {
+        const audioItem = await get(db, `SELECT pi.id FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=? AND ma.media_type='AUDIO' LIMIT 1`, [playlistId]);
+        if (audioItem) return fail(res, 409, 'PLAYLIST_AUDIO_FRAME_UNSUPPORTED', 'Remova os áudios da playlist antes de configurar uma diagramação por regiões.');
         const currentFrame = await get(db, `SELECT r.id FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]);
         if (currentFrame) return fail(res, 409, 'PLAYLIST_FRAME_ALREADY_ASSIGNED', 'Esta playlist já tem uma diagramação. Desvincule a atual antes de escolher outra.');
+      }
+      let musicAssets = [];
+      if (module.key === 'music' && resource.resource_type === 'playlist') {
+        const frame = await get(db, `SELECT r.id FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]);
+        if (frame) return fail(res, 409, 'PLAYLIST_AUDIO_FRAME_UNSUPPORTED', 'Playlists MP3 usam reprodução em tela cheia; remova a diagramação antes de adicioná-las.');
+        const musicConfig = parseModuleConfig(resource.config_json);
+        const assetIds = Array.isArray(musicConfig.assetIds) ? musicConfig.assetIds : [];
+        musicAssets = assetIds.length ? await all(db, `SELECT id,media_type FROM media_assets WHERE organization_id=? AND id IN (${assetIds.map(() => '?').join(',')})`, [orgId, ...assetIds]) : [];
+        if (musicAssets.length !== assetIds.length || musicAssets.some((asset) => asset.media_type !== 'AUDIO')) return fail(res, 400, 'MUSIC_PLAYLIST_MEDIA_INVALID', 'A playlist musical contém arquivos MP3 indisponíveis.');
       }
       const order = await get(db, 'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [playlistId]);
       await withTransaction(db, async () => {
         await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, orgId, resourceId, Number(order?.next_order || 0), Number(req.body.durationSeconds || 10), stamp, stamp]);
+        if (musicAssets.length) {
+          let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_items WHERE playlist_id=?', [playlistId]))?.next_order || 0);
+          for (const asset of musicAssets) {
+            const playlistItemId = id();
+            await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,0,\'main\',?,?)', [playlistItemId, playlistId, asset.id, nextOrder++, -1, stamp, stamp]);
+            await run(db, 'INSERT INTO playlist_music_resource_items(id,playlist_id,resource_id,playlist_item_id) VALUES(?,?,?,?)', [id(), playlistId, resourceId, playlistItemId]);
+          }
+        }
         await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'TECHPLAY_MODULE_RESOURCE_ATTACHED', null, { organizationId: orgId, resourceId, moduleKey: module.key });
       });
@@ -3114,6 +3187,7 @@ async function createApp(options = {}) {
       const link = await get(db, `SELECT pmr.id FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND pmr.resource_id=? AND r.module_key=?`, [playlistId, orgId, resourceId, module.key]);
       if (!link) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_ATTACHED', 'Recurso não associado a esta playlist.');
       await withTransaction(db, async () => {
+        await run(db, 'DELETE FROM playlist_items WHERE id IN (SELECT playlist_item_id FROM playlist_music_resource_items WHERE playlist_id=? AND resource_id=?)', [playlistId, resourceId]);
         await run(db, 'DELETE FROM playlist_techplay_module_resources WHERE id=?', [link.id]);
         await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [nowIso(), playlistId, orgId]);
       });
@@ -3466,7 +3540,7 @@ async function createApp(options = {}) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
     if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
-    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
     let manifestItems = items.filter((item) => String(item.zone_id || '').toLowerCase() !== 'footer').map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
     const frameResource = row.playlist_id ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;

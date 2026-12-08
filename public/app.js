@@ -2303,6 +2303,7 @@ function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = 
   url = tabUrl(url);
   thumbnailUrl = tabUrl(thumbnailUrl);
   if (mediaType === 'FILE') return '<a class="media-preview-trigger media-generic-file" href="' + escapeHtml(url) + '" target="_blank" rel="noopener" title="Abrir arquivo"><span class="media-thumb"><span class="media-thumb-file-icon">' + icon('reports') + '</span></span></a>';
+  if (mediaType === 'AUDIO') return `<button class="media-preview-trigger" type="button" title="Ouvir áudio" data-action="playlist-preview-asset" data-media-url="${escapeHtml(url)}" data-media-type="AUDIO" data-media-name="${escapeHtml(name)}"><span class="media-thumb media-audio-thumb">${icon('music')}</span></button>`;
   const image = mediaType === 'IMAGE';
   const preview = image
     ? `<img src="${escapeHtml(thumbnailUrl)}" alt="${escapeHtml(name)}" loading="${options.eager ? 'eager' : 'lazy'}"${options.eager ? ' fetchpriority="high"' : ''} decoding="async" data-media-thumbnail-image data-media-full-url="${escapeHtml(url)}">`
@@ -2569,6 +2570,7 @@ function insertPlaylistAssetsAt(assets, targetItem = null, insertBefore = false,
 }
 function appendPlaylistAsset(asset) { const editor = document.querySelector('[data-playlist-items]'); insertPlaylistAssetsAt([asset], editor?.querySelector('[data-playlist-item]') || null, true); }
 function previewPlaylistMedia(url, mediaType, name, thumbnailUrl = '', options = {}) {
+  if (mediaType === 'AUDIO') { infoModal(name, `<div class="media-preview-dialog media-preview-audio"><span>${icon('music')}</span><audio controls autoplay preload="metadata" src="${escapeHtml(url)}"></audio></div>`); return; }
   if (mediaType === 'VIDEO') {
     infoModal(name, `<div class="media-preview-dialog"><video class="media-preview-video" controls preload="metadata" src="${escapeHtml(url)}"></video></div>`);
     return;
@@ -6691,10 +6693,11 @@ function techPlayReferenceResourceRows(resources, moduleKey, action = '', contex
     const typeLabel = resource.resource_type_label || techPlayModuleTypeLabel(techPlayModuleUi(moduleKey), resource.resource_type);
     const reference = resource.identifier || resource.url || 'Sem referência pública';
     const management = techPlayModuleCanManage() ? `<button class="btn btn-ghost icon-btn" type="button" title="Editar" aria-label="Editar" data-action="techplay-reference-edit" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir" aria-label="Excluir" data-action="techplay-reference-delete" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
+    const radioPreview = moduleKey === 'music' && resource.resource_type === 'radio' ? `<button class="btn btn-ghost icon-btn" type="button" title="Testar rádio" aria-label="Testar rádio" data-action="techplay-radio-preview" data-stream-url="${escapeHtml(resource.url || '')}">${icon('play')}</button>` : '';
     const playlistAction = context ? (resource.attached
       ? `<button class="btn btn-ghost icon-btn" type="button" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
       : `<button class="btn btn-primary icon-btn" type="button" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`) : '';
-    return `<article class="techplay-reference-resource ${resource.attached ? 'is-attached' : ''}" data-techplay-module-resource data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}" data-techplay-reference-resource data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-reference-resource-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><div class="techplay-reference-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(typeLabel)} · ${escapeHtml(reference)}${resource.attached ? ' · Na playlist' : ''}</span><small>Adicionado ${escapeHtml(date(resource.created_at))} · Verificado ${escapeHtml(date(resource.updated_at))}</small></div><div class="actions">${playlistAction}<button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-reference-preview" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('eye')}</button>${management}</div></article>`;
+    return `<article class="techplay-reference-resource ${resource.attached ? 'is-attached' : ''}" data-techplay-module-resource data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}" data-techplay-reference-resource data-resource-type="${escapeHtml(resource.resource_type || '')}"><div class="techplay-reference-resource-icon">${icon(techPlayModuleUi(moduleKey)?.icon || 'folder')}</div><div class="techplay-reference-resource-copy"><strong title="${escapeHtml(resource.name)}">${escapeHtml(resource.name)}</strong><span>${escapeHtml(typeLabel)} · ${escapeHtml(reference)}${resource.attached ? ' · Na playlist' : ''}</span><small>Adicionado ${escapeHtml(date(resource.created_at))} · Verificado ${escapeHtml(date(resource.updated_at))}</small></div><div class="actions">${playlistAction}${radioPreview}<button class="btn btn-ghost icon-btn" type="button" title="Visualizar" aria-label="Visualizar" data-action="techplay-reference-preview" data-module-key="${escapeHtml(moduleKey)}" data-resource-id="${escapeHtml(resource.id)}">${icon('eye')}</button>${management}</div></article>`;
   }).join('')}</div>`;
 }
 function techPlayReferenceCreateForm(moduleKey, action, resources) {
@@ -6751,8 +6754,15 @@ function techPlayReferenceInstagramPanel(action, resources) {
   return `<div class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>${escapeHtml(techPlayReferenceActionTitle('instagram', action))}</h4><small>Fontes e metadados separados por organização.</small></div><span class="badge">0 ativos</span></div>${storyHint}${techPlayReferenceCreateForm('instagram', kind, resources)}${techPlayReferenceResourceRows(resources, 'instagram', kind)}</div>`;
 }
 function techPlayReferenceMusicPanel(panel, resources) {
-  if (panel === 'radio-search') return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Buscar rádio online</h4><small>Pesquisar sem armazenar áudio.</small></div></div><div class="techplay-reference-radio-search"><input type="search" data-techplay-reference-radio-name placeholder="Nome da rádio"><select data-techplay-reference-radio-country aria-label="País"><option>Brasil</option><option>Todos os países</option><option>Portugal</option><option>Estados Unidos</option></select><select data-techplay-reference-radio-genre aria-label="Gênero"><option>Todos os gêneros</option><option>Sertanejo</option><option>Pop</option><option>Rock</option><option>Notícias</option><option>Gospel</option></select><button class="btn btn-secondary" type="button" data-action="techplay-reference-radio-search">Pesquisar</button></div><div class="techplay-reference-radio-results" data-techplay-reference-radio-results><div class="empty">Pesquise para carregar as rádios disponíveis.</div></div></section>`;
-  return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Criar minha playlist</h4><small>Adicionar arquivos MP3 próprios.</small></div></div>${techPlayReferenceCreateForm('music', 'playlist', resources)}${techPlayReferenceResourceRows(resources, 'music', 'playlist')}</section>`;
+  if (panel === 'radio-search') return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Buscar rádio online</h4><small>Pesquise estações ao vivo por nome, país e gênero.</small></div></div><div class="techplay-reference-radio-search"><input type="search" data-techplay-reference-radio-name placeholder="Nome da rádio"><select data-techplay-reference-radio-country aria-label="País"><option value="BR">Brasil</option><option value="">Todos os países</option><option value="PT">Portugal</option><option value="US">Estados Unidos</option><option value="AR">Argentina</option></select><select data-techplay-reference-radio-genre aria-label="Gênero"><option value="">Todos os gêneros</option><option value="sertanejo">Sertanejo</option><option value="pop">Pop</option><option value="rock">Rock</option><option value="news">Notícias</option><option value="gospel">Gospel</option></select><button class="btn btn-secondary" type="button" data-action="techplay-reference-radio-search">${icon('search')} Pesquisar</button></div><audio class="techplay-radio-preview-audio" controls preload="none" data-techplay-radio-audio hidden></audio><div class="techplay-reference-radio-results" data-techplay-reference-radio-results><div class="empty">Pesquise para carregar as rádios disponíveis.</div></div><small class="techplay-radio-attribution">Dados de rádio por <a href="https://www.onlineradios.app/radio-api" target="_blank" rel="noopener noreferrer">Online Radios</a>.</small><div class="techplay-reference-section-heading"><div><h4>Rádios salvas</h4></div></div>${techPlayReferenceResourceRows(resources.filter((item) => item.resource_type === 'radio'), 'music', 'radio')}</section>`;
+  const playlists = resources.filter((item) => item.resource_type === 'playlist');
+  const playlistRows = playlists.length ? playlists.map((item) => {
+    const trackCount = item.config?.assetIds?.length || 0;
+    const management = techPlayModuleCanManage() ? `<button class="btn btn-danger icon-btn" type="button" title="Excluir" aria-label="Excluir" data-action="techplay-reference-delete" data-module-key="music" data-resource-id="${escapeHtml(item.id)}">${icon('trash')}</button>` : '';
+    const attach = `<button class="btn btn-primary icon-btn" type="button" title="Adicionar à playlist de telas" aria-label="Adicionar à playlist de telas" data-action="techplay-module-attach" data-module-key="music" data-resource-id="${escapeHtml(item.id)}">${icon('plus')}</button>`;
+    return `<article class="techplay-reference-resource" data-techplay-module-resource data-module-key="music" data-resource-id="${escapeHtml(item.id)}"><div class="techplay-reference-resource-icon">${icon('playlists')}</div><div class="techplay-reference-resource-copy"><strong>${escapeHtml(item.name)}</strong><span>Playlist MP3 · ${trackCount} ${trackCount === 1 ? 'faixa' : 'faixas'}</span></div><div class="actions">${attach}${management}</div></article>`;
+  }).join('') : '<div class="empty">Nenhuma playlist criada. Envie seus arquivos MP3 para começar.</div>';
+  return `<section class="techplay-reference-tool-panel"><div class="techplay-reference-section-heading"><div><h4>Criar minha playlist</h4><small>Envie músicas MP3 da sua empresa.</small></div></div><form class="techplay-music-playlist-form" data-techplay-music-playlist-form><label class="field"><span>Nome da playlist</span><input name="name" maxlength="160" required placeholder="Ex.: MPB"></label><label class="field"><span>Arquivos MP3</span><input name="files" type="file" accept=".mp3,audio/mpeg" multiple required></label><button class="btn btn-primary" type="submit">${icon('plus')}<span>Criar playlist</span></button></form><div class="techplay-reference-resource-list">${playlistRows}</div></section>`;
 }
 function techPlayReferenceModalMarkup(moduleKey, action, resources, panel = '') {
   const module = techPlayModuleUi(moduleKey);
@@ -7750,9 +7760,43 @@ document.getElementById('modalRoot').addEventListener('click', async (event) => 
     }
     if (action === 'techplay-reference-radio-search') {
       const results = modal.querySelector('[data-techplay-reference-radio-results]');
-      if (results) results.innerHTML = '<div class="techplay-reference-radio-result"><span class="techplay-reference-radio-logo">♫</span><div><strong>Nenhuma rádio salva</strong><small>As rádios encontradas ficam disponíveis somente nesta busca.</small></div><button class="btn btn-ghost icon-btn" type="button" title="Copiar link" aria-label="Copiar link" data-action="techplay-reference-copy" data-copy-value="">' + icon('copy') + '</button></div>';
-      const message = modal.querySelector('[data-techplay-reference-modal-message]');
-      if (message) message.textContent = 'Busca concluída. Nenhuma rádio foi importada para o Tech Player.';
+      if (results) results.innerHTML = '<div class="empty">Buscando estações…</div>';
+      const params = new URLSearchParams();
+      const name = modal.querySelector('[data-techplay-reference-radio-name]')?.value.trim();
+      const countryCode = modal.querySelector('[data-techplay-reference-radio-country]')?.value;
+      const genre = modal.querySelector('[data-techplay-reference-radio-genre]')?.value;
+      if (name) params.set('name', name);
+      if (countryCode) params.set('countryCode', countryCode);
+      if (genre) params.set('genre', genre);
+      try {
+        const data = await request(techPlayModulePath('music', `/radios/search?${params}`));
+        if (results) results.innerHTML = data.stations.length ? data.stations.map((station) => `<article class="techplay-reference-radio-result"><span class="techplay-reference-radio-logo">${icon('music')}</span><div><strong>${escapeHtml(station.name)}</strong><small>${escapeHtml([station.country, station.codec, station.bitrate ? `${station.bitrate} kbps` : '', station.tags].filter(Boolean).join(' · '))}</small></div><div class="actions"><button class="btn btn-ghost icon-btn" type="button" title="Testar rádio" aria-label="Testar rádio" data-action="techplay-radio-preview" data-stream-url="${escapeHtml(station.streamUrl)}">${icon('play')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar link" aria-label="Copiar link" data-action="techplay-reference-copy" data-copy-value="${escapeHtml(station.streamUrl)}">${icon('copy')}</button><button class="btn btn-secondary" type="button" data-action="techplay-radio-save" data-station-name="${escapeHtml(station.name)}" data-station-id="${escapeHtml(station.id)}" data-stream-url="${escapeHtml(station.streamUrl)}">Adicionar</button></div></article>`).join('') : '<div class="empty">Nenhuma rádio encontrada com esses filtros.</div>';
+      } catch (error) {
+        if (results) results.innerHTML = `<div class="empty">${escapeHtml(error.message || 'Não foi possível buscar rádios agora.')}</div>`;
+      }
+      return;
+    }
+    if (action === 'techplay-radio-preview') {
+      const audio = modal.querySelector('[data-techplay-radio-audio]');
+      if (!audio) return;
+      const stream = target.dataset.streamUrl || '';
+      if (audio.dataset.activeStream === stream && !audio.paused) { audio.pause(); return; }
+      audio.pause(); audio.src = stream; audio.dataset.activeStream = stream; audio.hidden = false;
+      try { await audio.play(); } catch (_) { const message = modal.querySelector('[data-techplay-reference-modal-message]'); if (message) message.textContent = 'Esta estação recusou a prévia no navegador. Copie o link ou tente outra rádio.'; }
+      return;
+    }
+    if (action === 'techplay-radio-save') {
+      await request(techPlayModulePath('music', '/resources'), { method: 'POST', body: JSON.stringify({ name: target.dataset.stationName, resourceType: 'radio', url: target.dataset.streamUrl, identifier: target.dataset.stationId }) });
+      toast('Rádio adicionada ao módulo Música / Rádio.');
+      return await refreshTechPlayReferenceModal(root, 'radio-search');
+    }
+    if (action === 'techplay-module-attach') {
+      const editor = document.querySelector('[data-playlist-editor]');
+      if (!editor) { toast('Abra uma playlist para associar esta playlist musical.', true); return; }
+      await request(techPlayModulePath('music', `/resources/${encodeURIComponent(target.dataset.resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+      toast('Playlist musical associada.');
+      await refreshPlaylistEditor();
+      return;
       return;
     }
     if (action === 'techplay-reference-tool') {
@@ -7791,6 +7835,26 @@ document.getElementById('modalRoot').addEventListener('submit', async (event) =>
   if (liveForm) {
     event.preventDefault();
     return await submitTechPlayYoutubeLiveForm(liveForm);
+  }
+  const musicForm = event.target.closest('[data-techplay-music-playlist-form]');
+  if (musicForm) {
+    event.preventDefault();
+    const submit = musicForm.querySelector('button[type="submit"]');
+    const files = [...(musicForm.querySelector('[name="files"]')?.files || [])];
+    const name = String(musicForm.querySelector('[name="name"]')?.value || '').trim();
+    if (!files.length || !name) return;
+    if (submit) submit.disabled = true;
+    try {
+      const formData = new FormData(); files.forEach((file) => formData.append('files', file));
+      const response = await fetch(techPlayModulePath('music', '/upload'), { method: 'POST', body: formData, credentials: 'same-origin', headers: tabRequestHeaders() });
+      const uploaded = await response.json().catch(() => ({}));
+      if (!response.ok || uploaded.success === false) throw new Error(uploaded.message || 'Não foi possível enviar os arquivos MP3.');
+      await request(techPlayModulePath('music', '/resources'), { method: 'POST', body: JSON.stringify({ name, resourceType: 'playlist', config: { assetIds: (uploaded.assets || []).map((asset) => asset.id) } }) });
+      toast('Playlist MP3 criada.');
+      const root = document.getElementById('modalRoot');
+      await refreshTechPlayReferenceModal(root, 'playlist-create');
+    } catch (error) { toast(error.message, true); if (submit) submit.disabled = false; }
+    return;
   }
   const form = event.target.closest('[data-techplay-reference-create-form]');
   if (!form) return;

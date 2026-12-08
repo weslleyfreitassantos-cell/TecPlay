@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     }
 
     private var currentMediaView: View? = null
+    private var currentAudioPlayer: MediaPlayer? = null
     private var playbackTimer: Runnable? = null
     private var playbackGeneration = 0
     private var registrationInFlight = false
@@ -263,6 +264,11 @@ class MainActivity : Activity() {
         playbackTimer = null
         (currentMediaView as? VideoView)?.stopPlayback()
         currentMediaView = null
+        currentAudioPlayer?.let { player ->
+            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
+            try { player.release() } catch (_: Exception) { }
+        }
+        currentAudioPlayer = null
         frameZoneTimers.values.forEach(mainHandler::removeCallbacks)
         frameZoneTimers.clear()
         frameZonePlayers.values.forEach { player ->
@@ -308,7 +314,39 @@ class MainActivity : Activity() {
             return
         }
 
-        if (mediaType == "VIDEO") {
+        if (mediaType == "AUDIO") {
+            val audioPlayer = MediaPlayer()
+            currentAudioPlayer = audioPlayer
+            val audioStage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            val audioLabel = TextView(this).apply {
+                text = item.optString("name", "Reproduzindo música")
+                setTextColor(Color.WHITE)
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setPadding(48, 28, 48, 28)
+            }
+            audioStage.addView(audioLabel, FrameLayout.LayoutParams(-1, -1))
+            showMediaView(audioStage)
+            try {
+                audioPlayer.setDataSource("$baseUrl$url")
+                audioPlayer.setOnPreparedListener { prepared ->
+                    if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
+                    isPlayingMedia = true
+                    prepared.start()
+                    recordPlayback(item, -1)
+                }
+                audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
+                audioPlayer.setOnErrorListener { _, what, extra ->
+                    Log.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
+                    if (generation == playbackGeneration) advanceToNextItem()
+                    true
+                }
+                audioPlayer.prepareAsync()
+            } catch (error: Exception) {
+                Log.e("TecPlayer", "Audio playback setup failed", error)
+                if (generation == playbackGeneration) advanceToNextItem()
+            }
+        } else if (mediaType == "VIDEO") {
             val video = VideoView(this)
             currentMediaView = video
             showMediaView(video)

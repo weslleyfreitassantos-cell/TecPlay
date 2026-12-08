@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS media_assets (
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   folder_id TEXT REFERENCES media_folders(id) ON DELETE SET NULL,
   source_type TEXT NOT NULL DEFAULT 'UPLOAD' CHECK (source_type IN ('UPLOAD','TECH_REDES','GOOGLE_DRIVE','YOUTUBE','RSS','INSTAGRAM','OTHER')),
-  media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','FILE')),
+  media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','AUDIO','FILE')),
   original_filename TEXT NOT NULL,
   storage_key TEXT NOT NULL UNIQUE,
   mime_type TEXT NOT NULL,
@@ -416,6 +416,14 @@ CREATE TABLE IF NOT EXISTS playlist_techplay_module_resources (
   UNIQUE (playlist_id, resource_id)
 );
 
+CREATE TABLE IF NOT EXISTS playlist_music_resource_items (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
+  playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
+  UNIQUE (resource_id, playlist_item_id)
+);
+
 CREATE TABLE IF NOT EXISTS news_items (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -565,7 +573,7 @@ async function migrateLegacy(db) {
   await addColumn('media_assets', 'remote_file_id', 'TEXT');
   await addColumn('media_assets', 'remote_public_token', 'TEXT');
   const mediaAssetsSchema = await get(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name='media_assets'");
-  if (mediaAssetsSchema?.sql && /CHECK\s*\(\s*media_type\s+IN\s*\('IMAGE','VIDEO'\)\s*\)/i.test(mediaAssetsSchema.sql)) {
+  if (mediaAssetsSchema?.sql && /CHECK\s*\(\s*media_type\s+IN\s*\(/i.test(mediaAssetsSchema.sql) && !/media_type\s+IN\s*\([^)]*'AUDIO'/i.test(mediaAssetsSchema.sql)) {
     await run(db, 'PRAGMA foreign_keys=OFF');
     try {
       await run(db, 'BEGIN IMMEDIATE');
@@ -574,7 +582,7 @@ async function migrateLegacy(db) {
         organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
         folder_id TEXT REFERENCES media_folders(id) ON DELETE SET NULL,
         source_type TEXT NOT NULL DEFAULT 'UPLOAD' CHECK (source_type IN ('UPLOAD','TECH_REDES','GOOGLE_DRIVE','YOUTUBE','RSS','INSTAGRAM','OTHER')),
-        media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','FILE')),
+        media_type TEXT NOT NULL CHECK (media_type IN ('IMAGE','VIDEO','AUDIO','FILE')),
         original_filename TEXT NOT NULL,
         storage_key TEXT NOT NULL UNIQUE,
         mime_type TEXT NOT NULL,
@@ -604,6 +612,13 @@ async function migrateLegacy(db) {
       await run(db, 'PRAGMA foreign_keys=ON');
     }
   }
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_music_resource_items (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
+    playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
+    UNIQUE (resource_id, playlist_item_id)
+  )`);
   await run(db, `CREATE TABLE IF NOT EXISTS playlists (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
