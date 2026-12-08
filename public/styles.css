@@ -1204,7 +1204,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .studio-login-preview-card p { margin: 0 0 3px; font-size: clamp(6px, .72vw, 9px); line-height: 1.25; opacity: .78; }
 .studio-login-preview-card > label { margin-top: 2px; font-size: clamp(6px, .7vw, 8px); font-weight: 700; }
 .studio-login-preview-input { min-height: clamp(16px, 2.4vw, 26px); padding: 4px 6px; border: 1px solid rgba(135,164,198,.3); border-radius: 5px; background: rgba(255,255,255,.78); color: #34495b; font-size: clamp(6px, .68vw, 8px); }
-.studio-login-preview-card > b { margin-top: 3px; padding: 5px; border-radius: 5px; color: var(--brand-contrast); background: var(--studio-primary); font-size: clamp(7px, .8vw, 9px); text-align: center; }
+.studio-login-preview-card > b { margin-top: 3px; padding: 5px; border-radius: 5px; color: var(--brand-contrast); background: var(--studio-preview-primary-color, var(--studio-primary)); font-size: clamp(7px, .8vw, 9px); text-align: center; }
 .studio-background-card > .studio-background-state, .studio-background-card > .studio-branding-actions { margin-left: 24px; margin-right: 24px; }
 .studio-background-card > .studio-background-state { margin-top: 16px; }
 .studio-background-card > .studio-branding-actions { margin-top: 12px; }

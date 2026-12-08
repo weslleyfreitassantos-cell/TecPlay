@@ -3191,7 +3191,7 @@ function syncStudioBackgroundPreview() {
     const imageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || loginCustomizationState.savedImageUrl || '';
     preview.dataset.previewImageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || '';
     preview.dataset.loginCardMode = values.login_card_mode;
-    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};`;
+    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};--studio-preview-primary-color:${values.studio_primary_color};`;
   });
   const output = document.querySelector('[data-studio-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
@@ -3244,10 +3244,10 @@ document.getElementById('content').addEventListener('input', event => {
   if (primary || primaryHex) {
     const value = primary ? primary.value.toUpperCase() : primaryHex.value.trim().toUpperCase();
     if (/^#[0-9A-F]{6}$/.test(value)) {
-      document.documentElement.style.setProperty('--studio-primary', value);
       if (primary) document.querySelector('[data-studio-primary-hex]').value = value;
       else document.querySelector('[data-studio-primary-color]').value = value;
       markStudioBackgroundDirty();
+      syncStudioBackgroundPreview();
     }
     return;
   }
@@ -5030,7 +5030,7 @@ function syncTenantBackgroundPreview() {
     const imageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || '';
     preview.dataset.previewImageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || '';
     preview.dataset.loginCardMode = values.login_card_mode;
-    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};`;
+    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};--studio-preview-primary-color:${values.studio_primary_color};`;
   });
   const output = document.querySelector('[data-tenant-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
@@ -5214,7 +5214,7 @@ document.getElementById('content').addEventListener('change', async event => {
 document.getElementById('content').addEventListener('input', event => {
   if (state.view !== 'tenant-personalization' || !event.target.closest('[data-tenant-background-card]')) return;
   const primary = event.target.closest('[data-tenant-primary-color]'); const primaryHex = event.target.closest('[data-tenant-primary-hex]');
-  if (primary || primaryHex) { const value = (primary ? primary.value : primaryHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-primary-color]').value = value; document.querySelector('[data-tenant-primary-hex]').value = value; markTenantBackgroundDirty(); } return; }
+  if (primary || primaryHex) { const value = (primary ? primary.value : primaryHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-primary-color]').value = value; document.querySelector('[data-tenant-primary-hex]').value = value; markTenantBackgroundDirty(); syncTenantBackgroundPreview(); } return; }
   const cardHex = event.target.closest('[data-tenant-login-card-hex]');
   if (cardHex && /^#[0-9A-F]{6}$/i.test(cardHex.value.trim())) document.querySelector('[data-tenant-login-card-color]').value = cardHex.value.trim().toUpperCase();
   const cardColor = event.target.closest('[data-tenant-login-card-color]');
