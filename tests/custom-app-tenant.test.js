@@ -100,7 +100,7 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     assert.equal(switchedSibling.status, 200);
     assert.equal((await s.api('root', '/api/studio/branding/login-background', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'SOLID', color: '#112233', color2: '#223344', direction: 'to right', overlay_opacity: 0.35, studio_primary_color: '#123456' })
+      body: JSON.stringify({ mode: 'SOLID', color: '#112233', color2: '#223344', direction: 'to right', overlay_opacity: 0.35, studio_primary_color: '#123456', login_card_mode: 'SOLID', login_card_color: '#DDEEFF' })
     })).status, 200);
     const switchedChild = await s.api('root', '/api/org/switch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -129,6 +129,8 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     assert.equal(inherited.body.inheritance.source_organization_name, 'Custom App Child B');
     const effectiveBranding = await s.api('root', '/api/studio/branding');
     assert.equal(effectiveBranding.body.branding.studio_primary_color, '#123456');
+    assert.equal(effectiveBranding.body.branding.login_card_mode, 'SOLID');
+    assert.equal(effectiveBranding.body.branding.login_card_color, '#DDEEFF');
     assert.equal(effectiveBranding.body.inheritance.effective_organization_id, sibling.body.organization.id);
     assert.equal((await s.api('root', '/api/studio/branding/login-background', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -141,7 +143,10 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     });
     assert.equal(unlinked.status, 200);
     assert.equal(unlinked.body.inheritance.inherited, false);
-    assert.equal((await s.api('root', '/api/studio/branding')).body.branding.studio_primary_color, '#2BD576');
+    const ownBranding = await s.api('root', '/api/studio/branding');
+    assert.equal(ownBranding.body.branding.studio_primary_color, '#2BD576');
+    assert.equal(ownBranding.body.branding.login_card_mode, 'TRANSPARENT');
+    assert.equal(ownBranding.body.branding.login_card_color, '#E7EDF3');
     const reconnected = await s.api('root', '/api/studio/branding/inheritance', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source_organization_id: sibling.body.organization.id })

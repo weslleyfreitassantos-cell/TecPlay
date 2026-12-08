@@ -3603,6 +3603,8 @@ async function createApp(options = {}) {
       login_logo_url: studioBrandingUrl(row, 'login'),
       studio_logo_url: studioBrandingUrl(row, 'studio'),
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
+      login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
       login_background: studioBackgroundConfig(row)
     };
   }
@@ -3667,6 +3669,8 @@ async function createApp(options = {}) {
       login_logo_url: organizationBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationBrandingUrl(row, 'studio', orgId),
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
+      login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
       login_background: organizationBackgroundConfig(row, orgId)
     };
   }
@@ -4178,9 +4182,11 @@ async function createApp(options = {}) {
     const color = safeStudioColor(req.body?.color || req.body?.background_color, current?.login_background_color || '#0A111E');
     const color2 = safeStudioColor(req.body?.color2 || req.body?.background_color2, current?.login_background_color2 || '#101114');
     const studioPrimaryColor = safeStudioColor(req.body?.studio_primary_color || req.body?.studioPrimaryColor, current?.studio_primary_color || '#2BD576');
+    const loginCardMode = String(req.body?.login_card_mode || current?.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
+    const loginCardColor = safeStudioColor(req.body?.login_card_color, current?.login_card_color || '#E7EDF3');
     await run(db, `INSERT INTO studio_branding_settings
-      (id,login_background_mode,login_background_color,login_background_color2,login_background_direction,login_background_overlay_opacity,studio_primary_color,updated_at,updated_by_user_id)
-      VALUES(1,?,?,?,?,?,?,?,?)
+      (id,login_background_mode,login_background_color,login_background_color2,login_background_direction,login_background_overlay_opacity,studio_primary_color,login_card_mode,login_card_color,updated_at,updated_by_user_id)
+      VALUES(1,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
         login_background_mode=excluded.login_background_mode,
         login_background_color=excluded.login_background_color,
@@ -4188,9 +4194,11 @@ async function createApp(options = {}) {
         login_background_direction=excluded.login_background_direction,
         login_background_overlay_opacity=excluded.login_background_overlay_opacity,
         studio_primary_color=excluded.studio_primary_color,
+        login_card_mode=excluded.login_card_mode,
+        login_card_color=excluded.login_card_color,
         updated_at=excluded.updated_at,
         updated_by_user_id=excluded.updated_by_user_id`,
-    [mode, color, color2, direction, overlayOpacity, studioPrimaryColor, nowIso(), req.session.user.id]);
+    [mode, color, color2, direction, overlayOpacity, studioPrimaryColor, loginCardMode, loginCardColor, nowIso(), req.session.user.id]);
     return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
   }
   app.get('/api/admin/studio-branding', requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -4513,7 +4521,9 @@ async function createApp(options = {}) {
     const color = safeStudioColor(req.body?.color, current.login_background_color || '#0A111E');
     const color2 = safeStudioColor(req.body?.color2, current.login_background_color2 || '#101114');
     const primary = safeStudioColor(req.body?.studio_primary_color, current.studio_primary_color || '#2BD576');
-    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, nowIso(), req.session.user.id, org.id]);
+    const loginCardMode = String(req.body?.login_card_mode || current.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
+    const loginCardColor = safeStudioColor(req.body?.login_card_color, current.login_card_color || '#E7EDF3');
+    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,login_card_mode=?,login_card_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, loginCardMode, loginCardColor, nowIso(), req.session.user.id, org.id]);
     return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
   }
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {

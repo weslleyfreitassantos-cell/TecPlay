@@ -328,6 +328,24 @@ function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_S
 function currentLanguage() { const value = readLanguagePreference(); return Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, value) ? value : 'pt'; }
 const languageTextSources = new WeakMap();
 const languageAttributeSources = new WeakMap();
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Personalização da tela de login': 'Login screen customization',
+  'Configure a aparência do cartão de acesso sem depender do tema interno do sistema.': 'Configure the login card appearance independently from the system theme.',
+  'Cartão de login': 'Login card', 'Fundo transparente': 'Transparent background',
+  'Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.': 'Use the dark theme glass effect, regardless of the system theme.',
+  'Cor do cartão': 'Card color', 'Fundo da tela': 'Screen background', 'Pré-visualização': 'Preview',
+  'A imagem de fundo, a logo e a opção do cartão aparecem como no login.': 'The background image, logo and card option appear as they do on the login screen.',
+  'Desktop': 'Desktop', 'Mobile': 'Mobile', 'Salvar personalização': 'Save customization'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Personalização da tela de login': 'Personalización de la pantalla de acceso',
+  'Configure a aparência do cartão de acesso sem depender do tema interno do sistema.': 'Configure la apariencia de la tarjeta de acceso independientemente del tema del sistema.',
+  'Cartão de login': 'Tarjeta de acceso', 'Fundo transparente': 'Fondo transparente',
+  'Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.': 'Usar el efecto de vidrio del tema oscuro, independientemente del tema del sistema.',
+  'Cor do cartão': 'Color de la tarjeta', 'Fundo da tela': 'Fondo de pantalla', 'Pré-visualização': 'Vista previa',
+  'A imagem de fundo, a logo e a opção do cartão aparecem como no login.': 'La imagen de fondo, el logotipo y la tarjeta aparecen como en la pantalla de acceso.',
+  'Desktop': 'Escritorio', 'Mobile': 'Móvil', 'Salvar personalização': 'Guardar personalización'
+});
 function translateText(value) {
   const text = String(value ?? '');
   const lang = currentLanguage();
@@ -1560,6 +1578,8 @@ let studioBackgroundPendingFile = null;
 let studioBackgroundPendingPreviewUrl = '';
 const loginCustomizationState = {
   mode: 'SOLID',
+  cardMode: 'TRANSPARENT',
+  cardColor: '#E7EDF3',
   systemColor: '#2BD576',
   solidColor: '#0A111E',
   pendingImageFile: null,
@@ -1611,6 +1631,9 @@ async function loadPublicBranding() {
       const background = studioBrandingData.login_background || {};
       loginScreen.dataset.studioBackgroundMode = background.mode || 'SOLID';
       loginScreen.style.cssText = studioBackgroundStyle(background);
+      loginScreen.style.setProperty('--login-card-color', studioBrandingData.login_card_color || '#E7EDF3');
+      loginScreen.style.setProperty('--login-card-text', studioContrastColor(studioBrandingData.login_card_color || '#E7EDF3'));
+      loginScreen.dataset.loginCardMode = studioBrandingData.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
     }
   } catch (_) {
     applyFavicon();
@@ -1638,6 +1661,7 @@ function studioBrandingCard(kind, label, description, branding) {
   return `<article class="panel studio-branding-card" data-studio-branding-card="${kind}"><div class="panel-header"><div><h3>${escapeHtml(label)}</h3><small>${escapeHtml(description)}</small></div><span class="badge">${escapeHtml(status)}</span></div><div class="studio-branding-preview">${preview}</div><div class="studio-branding-state muted-copy">${active === 'DEFAULT' ? 'Usando a identidade padrão do Tec Play.' : hasProcessed ? 'Imagem processada disponível; a original continua preservada.' : 'Imagem original preservada.'}</div><div class="actions studio-branding-actions"><label class="btn btn-primary">${source ? 'Trocar logo' : 'Adicionar logo'}<input type="file" data-studio-branding-upload="${kind}" accept="image/png,image/jpeg,image/webp" hidden></label>${hasProcessed ? `<button class="btn btn-secondary" type="button" data-action="studio-branding-remove-background" data-kind="${kind}">Remover fundo</button>` : ''}${hasOriginal ? `<button class="btn btn-ghost" type="button" data-action="studio-branding-use-original" data-kind="${kind}">Usar original</button>` : ''}<button class="btn btn-secondary" type="button" data-action="studio-branding-save" data-kind="${kind}" data-variant="${active === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL'}">Salvar logo</button></div>${simulation}</article>`;
 }
 function studioHexToRgb(value) { const match = String(value || '').match(/^#([0-9A-F]{6})$/i); if (!match) return [10, 17, 30]; return [0, 1, 2].map(index => parseInt(match[1].slice(index * 2, index * 2 + 2), 16)); }
+function studioContrastColor(value) { const [r, g, b] = studioHexToRgb(value).map(channel => { const c = channel / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.42 ? '#152535' : '#F7FAFC'; }
 function studioBackgroundStyle(background = {}) {
   const mode = background.mode || background.login_background_mode || 'SOLID';
   const color = /^#[0-9A-F]{6}$/i.test(background.color || '') ? background.color : '#0A111E';
@@ -1658,11 +1682,16 @@ function studioBackgroundCard(branding) {
   const color2 = background.color2 || branding.login_background_color2 || '#101114';
   const direction = background.direction || branding.login_background_direction || 'to right';
   const opacity = Number(background.overlay_opacity ?? branding.login_background_overlay_opacity ?? 0.35);
+  const cardMode = branding.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
+  const cardColor = branding.login_card_color || '#E7EDF3';
   const logoUrl = brandingPreviewUrl(branding.login_logo_url);
   const logo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="Logo do login">` : '<strong>Tec Play</strong>';
   const imageStatus = branding.login_background_has_image ? 'Imagem salva; escolha outra para substituir.' : 'Nenhuma imagem selecionada.';
   const backgroundImageUrl = brandingPreviewUrl(background.image_url);
-  return `<article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Background da tela de login</h3><small>Escolha a composição exibida antes da autenticação.</small></div><span class="badge">${mode === 'SOLID' ? 'Cor sólida' : mode === 'IMAGE' ? 'Imagem' : 'Imagem + degradê'}</span></div><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-fields" data-studio-background-fields="SOLID"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX da cor do fundo do login"></div></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE IMAGE_GRADIENT"><div class="field"><label>Imagem de fundo</label><label class="btn btn-secondary studio-background-upload">${branding.login_background_has_image ? 'Trocar imagem' : 'Escolher imagem'}<input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div><div class="studio-login-real-preview" data-studio-login-preview data-image-url="${escapeHtml(backgroundImageUrl)}" style="${studioBackgroundStyle(background)}"><div class="studio-login-real-card">${logo}<span></span><span></span><b>Entrar</b></div></div><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar background</button></div></article>`;
+  const previewStyle = `${studioBackgroundStyle(background)}--studio-preview-card-color:${escapeHtml(cardColor)};--studio-preview-card-text:${studioContrastColor(cardColor)};`;
+  const previewCard = `<div class="studio-login-preview-card" data-studio-preview-card>${logo}<h4>Entre na sua conta</h4><p>Acesse o Tec Player para gerenciar suas telas e conteúdos.</p><label>E-mail</label><span class="studio-login-preview-input">seuemail@empresa.com</span><label>Senha</label><span class="studio-login-preview-input"></span><b>↪&nbsp; Entrar</b></div>`;
+  const preview = device => `<div class="studio-login-device studio-login-device-${device}"><strong>${device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><div class="studio-login-preview-screen" data-studio-login-preview data-login-card-mode="${cardMode}" data-image-url="${escapeHtml(backgroundImageUrl)}" style="${previewStyle}">${previewCard}</div></div>`;
+  return `<article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Personalização da tela de login</h3><small>Configure a aparência do cartão de acesso sem depender do tema interno do sistema.</small></div><span class="badge">${cardMode === 'TRANSPARENT' ? 'Transparente' : 'Cor personalizada'}</span></div><div class="studio-login-editor-layout"><div class="studio-login-editor-controls"><section class="studio-login-card-settings"><h4>Cartão de login</h4><label class="studio-login-transparent-toggle"><input type="checkbox" data-studio-login-card-transparent ${cardMode === 'TRANSPARENT' ? 'checked' : ''}><span><strong>Fundo transparente</strong><small>Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.</small></span></label><div class="field studio-login-card-color-field" data-studio-login-card-color-fields ${cardMode === 'TRANSPARENT' ? 'hidden' : ''}><label for="studio-login-card-color">Cor do cartão</label><div class="wl-color-control"><input id="studio-login-card-color" type="color" data-studio-login-card-color value="${escapeHtml(cardColor)}"><input class="wl-hex-input" type="text" data-studio-login-card-hex value="${escapeHtml(cardColor)}" maxlength="7" inputmode="text" aria-label="HEX da cor do cartão de login"></div></div></section><section class="studio-login-background-settings"><h4>Fundo da tela</h4><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-fields" data-studio-background-fields="SOLID"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX do fundo do login"></div></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE IMAGE_GRADIENT"><div class="field"><label>Imagem de fundo</label><label class="btn btn-secondary studio-background-upload">${branding.login_background_has_image ? 'Trocar imagem' : 'Escolher imagem'}<input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div></section></div><section class="studio-login-preview-column"><div class="studio-login-preview-heading"><div><h4>Pré-visualização</h4><p>A imagem de fundo, a logo e a opção do cartão aparecem como no login.</p></div></div><div class="studio-login-device-previews">${preview('desktop')}${preview('mobile')}</div></section></div><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar personalização</button></div></article>`;
 }
 async function loadPersonalizationView() {
   resetStudioBackgroundDraft();
@@ -1672,6 +1701,8 @@ async function loadPersonalizationView() {
   const background = branding.login_background || {};
   loginCustomizationState.mode = background.mode || branding.login_background_mode || 'SOLID';
   loginCustomizationState.systemColor = branding.studio_primary_color || '#2BD576';
+  loginCustomizationState.cardMode = branding.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
+  loginCustomizationState.cardColor = branding.login_card_color || '#E7EDF3';
   loginCustomizationState.solidColor = background.color || branding.login_background_color || '#0A111E';
   loginCustomizationState.gradientColor = background.color2 || branding.login_background_color2 || '#101114';
   loginCustomizationState.gradientDirection = background.direction || branding.login_background_direction || 'to right';
@@ -3070,7 +3101,9 @@ function studioBackgroundFormValues() {
     color2: document.querySelector('[data-studio-background-color2]')?.value || '#101114',
     direction: document.querySelector('[data-studio-background-direction]')?.value || 'to right',
     overlay_opacity: Number(document.querySelector('[data-studio-background-opacity]')?.value || 0.35),
-    studio_primary_color: document.querySelector('[data-studio-primary-color]')?.value || studioBrandingData?.studio_primary_color || '#2BD576'
+    studio_primary_color: document.querySelector('[data-studio-primary-color]')?.value || studioBrandingData?.studio_primary_color || '#2BD576',
+    login_card_mode: document.querySelector('[data-studio-login-card-transparent]')?.checked ? 'TRANSPARENT' : 'SOLID',
+    login_card_color: document.querySelector('[data-studio-login-card-color]')?.value || studioBrandingData?.login_card_color || '#E7EDF3'
   };
   Object.assign(loginCustomizationState, {
     mode: values.mode,
@@ -3079,6 +3112,8 @@ function studioBackgroundFormValues() {
     gradientColor: values.color2,
     gradientDirection: values.direction,
     gradientStrength: values.overlay_opacity,
+    cardMode: values.login_card_mode,
+    cardColor: values.login_card_color,
     pendingImageFile: studioBackgroundPendingFile,
     pendingImageUrl: studioBackgroundPendingPreviewUrl,
     dirty: studioBackgroundDirty
@@ -3097,6 +3132,8 @@ function syncStudioBackgroundFields() {
       fields.classList.toggle('is-visible', visible);
       fields.setAttribute('aria-hidden', visible ? 'false' : 'true');
     });
+    const cardColorFields = card.querySelector('[data-studio-login-card-color-fields]');
+    if (cardColorFields) cardColorFields.hidden = Boolean(card.querySelector('[data-studio-login-card-transparent]')?.checked);
   });
 }
 function markStudioBackgroundDirty() {
@@ -3144,12 +3181,16 @@ function bindStudioBackgroundUpload() {
   input.dataset.bound = 'true';
 }
 function syncStudioBackgroundPreview() {
-  const preview = document.querySelector('[data-studio-login-preview]');
-  if (!preview) return;
+  const previews = [...document.querySelectorAll('[data-studio-login-preview]')];
+  if (!previews.length) return;
   const values = studioBackgroundFormValues();
-  const imageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || loginCustomizationState.savedImageUrl || '';
-  preview.dataset.previewImageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || '';
-  preview.style.cssText = studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl });
+  const contrast = studioContrastColor(values.login_card_color);
+  previews.forEach(preview => {
+    const imageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || loginCustomizationState.savedImageUrl || '';
+    preview.dataset.previewImageUrl = loginCustomizationState.pendingImageUrl || preview.dataset.previewImageUrl || '';
+    preview.dataset.loginCardMode = values.login_card_mode;
+    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};`;
+  });
   const output = document.querySelector('[data-studio-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
 }
@@ -3183,6 +3224,8 @@ document.getElementById('content').addEventListener('click', async event => {
   catch (error) { toast(error.message, true); target.disabled = false; }
 });
 document.getElementById('content').addEventListener('change', async event => {
+  const cardTransparent = event.target.closest('[data-studio-login-card-transparent]');
+  if (cardTransparent && state.view === 'personalization') { syncStudioBackgroundFields(); markStudioBackgroundDirty(); syncStudioBackgroundPreview(); return; }
   const mode = event.target.closest('[data-studio-background-mode]');
   if (mode) { markStudioBackgroundDirty(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); return; }
   const input = event.target.closest('[data-studio-background-upload]');
@@ -3210,12 +3253,16 @@ document.getElementById('content').addEventListener('input', event => {
   if (mode) { markStudioBackgroundDirty(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); return; }
   const hex = event.target.closest('[data-studio-background-hex]');
   const hex2 = event.target.closest('[data-studio-background-hex2]');
+  const cardHex = event.target.closest('[data-studio-login-card-hex]');
   if (hex && /^#[0-9A-F]{6}$/i.test(hex.value.trim())) document.querySelector('[data-studio-background-color]').value = hex.value.trim().toUpperCase();
   if (hex2 && /^#[0-9A-F]{6}$/i.test(hex2.value.trim())) document.querySelector('[data-studio-background-color2]').value = hex2.value.trim().toUpperCase();
+  if (cardHex && /^#[0-9A-F]{6}$/i.test(cardHex.value.trim())) document.querySelector('[data-studio-login-card-color]').value = cardHex.value.trim().toUpperCase();
   const color = event.target.closest('[data-studio-background-color]');
   const color2 = event.target.closest('[data-studio-background-color2]');
+  const cardColor = event.target.closest('[data-studio-login-card-color]');
   if (color) document.querySelector('[data-studio-background-hex]').value = color.value.toUpperCase();
   if (color2) document.querySelector('[data-studio-background-hex2]').value = color2.value.toUpperCase();
+  if (cardColor) document.querySelector('[data-studio-login-card-hex]').value = cardColor.value.toUpperCase();
   markStudioBackgroundDirty();
   syncStudioBackgroundPreview();
 });
@@ -4949,15 +4996,21 @@ function tenantBackgroundFormValues() {
     color2: document.querySelector('[data-tenant-background-color2]')?.value || '#101114',
     direction: document.querySelector('[data-tenant-background-direction]')?.value || 'to right',
     overlay_opacity: Number(document.querySelector('[data-tenant-background-opacity]')?.value || 0.35),
-    studio_primary_color: document.querySelector('[data-tenant-primary-color]')?.value || tenantBrandingData?.studio_primary_color || '#2BD576'
+    studio_primary_color: document.querySelector('[data-tenant-primary-color]')?.value || tenantBrandingData?.studio_primary_color || '#2BD576',
+    login_card_mode: document.querySelector('[data-tenant-login-card-transparent]')?.checked ? 'TRANSPARENT' : 'SOLID',
+    login_card_color: document.querySelector('[data-tenant-login-card-color]')?.value || tenantBrandingData?.login_card_color || '#E7EDF3'
   };
 }
 function syncTenantBackgroundFields() {
   const mode = document.querySelector('select[data-tenant-background-mode]')?.value || 'SOLID';
-  document.querySelectorAll('[data-tenant-background-card]').forEach(card => card.querySelectorAll('[data-tenant-background-fields]').forEach(fields => {
-    const visible = String(fields.dataset.tenantBackgroundFields || '').split(/\s+/).includes(mode);
-    fields.hidden = !visible; fields.style.display = visible ? 'block' : 'none'; fields.setAttribute('aria-hidden', String(!visible));
-  }));
+  document.querySelectorAll('[data-tenant-background-card]').forEach(card => {
+    card.querySelectorAll('[data-tenant-background-fields]').forEach(fields => {
+      const visible = String(fields.dataset.tenantBackgroundFields || '').split(/\s+/).includes(mode);
+      fields.hidden = !visible; fields.style.display = visible ? 'block' : 'none'; fields.setAttribute('aria-hidden', String(!visible));
+    });
+    const cardColorFields = card.querySelector('[data-tenant-login-card-color-fields]');
+    if (cardColorFields) cardColorFields.hidden = Boolean(card.querySelector('[data-tenant-login-card-transparent]')?.checked);
+  });
 }
 function markTenantBackgroundDirty() {
   tenantBackgroundDirty = true;
@@ -4967,17 +5020,24 @@ function markTenantBackgroundDirty() {
   if (stateLine) { stateLine.textContent = 'Alterações não salvas'; stateLine.classList.add('is-dirty'); }
 }
 function syncTenantBackgroundPreview() {
-  const preview = document.querySelector('[data-tenant-login-preview]');
-  if (!preview) return;
+  const previews = [...document.querySelectorAll('[data-tenant-login-preview]')];
+  if (!previews.length) return;
   const values = tenantBackgroundFormValues();
-  const imageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || '';
-  preview.style.cssText = studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl });
+  const contrast = studioContrastColor(values.login_card_color);
+  previews.forEach(preview => {
+    const imageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || preview.dataset.imageUrl || '';
+    preview.dataset.previewImageUrl = tenantBackgroundPendingPreviewUrl || preview.dataset.previewImageUrl || '';
+    preview.dataset.loginCardMode = values.login_card_mode;
+    preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};`;
+  });
   const output = document.querySelector('[data-tenant-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
 }
 function bindTenantBackgroundControls() {
   const mode = document.querySelector('[data-tenant-background-mode]');
   if (mode && mode.dataset.bound !== 'true') { mode.addEventListener('change', () => { syncTenantBackgroundFields(); syncTenantBackgroundPreview(); markTenantBackgroundDirty(); }); mode.dataset.bound = 'true'; }
+  const transparent = document.querySelector('[data-tenant-login-card-transparent]');
+  if (transparent && transparent.dataset.bound !== 'true') { transparent.addEventListener('change', () => { syncTenantBackgroundFields(); markTenantBackgroundDirty(); syncTenantBackgroundPreview(); }); transparent.dataset.bound = 'true'; }
   syncTenantBackgroundFields(); syncTenantBackgroundPreview();
 }
 function stageTenantBackgroundFile(file) {
@@ -5153,6 +5213,10 @@ document.getElementById('content').addEventListener('input', event => {
   if (state.view !== 'tenant-personalization' || !event.target.closest('[data-tenant-background-card]')) return;
   const primary = event.target.closest('[data-tenant-primary-color]'); const primaryHex = event.target.closest('[data-tenant-primary-hex]');
   if (primary || primaryHex) { const value = (primary ? primary.value : primaryHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-primary-color]').value = value; document.querySelector('[data-tenant-primary-hex]').value = value; markTenantBackgroundDirty(); } return; }
+  const cardHex = event.target.closest('[data-tenant-login-card-hex]');
+  if (cardHex && /^#[0-9A-F]{6}$/i.test(cardHex.value.trim())) document.querySelector('[data-tenant-login-card-color]').value = cardHex.value.trim().toUpperCase();
+  const cardColor = event.target.closest('[data-tenant-login-card-color]');
+  if (cardColor) document.querySelector('[data-tenant-login-card-hex]').value = cardColor.value.toUpperCase();
   markTenantBackgroundDirty(); syncTenantBackgroundPreview();
 });
 

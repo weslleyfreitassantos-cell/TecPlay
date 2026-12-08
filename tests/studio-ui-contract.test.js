@@ -153,7 +153,7 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.match(stylesSource, /\.login-social \{ display: grid; gap: 12px; margin-top: 22px; \}/);
   assert.match(stylesSource, /\.social-login-button \{ display: inline-flex;[^}]*min-height: 46px/);
   assert.match(stylesSource, /\.theme-toggle \[data-theme-label\] \{ display: none; \}/);
-  assert.match(stylesSource, /studio-login-real-preview/);
+  assert.match(stylesSource, /studio-login-preview-screen/);
   assert.match(stylesSource, /--bg: #081522;/);
   assert.match(stylesSource, /:root\[data-theme="light"\][\s\S]*?--bg: #f2f7fa;[\s\S]*?--surface-2: #f5f9fb;/);
   assert.match(stylesSource, /studio-login-real-card/);

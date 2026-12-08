@@ -58,10 +58,12 @@ test('branding público tem fallback seguro e não expõe configurações admini
   try {
     const publicBranding = await s.api('/api/public/branding');
     assert.equal(publicBranding.status, 200);
-    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['login_background', 'login_logo_url', 'studio_logo_url', 'studio_primary_color', 'version']);
+    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['login_background', 'login_card_color', 'login_card_mode', 'login_logo_url', 'studio_logo_url', 'studio_primary_color', 'version']);
     assert.equal(publicBranding.body.branding.login_logo_url, null);
     assert.equal(publicBranding.body.branding.studio_logo_url, null);
     assert.equal(publicBranding.body.branding.studio_primary_color, '#2BD576');
+    assert.equal(publicBranding.body.branding.login_card_mode, 'TRANSPARENT');
+    assert.equal(publicBranding.body.branding.login_card_color, '#E7EDF3');
     assert.deepEqual(publicBranding.body.branding.login_background, { mode: 'SOLID', color: '#0A111E', color2: '#101114', direction: 'to right', overlay_opacity: 0.35, image_url: null });
     assert.equal((await s.api('/api/admin/studio-branding')).status, 401);
     await login(s, 'admin@cocacola.local');
@@ -91,16 +93,20 @@ test('background do login suporta cor sólida, imagem, imagem com degradê e cac
     const metadata = await sharp(Buffer.from(await asset.arrayBuffer())).metadata();
     assert.ok(metadata.width <= 4096 && metadata.height <= 4096);
 
-    const gradient = await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'IMAGE_GRADIENT', color: '#102030', color2: '#D02040', direction: '135deg', overlay_opacity: 0.65, studio_primary_color: '#8A2BE2' }) });
+    const gradient = await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'IMAGE_GRADIENT', color: '#102030', color2: '#D02040', direction: '135deg', overlay_opacity: 0.65, studio_primary_color: '#8A2BE2', login_card_mode: 'SOLID', login_card_color: '#F5EAD0' }) });
     assert.equal(gradient.status, 200, JSON.stringify(gradient.body));
     assert.equal(gradient.body.branding.login_background_mode, 'IMAGE_GRADIENT');
     assert.equal(gradient.body.branding.login_background_color, '#102030');
     assert.equal(gradient.body.branding.login_background_overlay_opacity, 0.65);
     assert.equal(gradient.body.branding.login_background_direction, '135deg');
     assert.equal(gradient.body.branding.studio_primary_color, '#8A2BE2');
+    assert.equal(gradient.body.branding.login_card_mode, 'SOLID');
+    assert.equal(gradient.body.branding.login_card_color, '#F5EAD0');
     const publicGradient = await s.api('/api/public/branding');
     assert.deepEqual(publicGradient.body.branding.login_background, { mode: 'IMAGE_GRADIENT', color: '#102030', color2: '#D02040', direction: '135deg', overlay_opacity: 0.65, image_url: publicGradient.body.branding.login_background.image_url });
     assert.equal(publicGradient.body.branding.studio_primary_color, '#8A2BE2');
+    assert.equal(publicGradient.body.branding.login_card_mode, 'SOLID');
+    assert.equal(publicGradient.body.branding.login_card_color, '#F5EAD0');
 
     const solid = await s.api('/api/admin/studio-branding/login-background', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'SOLID', color: '#ABCDEF' }) });
     assert.equal(solid.status, 200, JSON.stringify(solid.body));
@@ -205,6 +211,10 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /brand\.login_logo_url \|\| brand\.studio_logo_url/);
   assert.match(appSource, /Logo interna do sistema/);
   assert.match(appSource, /Background da tela de login/);
+  assert.match(appSource, /data-studio-login-card-transparent/);
+  assert.match(appSource, /data-studio-login-card-color/);
+  assert.match(appSource, /studio-login-device-previews/);
+  assert.match(appSource, /Pré-visualização/);
   assert.match(appSource, /Cor do sistema interno/);
   assert.match(appSource, /Usada nos botões, seleções e destaques internos do Studio/);
   assert.match(appSource, /Cor do fundo do login/);
