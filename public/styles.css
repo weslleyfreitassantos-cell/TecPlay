@@ -880,6 +880,15 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .wl-identity-panel .split-grid { align-items: start; }
 .wl-identity-panel .split-grid > .field { align-self: start; }
 .studio-branding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.system-internal-color-card { grid-column: 1 / -1; min-width: 0; }
+.system-internal-color-body { display: grid; gap: 10px; padding: 16px 22px 20px; }
+.system-internal-color-body > label { color: var(--muted); font-size: 11px; font-weight: 700; }
+.system-internal-color-body .wl-color-control { width: min(100%, 280px); }
+.system-internal-color-body .muted-copy { margin: 0; font-size: 11px; }
+.system-internal-color-body .actions { align-items: center; gap: 12px; }
+.system-internal-color-body [data-system-internal-color-state] { font-size: 11px; }
+.system-palette-theme-toggle { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: var(--surface-2); font-size: 12px; cursor: pointer; }
+.system-palette-theme-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand-primary); }
 .tenant-domain-panel { width: 100%; max-width: none; }
 .tenant-domain-grid { align-items: start; }
 .tenant-domain-instructions { display: grid; gap: 9px; padding: 16px; border: 1px solid rgba(88,185,255,.18); border-radius: 10px; background: rgba(88,185,255,.05); }

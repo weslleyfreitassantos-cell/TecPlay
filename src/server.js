@@ -3659,16 +3659,20 @@ async function createApp(options = {}) {
     return /^#[0-9A-F]{6}$/.test(candidate) ? candidate : fallback;
   }
   function defaultStudioSystemPalette() {
-    return { dark: { primary: '#32D6A0', secondary: '#70C8F3' }, light: { primary: '#087D5D', secondary: '#1379AC' } };
+    return { sharedPrimary: '#32D6A0', enabled: { dark: true, light: true }, dark: { primary: '#32D6A0', secondary: '#70C8F3' }, light: { primary: '#087D5D', secondary: '#1379AC' } };
   }
   function studioSystemPalette(value) {
     let saved = value;
     if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (_) { saved = null; } }
     const defaults = defaultStudioSystemPalette();
-    return Object.fromEntries(['dark', 'light'].map(theme => [theme, {
+    return {
+      sharedPrimary: safeStudioColor(saved?.sharedPrimary, defaults.sharedPrimary),
+      enabled: { dark: saved?.enabled?.dark !== false, light: saved?.enabled?.light !== false },
+      ...Object.fromEntries(['dark', 'light'].map(theme => [theme, {
       primary: safeStudioColor(saved?.[theme]?.primary, defaults[theme].primary),
       secondary: safeStudioColor(saved?.[theme]?.secondary, defaults[theme].secondary)
-    }]));
+      }]))
+    };
   }
   function requestedStudioSystemPalette(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
