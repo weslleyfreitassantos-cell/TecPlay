@@ -84,6 +84,47 @@ test('subdomínio da plataforma ativa sem DNS individual e o resolvedor público
   }
 });
 
+test('Super Admin lista domínio da organização e subempresas sem misturar outras contas', async () => {
+  const app = await setup();
+  try {
+    const superLogin = await app.api('super', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' })
+    });
+    assert.equal(superLogin.status, 200);
+    const tenantLogin = await app.api('tenant', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' })
+    });
+    assert.equal(tenantLogin.status, 200);
+    const childResult = await app.api('tenant', '/api/org/children', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Subempresa de teste' })
+    });
+    assert.equal(childResult.status, 200);
+    const rootId = childResult.body.organization.parent_organization_id;
+    const childId = childResult.body.organization.id;
+    await run(app.runtime.db, `INSERT INTO organization_domains
+      (id,organization_id,hostname,domain_type,target_host,status,created_at,updated_at)
+      VALUES(?,?,'emedia.example.com.br','ROOT','app.tecplayer.com','PENDING',?,?)`, [crypto.randomUUID(), rootId, new Date().toISOString(), new Date().toISOString()]);
+    await run(app.runtime.db, `INSERT INTO organization_domains
+      (id,organization_id,hostname,domain_type,target_host,status,created_at,updated_at)
+      VALUES(?,?,'sub.emedia.example.com.br','SUBDOMAIN','app.tecplayer.com','VERIFIED',?,?)`, [crypto.randomUUID(), childId, new Date().toISOString(), new Date().toISOString()]);
+
+    const scoped = await app.api('super', `/api/admin/organizations/${encodeURIComponent(rootId)}/domains`);
+    assert.equal(scoped.status, 200);
+    assert.equal(scoped.body.organizations.length, 2);
+    assert.deepEqual(scoped.body.organizations.map((item) => item.organization_id).sort(), [childId, rootId].sort());
+    assert.equal(scoped.body.organizations.find((item) => item.organization_id === rootId).domain.domain_type, 'ROOT');
+    assert.equal(scoped.body.organizations.find((item) => item.organization_id === childId).domain.status, 'VERIFIED');
+
+    const forbidden = await app.api('tenant', `/api/admin/organizations/${encodeURIComponent(rootId)}/domains`);
+    assert.equal(forbidden.status, 403);
+  } finally {
+    await app.close();
+  }
+});
+
 test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
   const app = await setup();
   try {

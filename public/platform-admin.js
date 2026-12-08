@@ -263,6 +263,22 @@
   }
 
   const originalRenderView = renderView;
+  const originalLoadTenantDomainView = loadTenantDomainView;
+  loadTenantDomainView = async function loadTenantDomainViewForSuperAdmin() {
+    const organizationId = state.organizationId || state.user?.organizationId || state.user?.organizationRootId;
+    if (state.user?.role !== 'SUPER_ADMIN' || !organizationId) return originalLoadTenantDomainView();
+    const data = await request(`/api/admin/organizations/${encodeURIComponent(organizationId)}/domains`);
+    const organizations = data.organizations || [];
+    const rows = organizations.map((item) => {
+      const domain = item.domain;
+      const status = domain?.status === 'VERIFIED' ? 'Ativo e validado' : domain?.status === 'ERROR' ? 'Erro no apontamento' : domain?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
+      const type = domain?.domain_type === 'ROOT' ? 'Domínio próprio' : domain ? 'Subdomínio' : '—';
+      const address = domain?.access_url ? `<a href="${escape(domain.access_url)}" target="_blank" rel="noopener">${escape(domain.hostname)}</a>` : escape(domain?.hostname || '—');
+      const name = `${item.depth ? '↳ ' : ''}${escape(item.organization_name)}`;
+      return `<tr><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Organização: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+    }).join('');
+    return `<div class="view-header"><div><h2>Domínios</h2><p>Domínios de ${escape(state.organizationName || organizations[0]?.organization_name || 'esta organização')} e das empresas vinculadas.</p></div></div><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios da organização</h3><small>Esta lista inclui a organização selecionada e todas as suas subempresas.</small></div><small>${number(organizations.length)} organizações</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
+  };
   renderView = async function renderViewWithPlatformAdmin() {
     if (state.view !== 'platform-admin' || state.user?.role !== 'SUPER_ADMIN') {
       document.getElementById('appShell')?.classList.remove('platform-admin-mode');

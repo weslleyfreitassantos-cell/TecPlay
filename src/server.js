@@ -4315,6 +4315,31 @@ async function createApp(options = {}) {
     );
     return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget(), platform_domain: platformDomainSuffix() });
   });
+  app.get('/api/admin/organizations/:orgId/domains', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organizationId = clean(req.params.orgId, 100);
+    const root = await get(db, `SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL`, [organizationId]);
+    if (!root) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa principal não encontrada.');
+    const organizations = await all(db, `WITH RECURSIVE tree(id,name,parent_organization_id,depth) AS (
+        SELECT id,name,parent_organization_id,0 FROM organizations WHERE id=?
+        UNION ALL
+        SELECT child.id,child.name,child.parent_organization_id,parent.depth+1
+        FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id
+      )
+      SELECT tree.id AS organization_id,tree.name AS organization_name,tree.parent_organization_id,
+        parent.name AS parent_organization_name,tree.depth,domains.hostname,domains.domain_type,
+        domains.target_host,domains.status,domains.last_error,domains.verified_at,domains.last_checked_at
+      FROM tree
+      LEFT JOIN organizations parent ON parent.id=tree.parent_organization_id
+      LEFT JOIN organization_domains domains ON domains.organization_id=tree.id
+      ORDER BY tree.depth,tree.name COLLATE NOCASE`, [organizationId]);
+    return ok(res, { organizations: organizations.map((row) => ({
+      organization_id: row.organization_id,
+      organization_name: row.organization_name,
+      parent_organization_name: row.parent_organization_name || null,
+      depth: Number(row.depth || 0),
+      domain: row.hostname ? publicOrganizationDomain(row) : null,
+    })) });
+  });
   app.get('/api/admin/organizations/:orgId/domain/availability', requireRole('SUPER_ADMIN'), async (req, res) => {
     const organization = await getAdminDomainOrganization(req, res);
     if (!organization || res.headersSent) return;
