@@ -1179,6 +1179,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 #loginScreen[data-login-card-mode="SOLID"] > .login-card input { color: var(--login-card-text, #152535); border-color: color-mix(in srgb, var(--login-card-text, #152535) 22%, transparent); background: color-mix(in srgb, var(--login-card-text, #152535) 7%, var(--login-card-color, #E7EDF3)); }
 #loginScreen[data-login-card-mode="SOLID"] > .login-card input:focus { background: color-mix(in srgb, var(--login-card-text, #152535) 11%, var(--login-card-color, #E7EDF3)); }
 .studio-login-editor-layout { display: grid; grid-template-columns: minmax(290px, .82fr) minmax(0, 1.18fr); gap: 22px; padding: 20px 24px 0; align-items: start; }
+.studio-background-card { grid-column: 1 / -1; }
 .studio-login-editor-controls { display: grid; gap: 16px; min-width: 0; }
 .studio-login-card-settings, .studio-login-background-settings { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface-2) 72%, transparent); }
 .studio-login-card-settings h4, .studio-login-background-settings h4, .studio-login-preview-heading h4 { margin: 0 0 12px; font-size: 13px; }
