@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const sqlite3 = require('sqlite3');
 const { createApp } = require('../src/server');
-const { all, closeDatabase, openDatabase } = require('../src/db');
+const { all, closeDatabase, openDatabase, run } = require('../src/db');
 
 async function setup() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tecplay-domain-wizard-'));
@@ -40,6 +40,7 @@ async function setup() {
   }
   return {
     api,
+    runtime,
     setCnameTarget(value) { cnameTarget = value; },
     async close() {
       await new Promise(resolve => server.close(resolve));
@@ -135,6 +136,11 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
     assert.equal(platformSubdomainSave.status, 200);
     assert.equal(platformSubdomainSave.body.domain.domain_type, 'SUBDOMAIN');
     assert.equal(platformSubdomainSave.body.domain.status, 'VERIFIED');
+    await run(app.runtime.db, `UPDATE organization_domains SET domain_type='ROOT',status='ERROR',last_error='mensagem antiga de domínio raiz',verified_at=NULL WHERE organization_id='customer-coca-cola'`);
+    const refreshedLegacyPlatformDomain = await app.api('tenant', '/api/studio/domain');
+    assert.equal(refreshedLegacyPlatformDomain.body.domain.domain_type, 'SUBDOMAIN');
+    assert.equal(refreshedLegacyPlatformDomain.body.domain.status, 'VERIFIED');
+    assert.equal(refreshedLegacyPlatformDomain.body.domain.last_error, null);
 
     const superAdminLogin = await app.api('super', '/api/auth/login', {
       method: 'POST',

@@ -3862,6 +3862,21 @@ async function createApp(options = {}) {
     }
     return { status: 'ERROR', lastError };
   }
+  async function refreshPlatformManagedOrganizationDomain(domain, organizationId) {
+    if (!domain || !isPlatformManagedSubdomain(domain.hostname)) return domain;
+    if (domain.domain_type === 'SUBDOMAIN' && domain.status === 'VERIFIED') return domain;
+    const checkedAt = nowIso();
+    const { status, lastError } = await checkOrganizationDomainDns({ ...domain, domain_type: 'SUBDOMAIN' });
+    await run(db, `UPDATE organization_domains SET domain_type='SUBDOMAIN',status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [
+      status,
+      lastError,
+      status === 'VERIFIED' ? (domain.verified_at || checkedAt) : null,
+      checkedAt,
+      checkedAt,
+      organizationId
+    ]);
+    return get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organizationId]);
+  }
   async function ensureWhiteLabelProfile(org) {
     const existing = await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     if (existing) return existing;
@@ -4187,7 +4202,10 @@ async function createApp(options = {}) {
   app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
   app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
   app.get('/api/studio/domain', requireTenantOrganizationAdmin, async (req, res) => {
-    const domain = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    const domain = await refreshPlatformManagedOrganizationDomain(
+      await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]),
+      req.whiteLabelOrganization.id
+    );
     return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget(), platform_domain: platformDomainSuffix() });
   });
   async function platformSubdomainAvailability(req, res, organizationId) {
@@ -4277,7 +4295,10 @@ async function createApp(options = {}) {
   app.get('/api/admin/organizations/:orgId/domain', requireRole('SUPER_ADMIN'), async (req, res) => {
     const organization = await getAdminDomainOrganization(req, res);
     if (!organization || res.headersSent) return;
-    const domain = await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]);
+    const domain = await refreshPlatformManagedOrganizationDomain(
+      await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id]),
+      organization.id
+    );
     return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget(), platform_domain: platformDomainSuffix() });
   });
   app.get('/api/admin/organizations/:orgId/domain/availability', requireRole('SUPER_ADMIN'), async (req, res) => {
