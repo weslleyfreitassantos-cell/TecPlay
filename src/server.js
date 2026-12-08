@@ -3665,8 +3665,11 @@ async function createApp(options = {}) {
     let saved = value;
     if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (_) { saved = null; } }
     const defaults = defaultStudioSystemPalette();
+    const validSharedBackground = /^#[0-9A-F]{6}$/i.test(String(saved?.sharedBackground || ''));
+    const legacySharedBackground = !validSharedBackground && saved?.enabled?.dark === false && saved?.enabled?.light === false && /^#[0-9A-F]{6}$/i.test(String(saved?.sharedPrimary || '')) && String(saved.sharedPrimary).toUpperCase() !== defaults.sharedPrimary;
     return {
-      sharedPrimary: safeStudioColor(saved?.sharedPrimary, defaults.sharedPrimary),
+      sharedPrimary: legacySharedBackground ? defaults.sharedPrimary : safeStudioColor(saved?.sharedPrimary, defaults.sharedPrimary),
+      sharedBackground: validSharedBackground ? String(saved.sharedBackground).toUpperCase() : legacySharedBackground ? String(saved.sharedPrimary).toUpperCase() : null,
       enabled: { dark: saved?.enabled?.dark !== false, light: saved?.enabled?.light !== false },
       ...Object.fromEntries(['dark', 'light'].map(theme => [theme, {
       primary: safeStudioColor(saved?.[theme]?.primary, defaults[theme].primary),
@@ -3677,6 +3680,7 @@ async function createApp(options = {}) {
   function requestedStudioSystemPalette(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     for (const theme of ['dark', 'light']) for (const key of ['primary', 'secondary']) if (!/^#[0-9A-F]{6}$/i.test(String(value?.[theme]?.[key] || ''))) return null;
+    if (value.sharedBackground != null && !/^#[0-9A-F]{6}$/i.test(String(value.sharedBackground))) return null;
     return studioSystemPalette(value);
   }
   function studioBackgroundConfig(row) {

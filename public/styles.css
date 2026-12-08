@@ -887,6 +887,12 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .system-internal-color-body .muted-copy { margin: 0; font-size: 11px; }
 .system-internal-color-body .actions { align-items: center; gap: 12px; }
 .system-internal-color-body [data-system-internal-color-state] { font-size: 11px; }
+.system-internal-color-preview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: min(100%, 420px); padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); transition: background-color .18s ease, border-color .18s ease; }
+.system-internal-color-preview span { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.system-internal-color-preview span:nth-child(2) { background: var(--surface-2); }
+.system-internal-color-preview span:nth-child(3) { background: var(--surface-3); }
+.system-internal-color-preview span:nth-child(4) { background: var(--system-internal-preview-color); }
+.system-internal-color-preview small { grid-column: 1 / -1; color: var(--muted); font-size: 10px; }
 .system-palette-theme-toggle { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: var(--surface-2); font-size: 12px; cursor: pointer; }
 .system-palette-theme-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand-primary); }
 .tenant-domain-panel { width: 100%; max-width: none; }

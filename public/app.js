@@ -98,7 +98,30 @@ let activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE);
 let systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE);
 let systemPaletteEditingTheme = 'dark';
 function normalizedSystemPalette(value) {
-  return { sharedPrimary: /^#[0-9A-F]{6}$/i.test(String(value?.sharedPrimary || '')) ? value.sharedPrimary.toUpperCase() : DEFAULT_SYSTEM_PALETTE.sharedPrimary, enabled: { dark: value?.enabled?.dark !== false, light: value?.enabled?.light !== false }, ...Object.fromEntries(['dark', 'light'].map(theme => [theme, Object.fromEntries(['primary', 'secondary'].map(key => [key, /^#[0-9A-F]{6}$/i.test(String(value?.[theme]?.[key] || '')) ? value[theme][key].toUpperCase() : DEFAULT_SYSTEM_PALETTE[theme][key]]))])) };
+  const validColor = color => /^#[0-9A-F]{6}$/i.test(String(color || ''));
+  const legacySharedColor = !validColor(value?.sharedBackground) && value?.enabled?.dark === false && value?.enabled?.light === false && validColor(value?.sharedPrimary) && value.sharedPrimary.toUpperCase() !== DEFAULT_SYSTEM_PALETTE.sharedPrimary;
+  return { sharedPrimary: legacySharedColor ? DEFAULT_SYSTEM_PALETTE.sharedPrimary : validColor(value?.sharedPrimary) ? value.sharedPrimary.toUpperCase() : DEFAULT_SYSTEM_PALETTE.sharedPrimary, sharedBackground: validColor(value?.sharedBackground) ? value.sharedBackground.toUpperCase() : legacySharedColor ? value.sharedPrimary.toUpperCase() : null, enabled: { dark: value?.enabled?.dark !== false, light: value?.enabled?.light !== false }, ...Object.fromEntries(['dark', 'light'].map(theme => [theme, Object.fromEntries(['primary', 'secondary'].map(key => [key, validColor(value?.[theme]?.[key]) ? value[theme][key].toUpperCase() : DEFAULT_SYSTEM_PALETTE[theme][key]]))])) };
+}
+function systemSurfaceColor(base, tint, ratio) {
+  const [br, bg, bb] = studioHexToRgb(base);
+  const [tr, tg, tb] = studioHexToRgb(tint);
+  return `#${[br, bg, bb].map((channel, index) => Math.round(channel * (1 - ratio) + [tr, tg, tb][index] * ratio).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+function applySystemBackgroundForTheme(theme) {
+  const root = document.documentElement;
+  const palette = activeSystemPalette || DEFAULT_SYSTEM_PALETTE;
+  const custom = palette.enabled?.[theme] === false && /^#[0-9A-F]{6}$/i.test(String(palette.sharedBackground || '')) ? palette.sharedBackground : null;
+  const names = ['--bg', '--surface', '--surface-2', '--surface-3', '--text', '--muted', '--line', '--line-strong', '--control-bg'];
+  if (!custom) { names.forEach(name => root.style.removeProperty(name)); return; }
+  const dark = theme !== 'light';
+  const bases = dark ? ['#081522', '#0E2032', '#132A3E', '#1B3850'] : ['#F2F7FA', '#FFFFFF', '#F5F9FB', '#E8F1F5'];
+  const ratios = dark ? [0.68, 0.56, 0.42, 0.28] : [0.28, 0.22, 0.16, 0.12];
+  const [background, surface, surface2, surface3] = bases.map((base, index) => systemSurfaceColor(base, custom, ratios[index]));
+  const [r, g, b] = studioHexToRgb(background);
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const useLightText = luminance < 0.48;
+  const values = { '--bg': background, '--surface': surface, '--surface-2': surface2, '--surface-3': surface3, '--text': useLightText ? '#F2F8FC' : '#163247', '--muted': useLightText ? '#AEC2D1' : '#587487', '--line': useLightText ? 'rgba(151,188,211,.2)' : 'rgba(31,70,93,.15)', '--line-strong': useLightText ? 'rgba(151,188,211,.34)' : 'rgba(31,70,93,.27)', '--control-bg': surface };
+  Object.entries(values).forEach(([name, value]) => root.style.setProperty(name, value));
 }
 function applySystemPaletteForTheme(theme = document.documentElement.dataset.theme) {
   const shell = document.getElementById('appShell');
@@ -115,10 +138,12 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
   shell.style.setProperty('--focus-ring', `color-mix(in srgb, ${primary} 22%, transparent)`);
   shell.style.setProperty('--blue', secondary);
   shell.style.setProperty('--blue-soft', `color-mix(in srgb, ${secondary} 14%, transparent)`);
+  applySystemBackgroundForTheme(theme);
 }
 function clearSystemPaletteOverrides() {
   const shell = document.getElementById('appShell');
   ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--green','--green-soft','--focus-ring','--blue','--blue-soft'].forEach(name => shell?.style.removeProperty(name));
+  ['--bg','--surface','--surface-2','--surface-3','--text','--muted','--line','--line-strong','--control-bg'].forEach(name => document.documentElement.style.removeProperty(name));
 }
 async function loadAndApplySystemPalette() {
   if (!state.user) return;
@@ -1741,8 +1766,9 @@ function studioBackgroundStyle(background = {}) {
   return `background-color:${color};${layers ? `background-image:${layers};` : ''}background-size:cover;background-position:center;background-repeat:no-repeat;`;
 }
 function systemInternalColorCard() {
-  const color = systemPaletteDraft?.sharedPrimary || DEFAULT_SYSTEM_PALETTE.sharedPrimary;
-  return `<section class="panel system-internal-color-card"><div class="panel-header"><div><h3>Cor interna do sistema</h3><small>Personalize a cor dos botões, seleções e destaques desta configuração.</small></div></div><div class="system-internal-color-body"><label for="system-internal-color">Cor compartilhada</label><div class="wl-color-control"><input id="system-internal-color" type="color" data-system-internal-color value="${escapeHtml(color)}"><code data-system-internal-color-value>${escapeHtml(color)}</code></div><p class="muted-copy">A prévia é aplicada imediatamente. Ao salvar, esta cor vale para os temas que não usam uma cor própria.</p><div class="actions"><button class="btn btn-primary" type="button" data-action="system-internal-color-save">Salvar cor interna</button><span class="muted-copy" data-system-internal-color-state>Alterações salvas.</span></div></div></section>`;
+  const color = systemPaletteDraft?.sharedBackground || (document.documentElement.dataset.theme === 'light' ? '#F2F7FA' : '#081522');
+  const active = Boolean(systemPaletteDraft?.sharedBackground);
+  return `<section class="panel system-internal-color-card"><div class="panel-header"><div><h3>Cor interna do sistema</h3><small>Personalize os fundos internos da interface, sem mudar a identidade visual do login.</small></div></div><div class="system-internal-color-body"><label for="system-internal-color">Cor de base da interface</label><div class="wl-color-control"><input id="system-internal-color" type="color" data-system-internal-color value="${escapeHtml(color)}"><code data-system-internal-color-value>${escapeHtml(color)}</code></div><p class="muted-copy">A prévia muda na hora. Essa cor vale nos temas sem paleta própria; quando um tema claro ou escuro tiver cores específicas ativadas, elas prevalecem.</p><div class="system-internal-color-preview ${active ? 'is-active' : ''}" data-system-internal-preview style="--system-internal-preview-color:${escapeHtml(color)}"><span></span><span></span><span></span><span></span><small>${active ? 'Cor interna aplicada' : 'Padrão do tema atual'}</small></div><div class="actions"><button class="btn btn-secondary" type="button" data-action="system-internal-color-reset">Usar fundo padrão do tema</button><button class="btn btn-primary" type="button" data-action="system-internal-color-save">Salvar cor interna</button><span class="muted-copy" data-system-internal-color-state>Alterações salvas.</span></div></div></section>`;
 }
 function studioBackgroundCard(branding) {
   const background = branding.login_background || {};
@@ -1791,7 +1817,7 @@ async function loadSystemColorsView() {
   const colors = systemPaletteDraft[systemPaletteEditingTheme];
   const effectivePrimary = systemPaletteDraft.enabled[systemPaletteEditingTheme] ? colors.primary : systemPaletteDraft.sharedPrimary;
   const themePreview = `<div class="system-palette-sample" data-system-palette-preview style="--sample-primary:${effectivePrimary};--sample-secondary:${colors.secondary}"><div class="system-palette-sample-sidebar"><strong>Tec Play</strong><span class="is-current">Visão geral</span><span>Telas</span><span>Biblioteca</span></div><div class="system-palette-sample-main"><strong>Pré-visualização ${themeLabel}</strong><div><button type="button">Botão principal</button><span>Item selecionado</span></div><small>As cores aplicadas acompanham o tema escolhido no topo do sistema.</small></div></div>`;
-  return `<div class="view-header"><div><h2>Cores internas do sistema</h2><p>Personalize os destaques do Studio para os temas claro e escuro. As mudanças são aplicadas ao vivo e só ficam salvas quando você confirmar.</p></div><button class="btn btn-ghost" type="button" data-action="system-colors-back">Voltar</button></div><section class="panel system-colors-panel" data-system-colors-panel><div class="panel-header"><div><h3>Paleta da interface</h3><small>Configuração ${state.user?.role === 'TENANT_ADMIN' ? `da empresa ${escapeHtml(state.user.organizationName || 'ativa')}` : 'global do Tech Play'}.</small></div><div class="segmented system-colors-theme-tabs" role="tablist" aria-label="Tema da paleta"><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'dark'}" data-system-palette-theme="dark">Tema escuro</button><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'light'}" data-system-palette-theme="light">Tema claro</button></div></div><div class="system-colors-layout"><div class="system-colors-controls"><p>Escolha as cores que aparecem nos botões, seleções, foco e itens ativos.</p><label class="system-palette-theme-toggle"><input type="checkbox" data-system-palette-enabled ${systemPaletteDraft.enabled[systemPaletteEditingTheme] ? 'checked' : ''}><span>Usar uma cor específica no tema ${themeLabel.toLowerCase()}</span></label>${[['primary','Cor principal'],['secondary','Cor de apoio']].map(([key,label]) => `<label class="system-palette-color-field"><span><strong>${label}</strong><small>${key === 'primary' ? 'Botões e estados selecionados' : 'Destaques e elementos secundários'}</small></span><span class="system-palette-color-input"><input type="color" aria-label="${label}" data-system-palette-color="${key}" value="${colors[key]}"><code data-system-palette-value="${key}">${colors[key]}</code></span></label>`).join('')}<div class="system-colors-actions"><button class="btn btn-secondary" type="button" data-action="system-colors-reset">Restaurar padrão</button><button class="btn btn-primary" type="button" data-action="system-colors-save">Salvar cores</button></div><p class="system-colors-save-state" data-system-colors-save-state>As cores aparecem agora na interface. Salve para mantê-las nesta empresa.</p></div><div class="system-colors-preview"><h3>Pré-visualização</h3>${themePreview}</div></div></section>`;
+  return `<div class="view-header"><div><h2>Cores internas do sistema</h2><p>Defina a cor interna compartilhada e, se quiser, sobrescreva botões e destaques separadamente para cada tema.</p></div><button class="btn btn-ghost" type="button" data-action="system-colors-back">Voltar</button></div><section class="panel system-colors-panel" data-system-colors-panel><div class="panel-header"><div><h3>Paleta da interface</h3><small>Configuração ${state.user?.role === 'TENANT_ADMIN' ? `da empresa ${escapeHtml(state.user.organizationName || 'ativa')}` : 'global do Tech Play'}.</small></div><div class="segmented system-colors-theme-tabs" role="tablist" aria-label="Tema da paleta"><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'dark'}" data-system-palette-theme="dark">Tema escuro</button><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'light'}" data-system-palette-theme="light">Tema claro</button></div></div><div class="system-colors-layout"><div class="system-colors-controls"><p>A cor interna compartilhada altera os fundos do sistema quando este tema não tem uma paleta específica ativada. Ative a opção abaixo para manter os fundos padrão deste tema e personalizar seus destaques.</p><label class="system-palette-theme-toggle"><input type="checkbox" data-system-palette-enabled ${systemPaletteDraft.enabled[systemPaletteEditingTheme] ? 'checked' : ''}><span>Usar uma paleta específica no tema ${themeLabel.toLowerCase()}</span></label>${[['primary','Cor principal'],['secondary','Cor de apoio']].map(([key,label]) => `<label class="system-palette-color-field"><span><strong>${label}</strong><small>${key === 'primary' ? 'Botões e estados selecionados' : 'Destaques e elementos secundários'}</small></span><span class="system-palette-color-input"><input type="color" aria-label="${label}" data-system-palette-color="${key}" value="${colors[key]}"><code data-system-palette-value="${key}">${colors[key]}</code></span></label>`).join('')}<div class="system-colors-actions"><button class="btn btn-secondary" type="button" data-action="system-colors-reset">Restaurar padrão</button><button class="btn btn-primary" type="button" data-action="system-colors-save">Salvar cores</button></div><p class="system-colors-save-state" data-system-colors-save-state>As cores aparecem agora na interface. Salve para mantê-las nesta empresa.</p></div><div class="system-colors-preview"><h3>Pré-visualização</h3>${themePreview}</div></div></section>`;
 }
 
 let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };
@@ -3048,12 +3074,14 @@ function syncSystemColorsEditor() {
   }
 }
 function syncSystemInternalColorControl() {
-  document.querySelectorAll('[data-system-internal-color]').forEach(input => { input.value = systemPaletteDraft.sharedPrimary; });
-  document.querySelectorAll('[data-system-internal-color-value]').forEach(output => { output.textContent = systemPaletteDraft.sharedPrimary; });
+  const color = systemPaletteDraft.sharedBackground || (document.documentElement.dataset.theme === 'light' ? '#F2F7FA' : '#081522');
+  document.querySelectorAll('[data-system-internal-color]').forEach(input => { input.value = color; });
+  document.querySelectorAll('[data-system-internal-color-value]').forEach(output => { output.textContent = color; });
+  document.querySelectorAll('[data-system-internal-preview]').forEach(preview => { preview.style.setProperty('--system-internal-preview-color', color); preview.classList.toggle('is-active', Boolean(systemPaletteDraft.sharedBackground)); const label = preview.querySelector('small'); if (label) label.textContent = systemPaletteDraft.sharedBackground ? 'Cor interna aplicada' : 'Padrão do tema atual'; });
 }
 function stageSharedSystemColor(value) {
   if (!/^#[0-9A-F]{6}$/i.test(value)) return;
-  systemPaletteDraft.sharedPrimary = value.toUpperCase();
+  systemPaletteDraft.sharedBackground = value.toUpperCase();
   systemPaletteDraft.enabled = { dark: false, light: false };
   activeSystemPalette = normalizedSystemPalette(systemPaletteDraft);
   applySystemPaletteForTheme();
@@ -3100,6 +3128,14 @@ document.getElementById('content')?.addEventListener('click', async event => {
       toast('Cor interna do sistema salva.');
     } catch (error) { toast(error.message || 'Não foi possível salvar a cor interna.', true); }
     finally { target.disabled = false; }
+    return;
+  }
+  if (target.dataset.action === 'system-internal-color-reset') {
+    systemPaletteDraft.sharedBackground = null;
+    activeSystemPalette = normalizedSystemPalette(systemPaletteDraft);
+    applySystemPaletteForTheme();
+    syncSystemInternalColorControl();
+    document.querySelectorAll('[data-system-internal-color-state]').forEach(line => { line.textContent = 'Fundos padrão pré-visualizados. Salve para confirmar.'; });
     return;
   }
   if (state.view !== 'system-colors') return;
