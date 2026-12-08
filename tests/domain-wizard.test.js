@@ -63,6 +63,15 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
 
     const config = await app.api('tenant', '/api/studio/domain');
     app.setCnameTarget(config.body.cname_target);
+    assert.equal(config.body.platform_domain, 'grupotec.dev.br');
+
+    const platformSubdomainAvailability = await app.api('tenant', '/api/studio/domain/availability?prefix=fortlev');
+    assert.equal(platformSubdomainAvailability.status, 200);
+    assert.equal(platformSubdomainAvailability.body.available, true);
+    assert.equal(platformSubdomainAvailability.body.hostname, 'fortlev.grupotec.dev.br');
+    const reservedPlatformSubdomain = await app.api('tenant', '/api/studio/domain/availability?prefix=tecplayer');
+    assert.equal(reservedPlatformSubdomain.status, 200);
+    assert.equal(reservedPlatformSubdomain.body.available, false);
 
     const rootSave = await app.api('tenant', '/api/studio/domain', {
       method: 'PUT',
@@ -104,6 +113,45 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
       body: JSON.stringify({ hostname: 'example.com', domain_type: 'SUBDOMAIN' })
     });
     assert.equal(invalidSubdomain.status, 400);
+
+    for (const invalidDomain of [
+      { hostname: 'tecplayer.grupotec.dev.br', domain_type: 'SUBDOMAIN' },
+      { hostname: 'area.interna.grupotec.dev.br', domain_type: 'SUBDOMAIN' },
+      { hostname: 'fortlev.grupotec.dev.br', domain_type: 'ROOT' }
+    ]) {
+      const response = await app.api('tenant', '/api/studio/domain', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(invalidDomain)
+      });
+      assert.equal(response.status, 400);
+    }
+
+    const platformSubdomainSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'fortlev.grupotec.dev.br', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(platformSubdomainSave.status, 200);
+    assert.equal(platformSubdomainSave.body.domain.domain_type, 'SUBDOMAIN');
+    assert.equal(platformSubdomainSave.body.domain.status, 'VERIFIED');
+
+    const superAdminLogin = await app.api('super', '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' })
+    });
+    assert.equal(superAdminLogin.status, 200);
+    const customers = await app.api('super', '/api/admin/customers');
+    const cocaCola = customers.body.customers.find(customer => customer.name === 'Coca-Cola');
+    assert.ok(cocaCola);
+    const adminPlatformSave = await app.api('super', `/api/admin/organizations/customer-${cocaCola.id}/domain`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'cocacola.grupotec.dev.br', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(adminPlatformSave.status, 200);
+    assert.equal(adminPlatformSave.body.domain.status, 'VERIFIED');
   } finally {
     await app.close();
   }
@@ -113,6 +161,9 @@ test('assistente de domínio apresenta endereço, DNS, marca e revisão', async 
   const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert.ok(appSource.includes('PASSO ' + '$' + '{step + 1}/4'));
   assert.match(appSource, /data-domain-type=\"ROOT\"/);
+  assert.match(appSource, /data-tenant-domain-prefix/);
+  assert.match(appSource, /data-tenant-domain-availability/);
+  assert.match(appSource, /DNS gerenciado pela plataforma/);
   assert.match(appSource, /ALIAS \/ ANAME/);
   assert.match(appSource, /Abrir Personalização/);
   assert.match(appSource, /Cadastrar domínio/);

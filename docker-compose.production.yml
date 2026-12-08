@@ -14,6 +14,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3100
       TECPLAY_CNAME_TARGET: tecplayer.grupotec.dev.br
+      TECPLAY_PLATFORM_DOMAIN: grupotec.dev.br
       DATABASE_PATH: /data/techplay.db
       MEDIA_DATA_DIR: /data/media
       WHITE_LABEL_DATA_DIR: /data/white-label

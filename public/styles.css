@@ -885,6 +885,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-domain-url-field { display: flex; align-items: center; min-height: 60px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .tenant-domain-url-field:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 .tenant-domain-url-field > span { flex: 0 0 auto; color: var(--muted); font-size: 15px; }
+.tenant-domain-url-field > .tenant-domain-fixed-suffix { color: var(--text-secondary, var(--muted)); font-size: 13px; white-space: nowrap; }
 .tenant-domain-url-field input { min-width: 0; border: 0; box-shadow: none; color: var(--text); background: transparent; font-size: 16px; }
 .tenant-domain-url-field input:focus { border: 0; box-shadow: none; }
 .tenant-domain-address-preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
@@ -938,6 +939,13 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-domain-resume p { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
 .tenant-domain-address-error { display: block; margin-top: 7px; color: var(--red); font-size: 11.5px; }
 .tenant-domain-address-error[hidden] { display: none; }
+.tenant-domain-availability { display: block; margin-top: 7px; color: var(--muted); font-size: 11.5px; }
+.tenant-domain-availability[data-status="available"] { color: var(--green, #26b987); }
+.tenant-domain-availability[data-status="taken"], .tenant-domain-availability[data-status="error"] { color: var(--red); }
+.tenant-domain-availability[hidden] { display: none; }
+.tenant-domain-managed-dns { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft, var(--surface)); }
+.tenant-domain-managed-dns strong { display: block; margin-bottom: 5px; color: var(--text); font-size: 13px; }
+.tenant-domain-managed-dns p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
 .tenant-domain-empty { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
 .tenant-domain-empty h3, .tenant-domain-empty p { margin: 0; }
 .tenant-domain-empty p { max-width: 480px; color: var(--muted); }
