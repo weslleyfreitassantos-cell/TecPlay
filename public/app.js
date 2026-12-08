@@ -4852,12 +4852,13 @@ function renderTenantDomainLocally() {
   document.getElementById('content').innerHTML = `<div class="view-header"><div><h2>Domínio</h2><p>Adicione um endereço próprio e configure como a marca da empresa será acessada.</p></div></div>${content}`;
 }
 async function loadTenantDomainView() {
-  const [data, brandingData] = await Promise.all([request('/api/studio/domain'), request('/api/studio/branding')]);
+  const [data, brandingData, organizationsData] = await Promise.all([request('/api/studio/domain'), request('/api/studio/branding'), request('/api/studio/domains')]);
   const domain = data.domain || {};
   tenantDomainPlatform = data.platform_domain || tenantDomainPlatform || 'grupotec.dev.br';
   const target = data.cname_target || domain.target_host || 'app.tecplayer.com';
   tenantBrandingData = brandingData.branding || {};
   tenantDomainCurrent = domain;
+  const organizationDomains = organizationsData.organizations || [];
   if (!domain.hostname && !tenantDomainWizard && !tenantDomainWizardDismissed) tenantDomainWizard = createTenantDomainDraft();
   else if (domain.hostname && !tenantDomainWizard) tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
   const content = tenantDomainWizard
@@ -4865,7 +4866,15 @@ async function loadTenantDomainView() {
     : domain.hostname
       ? renderTenantDomainCurrent(domain, target)
       : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
-  return `<div class="view-header"><div><h2>Domínio</h2><p>Adicione um endereço próprio e configure como a marca da empresa será acessada.</p></div></div>${content}`;
+  const domainRows = organizationDomains.map((item) => {
+    const registered = item.domain;
+    const status = registered?.status === 'VERIFIED' ? 'Ativo e validado' : registered?.status === 'ERROR' ? 'Erro no apontamento' : registered?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
+    const type = registered?.domain_type === 'ROOT' ? 'Domínio próprio' : registered ? 'Subdomínio' : '—';
+    const address = registered?.access_url ? `<a href="${escapeHtml(registered.access_url)}" target="_blank" rel="noopener">${escapeHtml(registered.hostname)}</a>` : escapeHtml(registered?.hostname || '—');
+    return `<tr><td><strong>${item.depth ? '↳ ' : ''}${escapeHtml(item.organization_name)}</strong>${item.parent_organization_name ? `<small>Organização: ${escapeHtml(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${registered?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+  }).join('');
+  const domainsPanel = `<section class="panel tenant-organization-domains"><div class="panel-header"><div><h3>Domínios da organização</h3><small>Registros de ${escapeHtml(state.user?.organizationRootName || state.organizationName || 'sua empresa')} e das empresas vinculadas.</small></div><small>${organizationDomains.length} organizações</small></div><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${domainRows || '<tr><td colspan="4" class="empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
+  return `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da organização e configure o endereço da empresa ativa.</p></div></div>${domainsPanel}${content}`;
 }
 function tenantBrandingCard(kind, label, description, branding) {
   return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');

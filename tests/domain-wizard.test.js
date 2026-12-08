@@ -125,6 +125,54 @@ test('Super Admin lista domínio da organização e subempresas sem misturar out
   }
 });
 
+test('admin principal vê os domínios da própria árvore e admin de subempresa não vê irmãs', async () => {
+  const app = await setup();
+  try {
+    const parentLogin = await app.api('parent', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' })
+    });
+    assert.equal(parentLogin.status, 200);
+    const childResult = await app.api('parent', '/api/org/children', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Filial com domínio' })
+    });
+    assert.equal(childResult.status, 200);
+    const child = childResult.body.organization;
+    const createdUser = await app.api('parent', `/api/org/children/${encodeURIComponent(child.id)}/users`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Admin da filial', email: 'admin.filial@local.test', password: 'SenhaTeste123!', role: 'ADMIN' })
+    });
+    assert.equal(createdUser.status, 200);
+    const rootId = child.parent_organization_id;
+    const stamp = new Date().toISOString();
+    await run(app.runtime.db, `INSERT INTO organization_domains
+      (id,organization_id,hostname,domain_type,target_host,status,created_at,updated_at)
+      VALUES(?,?,'raiz.example.com.br','ROOT','app.tecplayer.com','PENDING',?,?)`, [crypto.randomUUID(), rootId, stamp, stamp]);
+    await run(app.runtime.db, `INSERT INTO organization_domains
+      (id,organization_id,hostname,domain_type,target_host,status,created_at,updated_at)
+      VALUES(?,?,'filial.example.com.br','SUBDOMAIN','app.tecplayer.com','VERIFIED',?,?)`, [crypto.randomUUID(), child.id, stamp, stamp]);
+
+    const parentDomains = await app.api('parent', '/api/studio/domains');
+    assert.equal(parentDomains.status, 200);
+    assert.equal(parentDomains.body.organizations.length, 2);
+    assert.ok(parentDomains.body.organizations.some((item) => item.domain?.hostname === 'filial.example.com.br'));
+
+    const childLogin = await app.api('child', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin.filial@local.test', password: 'SenhaTeste123!' })
+    });
+    assert.equal(childLogin.status, 200);
+    const childDomains = await app.api('child', '/api/studio/domains');
+    assert.equal(childDomains.status, 200);
+    assert.equal(childDomains.body.organizations.length, 1);
+    assert.equal(childDomains.body.organizations[0].organization_id, child.id);
+    assert.equal(childDomains.body.organizations[0].domain.hostname, 'filial.example.com.br');
+  } finally {
+    await app.close();
+  }
+});
+
 test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
   const app = await setup();
   try {

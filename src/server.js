@@ -4216,6 +4216,30 @@ async function createApp(options = {}) {
     );
     return ok(res, { domain: publicOrganizationDomain(domain), cname_target: platformCnameTarget(), platform_domain: platformDomainSuffix() });
   });
+  app.get('/api/studio/domains', requireTenantOrganizationAdmin, async (req, res) => {
+    const rootId = req.session.user.organizationRootId || req.whiteLabelOrganization.id;
+    const organizations = await all(db, `WITH RECURSIVE tree(id,name,parent_organization_id,depth) AS (
+        SELECT id,name,parent_organization_id,0 FROM organizations WHERE id=? AND status='ACTIVE'
+        UNION ALL
+        SELECT child.id,child.name,child.parent_organization_id,parent.depth+1
+        FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id
+        WHERE child.status='ACTIVE'
+      )
+      SELECT tree.id AS organization_id,tree.name AS organization_name,tree.parent_organization_id,
+        parent.name AS parent_organization_name,tree.depth,domains.hostname,domains.domain_type,
+        domains.target_host,domains.status,domains.last_error,domains.verified_at,domains.last_checked_at
+      FROM tree
+      LEFT JOIN organizations parent ON parent.id=tree.parent_organization_id
+      LEFT JOIN organization_domains domains ON domains.organization_id=tree.id
+      ORDER BY tree.depth,tree.name COLLATE NOCASE`, [rootId]);
+    return ok(res, { organizations: organizations.map((row) => ({
+      organization_id: row.organization_id,
+      organization_name: row.organization_name,
+      parent_organization_name: row.parent_organization_name || null,
+      depth: Number(row.depth || 0),
+      domain: row.hostname ? publicOrganizationDomain(row) : null,
+    })) });
+  });
   async function platformSubdomainAvailability(req, res, organizationId) {
     const prefix = String(req.query?.prefix || '').trim().toLowerCase();
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)) {
