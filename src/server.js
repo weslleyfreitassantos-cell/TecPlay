@@ -3658,6 +3658,23 @@ async function createApp(options = {}) {
     const candidate = String(value || '').trim().toUpperCase();
     return /^#[0-9A-F]{6}$/.test(candidate) ? candidate : fallback;
   }
+  function defaultStudioSystemPalette() {
+    return { dark: { primary: '#32D6A0', secondary: '#70C8F3' }, light: { primary: '#087D5D', secondary: '#1379AC' } };
+  }
+  function studioSystemPalette(value) {
+    let saved = value;
+    if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (_) { saved = null; } }
+    const defaults = defaultStudioSystemPalette();
+    return Object.fromEntries(['dark', 'light'].map(theme => [theme, {
+      primary: safeStudioColor(saved?.[theme]?.primary, defaults[theme].primary),
+      secondary: safeStudioColor(saved?.[theme]?.secondary, defaults[theme].secondary)
+    }]));
+  }
+  function requestedStudioSystemPalette(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    for (const theme of ['dark', 'light']) for (const key of ['primary', 'secondary']) if (!/^#[0-9A-F]{6}$/i.test(String(value?.[theme]?.[key] || ''))) return null;
+    return studioSystemPalette(value);
+  }
   function studioBackgroundConfig(row) {
     const mode = ['SOLID', 'IMAGE', 'IMAGE_GRADIENT'].includes(row?.login_background_mode) ? row.login_background_mode : 'SOLID';
     const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(row?.login_background_direction) ? row.login_background_direction : 'to right';
@@ -4278,6 +4295,16 @@ async function createApp(options = {}) {
   app.get('/api/admin/studio-branding', requireRole('SUPER_ADMIN'), async (req, res) => {
     return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
   });
+  app.get('/api/admin/studio-system-palette', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const row = await get(db, 'SELECT system_palette_json FROM studio_branding_settings WHERE id=1');
+    return ok(res, { palette: studioSystemPalette(row?.system_palette_json) });
+  });
+  app.put('/api/admin/studio-system-palette', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const palette = requestedStudioSystemPalette(req.body?.palette);
+    if (!palette) return fail(res, 400, 'INVALID_SYSTEM_PALETTE', 'Informe cores HEX válidas para os temas claro e escuro.');
+    await run(db, `INSERT INTO studio_branding_settings (id,system_palette_json,updated_at,updated_by_user_id) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET system_palette_json=excluded.system_palette_json,updated_at=excluded.updated_at,updated_by_user_id=excluded.updated_by_user_id`, [JSON.stringify(palette), nowIso(), req.session.user.id]);
+    return ok(res, { palette });
+  });
   for (const kind of ['login', 'studio']) {
     app.post(`/api/admin/studio-branding/${kind}`, requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioBrandingAsset(req, res, kind));
     app.post(`/api/admin/studio-branding/${kind}/save`, requireRole('SUPER_ADMIN'), async (req, res) => setStudioBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL'));
@@ -4603,6 +4630,17 @@ async function createApp(options = {}) {
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     return ok(res, { branding: adminOrganizationBranding(resolved.branding, resolved.organization.id), inheritance: await organizationBrandingInheritanceInfo(req) });
+  });
+  app.get('/api/studio/system-palette', requireTenantOrganizationAdmin, async (req, res) => {
+    const row = await ensureOrganizationBranding(req.whiteLabelOrganization);
+    return ok(res, { palette: studioSystemPalette(row.system_palette_json) });
+  });
+  app.put('/api/studio/system-palette', requireTenantOrganizationAdmin, async (req, res) => {
+    const palette = requestedStudioSystemPalette(req.body?.palette);
+    if (!palette) return fail(res, 400, 'INVALID_SYSTEM_PALETTE', 'Informe cores HEX válidas para os temas claro e escuro.');
+    const row = await ensureOrganizationBranding(req.whiteLabelOrganization);
+    await run(db, 'UPDATE organization_branding_settings SET system_palette_json=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [JSON.stringify(palette), nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
+    return ok(res, { palette: studioSystemPalette((await get(db, 'SELECT system_palette_json FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]))?.system_palette_json) });
   });
   app.put('/api/studio/branding/inheritance', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationBrandingInheritance(req, res));
   app.get('/api/studio/branding/assets/:kind', requireTenantOrganizationAdmin, async (req, res) => {

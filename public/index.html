@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=20261208-login-card-preview-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261208-system-palette-v1">
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="preload" as="fetch" href="https://tiles.openfreemap.org/styles/liberty" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -104,7 +104,7 @@
           <div class="user-profile-wrap">
             <button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userProfileMenu" aria-label="Abrir menu do perfil"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span><svg class="profile-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="user-profile-menu" id="userProfileMenu" role="menu" aria-label="Menu do perfil">
-              <div class="profile-menu-section"><p class="profile-menu-section-title">CONTA</p><button type="button" class="profile-menu-item" data-action="edit-profile" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg><span>Configurações do usuário</span></button><button id="themeToggle" class="profile-menu-item theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro" aria-pressed="false" role="menuitem"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button></div>
+              <div class="profile-menu-section"><p class="profile-menu-section-title">CONTA</p><button type="button" class="profile-menu-item" data-action="edit-profile" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg><span>Configurações do usuário</span></button><button id="themeToggle" class="profile-menu-item theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro" aria-pressed="false" role="menuitem"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><button type="button" class="profile-menu-item" data-action="open-system-colors" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 1.7 1.7 0 0 1 1.2-2.9H18a3 3 0 0 0 3-3c0-4.5-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/></svg><span>Cores internas do sistema</span></button></div>
               <div class="profile-menu-section" data-profile-menu-section="company"><p class="profile-menu-section-title">EMPRESA</p><button type="button" class="profile-menu-item" data-profile-view="store" data-view="store" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v12H4zM3 9l2-6h14l2 6M9 21v-7h6v7M3 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/></svg><span>Loja de módulos</span></button></div>
               <div class="profile-menu-section profile-menu-footer"><button type="button" class="profile-menu-item user-profile-logout" data-action="profile-logout" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 16l4-4-4-4M18 12H8"/></svg><span>Sair</span></button></div>
             </div>
@@ -119,7 +119,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>window.TECPLAY_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';</script>
-  <script src="/app.js?v=20261208-tenant-session-v1"></script>
+  <script src="/app.js?v=20261208-system-palette-v1"></script>
   <script src="/platform-admin.js?v=20261208-platform-admin-domains-v3"></script>
 </body>
 </html>

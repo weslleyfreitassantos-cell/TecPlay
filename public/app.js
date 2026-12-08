@@ -53,7 +53,7 @@ async function restoreTenantOrganizationPreference(user) {
 function restoreViewState() {
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW_STATE_STORAGE_KEY) || 'null');
-    if (!saved || !['overview', 'customers', 'organizations', 'terminals', 'news', 'contents', 'playlists', 'activations', 'personalization', 'reports', 'audit'].includes(saved.view)) return;
+    if (!saved || !['overview', 'customers', 'organizations', 'terminals', 'news', 'contents', 'playlists', 'activations', 'personalization', 'system-colors', 'reports', 'audit'].includes(saved.view)) return;
     const savedFileLibrary = saved.view === 'contents' && saved.contentSection === 'files';
     const moveActivationsIntoScreens = saved.view === 'activations';
     state.view = moveActivationsIntoScreens ? 'terminals' : saved.view;
@@ -93,8 +93,52 @@ function renderViewQueued(message = 'Carregando...') {
   return Promise.resolve().then(() => generation === renderViewQueueVersion ? renderView(generation, message) : undefined);
 }
 const THEME_STORAGE_KEY = 'tecplay-theme';
+const DEFAULT_SYSTEM_PALETTE = { dark: { primary: '#32D6A0', secondary: '#70C8F3' }, light: { primary: '#087D5D', secondary: '#1379AC' } };
+let activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE);
+let systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE);
+let systemPaletteEditingTheme = 'dark';
+function normalizedSystemPalette(value) {
+  return Object.fromEntries(['dark', 'light'].map(theme => [theme, Object.fromEntries(['primary', 'secondary'].map(key => [key, /^#[0-9A-F]{6}$/i.test(String(value?.[theme]?.[key] || '')) ? value[theme][key].toUpperCase() : DEFAULT_SYSTEM_PALETTE[theme][key]]))]));
+}
+function applySystemPaletteForTheme(theme = document.documentElement.dataset.theme) {
+  const shell = document.getElementById('appShell');
+  if (!shell) return;
+  const colors = activeSystemPalette?.[theme] || DEFAULT_SYSTEM_PALETTE[theme] || DEFAULT_SYSTEM_PALETTE.dark;
+  const primary = colors.primary;
+  const secondary = colors.secondary;
+  shell.style.setProperty('--brand-primary', primary);
+  shell.style.setProperty('--brand-primary-hover', `color-mix(in srgb, ${primary} 84%, white)`);
+  shell.style.setProperty('--brand-contrast', studioContrastColor(primary));
+  shell.style.setProperty('--studio-primary', primary);
+  shell.style.setProperty('--green', primary);
+  shell.style.setProperty('--green-soft', `color-mix(in srgb, ${primary} 14%, transparent)`);
+  shell.style.setProperty('--focus-ring', `color-mix(in srgb, ${primary} 22%, transparent)`);
+  shell.style.setProperty('--blue', secondary);
+  shell.style.setProperty('--blue-soft', `color-mix(in srgb, ${secondary} 14%, transparent)`);
+}
+function clearSystemPaletteOverrides() {
+  const shell = document.getElementById('appShell');
+  ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--green','--green-soft','--focus-ring','--blue','--blue-soft'].forEach(name => shell?.style.removeProperty(name));
+}
+async function loadAndApplySystemPalette() {
+  if (!state.user) return;
+  const endpoint = state.user.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+  try {
+    const data = await request(endpoint);
+    activeSystemPalette = normalizedSystemPalette(data.palette);
+    systemPaletteDraft = structuredClone(activeSystemPalette);
+    applySystemPaletteForTheme();
+    updateSystemColorsEntry();
+  } catch (error) {
+    if (error.status !== 403 && error.status !== 404) console.warn('[TechPlay] Não foi possível carregar as cores internas.', error);
+  }
+}
+function updateSystemColorsEntry() {
+  const button = document.querySelector('[data-action="open-system-colors"]');
+  if (button) button.hidden = !(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN'));
+}
 function readThemePreference() { try { return localStorage.getItem(THEME_STORAGE_KEY); } catch (_) { return null; } }
-function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; const label = toggle.querySelector('[data-theme-label]'); if (label) label.textContent = translateText(light ? 'Tema escuro' : 'Tema claro'); toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
+function applyTheme(theme) { const value = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = value; applySystemPaletteForTheme(value); try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch (_) {} const toggle = document.getElementById('themeToggle'); if (toggle) { const light = value === 'light'; const title = light ? 'Mudar para tema escuro' : 'Mudar para tema claro'; toggle.querySelector('.theme-toggle-symbol').textContent = light ? '☾' : '☀'; const label = toggle.querySelector('[data-theme-label]'); if (label) label.textContent = translateText(light ? 'Tema escuro' : 'Tema claro'); toggle.title = translateText(title); toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-pressed', light ? 'true' : 'false'); } }
 const LANGUAGE_STORAGE_KEY = 'tecplay-language';
 const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
 const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
@@ -1528,7 +1572,7 @@ document.addEventListener('click', (event) => {
   setSidebarFlyoutOpenKey();
   group.open = false;
 });
-function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Biblioteca', 'Imagens, vídeos e conteúdos especiais da empresa'], grouping: ['Agrupamento', 'Pastas de mídia da empresa para usar nas playlists'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas', 'Empresas e subempresas do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: ['Telas', 'Telas, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview'); }
+function setHeader() { const programmingHeaders = { playlists: ['Playlists', 'Conteúdo e programação dos terminais'], files: ['Biblioteca', 'Imagens, vídeos e conteúdos especiais da empresa'], grouping: ['Agrupamento', 'Pastas de mídia da empresa para usar nas playlists'], news: ['Notícias', 'Conteúdo informativo para os terminais'], external: ['Informações externas', 'Fontes RSS para alimentar as notícias'], weather: ['Previsão do tempo', 'Informações meteorológicas para os terminais'], youtube: ['YouTube', 'Conteúdo do YouTube para os terminais'], instagram: ['Instagram', 'Fotos, Reels e Stories para os terminais'], drive: ['Google Drive', 'Arquivos do Google Drive para os terminais'], music: ['Música / Rádio', 'Conteúdo musical para os terminais'], tiktok: ['TikTok', 'Conteúdo do TikTok para os terminais'], flights: ['Voos', 'Configure as chegadas e partidas aéreas dos terminais.'], championships: ['Campeonatos', 'Configure os campeonatos que serão exibidos nos terminais.'], clock: ['Hora certa', 'Configure a hora certa que será exibida nos terminais.'] }; const labels = { overview: ['Visão Geral', 'Analytics e operação de digital signage'], customers: ['Clientes', 'Empresas e administradores'], organizations: ['Empresas', 'Empresas e subempresas do seu escopo'], licenses: ['Licenças', 'Direitos individuais de uso'], terminals: ['Telas', 'Telas, dispositivos e conectividade'], playlists: programmingHeaders[state.playlistSection] || programmingHeaders.playlists, contents: programmingHeaders[state.contentSection] || programmingHeaders.files, news: ['Notícias', 'Conteúdo informativo para os terminais'], activations: ['Ativações', 'Solicitações temporárias'], audit: ['Auditoria', 'Histórico de ações administrativas'], personalization: ['Personalização', 'Personalize a identidade visual do Studio.'], 'system-colors': ['Cores internas do sistema', 'Personalize as cores do Studio para os temas claro e escuro.'], reports: ['Relatórios', 'Exibições de conteúdo nos players'] }; const [title, subtitle] = state.view !== 'system-colors' && state.organizationTab === 'white-label' && state.organizationId ? ['Aplicativo / White Label', `${state.organizationName || 'Organização'} · identidade do aplicativo`] : (labels[state.view] || labels.overview); document.getElementById('pageTitle').textContent = title; document.getElementById('pageSubtitle').textContent = subtitle; document.querySelector('.topbar')?.classList.toggle('overview-clean', state.view === 'overview'); }
 const setHeaderBeforeDashboardLabel = setHeader;
 setHeader = function setHeaderWithDashboardLabel() { setHeaderBeforeDashboardLabel(); if (state.view === 'overview') document.getElementById('pageTitle').textContent = translateText('Dashboard'); };
 function statCard(label, value, tone, symbol) { return `<article class="stat-card tone-${tone}"><div class="stat-icon">${icon(symbol)}<span class="stat-label">${escapeHtml(label)}</span></div><strong class="stat-value">${escapeHtml(value)}</strong></article>`; }
@@ -1730,6 +1774,19 @@ async function loadPersonalizationView() {
   loginCustomizationState.gradientStrength = Number(background.overlay_opacity ?? branding.login_background_overlay_opacity ?? 0.35);
   loginCustomizationState.savedImageUrl = background.image_url || '';
   return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize a identidade visual do Studio.</p></div></div><p class="wl-intro">Estas imagens pertencem ao Studio/web e são independentes do White Label dos APKs Android.</p><section class="studio-branding-grid">${studioBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso ao sistema.', branding)}${studioBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio, incluindo a identidade da barra lateral.', branding)}${studioBackgroundCard(branding)}</section>`;
+}
+
+async function loadSystemColorsView() {
+  const endpoint = state.user?.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+  const data = await request(endpoint);
+  activeSystemPalette = normalizedSystemPalette(data.palette);
+  systemPaletteDraft = structuredClone(activeSystemPalette);
+  systemPaletteEditingTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  applySystemPaletteForTheme();
+  const themeLabel = systemPaletteEditingTheme === 'dark' ? 'Escuro' : 'Claro';
+  const colors = systemPaletteDraft[systemPaletteEditingTheme];
+  const themePreview = `<div class="system-palette-sample" data-system-palette-preview style="--sample-primary:${colors.primary};--sample-secondary:${colors.secondary}"><div class="system-palette-sample-sidebar"><strong>Tec Play</strong><span class="is-current">Visão geral</span><span>Telas</span><span>Biblioteca</span></div><div class="system-palette-sample-main"><strong>Pré-visualização ${themeLabel}</strong><div><button type="button">Botão principal</button><span>Item selecionado</span></div><small>As cores aplicadas acompanham o tema escolhido no topo do sistema.</small></div></div>`;
+  return `<div class="view-header"><div><h2>Cores internas do sistema</h2><p>Personalize os destaques do Studio para os temas claro e escuro. As mudanças são aplicadas ao vivo e só ficam salvas quando você confirmar.</p></div><button class="btn btn-ghost" type="button" data-action="system-colors-back">Voltar</button></div><section class="panel system-colors-panel" data-system-colors-panel><div class="panel-header"><div><h3>Paleta da interface</h3><small>Configuração ${state.user?.role === 'TENANT_ADMIN' ? `da empresa ${escapeHtml(state.user.organizationName || 'ativa')}` : 'global do Tech Play'}.</small></div><div class="segmented system-colors-theme-tabs" role="tablist" aria-label="Tema da paleta"><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'dark'}" data-system-palette-theme="dark">Tema escuro</button><button type="button" role="tab" aria-selected="${systemPaletteEditingTheme === 'light'}" data-system-palette-theme="light">Tema claro</button></div></div><div class="system-colors-layout"><div class="system-colors-controls"><p>Escolha as cores que aparecem nos botões, seleções, foco e itens ativos.</p>${[['primary','Cor principal'],['secondary','Cor de apoio']].map(([key,label]) => `<label class="system-palette-color-field"><span><strong>${label}</strong><small>${key === 'primary' ? 'Botões e estados selecionados' : 'Destaques e elementos secundários'}</small></span><span class="system-palette-color-input"><input type="color" aria-label="${label}" data-system-palette-color="${key}" value="${colors[key]}"><code data-system-palette-value="${key}">${colors[key]}</code></span></label>`).join('')}<div class="system-colors-actions"><button class="btn btn-secondary" type="button" data-action="system-colors-reset">Restaurar padrão</button><button class="btn btn-primary" type="button" data-action="system-colors-save">Salvar cores</button></div><p class="system-colors-save-state" data-system-colors-save-state>As cores aparecem agora na interface. Salve para mantê-las nesta empresa.</p></div><div class="system-colors-preview"><h3>Pré-visualização</h3>${themePreview}</div></div></section>`;
 }
 
 let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };
@@ -2906,7 +2963,8 @@ async function renderView() {
                         : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : await loadProgrammingPlaceholder(state.contentSection)
                           : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadPlaylists())
                             : state.view === 'activations' ? await loadTerminals()
-                              : state.view === 'personalization' ? await loadPersonalizationView()
+                                  : state.view === 'personalization' ? await loadPersonalizationView()
+                                    : state.view === 'system-colors' ? await loadSystemColorsView()
                                 : state.view === 'reports' ? reportSection === 'content' ? await loadContentExposureReport() : await loadReports()
                                   : await loadAudit();
     if (renderGeneration !== renderViewGeneration) return;
@@ -2961,6 +3019,76 @@ function openReactivation(terminalId) { openModal('Reativar terminal', '<p class
 document.querySelectorAll('[data-language-select]').forEach(select => select.addEventListener('change', event => applyLanguage(event.target.value)));
 document.querySelector('.sidebar-home-button')?.addEventListener('click', () => { void goToOverview(); });
 document.getElementById('themeToggle').addEventListener('click', () => { applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); });
+function syncSystemColorsEditor() {
+  const theme = systemPaletteEditingTheme;
+  const colors = systemPaletteDraft[theme];
+  document.querySelectorAll('[data-system-palette-theme]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.systemPaletteTheme === theme)));
+  document.querySelectorAll('[data-system-palette-color]').forEach(input => {
+    const key = input.dataset.systemPaletteColor;
+    input.value = colors[key];
+    const output = document.querySelector(`[data-system-palette-value="${key}"]`);
+    if (output) output.textContent = colors[key];
+  });
+  const preview = document.querySelector('[data-system-palette-preview]');
+  if (preview) {
+    preview.dataset.theme = theme;
+    preview.style.setProperty('--sample-primary', colors.primary);
+    preview.style.setProperty('--sample-secondary', colors.secondary);
+    preview.style.setProperty('--sample-button-text', studioContrastColor(colors.primary));
+    const heading = preview.querySelector('.system-palette-sample-main > strong');
+    if (heading) heading.textContent = `Pré-visualização ${theme === 'dark' ? 'Escuro' : 'Claro'}`;
+  }
+}
+function stageSystemPaletteColor(key, value) {
+  if (!['primary', 'secondary'].includes(key) || !/^#[0-9A-F]{6}$/i.test(value)) return;
+  systemPaletteDraft[systemPaletteEditingTheme][key] = value.toUpperCase();
+  activeSystemPalette = normalizedSystemPalette(systemPaletteDraft);
+  if (systemPaletteEditingTheme === document.documentElement.dataset.theme) applySystemPaletteForTheme(systemPaletteEditingTheme);
+  const saveState = document.querySelector('[data-system-colors-save-state]');
+  if (saveState) saveState.textContent = 'Alterações ainda não salvas. A interface mostra a prévia ao vivo.';
+  syncSystemColorsEditor();
+}
+document.getElementById('content')?.addEventListener('input', event => {
+  const input = event.target.closest('[data-system-palette-color]');
+  if (input) stageSystemPaletteColor(input.dataset.systemPaletteColor, input.value);
+});
+document.getElementById('content')?.addEventListener('click', async event => {
+  const target = event.target.closest('[data-action], [data-system-palette-theme]');
+  if (!target || state.view !== 'system-colors') return;
+  if (target.dataset.systemPaletteTheme) {
+    systemPaletteEditingTheme = target.dataset.systemPaletteTheme === 'light' ? 'light' : 'dark';
+    syncSystemColorsEditor();
+    return;
+  }
+  if (target.dataset.action === 'system-colors-back') {
+    state.view = state.user?.role === 'TENANT_ADMIN' ? 'tenant-personalization' : 'personalization';
+    await renderViewQueued();
+    return;
+  }
+  if (target.dataset.action === 'system-colors-reset') {
+    systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE);
+    activeSystemPalette = normalizedSystemPalette(systemPaletteDraft);
+    applySystemPaletteForTheme();
+    const saveState = document.querySelector('[data-system-colors-save-state]');
+    if (saveState) saveState.textContent = 'Prévia padrão aplicada. Salve para confirmar.';
+    syncSystemColorsEditor();
+    return;
+  }
+  if (target.dataset.action === 'system-colors-save') {
+    target.disabled = true;
+    try {
+      const endpoint = state.user?.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+      const saved = await request(endpoint, { method: 'PUT', body: JSON.stringify({ palette: systemPaletteDraft }) });
+      activeSystemPalette = normalizedSystemPalette(saved.palette);
+      systemPaletteDraft = structuredClone(activeSystemPalette);
+      applySystemPaletteForTheme();
+      const saveState = document.querySelector('[data-system-colors-save-state]');
+      if (saveState) saveState.textContent = 'Cores salvas para esta configuração.';
+      toast('Cores internas salvas.');
+    } catch (error) { toast(error.message || 'Não foi possível salvar as cores.', true); }
+    finally { target.disabled = false; }
+  }
+});
 document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => {
   setAuthMode(button.dataset.authMode);
   document.getElementById(button.dataset.authMode === 'register' ? 'registerName' : 'loginEmail')?.focus();
@@ -3003,7 +3131,7 @@ document.addEventListener('submit', async (event) => {
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
 document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
-document.getElementById('logoutBtn').addEventListener('click', async () => { saveTenantOrganizationPreference(state.user); await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
+document.getElementById('logoutBtn').addEventListener('click', async () => { saveTenantOrganizationPreference(state.user); await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); clearSystemPaletteOverrides(); activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE); systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('content').addEventListener('input', (event) => { const playlistItemSearch = event.target.closest('[data-playlist-item-search]'); if (playlistItemSearch) { state.playlistItemSearch = playlistItemSearch.value; applyPlaylistItemSearch(); return; } const googleDriveSearch = event.target.closest('[data-google-drive-search]'); if (googleDriveSearch) { state.googleDriveSearch = googleDriveSearch.value; applyGoogleDriveSearch(googleDriveSearch.closest('[data-google-drive-view], [data-google-drive-context-body]') || document); } });
@@ -3322,7 +3450,8 @@ async function showApp() {
   const loginScreen = document.getElementById('loginScreen');
   appShell.classList.add('hidden');
   loginScreen.classList.add('hidden', 'branding-pending');
-  await loadPublicBranding();
+  await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
+  updateSystemColorsEntry();
   document.getElementById('userName').textContent = state.user.name;
   document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : 'ADMINISTRADOR DA EMPRESA');
   applyLanguage(currentLanguage());
@@ -5009,7 +5138,7 @@ function ensureTenantPrimaryColorControl() {
   const value = tenantBrandingData?.studio_primary_color || '#2BD576';
   const wrapper = document.createElement('div');
   wrapper.className = 'field studio-primary-color-field';
-  wrapper.innerHTML = `<label for="tenant-primary-color">Cor do sistema interno</label><div class="wl-color-control"><input id="tenant-primary-color" type="color" data-tenant-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-tenant-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor do sistema interno"></div><small class="muted-copy">Usada nos botões, seleções e destaques internos deste domínio.</small>`;
+  wrapper.innerHTML = `<label for="tenant-primary-color">Cor de destaque da marca</label><div class="wl-color-control"><input id="tenant-primary-color" type="color" data-tenant-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-tenant-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor de destaque da marca"></div><small class="muted-copy">Usada na tela de acesso personalizada. Para mudar as cores da interface, use “Cores internas do sistema”.</small>`;
   card.querySelector('[data-tenant-background-mode]')?.parentElement?.after(wrapper);
 }
 function tenantBackgroundFormValues() {
@@ -8335,6 +8464,7 @@ refreshUserProfileHeader = function refreshProfileMenuData() {
 };
 document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); if (open) applyTheme(document.documentElement.dataset.theme); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
 document.getElementById('userProfileMenu')?.addEventListener('click', (event) => { const button = event.target.closest('[data-profile-view]'); if (!button) return; event.preventDefault(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); void navigateAppView(button); });
+document.getElementById('userProfileMenu')?.addEventListener('click', (event) => { const button = event.target.closest('[data-action="open-system-colors"]'); if (!button) return; event.preventDefault(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); state.view = 'system-colors'; void renderViewQueued(); });
 document.addEventListener('click', (event) => { if (!event.target.closest('.user-profile-wrap')) { document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); } const action = event.target.closest('[data-action]')?.dataset.action; if (action === 'profile-logout') document.getElementById('logoutBtn')?.click(); if (action === 'edit-profile') toast('A edição do perfil será disponibilizada nesta área.'); });
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
@@ -8353,7 +8483,7 @@ function openProfileEditor() { const profile = readUserProfile(); const preview 
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
 refreshUserProfileHeader();
-document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
+document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; await loadAndApplySystemPalette(); } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
 
 // Keep the selected company as the active scope while navigating the application.
 document.addEventListener('click', (event) => {
@@ -8583,6 +8713,7 @@ document.addEventListener('click', async (event) => {
     }
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
+    await loadAndApplySystemPalette();
     saveTenantOrganizationPreference(state.user);
     state.organizationId = null;
     state.organizationName = '';

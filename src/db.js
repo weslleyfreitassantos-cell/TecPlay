@@ -286,6 +286,7 @@ CREATE TABLE IF NOT EXISTS studio_branding_settings (
   login_card_mode TEXT NOT NULL DEFAULT 'TRANSPARENT' CHECK (login_card_mode IN ('TRANSPARENT','SOLID')),
   login_card_color TEXT NOT NULL DEFAULT '#E7EDF3',
   studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  system_palette_json TEXT,
   updated_at TEXT,
   updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
@@ -329,6 +330,7 @@ CREATE TABLE IF NOT EXISTS organization_branding_settings (
   login_card_mode TEXT NOT NULL DEFAULT 'TRANSPARENT' CHECK (login_card_mode IN ('TRANSPARENT','SOLID')),
   login_card_color TEXT NOT NULL DEFAULT '#E7EDF3',
   studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  system_palette_json TEXT,
   updated_at TEXT,
   updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
@@ -530,8 +532,10 @@ async function migrateLegacy(db) {
   await addColumn('studio_branding_settings', 'login_card_mode', "TEXT NOT NULL DEFAULT 'TRANSPARENT'");
   await addColumn('studio_branding_settings', 'login_card_color', "TEXT NOT NULL DEFAULT '#E7EDF3'");
   await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2BD576'");
+  await addColumn('studio_branding_settings', 'system_palette_json', 'TEXT');
   await addColumn('organization_branding_settings', 'login_card_mode', "TEXT NOT NULL DEFAULT 'TRANSPARENT'");
   await addColumn('organization_branding_settings', 'login_card_color', "TEXT NOT NULL DEFAULT '#E7EDF3'");
+  await addColumn('organization_branding_settings', 'system_palette_json', 'TEXT');
   await addColumn('organization_domains', 'domain_type', "TEXT NOT NULL DEFAULT 'SUBDOMAIN' CHECK (domain_type IN ('SUBDOMAIN','ROOT'))");
   await addColumn('news_items', 'font_size', 'INTEGER NOT NULL DEFAULT 38');
   await addColumn('news_items', 'logo_size', 'INTEGER NOT NULL DEFAULT 64');
