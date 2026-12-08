@@ -2829,25 +2829,28 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
   const editor = document.querySelector('[data-playlist-editor]');
   if (!editor) return;
   const allRows = [...editor.querySelectorAll('[data-playlist-item]')];
-  const entryNodes = [...editor.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]')];
+  const rowPositions = new Map();
   const folderPositionByHiddenRow = new Map();
   const currentFolderPositions = new Map();
-  let entryIndex = 0;
+  const visibleEntrySelector = '[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]';
+  editor.querySelectorAll('[data-playlist-items]').forEach((list) => {
+    [...list.children].filter((row) => row.matches(visibleEntrySelector)).forEach((row, position) => {
+      rowPositions.set(row, position);
+      if (row.matches('[data-playlist-folder-item]')) {
+        currentFolderPositions.set(row.dataset.instanceId || row.dataset.sourceId, position);
+      }
+    });
+  });
   allRows.forEach((row) => {
-    if (row.matches('[data-playlist-folder-item]')) {
-      currentFolderPositions.set(row.dataset.instanceId || row.dataset.sourceId, entryIndex);
-      entryIndex += 1;
-    } else if (row.hasAttribute('data-playlist-hidden-drive-item')) {
-      folderPositionByHiddenRow.set(row, currentFolderPositions.get(row.dataset.playlistFolderInstanceId || row.dataset.playlistSourceId));
-    } else {
-      entryIndex += 1;
-    }
+    if (!row.hasAttribute('data-playlist-hidden-drive-item')) return;
+    const folderKey = row.dataset.playlistFolderInstanceId || row.dataset.playlistSourceId;
+    folderPositionByHiddenRow.set(row, currentFolderPositions.get(folderKey));
   });
   const sourceOffsets = new Map();
   const items = allRows.map((row, index) => {
     const input = row.querySelector('[data-playlist-duration]');
     const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1;
-    let sortOrder = entryNodes.indexOf(row);
+    let sortOrder = rowPositions.get(row);
     if (row.hasAttribute('data-playlist-hidden-drive-item')) {
       const folderPosition = folderPositionByHiddenRow.get(row);
       const offsetKey = Number.isFinite(folderPosition) ? folderPosition : row.dataset.playlistFolderInstanceId || row.dataset.playlistSourceId;
