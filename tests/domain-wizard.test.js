@@ -293,6 +293,9 @@ test('assistente de domínio apresenta endereço, DNS, marca e revisão', async 
   assert.match(appSource, /DNS gerenciado pela plataforma/);
   assert.match(appSource, /ALIAS \/ ANAME/);
   assert.match(appSource, /Abrir Personalização/);
+  assert.match(appSource, /brandingPreviewUrl\(brand\.login_logo_url\) \|\| brandingPreviewUrl\(brand\.studio_logo_url\)/);
+  assert.match(appSource, /data-tenant-domain-brand-upload/);
+  assert.match(appSource, /Logo salva na identidade da empresa/);
   assert.match(appSource, /Cadastrar domínio/);
   assert.match(appSource, /renderTenantExistingDomainNotice/);
   assert.match(appSource, /tenantDomainWizardOrganizationId/);

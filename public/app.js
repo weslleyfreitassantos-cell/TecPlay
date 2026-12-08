@@ -5063,11 +5063,15 @@ function tenantDomainWizardBody(step, target) {
     const brand = tenantBrandingData || {};
     const brandName = escapeHtml(state.user?.organizationName || state.user?.organizationRootName || 'Sua empresa');
     const platformSubdomain = type === 'SUBDOMAIN' && isTenantPlatformSubdomain(hostname);
-    const logo = brand.login_logo_url || brand.studio_logo_url;
+    const logo = brandingPreviewUrl(brand.login_logo_url) || brandingPreviewUrl(brand.studio_logo_url);
     const color = escapeHtml(brand.studio_primary_color || '#2BD576');
+    const inherited = Boolean(tenantBrandingInheritanceData?.inherited);
+    const logoAction = inherited
+      ? '<button class="btn btn-secondary tenant-domain-brand-upload" type="button" data-action="tenant-domain-edit-brand">Ajustar identidade em Personalização</button>'
+      : `<label class="btn btn-secondary tenant-domain-brand-upload">${logo ? 'Trocar logo' : 'Enviar logo'}<input type="file" data-tenant-domain-brand-upload accept="image/png,image/jpeg,image/webp" hidden></label>`;
     return `<div class="tenant-domain-brand-preview"><div class="tenant-domain-brand-logo">${logo ? `<img src="${escapeHtml(logo)}" alt="Logo da empresa">` : `<span>${brandName.slice(0, 1).toUpperCase()}</span>`}</div><div class="tenant-domain-brand-copy"><small>IDENTIDADE DA EMPRESA</small><strong>${brandName}</strong><span>${platformSubdomain ? 'A marca configurada será aplicada quando o endereço for salvo.' : 'A marca já configurada será aplicada automaticamente neste domínio após a validação.'}</span></div><span class="tenant-domain-brand-color" style="--tenant-domain-brand-color:${color}" aria-label="Cor principal da marca"></span></div>
-      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>Logo, cores e aparência da tela de acesso são gerenciadas em Personalização. Você pode revisar ou ajustar essa identidade e depois voltar para concluir o cadastro.</p></div>
-      <button class="btn btn-secondary tenant-domain-brand-edit" type="button" data-action="tenant-domain-edit-brand">Abrir Personalização</button>`;
+      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>A logo, as cores e a aparência da tela de acesso ficam na Personalização. Você também pode enviar ou trocar a logo aqui; ela será salva na mesma identidade usada no login.</p></div>
+      <div class="tenant-domain-brand-actions">${logoAction}<button class="btn btn-ghost" type="button" data-action="tenant-domain-edit-brand">Abrir Personalização</button></div>`;
   }
   const managedSubdomain = type === 'SUBDOMAIN' && isTenantPlatformSubdomain(hostname);
   const recordType = managedSubdomain ? 'DNS gerenciado pela plataforma' : type === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
@@ -5136,6 +5140,7 @@ async function loadTenantDomainView() {
   tenantDomainPlatform = data.platform_domain || tenantDomainPlatform || 'grupotec.dev.br';
   const target = data.cname_target || domain.target_host || 'app.tecplayer.com';
   tenantBrandingData = brandingData.branding || {};
+  tenantBrandingInheritanceData = brandingData.inheritance || {};
   tenantDomainCurrent = domain;
   const organizationDomains = organizationsData.organizations || [];
   tenantOrganizationDomains = organizationDomains;
@@ -5393,6 +5398,24 @@ document.getElementById('content').addEventListener('input', event => {
   scheduleTenantDomainAvailabilityCheck(hostname);
 });
 document.getElementById('content').addEventListener('change', async event => {
+  const wizardLogo = event.target.closest('[data-tenant-domain-brand-upload]');
+  if (wizardLogo?.files?.[0] && state.view === 'domain') {
+    const uploadLabel = wizardLogo.closest('label');
+    if (uploadLabel) uploadLabel.classList.add('is-loading');
+    wizardLogo.disabled = true;
+    try {
+      const form = new FormData();
+      form.append('file', wizardLogo.files[0]);
+      const response = await fetch('/api/studio/branding/login', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.');
+      tenantBrandingData = body.branding || tenantBrandingData;
+      toast('Logo salva na identidade da empresa.');
+      renderTenantDomainLocally();
+    } catch (error) { toast(error.message || 'Falha ao enviar a logo.', true); }
+    finally { if (uploadLabel) uploadLabel.classList.remove('is-loading'); }
+    return;
+  }
   if (state.view !== 'tenant-personalization') return;
   const sourceSelector = event.target.closest('[data-tenant-branding-source]');
   if (sourceSelector) {
