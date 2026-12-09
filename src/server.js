@@ -4028,7 +4028,7 @@ async function createApp(options = {}) {
     const hostname = normalizeDomainHostname(req.query.hostname);
     const forwardedHost = normalizeDomainHostname(req.get('x-forwarded-host'));
     const remote = req.socket.remoteAddress?.replace(/^::ffff:/, '');
-    if ((remote !== '127.0.0.1' && remote !== '::1') || !hostname || forwardedHost !== hostname) return res.sendStatus(404);
+    if ((remote !== '127.0.0.1' && remote !== '::1' && remote !== '172.22.0.1') || !hostname || forwardedHost !== hostname) return res.sendStatus(404);
     try {
       const domain = await organizationDomainForProxy(hostname);
       res.set('X-TechPlay-Domain', domain ? 'true' : 'false').sendStatus(200);
