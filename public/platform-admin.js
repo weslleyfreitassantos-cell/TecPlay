@@ -312,6 +312,10 @@
       document.getElementById('appShell')?.classList.remove('platform-admin-mode');
       return originalRenderView();
     }
+    if (state.organizationId) {
+      state.platformAdminOrganizationId = state.organizationId;
+      state.platformAdminOrganizationName = state.organizationName || '';
+    }
     state.organizationId = null;
     state.organizationName = '';
     state.organizationTab = 'summary';
