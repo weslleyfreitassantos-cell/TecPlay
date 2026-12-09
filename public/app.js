@@ -1093,7 +1093,7 @@ function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuil
 function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
 function navItems() {
   const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId;
-  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínio da empresa'], ['organization-settings', 'Configurações']] : [])];
+  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])];
   const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação']];
   if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização'], ['organization-settings', 'Configurações']);
   return items;
@@ -1516,6 +1516,10 @@ async function navigateAppView(button) {
 
   const view = button.dataset.view;
   if (!view) return;
+  if (view === 'platform-admin' && state.user?.role === 'SUPER_ADMIN') {
+    const platformSection = button.dataset.platformAdminSection;
+    if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
+  }
   if (view === 'custom-app' && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
   if ((view === 'domain' || view === 'tenant-personalization') && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
 
