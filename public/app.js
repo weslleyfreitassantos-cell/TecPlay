@@ -1740,35 +1740,38 @@ function applyFavicon() {
   link.type = 'image/png';
   link.sizes = '512x512';
 }
+function applyPublicLoginBranding(branding) {
+  studioBrandingData = branding || {};
+  applyFavicon(studioBrandingData);
+  const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
+  loginCustomizationState.systemColor = studioPrimary;
+  document.documentElement.style.setProperty('--studio-primary', studioPrimary);
+  const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url };
+  Object.entries(sources).forEach(([kind, source]) => {
+    const image = document.querySelector(`[data-studio-logo="${kind}"]`);
+    const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
+    if (!image || !fallback) return;
+    image.onerror = () => { image.hidden = true; fallback.hidden = false; };
+    if (source) { image.src = source; image.hidden = false; fallback.hidden = true; }
+    else { image.removeAttribute('src'); image.hidden = true; fallback.hidden = false; }
+  });
+  const loginScreen = document.getElementById('loginScreen');
+  if (loginScreen) {
+    const background = studioBrandingData.login_background || {};
+    loginScreen.dataset.studioBackgroundMode = background.mode || 'SOLID';
+    loginScreen.style.cssText = studioBackgroundStyle(background);
+    loginScreen.style.setProperty('--login-card-color', studioBrandingData.login_card_color || '#E7EDF3');
+    loginScreen.style.setProperty('--login-card-text', studioContrastColor(studioBrandingData.login_card_color || '#E7EDF3'));
+    loginScreen.dataset.loginCardMode = studioBrandingData.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
+  }
+}
 async function loadPublicBranding() {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   try {
     const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
     const body = await response.json();
-    studioBrandingData = body.branding || {};
-    applyFavicon(studioBrandingData);
-    const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
-    loginCustomizationState.systemColor = studioPrimary;
-    document.documentElement.style.setProperty('--studio-primary', studioPrimary);
-    const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url };
-    Object.entries(sources).forEach(([kind, source]) => {
-      const image = document.querySelector(`[data-studio-logo="${kind}"]`);
-      const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
-      if (!image || !fallback) return;
-      image.onerror = () => { image.hidden = true; fallback.hidden = false; };
-      if (source) { image.src = source; image.hidden = false; fallback.hidden = true; }
-      else { image.removeAttribute('src'); image.hidden = true; fallback.hidden = false; }
-    });
-    const loginScreen = document.getElementById('loginScreen');
-    if (loginScreen) {
-      const background = studioBrandingData.login_background || {};
-      loginScreen.dataset.studioBackgroundMode = background.mode || 'SOLID';
-      loginScreen.style.cssText = studioBackgroundStyle(background);
-      loginScreen.style.setProperty('--login-card-color', studioBrandingData.login_card_color || '#E7EDF3');
-      loginScreen.style.setProperty('--login-card-text', studioContrastColor(studioBrandingData.login_card_color || '#E7EDF3'));
-      loginScreen.dataset.loginCardMode = studioBrandingData.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
-    }
+    applyPublicLoginBranding(body.branding || {});
   } catch (_) {
     applyFavicon();
     document.documentElement.style.setProperty('--studio-primary', '#2BD576');
@@ -3262,19 +3265,47 @@ function clearGoogleSignupUrl() { const url = new URL(location.href); url.search
 document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => {
   if (document.getElementById("loginForm").dataset.authMode === "google") clearGoogleSignupUrl();
   setAuthMode(button.dataset.authMode);
-  document.getElementById(button.dataset.authMode === 'register' ? 'registerName' : 'loginEmail')?.focus();
+  const focusTarget = button.dataset.authMode === 'register' ? 'registerName' : button.dataset.authMode === 'reset' ? 'resetPassword' : 'loginEmail';
+  document.getElementById(focusTarget)?.focus();
 }));
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest?.('#loginForm');
-  if (!form || !['register','google'].includes(form.dataset.authMode)) return;
+  if (!form || !['register','google','forgot','reset'].includes(form.dataset.authMode)) return;
   const google = form.dataset.authMode === 'google';
+  const forgot = form.dataset.authMode === 'forgot';
+  const reset = form.dataset.authMode === 'reset';
   event.preventDefault();
   event.stopImmediatePropagation();
   const submit = form.querySelector('[type="submit"]');
   const error = document.getElementById('loginError');
+  const success = document.getElementById('loginSuccess');
   error.textContent = '';
+  success?.classList.add('hidden');
   if (submit) submit.disabled = true;
   try {
+    if (forgot) {
+      await request('/api/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value }) });
+      if (success) { success.textContent = 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação.'; success.classList.remove('hidden'); }
+      return;
+    }
+    if (reset) {
+      const password = document.getElementById('resetPassword').value;
+      const passwordConfirm = document.getElementById('resetPasswordConfirm').value;
+      if (password !== passwordConfirm) throw new Error('As senhas não coincidem.');
+      const token = sessionStorage.getItem('tecplay-password-reset-token') || '';
+      await request('/api/auth/password-reset/complete', { method: 'POST', body: JSON.stringify({ token, password, passwordConfirm }) });
+      sessionStorage.removeItem('tecplay-password-reset-token');
+      const emailValue = document.getElementById('loginEmail').value;
+      const url = new URL(location.href);
+      url.searchParams.delete('reset_password');
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+      setAuthMode('login');
+      document.getElementById('loginPassword').value = '';
+      if (success) { success.textContent = 'Senha redefinida. Entre na plataforma com sua nova senha.'; success.classList.remove('hidden'); }
+      document.getElementById('loginEmail').value = emailValue;
+      document.getElementById('loginPassword')?.focus();
+      return;
+    }
     const data = google ? await request('/api/auth/google/signup', {method:'POST',body:JSON.stringify({name:document.getElementById('registerName').value,companyName:document.getElementById('registerCompanyName').value,csrf:googleSignupCsrf})}) : await request('/api/auth/register', { method: 'POST', body: JSON.stringify({
       name: document.getElementById('registerName').value,
       companyName: document.getElementById('registerCompanyName').value,
@@ -3297,7 +3328,7 @@ document.addEventListener('submit', async (event) => {
     toast('Cadastro concluído. Bem-vindo ao Tec Player.');
   } catch (err) {
     if (google && (err.status === 401 || err.status === 409 || err.status === 500)) { clearGoogleSignupUrl(); setAuthMode('login'); }
-    error.textContent = translateText(err.detail || CLIENT_ERROR_MESSAGE);
+    error.textContent = translateText(err.message || err.detail || CLIENT_ERROR_MESSAGE);
   } finally {
     if (submit) submit.disabled = false;
   }
@@ -3612,26 +3643,39 @@ document.getElementById('content').addEventListener('input', event => {
   syncStudioBackgroundPreview();
 });
 function setAuthMode(mode) {
-  const register = mode === 'register', google = mode === 'google';
+  const register = mode === 'register', google = mode === 'google', forgot = mode === 'forgot', reset = mode === 'reset';
+  const login = !register && !google && !forgot && !reset;
   const form = document.getElementById('loginForm');
-  form.dataset.authMode = google ? 'google' : register ? 'register' : 'login';
+  form.dataset.authMode = google ? 'google' : register ? 'register' : forgot ? 'forgot' : reset ? 'reset' : 'login';
   if (!google) googleSignupCsrf = '';
   document.querySelectorAll('[data-google-only]').forEach(element => element.classList.toggle('hidden', !google));
-  document.getElementById('loginSocial').classList.toggle('hidden', google);
-  document.querySelectorAll('[data-login-only]').forEach(element => element.classList.toggle('hidden', register || google));
+  document.getElementById('loginSocial').classList.toggle('hidden', google || forgot || reset);
+  document.querySelectorAll('[data-login-only]').forEach(element => element.classList.toggle('hidden', !login));
   document.querySelectorAll('[data-register-only]').forEach(element => element.classList.toggle('hidden', !register));
+  document.querySelectorAll('[data-forgot-only]').forEach(element => element.classList.toggle('hidden', !forgot));
+  document.querySelectorAll('[data-reset-only]').forEach(element => element.classList.toggle('hidden', !reset));
   document.querySelectorAll('.auth-register-only').forEach(element => {
     const visible = register || (google && !element.querySelector('#registerPasswordConfirm'));
     element.classList.toggle('hidden', !visible);
     element.querySelectorAll('input').forEach(input => { input.disabled = !visible; input.required = visible; });
   });
+  document.querySelectorAll('.auth-reset-only').forEach(element => {
+    element.classList.toggle('hidden', !reset);
+    element.querySelectorAll('input').forEach(input => { input.disabled = !reset; input.required = reset; });
+  });
+  const emailField = document.getElementById('loginEmailField');
+  const emailInput = document.getElementById('loginEmail');
+  if (emailField) emailField.classList.toggle('hidden', reset);
+  emailInput.disabled = reset;
+  emailInput.required = !reset;
   const password = document.getElementById('loginPassword');
-  document.getElementById('loginPasswordField').classList.toggle('hidden', google);
-  password.disabled = google; password.required = !google;
+  document.getElementById('loginPasswordField').classList.toggle('hidden', google || forgot || reset);
+  password.disabled = google || forgot || reset; password.required = !google && !forgot && !reset;
   document.getElementById('loginEmail').readOnly = google;
   document.getElementById('loginPassword').autocomplete = register ? 'new-password' : 'current-password';
   document.getElementById('loginEmail').autocomplete = register ? 'email' : 'username';
   document.getElementById('loginError').textContent = '';
+  document.getElementById('loginSuccess')?.classList.add('hidden');
 }
 
 async function showLogin() {
@@ -3645,6 +3689,25 @@ async function showLogin() {
   document.getElementById('loginPassword').value = '';
   applyLanguage(currentLanguage());
   await loadPublicBranding();
+  const resetToken = new URLSearchParams(location.search).get('reset_password') || sessionStorage.getItem('tecplay-password-reset-token');
+  if (resetToken) {
+    try {
+      const reset = await request(`/api/auth/password-reset/validate?token=${encodeURIComponent(resetToken)}`);
+      if (reset.valid) {
+        sessionStorage.setItem('tecplay-password-reset-token', resetToken);
+        const url = new URL(location.href); url.searchParams.delete('reset_password'); history.replaceState(null, '', url.pathname + url.search + url.hash);
+        if (reset.branding) applyPublicLoginBranding(reset.branding);
+        document.getElementById('loginEmail').value = reset.email || '';
+        setAuthMode('reset');
+      } else {
+        sessionStorage.removeItem('tecplay-password-reset-token');
+        const url = new URL(location.href); url.searchParams.delete('reset_password'); history.replaceState(null, '', url.pathname + url.search + url.hash);
+        document.getElementById('loginError').textContent = 'Este link de recuperação expirou ou já foi usado. Solicite um novo link.';
+      }
+    } catch (_) {
+      document.getElementById('loginError').textContent = 'Não foi possível validar este link. Solicite um novo link de recuperação.';
+    }
+  }
   const googleButton = document.getElementById('googleLoginButton');
   if (googleButton) {
     resetGoogleLoginFeedback(googleButton);
@@ -3691,7 +3754,7 @@ async function showApp() {
   void preloadProgrammingData(state.lastPlaylistId || '');
   appShell.classList.remove('hidden');
 }
-async function bootstrap() { try { const data = await request('/api/auth/me'); if (data.user) { state.user = await restoreTenantOrganizationPreference(data.user); await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
+async function bootstrap() { if (new URLSearchParams(location.search).has('reset_password')) { await showLogin(); return; } try { const data = await request('/api/auth/me'); if (data.user) { state.user = await restoreTenantOrganizationPreference(data.user); await showApp(); } else await showLogin(); } catch (_) { await showLogin(); } }
 bootstrap();
 
 // Keep APK generation as one idempotent UI action. This wrapper is installed
@@ -8927,6 +8990,26 @@ function filterCompanySwitcherOptions() {
 }
 document.querySelector('[data-company-switcher-search]')?.addEventListener('input', filterCompanySwitcherOptions);
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); if (!target) return; const action = target.dataset.action; if (action === 'open-company-picker-dropdown') { event.preventDefault(); event.stopImmediatePropagation(); const root = document.querySelector('[data-company-switcher]'); const menu = document.getElementById('companySwitcherMenu'); const open = root?.classList.toggle('is-open'); if (menu) menu.hidden = !open; document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', String(Boolean(open))); if (open) { document.querySelector('[data-company-switcher-search]')?.focus({ preventScroll: true }); await loadSamCompanySwitcherOptions(); } } }, true);
+
+function closeHeaderCompanySwitcher() {
+  const root = document.querySelector('[data-company-switcher]');
+  const menu = document.getElementById('companySwitcherMenu');
+  root?.classList.remove('is-open');
+  if (menu) menu.hidden = true;
+  document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('pointerdown', (event) => {
+  const root = document.querySelector('[data-company-switcher]');
+  if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
+  closeHeaderCompanySwitcher();
+}, true);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.querySelector('[data-company-switcher]')?.classList.contains('is-open')) return;
+  closeHeaderCompanySwitcher();
+  document.getElementById('companySwitcherTrigger')?.focus({ preventScroll: true });
+});
 
 
 // Ensure session data is available before the compact selector loads its options.
