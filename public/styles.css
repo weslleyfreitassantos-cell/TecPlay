@@ -3581,3 +3581,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .playlist-item-primary { grid-template-columns: 14px 20px 48px minmax(0,1fr); gap: 6px; padding: 8px; }
   .playlist-item .media-preview-trigger, .playlist-item .media-thumb { width: 48px; height: 34px; flex-basis: 48px; }
 }
+
+.organization-user-delete-button { margin-left: 8px; }
