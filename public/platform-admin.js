@@ -78,11 +78,6 @@
     }
   };
 
-  document.getElementById('mainNav')?.addEventListener('click', (event) => {
-    const shortcut = event.target.closest('[data-platform-admin-section]');
-    if (shortcut?.dataset.platformAdminSection) state.platformAdminSection = shortcut.dataset.platformAdminSection;
-  }, true);
-
   const originalSetHeader = setHeader;
   setHeader = function setHeaderWithPlatformAdmin() {
     originalSetHeader();
