@@ -96,7 +96,19 @@ button { cursor: pointer; }
 .social-login-button { display: inline-flex; align-items: center; justify-content: center; gap: 11px; width: 100%; min-height: 46px; padding: 10px 16px; border: 1px solid rgba(255,255,255,.22); border-radius: 12px; font-size: 12px; font-weight: 750; cursor: default; }
 .social-login-button:hover { transform: none; }
 .social-login-icon { width: 20px; height: 20px; flex: 0 0 20px; }
-.social-google { color: #1f2937; background: #ffffff; }
+.social-google { color: #1f2937; background: #ffffff; transition: transform .14s ease, box-shadow .18s ease, background-color .18s ease; }
+.social-google:not(:disabled) { cursor: pointer; }
+@media (hover: hover) { .social-google:not(:disabled):hover { background: #f3f7ff; box-shadow: 0 4px 16px rgba(66,133,244,.24); transform: translateY(-1px); } }
+.social-google:not(:disabled):active { transform: scale(.97); background: #e8f0fe; box-shadow: inset 0 2px 5px rgba(31,41,55,.14); }
+.social-google:focus-visible { outline: 3px solid #4285f4; outline-offset: 3px; }
+.social-google[aria-busy="true"] { opacity: 1; cursor: progress; background: #edf3ff; transform: scale(.98); }
+.social-google[aria-busy="true"] .social-login-icon { display: none; }
+.google-login-spinner { display: none; width: 18px; height: 18px; flex: 0 0 18px; border: 2px solid rgba(66,133,244,.2); border-top-color: #4285f4; border-radius: 50%; }
+.social-google[aria-busy="true"] .google-login-spinner { display: inline-block; animation: google-login-spin .65s linear infinite; }
+.social-google[aria-busy="true"] [data-google-idle] { display: none; }
+.social-google:not([aria-busy="true"]) [data-google-loading] { display: none; }
+@keyframes google-login-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .social-google { transition: none; } .social-google:not(:disabled):hover, .social-google:not(:disabled):active, .social-google[aria-busy="true"] { transform: none; } .social-google[aria-busy="true"] .google-login-spinner { animation: none; } }
 .brand-mark { display: flex; align-items: center; gap: 12px; color: var(--green); font-size: 22.5px; font-weight: 800; letter-spacing: .01em; }
 .sidebar-home-button { width: 100%; padding: 0; border: 0; border-radius: 8px; color: inherit; background: transparent; }
 .sidebar-home-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand-primary) 72%, white); outline-offset: 3px; }
