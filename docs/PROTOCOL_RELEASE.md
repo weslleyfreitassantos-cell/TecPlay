@@ -11,7 +11,7 @@ Vigente desde 09/12/2026. Escopo: repositório Old TecPlay e container grupotec-
 5. Commit com escopo claro, push da branch, pull request, revisão e merge na main. Confirmar que a main remota contém o commit antes de qualquer deploy.
 6. Build/release vinculados ao SHA imutável da main. Usar o fluxo oficial de publicação; não construir/publicar a partir de arquivos soltos. Preservar banco, sessões, volumes e imagem anterior; confirmar health e smoke tests. Rollback somente para artefato versionado e identificado.
 7. Nunca versionar credenciais OAuth, JSON do Google, .env real, tokens ou dados de usuários. Manter exemplos sem valores secretos.
-8. Login social: somente Google; Apple removido. Usuários existentes e ativos com e-mail elegível, sem autocadastro OAuth, e Super Admin permanece com autenticação tradicional. Testar autenticação real antes de declarar concluída.
+8. Login social: somente Google; Apple removido. Usuários existentes e ativos com e-mail elegível; novos usuários Google verificados completam nome e empresa pelo fluxo de cadastro existente, sem senha obrigatória e sem licenças adicionais. Super Admin permanece com autenticação tradicional. Testar autenticação real antes de declarar concluída.
 9. Registro final: branch, PR, SHA aprovado, testes, artefato, status de deploy, pendências. Se algum gate estiver bloqueado, parar antes da publicação e informar.
 
 ## Incidente de 09/12/2026

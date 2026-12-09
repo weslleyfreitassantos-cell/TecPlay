@@ -150,6 +150,11 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.doesNotMatch(appSource, /Continuar com Apple/);
   assert.match(indexSource, /id="googleLoginButton"/);
   assert.match(appSource, /api\/auth\/google\/status/);
+  assert.match(indexSource, /Complete seu cadastro/);
+  assert.match(indexSource, /id="loginPasswordField"/);
+  assert.match(appSource, /api\/auth\/google\/signup/);
+  assert.match(appSource, /password\.disabled = google/);
+  assert.match(appSource, /loginEmail.*\.readOnly = google/);
   assert.match(appSource, /THEME_STORAGE_KEY/);
   assert.match(appSource, /localStorage\.setItem\(THEME_STORAGE_KEY/);
   assert.match(appSource, /applyTheme\(readThemePreference\(\) \|\| document\.documentElement\.dataset\.theme/);

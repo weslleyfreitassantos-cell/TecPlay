@@ -53,21 +53,66 @@ function trustedEmail(claims) {
   return email;
 }
 
-function registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, config, fetchImpl }) {
+function registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config, fetchImpl }) {
   const c = configuration(config);
   const http = fetchImpl || globalThis.fetch;
   const pending = new Map();
+  const signups = new Map();
+  const signupKey = (sessionId, tab) => sessionId + ":" + tab;
+  const validTab = tab => tab && !["__proto__","constructor","prototype"].includes(tab);
+  const lookupSignup = req => {
+    const tab = requestTabId(req);
+    if (!validTab(tab)) return null;
+    const key = signupKey(req.sessionID,tab), item = signups.get(key);
+    if (!item || item.marker !== req.session.googleOAuthMarker || item.expires <= Date.now()) return null;
+    return {key,tab,item};
+  };
+  const signupFailure = (res,status,code,detail) => res.status(status).json({success:false,code,message:detail});
   const allowed = req => Boolean(c && req.hostname === c.url.hostname && req.protocol === c.url.protocol.slice(0,-1));
   const goBack = (res, result) => res.redirect(303, c.origin + '/?google_login=' + result);
   const throttle = () => rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
   app.get('/api/auth/google/status', (req,res) => {
     res.set('Cache-Control','no-store').json({success:true,enabled:allowed(req)});
   });
+  app.get('/api/auth/google/signup', throttle(), (req,res) => {
+    res.set('Cache-Control','no-store');
+    if (!allowed(req)) return signupFailure(res,404,'NOT_AVAILABLE','Google indisponível.');
+    const pending = lookupSignup(req);
+    if (!pending) return signupFailure(res,401,'GOOGLE_SIGNUP_EXPIRED','Sessão de cadastro expirada. Entre com Google novamente.');
+    const {item} = pending;
+    return res.json({success:true,name:item.name,email:item.email,csrf:item.csrf});
+  });
+  app.post('/api/auth/google/signup', rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:true,legacyHeaders:false}), async (req,res) => {
+    res.set('Cache-Control','no-store');
+    if (!allowed(req) || (req.get('origin') && req.get('origin') !== c.origin)) return signupFailure(res,403,'NOT_AVAILABLE','Google indisponível.');
+    const pending = lookupSignup(req);
+    if (!pending || typeof req.body?.csrf !== 'string' || req.body.csrf !== pending.item.csrf) return signupFailure(res,401,'GOOGLE_SIGNUP_EXPIRED','Sessão de cadastro expirada. Entre com Google novamente.');
+    const {key,tab,item} = pending;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const companyName = typeof req.body?.companyName === 'string' ? req.body.companyName.trim() : '';
+    if (!name || !companyName || name.length > 120 || companyName.length > 120) return signupFailure(res,400,'REGISTRATION_FIELDS_REQUIRED','Informe seu nome e o nome da empresa.');
+    // Consume before any await. Account creation and identity binding are one transaction.
+    signups.delete(key);
+    try {
+      const user = await createSelfRegisteredAccount({name,companyName,userEmail:item.email,googleSubject:item.subject});
+      if (!req.session.tabUsers || typeof req.session.tabUsers !== 'object') req.session.tabUsers = {};
+      req.session.tabUsers[tab] = user;
+      await saveSession(req);
+      console.info('[Google OAuth] signup succeeded');
+      return res.status(201).json({success:true,user});
+    } catch (error) {
+      if (error.statusCode === 409 || error.code === 'SQLITE_CONSTRAINT') return signupFailure(res,409,'GOOGLE_SIGNUP_CONFLICT','Conta já cadastrada. Entre com Google novamente.');
+      console.warn('[Google OAuth] signup failed');
+      return signupFailure(res,500,'REGISTRATION_FAILED','Não foi possível concluir o cadastro. Entre com Google novamente.');
+    }
+  });
   app.get('/api/v1/auth/oauth/google/start', throttle(), async (req,res) => {
     res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer');
     if (!allowed(req)) return res.status(404).json({success:false});
     const tab = requestTabId(req);
-    if (!tab || ['__proto__','constructor','prototype'].includes(tab)) return goBack(res,'failed');
+    if (!validTab(tab)) return goBack(res,'failed');
+    signups.delete(signupKey(req.sessionID,tab));
+    for (const [key,flow] of pending) if (flow.sessionId === req.sessionID && flow.tab === tab) pending.delete(key);
     const now = Date.now();
     for (const [key, value] of pending) if (value.expires <= now) pending.delete(key);
     if (pending.size >= 1000) return res.status(503).json({success:false});
@@ -77,7 +122,7 @@ function registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, confi
     try { await saveSession(req); } catch (_) { return goBack(res,'failed'); }
     pending.set(state,{nonce,verifier,tab,sessionId:req.sessionID,marker:req.session.googleOAuthMarker,expires:now+ttl});
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    url.search = new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirectUri,response_type:'code',scope:'openid email',state,nonce,code_challenge:challenge(verifier),code_challenge_method:'S256',prompt:'select_account'}).toString();
+    url.search = new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirectUri,response_type:'code',scope:'openid email profile',state,nonce,code_challenge:challenge(verifier),code_challenge_method:'S256',prompt:'select_account'}).toString();
     return res.redirect(303,url.toString());
   });
   app.get('/api/v1/auth/oauth/google/callback', throttle(), async (req,res) => {
@@ -110,9 +155,20 @@ function registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, confi
       const claims = await verifyGoogleToken((await response.json()).id_token,c,flow.nonce,http,referenceNow);
       stage = 'account';
       const email = trustedEmail(claims);
-      if (!email) return goBack(res,'denied');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return goBack(res,'denied');
       const user = await get(db,'SELECT * FROM users WHERE email=?',[email]);
-      if (!user || user.status !== 'ACTIVE' || user.role !== 'TENANT_ADMIN') return goBack(res,'denied');
+      const linked = await get(db,'SELECT user_id FROM google_login_identities WHERE subject=?',[claims.sub]);
+      if (linked && (!user || linked.user_id !== user.id)) return goBack(res,'denied');
+      if (!user) {
+        const now = Date.now();
+        for (const [key,item] of signups) if (item.expires <= now) signups.delete(key);
+        if (signups.size >= 1000) return goBack(res,'failed');
+        const name = typeof claims.name === 'string' ? claims.name.trim().slice(0,120) : '';
+        signups.set(signupKey(req.sessionID,flow.tab),{subject:claims.sub,email,name,marker:flow.marker,csrf:random(),expires:now+ttl});
+        console.info('[Google OAuth] signup required');
+        return goBack(res,'signup');
+      }
+      if (user.status !== 'ACTIVE' || user.role !== 'TENANT_ADMIN') return goBack(res,'denied');
       const sessionUser = await resolveLoginSession(user);
       if (!sessionUser) return goBack(res,'denied');
       stage = 'bind';

@@ -682,7 +682,7 @@ async function createApp(options = {}) {
     const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
     return { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
   }
-  registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
+  registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
   app.post('/api/auth/login', async (req, res) => {
     try {
       const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);
@@ -695,6 +695,42 @@ async function createApp(options = {}) {
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });
+  let registrationLock = Promise.resolve();
+  async function createSelfRegisteredAccount({name,companyName,userEmail,password,googleSubject}) {
+    const passwordHash = await bcrypt.hash(googleSubject ? crypto.randomBytes(48).toString('base64url') : password, 10);
+    const customerId = id();
+    const userId = id();
+    const organizationId = `customer-${customerId}`;
+    const stamp = nowIso();
+    const features = ['image', 'video', 'instagram', 'youtube', 'google_drive', 'tiktok', 'rss', 'reports'];
+    const permissions = ['content.view', 'content.create', 'content.edit', 'content.delete', 'youtube.view', 'youtube.create', 'youtube.edit', 'youtube.delete', 'instagram.view', 'instagram.create', 'instagram.edit', 'instagram.delete', 'drive.view', 'drive.create', 'drive.edit', 'drive.delete', 'reports.view', 'reports.export', 'users.view', 'users.create', 'users.edit', 'users.delete', 'licenses.view', 'players.view', 'terminals.view', 'playlists.view', 'playlists.manage'];
+    const previous = registrationLock;
+    let release;
+    registrationLock = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      await withTransaction(db, async () => {
+        if (await get(db, 'SELECT id FROM users WHERE email=?', [userEmail])) throw Object.assign(new Error('Este e-mail já está cadastrado.'), { statusCode: 409, code: 'EMAIL_IN_USE' });
+        if (googleSubject && await get(db, 'SELECT user_id FROM google_login_identities WHERE subject=?', [googleSubject])) throw Object.assign(new Error('Conta Google ja vinculada.'), {statusCode:409,code:'GOOGLE_ALREADY_LINKED'});
+        const baseSlug = slugify(companyName);
+        let customerSlug = baseSlug;
+        let suffix = 1;
+        while (await get(db, 'SELECT id FROM customers WHERE slug=?', [customerSlug])) customerSlug = `${baseSlug}-${suffix++}`;
+
+        await run(db, `INSERT INTO customers(id,name,slug,status,created_at,updated_at) VALUES(?,?,?,'ACTIVE',?,?)`, [customerId, companyName, customerSlug, stamp, stamp]);
+        await run(db, `INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,NULL,'CUSTOMER','ACTIVE',?,?)`, [organizationId, companyName, stamp, stamp]);
+        await run(db, `INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`, [userId, customerId, organizationId, name, userEmail, passwordHash, stamp, stamp]);
+        await run(db, 'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [userId, organizationId, 'ADMIN', stamp]);
+        for (const feature of features) await run(db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
+        for (const permission of permissions) await run(db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
+        if (googleSubject) await run(db, 'INSERT INTO google_login_identities(subject,user_id,created_at) VALUES(?,?,?)', [googleSubject,userId,stamp]);
+        await audit(db, null, customerId, 'CUSTOMER', customerId, 'CUSTOMER_CREATED', null, { name: companyName, origin: googleSubject ? 'GOOGLE_SELF_REGISTRATION' : 'SELF_REGISTRATION' });
+      });
+
+      const user = await get(db, 'SELECT * FROM users WHERE id=?', [userId]);
+      return { ...publicUser(user), organizationId, organizationRootId: organizationId, organizationRootName: companyName, organizationName: companyName, organizationType: 'CUSTOMER', organizationRole: 'ADMIN' };
+    } finally { release(); }
+  }
   app.post('/api/auth/register', async (req, res) => {
     const name = clean(req.body?.name, 120);
     const companyName = clean(req.body?.companyName, 120);
@@ -708,31 +744,8 @@ async function createApp(options = {}) {
     if (passwordLength < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.');
     if (password !== passwordConfirm) return fail(res, 400, 'PASSWORD_MISMATCH', 'As senhas não coincidem.');
 
-    const customerId = id();
-    const userId = id();
-    const organizationId = `customer-${customerId}`;
-    const stamp = nowIso();
-    const features = ['image', 'video', 'instagram', 'youtube', 'google_drive', 'tiktok', 'rss', 'reports'];
-    const permissions = ['content.view', 'content.create', 'content.edit', 'content.delete', 'youtube.view', 'youtube.create', 'youtube.edit', 'youtube.delete', 'instagram.view', 'instagram.create', 'instagram.edit', 'instagram.delete', 'drive.view', 'drive.create', 'drive.edit', 'drive.delete', 'reports.view', 'reports.export', 'users.view', 'users.create', 'users.edit', 'users.delete', 'licenses.view', 'players.view', 'terminals.view', 'playlists.view', 'playlists.manage'];
     try {
-      await withTransaction(db, async () => {
-        if (await get(db, 'SELECT id FROM users WHERE email=?', [userEmail])) throw Object.assign(new Error('Este e-mail já está cadastrado.'), { statusCode: 409, code: 'EMAIL_IN_USE' });
-        const baseSlug = slugify(companyName);
-        let customerSlug = baseSlug;
-        let suffix = 1;
-        while (await get(db, 'SELECT id FROM customers WHERE slug=?', [customerSlug])) customerSlug = `${baseSlug}-${suffix++}`;
-
-        await run(db, `INSERT INTO customers(id,name,slug,status,created_at,updated_at) VALUES(?,?,?,'ACTIVE',?,?)`, [customerId, companyName, customerSlug, stamp, stamp]);
-        await run(db, `INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,NULL,'CUSTOMER','ACTIVE',?,?)`, [organizationId, companyName, stamp, stamp]);
-        await run(db, `INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`, [userId, customerId, organizationId, name, userEmail, await bcrypt.hash(password, 10), stamp, stamp]);
-        await run(db, 'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [userId, organizationId, 'ADMIN', stamp]);
-        for (const feature of features) await run(db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
-        for (const permission of permissions) await run(db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
-        await audit(db, null, customerId, 'CUSTOMER', customerId, 'CUSTOMER_CREATED', null, { name: companyName, origin: 'SELF_REGISTRATION' });
-      });
-
-      const user = await get(db, 'SELECT * FROM users WHERE id=?', [userId]);
-      req.session.user = { ...publicUser(user), organizationId, organizationRootId: organizationId, organizationRootName: companyName, organizationName: companyName, organizationType: 'CUSTOMER', organizationRole: 'ADMIN' };
+      req.session.user = await createSelfRegisteredAccount({name,companyName,userEmail,password});
       return res.status(201).json({ success: true, user: req.session.user });
     } catch (error) {
       if (error.statusCode) return fail(res, error.statusCode, error.code, error.message);
