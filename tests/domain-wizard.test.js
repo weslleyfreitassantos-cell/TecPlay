@@ -24,7 +24,8 @@ async function setup(options = {}) {
     seed: true,
     cnameResolver: async () => [cnameTarget],
     ipv4Resolver: options.ipv4Resolver || (async () => ['203.0.113.18']),
-    ipv6Resolver: options.ipv6Resolver || missingIpv6
+    ipv6Resolver: options.ipv6Resolver || missingIpv6,
+    domainHttpsFetch: options.domainHttpsFetch || (async () => ({ ok: true, status: 200 }))
   });
   const server = await new Promise(resolve => {
     const httpServer = runtime.app.listen(0, '127.0.0.1', () => resolve(httpServer));
@@ -174,7 +175,11 @@ test('admin principal vê os domínios da própria árvore e admin de subempresa
 });
 
 test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
-  const app = await setup();
+  let httpsAvailable = true;
+  const app = await setup({ domainHttpsFetch: async () => {
+    if (httpsAvailable) return { ok: true, status: 200 };
+    throw new Error('certificate pending');
+  } });
   try {
     const login = await app.api('tenant', '/api/auth/login', {
       method: 'POST',
@@ -228,6 +233,31 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
     });
     assert.equal(subdomainCheck.status, 200);
     assert.equal(subdomainCheck.body.domain.status, 'VERIFIED');
+
+    const ownSubdomainSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'painel.wstecnologiaaplicada.com.br', domain_type: 'ROOT' })
+    });
+    assert.equal(ownSubdomainSave.status, 200);
+    assert.equal(ownSubdomainSave.body.domain.domain_type, 'ROOT');
+    const ownSubdomainCheck = await app.api('tenant', '/api/studio/domain/verify', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+    });
+    assert.equal(ownSubdomainCheck.body.domain.status, 'VERIFIED');
+
+    httpsAvailable = false;
+    const pendingSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'painel.cliente.example.com.br', domain_type: 'ROOT' })
+    });
+    assert.equal(pendingSave.status, 200);
+    const pendingCheck = await app.api('tenant', '/api/studio/domain/verify', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+    });
+    assert.equal(pendingCheck.body.domain.status, 'PENDING');
+    assert.match(pendingCheck.body.domain.last_error, /HTTPS/);
+    httpsAvailable = true;
 
     const invalidSubdomain = await app.api('tenant', '/api/studio/domain', {
       method: 'PUT',

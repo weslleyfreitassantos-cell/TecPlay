@@ -23,6 +23,9 @@ services:
       TECPLAY_ROOT: /app
     ports:
       - "127.0.0.1:4310:3100"
+    networks:
+      - default
+      - grupotec_domain_auth
     volumes:
       - /srv/grupotec/techplay/data:/data
       - /srv/grupotec/techplay/artifacts:/app/artifacts
@@ -37,3 +40,7 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+networks:
+  grupotec_domain_auth:
+    external: true
+    name: grupotec-domain-auth

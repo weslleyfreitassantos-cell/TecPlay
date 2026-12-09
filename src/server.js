@@ -141,6 +141,19 @@ function platformDomainSuffix() {
   return normalizeDomainHostname(process.env.TECPLAY_PLATFORM_DOMAIN || process.env.TEC_PLAY_PLATFORM_DOMAIN || '') || 'grupotec.dev.br';
 }
 const RESERVED_PLATFORM_SUBDOMAINS = new Set(['admin', 'api', 'app', 'auth', 'mail', 'ns', 'tecplayer', 'www']);
+const MULTI_LABEL_PUBLIC_SUFFIXES = new Set([
+  'ac.uk', 'co.uk', 'gov.uk', 'ltd.uk', 'me.uk', 'net.uk', 'nhs.uk', 'org.uk', 'plc.uk', 'police.uk', 'sch.uk',
+  'com.au', 'edu.au', 'gov.au', 'net.au', 'org.au', 'asn.au', 'id.au',
+  'com.br', 'edu.br', 'gov.br', 'mil.br', 'net.br', 'org.br', 'art.br', 'blog.br', 'eco.br', 'emp.br', 'esp.br', 'etc.br', 'far.br', 'imb.br', 'ind.br', 'inf.br', 'jor.br', 'lel.br', 'mus.br', 'odo.br', 'ppg.br', 'pro.br', 'psc.br', 'psi.br', 'qsl.br', 'rec.br', 'slg.br', 'tmp.br', 'tur.br', 'tv.br', 'vet.br', 'zlg.br',
+  'co.jp', 'ne.jp', 'or.jp', 'ac.jp', 'go.jp', 'co.nz', 'net.nz', 'org.nz', 'govt.nz', 'ac.nz',
+  'com.mx', 'org.mx', 'gob.mx', 'edu.mx', 'com.ar', 'com.cn', 'net.cn', 'org.cn', 'com.sg', 'com.tr', 'com.tw', 'co.in', 'firm.in', 'net.in', 'org.in', 'gen.in', 'ind.in'
+]);
+function isApexOrganizationDomain(hostname) {
+  const labels = normalizeDomainHostname(hostname).split('.');
+  if (labels.length < 2) return false;
+  const lastTwo = labels.slice(-2).join('.');
+  return labels.length === (MULTI_LABEL_PUBLIC_SUFFIXES.has(lastTwo) ? 3 : 2);
+}
 function isPlatformManagedSubdomain(hostname) {
   const normalized = normalizeDomainHostname(hostname);
   const suffix = platformDomainSuffix();
@@ -600,6 +613,7 @@ async function createApp(options = {}) {
   const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
   const resolveIpv4 = options.ipv4Resolver || ((hostname) => dns.resolve4(hostname));
   const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
+  const domainHttpsFetch = options.domainHttpsFetch || globalThis.fetch;
 
   const app = express();
   app.disable('x-powered-by');
@@ -3946,7 +3960,7 @@ async function createApp(options = {}) {
         return { status: 'ERROR', lastError: 'Não foi possível confirmar o DNS do subdomínio da plataforma agora.' };
       }
     }
-    if (domainType === 'ROOT') {
+    if (isApexOrganizationDomain(domain.hostname)) {
       let domainAddresses = [];
       let targetAddresses = [];
       try {
@@ -3978,6 +3992,61 @@ async function createApp(options = {}) {
     }
     return { status: 'ERROR', lastError };
   }
+  async function checkOrganizationDomainHttps(domain) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await domainHttpsFetch(`https://${domain.hostname}/health`, {
+        method: 'GET',
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (response.ok) return { status: 'VERIFIED', lastError: null };
+      return { status: 'PENDING', lastError: `DNS correto; HTTPS ainda não respondeu corretamente (HTTP ${response.status}).` };
+    } catch (_) {
+      return { status: 'PENDING', lastError: 'DNS correto; aguardando a emissão e ativação do certificado HTTPS.' };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  async function verifyOrganizationDomain(domain) {
+    const dnsCheck = await checkOrganizationDomainDns(domain);
+    if (dnsCheck.status !== 'VERIFIED' || isPlatformManagedSubdomain(domain.hostname)) return dnsCheck;
+    return checkOrganizationDomainHttps(domain);
+  }
+  async function organizationDomainForProxy(hostname) {
+    const normalized = normalizeDomainHostname(hostname);
+    if (!normalized) return null;
+    const domain = await get(db, `SELECT od.*,o.status AS organization_status FROM organization_domains od
+      JOIN organizations o ON o.id=od.organization_id WHERE od.hostname=?`, [normalized]);
+    if (!domain || domain.organization_status !== 'ACTIVE') return null;
+    const dnsCheck = await checkOrganizationDomainDns(domain);
+    return dnsCheck.status === 'VERIFIED' ? domain : null;
+  }
+  app.get('/api/internal/domain/route', async (req, res) => {
+    const hostname = normalizeDomainHostname(req.query.hostname);
+    const forwardedHost = normalizeDomainHostname(req.get('x-forwarded-host'));
+    const remote = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    if ((remote !== '127.0.0.1' && remote !== '::1') || !hostname || forwardedHost !== hostname) return res.sendStatus(404);
+    try {
+      const domain = await organizationDomainForProxy(hostname);
+      res.set('X-TechPlay-Domain', domain ? 'true' : 'false').sendStatus(200);
+    } catch (_) {
+      res.set('X-TechPlay-Domain', 'false').sendStatus(200);
+    }
+  });
+  app.get('/api/internal/domain/tls-authorize', async (req, res) => {
+    const hostname = normalizeDomainHostname(req.query.hostname);
+    const remote = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    if (remote !== '172.29.0.3' || !hostname || req.get('x-forwarded-for')) return res.sendStatus(404);
+    try {
+      const domain = await organizationDomainForProxy(hostname);
+      return res.sendStatus(domain ? 200 : 404);
+    } catch (_) {
+      return res.sendStatus(404);
+    }
+  });
   async function refreshPlatformManagedOrganizationDomain(domain, organizationId) {
     if (!domain || !isPlatformManagedSubdomain(domain.hostname) || isReservedPlatformSubdomain(domain.hostname)) return domain;
     if (domain.domain_type === 'SUBDOMAIN' && domain.status === 'VERIFIED') return domain;
@@ -4429,7 +4498,7 @@ async function createApp(options = {}) {
       return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
     }
     const checkedAt = nowIso();
-    const { status, lastError } = await checkOrganizationDomainDns(current);
+    const { status, lastError } = await verifyOrganizationDomain(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, req.whiteLabelOrganization.id]);
     await audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION_DOMAIN', req.whiteLabelOrganization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'TENANT_DOMAIN', { hostname: current.hostname, domainType: current.domain_type, status });
     return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id])), cname_target: current.target_host });
@@ -4544,7 +4613,7 @@ async function createApp(options = {}) {
       return ok(res, { domain: publicOrganizationDomain(await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [organization.id])), cname_target: current.target_host });
     }
     const checkedAt = nowIso();
-    const { status, lastError } = await checkOrganizationDomainDns(current);
+    const { status, lastError } = await verifyOrganizationDomain(current);
     await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE organization_id=?`, [status, lastError, status === 'VERIFIED' ? (current.verified_at || checkedAt) : null, checkedAt, checkedAt, organization.id]);
     const customerId = organization.id.startsWith('customer-') ? organization.id.slice('customer-'.length) : null;
     await audit(db, req.session.user.id, customerId, 'ORGANIZATION_DOMAIN', organization.id, status === 'VERIFIED' ? 'DOMAIN_VERIFIED' : 'DOMAIN_VERIFICATION_FAILED', 'SUPER_ADMIN', { hostname: current.hostname, domainType: current.domain_type, status });
@@ -5738,10 +5807,41 @@ async function createApp(options = {}) {
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });
   const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  let domainVerificationTimer = null;
+  let domainVerificationRunning = false;
+  const refreshPendingOrganizationDomains = async () => {
+    if (domainVerificationRunning) return;
+    domainVerificationRunning = true;
+    try {
+      const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
+      const domains = await all(db, `SELECT od.*,o.status AS organization_status FROM organization_domains od
+        JOIN organizations o ON o.id=od.organization_id WHERE o.status='ACTIVE'
+        AND (od.last_checked_at IS NULL OR od.last_checked_at<? OR od.status<>'VERIFIED')
+        ORDER BY COALESCE(od.last_checked_at,'') ASC LIMIT 25`, [staleBefore]);
+      for (const domain of domains) {
+        if (isPlatformManagedSubdomain(domain.hostname)) continue;
+        const checkedAt = nowIso();
+        const result = await verifyOrganizationDomain(domain);
+        await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE id=?`, [
+          result.status, result.lastError, result.status === 'VERIFIED' ? checkedAt : null, checkedAt, checkedAt, domain.id
+        ]);
+      }
+    } catch (error) {
+      console.error('[TechPlay][DOMAIN_AUTO_VERIFY]', error);
+    } finally {
+      domainVerificationRunning = false;
+    }
+  };
+  if (process.env.NODE_ENV === 'production' && options.domainAutoVerify !== false) {
+    domainVerificationTimer = setInterval(() => void refreshPendingOrganizationDomains(), 60_000);
+    domainVerificationTimer.unref?.();
+    void refreshPendingOrganizationDomains();
+  }
   return {
     app,
     db,
     close: async () => {
+      if (domainVerificationTimer) clearInterval(domainVerificationTimer);
       if (sessionStore?.db?.close) await new Promise((resolve, reject) => sessionStore.db.close((error) => error ? reject(error) : resolve()));
       await closeDatabase(db);
     }

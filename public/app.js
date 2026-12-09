@@ -5104,12 +5104,19 @@ function tenantDomainDraftError(hostname, domainType) {
   }
   return '';
 }
+const TENANT_MULTI_LABEL_PUBLIC_SUFFIXES = new Set(['ac.uk','co.uk','gov.uk','ltd.uk','me.uk','net.uk','nhs.uk','org.uk','plc.uk','police.uk','sch.uk','com.au','edu.au','gov.au','net.au','org.au','asn.au','id.au','com.br','edu.br','gov.br','mil.br','net.br','org.br','art.br','blog.br','eco.br','emp.br','esp.br','etc.br','far.br','imb.br','ind.br','inf.br','jor.br','lel.br','mus.br','odo.br','ppg.br','pro.br','psc.br','psi.br','qsl.br','rec.br','slg.br','tmp.br','tur.br','tv.br','vet.br','zlg.br','co.jp','ne.jp','or.jp','ac.jp','go.jp','co.nz','net.nz','org.nz','govt.nz','ac.nz','com.mx','org.mx','gob.mx','edu.mx','com.ar','com.cn','net.cn','org.cn','com.sg','com.tr','com.tw','co.in','firm.in','net.in','org.in','gen.in','ind.in']);
+function tenantDomainIsApex(hostname) {
+  const labels = String(hostname || '').trim().toLowerCase().replace(/\.$/, '').split('.');
+  if (labels.length < 2) return false;
+  return labels.length === (TENANT_MULTI_LABEL_PUBLIC_SUFFIXES.has(labels.slice(-2).join('.')) ? 3 : 2);
+}
 function tenantDomainDnsRows(hostname, domainType, target) {
   if (domainType === 'SUBDOMAIN' && isTenantPlatformSubdomain(hostname)) {
     return `<div class="tenant-domain-managed-dns"><strong>Configuração automática</strong><p>A plataforma configura o endereço <b>.${escapeHtml(tenantDomainPlatform)}</b> em segundo plano. Você só escolhe o nome; não precisa ajustar DNS nem validar manualmente.</p></div>`;
   }
-  const recordType = domainType === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
-  const recordName = domainType === 'ROOT' ? '@' : (String(hostname || '').split('.')[0] || 'painel');
+  const isApex = tenantDomainIsApex(hostname);
+  const recordType = isApex ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = isApex ? '@' : (String(hostname || '').split('.')[0] || 'painel');
   const copyButton = (value, label) => `<button class="btn btn-ghost tenant-domain-copy" type="button" data-action="tenant-domain-copy" data-copy-value="${escapeHtml(value)}" aria-label="Copiar ${label}">Copiar</button>`;
   return `<div class="tenant-domain-dns-records"><div class="tenant-domain-dns-heading"><strong>Registro para criar no seu provedor DNS</strong><small>O nome do tipo de registro pode variar conforme o provedor.</small></div><div class="tenant-domain-dns-row"><span>Tipo</span><code>${recordType}</code></div><div class="tenant-domain-dns-row"><span>Nome</span><div><code>${escapeHtml(recordName)}</code>${copyButton(recordName, 'nome')}</div></div><div class="tenant-domain-dns-row"><span>Destino</span><div><code>${escapeHtml(target)}</code>${copyButton(target, 'destino')}</div></div></div>`;
 }
@@ -5142,7 +5149,7 @@ function tenantDomainWizardBody(step, target) {
     }
     return `<div class="tenant-domain-browser-preview"><div><i></i><i></i><i></i><span>Endereço que será usado pelos clientes</span></div><strong>https://${safeHostname}</strong></div><p class="tenant-domain-step-copy">No painel DNS onde seu domínio está registrado, crie este apontamento:</p>
       ${tenantDomainDnsRows(hostname, type, target)}
-      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>${type === 'ROOT' ? 'Para domínio raiz, use ALIAS/ANAME ou CNAME flattening se o seu provedor oferecer. O TecPlay confere se os endereços A/AAAA resultantes correspondem ao destino.' : 'Para subdomínio, use um CNAME. O destino deve ser exatamente o endereço indicado, sem adicionar https://.'} Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.</p></div>`;
+      <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>${tenantDomainIsApex(hostname) ? 'Para domínio raiz, use ALIAS/ANAME ou CNAME flattening se o seu provedor oferecer. O TecPlay confere se os endereços A/AAAA resultantes correspondem ao destino.' : 'Para este subdomínio, crie um CNAME com o nome mostrado acima. O destino deve ser exatamente o endereço indicado, sem adicionar https://.'} Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.</p></div>`;
   }
   if (step === 2) {
     const brand = tenantBrandingData || {};
@@ -5159,8 +5166,8 @@ function tenantDomainWizardBody(step, target) {
       <div class="tenant-domain-brand-actions">${logoAction}<button class="btn btn-ghost" type="button" data-action="tenant-domain-edit-brand">Abrir Personalização</button></div>`;
   }
   const managedSubdomain = type === 'SUBDOMAIN' && isTenantPlatformSubdomain(hostname);
-  const recordType = managedSubdomain ? 'DNS gerenciado pela plataforma' : type === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
-  const recordName = type === 'ROOT' ? '@' : (hostname.split('.')[0] || 'painel');
+  const recordType = managedSubdomain ? 'DNS gerenciado pela plataforma' : tenantDomainIsApex(hostname) ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = tenantDomainIsApex(hostname) ? '@' : (hostname.split('.')[0] || 'painel');
   const brandName = escapeHtml(state.user?.organizationName || state.user?.organizationRootName || 'Sua empresa');
   const dnsSummary = managedSubdomain ? recordType : `${recordType} · ${escapeHtml(recordName)} → ${escapeHtml(target)}`;
   const identitySummary = managedSubdomain ? `${brandName} · aplicada neste endereço ao salvar` : `${brandName} · aplicada após validar o DNS`;
@@ -5187,8 +5194,8 @@ function renderTenantDomainWizard(target) {
 function renderTenantDomainCurrent(domain, target) {
   const statusClass = domain.status === 'VERIFIED' ? 'badge-active' : domain.status === 'ERROR' ? 'badge-danger' : 'badge-pending';
   const managedSubdomain = domain.domain_type === 'SUBDOMAIN' && isTenantPlatformSubdomain(domain.hostname);
-  const recordType = managedSubdomain ? 'DNS gerenciado pela plataforma' : domain.domain_type === 'ROOT' ? 'ALIAS / ANAME' : 'CNAME';
-  const recordName = domain.domain_type === 'ROOT' ? '@' : (String(domain.hostname || '').split('.')[0] || 'painel');
+  const recordType = managedSubdomain ? 'DNS gerenciado pela plataforma' : tenantDomainIsApex(domain.hostname) ? 'ALIAS / ANAME' : 'CNAME';
+  const recordName = tenantDomainIsApex(domain.hostname) ? '@' : (String(domain.hostname || '').split('.')[0] || 'painel');
   const message = domain.last_error
     ? `<p class="tenant-domain-message is-error">${escapeHtml(domain.last_error)}</p>`
     : domain.status === 'VERIFIED'
