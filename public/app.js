@@ -298,6 +298,8 @@ LANGUAGE_TRANSLATIONS.en["Entre ou crie sua conta com Google."] = "Sign in or cr
 LANGUAGE_TRANSLATIONS.es["Entre ou crie sua conta com Google."] = "Inicia sesión o crea tu cuenta con Google.";
 LANGUAGE_TRANSLATIONS.en["Sessão de cadastro expirada. Entre com Google novamente."] = "Registration session expired. Sign in with Google again.";
 LANGUAGE_TRANSLATIONS.es["Sessão de cadastro expirada. Entre com Google novamente."] = "La sesión de registro caducó. Inicia sesión con Google de nuevo.";
+LANGUAGE_TRANSLATIONS.en['Redirecionando...'] = 'Redirecting...';
+LANGUAGE_TRANSLATIONS.es['Redirecionando...'] = 'Redirigiendo...';
 LANGUAGE_TRANSLATIONS.en['Previsão do tempo'] = 'Weather forecast';
 LANGUAGE_TRANSLATIONS.es['Previsão do tempo'] = 'Pronóstico del tiempo';
 LANGUAGE_TRANSLATIONS.en['Música'] = 'Music';
@@ -3296,9 +3298,24 @@ document.addEventListener('submit', async (event) => {
     if (submit) submit.disabled = false;
   }
 }, true);
-document.getElementById('googleLoginButton')?.addEventListener('click', () => {
-  location.assign(tabUrl('/api/v1/auth/oauth/google/start'));
-});
+function startGoogleLoginFeedback(button) {
+  if (!button || button.disabled || button.getAttribute('aria-busy') === 'true') return;
+  button.setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  document.getElementById('loginError').textContent = '';
+  // Give the pressed/loading state a frame to paint before leaving the page.
+  setTimeout(() => {
+    try { location.assign(tabUrl('/api/v1/auth/oauth/google/start')); }
+    catch (_) { resetGoogleLoginFeedback(button); }
+  }, 90);
+}
+function resetGoogleLoginFeedback(button) {
+  if (!button || button.getAttribute('aria-busy') !== 'true') return;
+  button.removeAttribute('aria-busy');
+  button.disabled = false;
+}
+document.getElementById('googleLoginButton')?.addEventListener('click', event => startGoogleLoginFeedback(event.currentTarget));
+window.addEventListener('pageshow', event => { if (event.persisted) resetGoogleLoginFeedback(document.getElementById('googleLoginButton')); });
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
 document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
@@ -3626,6 +3643,7 @@ async function showLogin() {
   await loadPublicBranding();
   const googleButton = document.getElementById('googleLoginButton');
   if (googleButton) {
+    resetGoogleLoginFeedback(googleButton);
     googleButton.disabled = true;
     try {
       const availability = await request('/api/auth/google/status');
