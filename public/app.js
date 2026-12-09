@@ -1092,7 +1092,8 @@ function rememberOrganizationList() { if (!state.organizationId) { state.organiz
 function clearOrganizationContext() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; const returnView = state.organizationReturnView || (state.user?.role === 'SUPER_ADMIN' ? 'customers' : 'organizations'); const scrollY = state.organizationListScrollY || 0; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.view = returnView; renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }))); }
 function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.organizationReturnView = null; state.organizationListScrollY = 0; state.playlistId = null; state.playlistOrganizationId = null; state.mediaFolderId = ''; state.programmingExpanded = false; state.contentsExpanded = false; state.youtubeSubnavExpanded = false; state.youtubeMode = 'lives'; state.tiktokSubnavExpanded = false; state.tiktokMode = 'accounts'; state.view = 'overview'; window.scrollTo({ top: 0, behavior: 'auto' }); return renderView().then(() => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }))); }
 function navItems() {
-  const activeOrganization = state.organizationId || state.user?.organizationId || state.user?.organizationRootId;
+  const platformOrganization = state.user?.role === 'SUPER_ADMIN' && state.view === 'platform-admin' ? state.platformAdminOrganizationId : null;
+  const activeOrganization = state.organizationId || platformOrganization || state.user?.organizationId || state.user?.organizationRootId;
   if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['organization-settings', 'Configurações']] : [])];
   const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Programação']];
   if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização'], ['organization-settings', 'Configurações']);
@@ -1517,6 +1518,10 @@ async function navigateAppView(button) {
   const view = button.dataset.view;
   if (!view) return;
   if (view === 'platform-admin' && state.user?.role === 'SUPER_ADMIN') {
+    if (state.organizationId) {
+      state.platformAdminOrganizationId = state.organizationId;
+      state.platformAdminOrganizationName = state.organizationName || '';
+    }
     const platformSection = button.dataset.platformAdminSection;
     if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
   }
@@ -1540,8 +1545,8 @@ async function navigateAppView(button) {
     state.organizationTab = 'summary';
     try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
   } else if (view === 'organization-settings') {
-    state.organizationId = state.organizationId || state.user?.organizationId || '';
-    state.organizationName = state.organizationName || state.user?.organizationName || '';
+    state.organizationId = state.organizationId || state.platformAdminOrganizationId || state.user?.organizationId || state.user?.organizationRootId || '';
+    state.organizationName = state.organizationName || state.platformAdminOrganizationName || state.user?.organizationName || '';
     if (!state.organizationId) { toast('Selecione uma empresa para abrir as configurações.', true); return; }
   } else if (view === 'custom-app') {
     state.organizationId = state.user.organizationId;
@@ -8903,7 +8908,7 @@ renderView = async function renderViewWithOrganizationSettings() {
     toast('Somente o administrador da empresa pode acessar Administração.', true);
     return renderViewBeforeOrganizationSettings();
   }
-  if (state.view === 'organization-settings' && !(state.organizationId || state.user?.organizationId)) {
+  if (state.view === 'organization-settings' && !(state.organizationId || state.platformAdminOrganizationId || state.user?.organizationId || state.user?.organizationRootId)) {
     state.view = 'organizations';
     return renderViewBeforeOrganizationSettings();
   }
