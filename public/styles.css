@@ -3593,6 +3593,14 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .login-card[data-auth-mode="register"] .login-social-divider { margin: 0; }
 .login-card[data-auth-mode="register"] .social-login-button { min-height: 42px; padding-block: 8px; }
 .login-card[data-auth-mode="register"] .auth-mode-toggle { margin-top: 8px; }
+.login-card[data-auth-mode="forgot"], .login-card[data-auth-mode="reset"] { padding-block: 24px; }
+.login-card[data-auth-mode="forgot"] .studio-login-brand, .login-card[data-auth-mode="reset"] .studio-login-brand { height: 88px; min-height: 88px; margin-bottom: 8px; }
+.login-card[data-auth-mode="forgot"] .brand-logo-login, .login-card[data-auth-mode="reset"] .brand-logo-login { height: 88px; max-height: 88px; }
+.login-card[data-auth-mode="forgot"] h1, .login-card[data-auth-mode="reset"] h1 { margin: 0 0 7px; }
+.login-card[data-auth-mode="forgot"] .auth-mode-copy p, .login-card[data-auth-mode="reset"] .auth-mode-copy p { margin-bottom: 12px; }
+.login-card[data-auth-mode="forgot"] .field, .login-card[data-auth-mode="reset"] .field { margin: 10px 0; }
+.auth-forgot-link { margin: 3px 0 0 !important; }
+.login-success { margin: 12px 0 0; color: #19a86a; font-size: 13px; font-weight: 650; text-align: center; }
 
 @media (max-height: 760px) {
   .login-screen:has(.login-card[data-auth-mode="register"]) { padding-block: 10px; }
@@ -3602,6 +3610,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .login-card[data-auth-mode="register"] .field { gap: 4px; margin: 5px 0; }
   .login-card[data-auth-mode="register"] input { min-height: 38px; padding-block: 7px; }
   .login-card[data-auth-mode="register"] .social-login-button { min-height: 38px; }
+  .login-card[data-auth-mode="forgot"], .login-card[data-auth-mode="reset"] { padding-block: 16px; }
+  .login-card[data-auth-mode="forgot"] .studio-login-brand, .login-card[data-auth-mode="reset"] .studio-login-brand { height: 68px; min-height: 68px; margin-bottom: 5px; }
+  .login-card[data-auth-mode="forgot"] .brand-logo-login, .login-card[data-auth-mode="reset"] .brand-logo-login { height: 68px; max-height: 68px; }
 }
 
 .organization-user-delete-button { margin-left: 8px; }

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <script>
     try {
       const savedTheme = localStorage.getItem('tecplay-theme');
@@ -27,12 +28,16 @@
       <div class="auth-mode-copy auth-login-copy" data-login-only><h1>Entre na sua conta</h1><p>Acesse o Tec Player para gerenciar suas telas e conteúdos.</p></div>
       <div class="auth-mode-copy auth-register-copy hidden" data-register-only><h1>Crie sua conta</h1><p>Cadastre seu acesso e a empresa que você vai administrar.</p></div>
       <div class="auth-mode-copy hidden" data-google-only><h1>Complete seu cadastro</h1><p>Confirme seu nome e informe o nome da empresa para criar sua conta Google no TecPlay.</p></div>
+      <div class="auth-mode-copy hidden" data-forgot-only><h1>Recuperar senha</h1><p>Informe o e-mail da sua conta. Se estiver cadastrado, enviaremos um link para redefinir sua senha.</p></div>
+      <div class="auth-mode-copy hidden" data-reset-only><h1>Redefina sua senha</h1><p>Escolha uma nova senha para acessar sua conta.</p></div>
       <div class="field auth-register-only hidden"><label for="registerName">Seu nome</label><input id="registerName" name="name" type="text" autocomplete="name" maxlength="120" disabled></div>
       <div class="field auth-register-only hidden"><label for="registerCompanyName">Nome da empresa</label><input id="registerCompanyName" name="companyName" type="text" autocomplete="organization" maxlength="120" disabled></div>
-      <div class="field"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+      <div class="field" id="loginEmailField"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required></div>
       <div class="field" id="loginPasswordField"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" autocomplete="current-password" required></div>
       <div class="field auth-register-only hidden"><label for="registerPasswordConfirm">Confirmar senha</label><input id="registerPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" disabled></div>
-      <button class="btn btn-primary" type="submit" style="width:100%"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H4"/></svg><span data-login-only>Entrar</span><span data-register-only class="hidden">Criar conta</span><span data-google-only class="hidden">Concluir cadastro</span></button>
+      <div class="field auth-reset-only hidden"><label for="resetPassword">Nova senha</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="8" disabled></div>
+      <div class="field auth-reset-only hidden"><label for="resetPasswordConfirm">Confirmar nova senha</label><input id="resetPasswordConfirm" type="password" autocomplete="new-password" minlength="8" disabled></div>
+      <button class="btn btn-primary" type="submit" style="width:100%"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H4"/></svg><span data-login-only>Entrar</span><span data-register-only class="hidden">Criar conta</span><span data-google-only class="hidden">Concluir cadastro</span><span data-forgot-only class="hidden">Enviar link de recuperação</span><span data-reset-only class="hidden">Salvar nova senha</span></button>
       <div id="loginSocial" class="login-social" aria-label="Acesso social">
         <div class="login-social-divider" aria-hidden="true"><span>ou</span></div>
         <button id="googleLoginButton" class="social-login-button social-google" type="button" disabled title="Acesso com Google ainda não conectado">
@@ -40,11 +45,15 @@
           <span class="google-login-spinner" aria-hidden="true"></span><span data-google-idle>Continuar com Google</span><span data-google-loading>Redirecionando...</span>
         </button>
         <p class="login-social-note">Entre ou crie sua conta com Google.</p>
+        <p class="auth-mode-toggle auth-forgot-link" data-login-only><button type="button" data-auth-mode="forgot">Esqueci minha senha</button></p>
       </div>
+      <p id="loginSuccess" class="login-success hidden" role="status" aria-live="polite"></p>
       <div id="loginError" class="error-text" role="alert"></div>
       <p class="auth-mode-toggle" data-login-only>Não tem uma conta? <button type="button" data-auth-mode="register">Criar conta</button></p>
       <p class="auth-mode-toggle hidden" data-google-only><button type="button" data-auth-mode="login">Voltar ao login</button></p>
       <p class="auth-mode-toggle hidden" data-register-only>Já tem uma conta? <button type="button" data-auth-mode="login">Entrar</button></p>
+      <p class="auth-mode-toggle hidden" data-forgot-only><button type="button" data-auth-mode="login">Voltar ao login</button></p>
+      <p class="auth-mode-toggle hidden" data-reset-only><button type="button" data-auth-mode="login">Voltar ao login</button></p>
     </form>
   </section>
 

@@ -24,6 +24,7 @@ const { createTecRedesClient } = require('./tecredes-client');
 const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
 const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
+const { createPasswordResetMailer } = require('./password-reset-email');
 
 const PORT = Number(process.env.PORT || 3100);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -594,6 +595,7 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
 async function createApp(options = {}) {
   const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
   const db = await openDatabase(databasePath);
+  const passwordResetMailer = options.passwordResetMailer || createPasswordResetMailer(process.env, options.smtpTransport || null);
   const persistSessions = options.persistSessions ?? (process.env.NODE_ENV === 'production' || databasePath !== ':memory:');
   const sessionStorePath = options.sessionStorePath || path.join(path.dirname(path.resolve(databasePath)), 'techplay-sessions.sqlite');
   const sessionStore = persistSessions ? new SQLiteStore({
@@ -630,6 +632,10 @@ async function createApp(options = {}) {
   app.use(bindTabSession);
   app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/register', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/password-reset/request', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/password-reset/complete', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/password-reset/validate', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/password-reset/branding', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
   app.locals.db = db;
   let buildCreationLock = Promise.resolve();
@@ -694,6 +700,152 @@ async function createApp(options = {}) {
       req.session.user = loginSession;
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
+  });
+  const PASSWORD_RESET_TTL_MS = 45 * 60 * 1000;
+  const passwordResetTokenHash = (token) => crypto.createHash('sha256').update(String(token || '')).digest('hex');
+  async function findPasswordReset(token) {
+    const value = String(token || '');
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(value)) return null;
+    return get(db, `SELECT t.token_hash,t.user_id,t.expires_at,u.email,u.name,u.organization_id,u.status
+      FROM password_reset_tokens t JOIN users u ON u.id=t.user_id
+      WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>? AND u.status='ACTIVE'`, [passwordResetTokenHash(value), nowIso()]);
+  }
+  function passwordResetBaseOrigin() {
+    const configured = String(options.passwordResetOrigin || process.env.TECPLAY_PUBLIC_ORIGIN || process.env.TECPLAY_CNAME_TARGET || platformCnameTarget() || '').trim();
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(configured) ? configured : `https://${configured}`);
+      if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.origin;
+    } catch (_) { /* use the local origin for development */ }
+    return `http://localhost:${PORT}`;
+  }
+  function passwordResetOrigin() { return passwordResetBaseOrigin(); }
+  async function passwordResetBrandContext(user, token) {
+    const assetUrl = (kind) => `/api/auth/password-reset/branding/asset?kind=${encodeURIComponent(kind)}&token=${encodeURIComponent(token)}`;
+    let brandingRow = null;
+    let branding = null;
+    let logoPath = null;
+    let backgroundPath = null;
+    let brandName = 'Tec Play';
+    let accentColor = '#2B83DB';
+    if (user.organization_id) {
+      const org = await get(db, "SELECT id,name,status FROM organizations WHERE id=? AND status='ACTIVE'", [user.organization_id]);
+      if (org) {
+        const resolved = await resolveOrganizationBranding(org.id);
+        brandingRow = resolved.branding;
+        const brandOrgId = resolved.organization.id;
+        branding = publicOrganizationBranding(brandingRow, brandOrgId);
+        logoPath = organizationBrandingActivePath(brandingRow, 'login', brandOrgId);
+        backgroundPath = organizationBrandingActivePath(brandingRow, 'login-background', brandOrgId);
+        brandName = org.name || 'Tec Play';
+        accentColor = safeStudioColor(brandingRow?.studio_primary_color, '#2B83DB');
+      }
+    }
+    if (!branding) {
+      brandingRow = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+      branding = publicStudioBranding(brandingRow);
+      logoPath = studioBrandingActivePath(brandingRow, 'login');
+      backgroundPath = studioBrandingActivePath(brandingRow, 'login-background');
+      brandName = 'Tec Play';
+      accentColor = safeStudioColor(brandingRow?.studio_primary_color, '#2B83DB');
+    }
+    branding.login_logo_url = logoPath ? assetUrl('login') : '/techplay-favicon.png';
+    branding.studio_logo_url = branding.login_logo_url;
+    branding.login_background = branding.login_background || {};
+    branding.login_background.image_url = backgroundPath ? assetUrl('login-background') : null;
+    return { branding, logoPath: logoPath || path.join(PUBLIC_DIR, 'techplay-favicon.png'), brandName, accentColor };
+  }
+  async function passwordResetAssetPath(reset, kind) {
+    if (!['login', 'login-background'].includes(kind)) return null;
+    if (reset.organization_id) {
+      const resolved = await resolveOrganizationBranding(reset.organization_id);
+      const asset = organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+      if (asset) return asset;
+    } else {
+      const branding = await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+      const asset = studioBrandingActivePath(branding, kind);
+      if (asset) return asset;
+    }
+    return kind === 'login' ? path.join(PUBLIC_DIR, 'techplay-favicon.png') : null;
+  }
+  app.post('/api/auth/password-reset/request', async (req, res) => {
+    const userEmail = email(req.body?.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(userEmail)) return fail(res, 400, 'INVALID_EMAIL', 'Informe um e-mail válido.');
+    if (!passwordResetMailer.configured) return fail(res, 503, 'EMAIL_UNAVAILABLE', 'O envio de e-mails de recuperação não está configurado. Tente novamente mais tarde.');
+    try {
+      const user = await get(db, 'SELECT id,email,name,organization_id,status FROM users WHERE email=?', [userEmail]);
+      if (!user || user.status !== 'ACTIVE') return res.status(202).json({ success: true, message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação.' });
+      const recent = await get(db, 'SELECT created_at FROM password_reset_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 1', [user.id]);
+      if (recent && Date.now() - Date.parse(recent.created_at) < 60 * 1000) return res.status(202).json({ success: true, message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação.' });
+      const token = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = passwordResetTokenHash(token);
+      const createdAt = nowIso();
+      const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+      await withTransaction(db, async () => {
+        await run(db, 'DELETE FROM password_reset_tokens WHERE expires_at<=? OR used_at IS NOT NULL', [createdAt]);
+        await run(db, 'UPDATE password_reset_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL', [createdAt, user.id]);
+        await run(db, 'INSERT INTO password_reset_tokens(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)', [tokenHash, user.id, createdAt, expiresAt]);
+      });
+      try {
+        const brand = await passwordResetBrandContext(user, token);
+        const origin = passwordResetOrigin();
+        const resetUrl = `${origin}/?reset_password=${encodeURIComponent(token)}`;
+        await passwordResetMailer.send({ to: user.email, name: user.name, resetUrl, brandName: brand.brandName, accentColor: brand.accentColor, logoPath: brand.logoPath, expiresMinutes: PASSWORD_RESET_TTL_MS / 60000 });
+      } catch (error) {
+        await run(db, 'DELETE FROM password_reset_tokens WHERE token_hash=?', [tokenHash]);
+        console.warn('[Password reset] SMTP delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+        return res.status(202).json({ success: true, message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação.' });
+      }
+      return res.status(202).json({ success: true, message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação.' });
+    } catch (error) {
+      console.error('[Password reset] Request failed:', error.code || 'REQUEST_FAILED');
+      return fail(res, 500, 'PASSWORD_RESET_FAILED', 'Não foi possível iniciar a recuperação de senha.');
+    }
+  });
+  app.get('/api/auth/password-reset/validate', async (req, res) => {
+    const token = String(req.query?.token || '');
+    const reset = await findPasswordReset(token);
+    if (!reset) return ok(res, { valid: false });
+    const brand = await passwordResetBrandContext(reset, token);
+    return ok(res, { valid: true, email: reset.email, branding: brand.branding });
+  });
+  app.get('/api/auth/password-reset/branding/asset', async (req, res) => {
+    const reset = await findPasswordReset(req.query?.token);
+    const asset = reset ? await passwordResetAssetPath(reset, clean(req.query?.kind, 30)) : null;
+    if (!asset) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try {
+      const stat = await fs.promises.stat(asset);
+      if (!stat.isFile()) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+      res.set('Cache-Control', 'private, no-store, max-age=0');
+      res.type(path.extname(asset).slice(1));
+      return res.send(await fs.promises.readFile(asset));
+    } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+  app.post('/api/auth/password-reset/complete', async (req, res) => {
+    const token = String(req.body?.token || '');
+    const password = String(req.body?.password || '');
+    const passwordConfirm = String(req.body?.passwordConfirm || '');
+    const passwordLength = Array.from(password).length;
+    if (passwordLength < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.');
+    if (password !== passwordConfirm) return fail(res, 400, 'PASSWORD_MISMATCH', 'As senhas não coincidem.');
+    const reset = await findPasswordReset(token);
+    if (!reset) return fail(res, 400, 'PASSWORD_RESET_INVALID', 'Este link de recuperação expirou ou já foi usado. Solicite um novo link.');
+    const passwordHash = await bcrypt.hash(password, 10);
+    const stamp = nowIso();
+    try {
+      await withTransaction(db, async () => {
+        const current = await get(db, "SELECT id FROM users WHERE id=? AND status='ACTIVE'", [reset.user_id]);
+        if (!current) throw Object.assign(new Error('PASSWORD_RESET_INVALID'), { code: 'PASSWORD_RESET_INVALID' });
+        const consumed = await run(db, 'UPDATE password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?', [stamp, reset.token_hash, stamp]);
+        if (consumed.changes !== 1) throw Object.assign(new Error('PASSWORD_RESET_INVALID'), { code: 'PASSWORD_RESET_INVALID' });
+        await run(db, 'UPDATE users SET password_hash=?,updated_at=? WHERE id=?', [passwordHash, stamp, reset.user_id]);
+        await run(db, 'DELETE FROM password_reset_tokens WHERE user_id=?', [reset.user_id]);
+      });
+      return ok(res, { message: 'Senha redefinida. Entre com a nova senha.' });
+    } catch (error) {
+      if (error.code === 'PASSWORD_RESET_INVALID') return fail(res, 400, 'PASSWORD_RESET_INVALID', 'Este link de recuperação expirou ou já foi usado. Solicite um novo link.');
+      console.error('[Password reset] Completion failed:', error.code || 'RESET_FAILED');
+      return fail(res, 500, 'PASSWORD_RESET_FAILED', 'Não foi possível redefinir a senha. Tente novamente.');
+    }
   });
   let registrationLock = Promise.resolve();
   async function createSelfRegisteredAccount({name,companyName,userEmail,password,googleSubject}) {
