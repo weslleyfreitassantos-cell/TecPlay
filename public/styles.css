@@ -85,10 +85,10 @@ button { cursor: pointer; }
 .login-card[data-auth-mode="register"] .studio-login-brand { height: 120px; min-height: 120px; margin-bottom: 12px; }
 .login-card[data-auth-mode="register"] .brand-logo-login { height: 120px; max-height: 120px; }
 .login-card[data-auth-mode="register"] .field { margin: 12px 0; }
-.login-social-note { margin: 0 !important; color: rgba(237, 243, 251, .62) !important; font-size: 11px !important; text-align: center; }
+.login-social-note { margin: 0 !important; color: rgba(237, 243, 251, .82) !important; font-size: 13px !important; line-height: 1.5; text-align: center; }
 .social-login-button:disabled { opacity: .56; cursor: not-allowed; }
-.login-card .auth-mode-toggle { margin: 16px 0 0; color: rgba(237, 243, 251, .72); font-size: 12px; text-align: center; }
-.auth-mode-toggle button { padding: 0; border: 0; color: var(--studio-primary); background: transparent; font-size: inherit; font-weight: 750; }
+.login-card .auth-mode-toggle { margin: 16px 0 0; color: rgba(237, 243, 251, .9); font-size: 14px; line-height: 1.5; text-align: center; }
+.auth-mode-toggle button { padding: 0; border: 0; color: var(--studio-primary); background: transparent; font-size: inherit; font-weight: 800; }
 .auth-mode-toggle button:hover { text-decoration: underline; }
 .login-social { display: grid; gap: 12px; margin-top: 22px; }
 .login-social-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 10.5px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
@@ -3616,3 +3616,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 
 .organization-user-delete-button { margin-left: 8px; }
+
+#loginScreen[data-login-card-mode="TRANSPARENT"] > .login-card .auth-mode-toggle button { color: color-mix(in srgb, var(--studio-primary) 56%, #ffffff); }
