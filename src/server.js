@@ -865,7 +865,7 @@ async function createApp(options = {}) {
     playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at
-      FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
+      FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY sort_order,created_at`, [playlistId, orgId]);
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
       pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
       FROM playlist_techplay_module_resources pmr
