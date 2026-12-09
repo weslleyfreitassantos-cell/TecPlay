@@ -69,7 +69,8 @@ button { cursor: pointer; }
 .icon { width: 18px; height: 18px; display: inline-block; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 16% 0%, color-mix(in srgb, var(--studio-primary) 8%, transparent), transparent 33%), var(--bg); }
 .login-card { width: min(560px, 100%); padding: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 24px 70px rgba(0,0,0,.28); }
-.login-screen { position: relative; overflow-x: hidden; overflow-y: auto; isolation: isolate; }
+.login-screen { position: relative; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; isolation: isolate; }
+.login-screen::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .login-screen::before { position: absolute; inset: -20%; z-index: -1; content: ''; pointer-events: none; background: radial-gradient(circle at 18% 18%, color-mix(in srgb, var(--studio-primary) 28%, transparent), transparent 34%), radial-gradient(circle at 84% 84%, color-mix(in srgb, var(--blue) 20%, transparent), transparent 38%); filter: blur(34px); opacity: .9; }
 .login-card { position: relative; width: min(430px, 100%); padding: 42px 38px 36px; border: 1px solid rgba(255, 255, 255, .22); border-top: 1px solid rgba(255, 255, 255, .28); border-radius: 28px; background: linear-gradient(145deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .045)); -webkit-backdrop-filter: blur(22px) saturate(135%); backdrop-filter: blur(22px) saturate(135%); box-shadow: 0 28px 80px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .12); }
 .login-card::after { position: absolute; inset: 1px; z-index: -1; content: ''; border-radius: 27px; pointer-events: none; background: linear-gradient(135deg, rgba(255, 255, 255, .08), transparent 42%); }
