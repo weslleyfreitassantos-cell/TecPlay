@@ -8924,6 +8924,26 @@ function filterCompanySwitcherOptions() {
 document.querySelector('[data-company-switcher-search]')?.addEventListener('input', filterCompanySwitcherOptions);
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); if (!target) return; const action = target.dataset.action; if (action === 'open-company-picker-dropdown') { event.preventDefault(); event.stopImmediatePropagation(); const root = document.querySelector('[data-company-switcher]'); const menu = document.getElementById('companySwitcherMenu'); const open = root?.classList.toggle('is-open'); if (menu) menu.hidden = !open; document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', String(Boolean(open))); if (open) { document.querySelector('[data-company-switcher-search]')?.focus({ preventScroll: true }); await loadSamCompanySwitcherOptions(); } } }, true);
 
+function closeHeaderCompanySwitcher() {
+  const root = document.querySelector('[data-company-switcher]');
+  const menu = document.getElementById('companySwitcherMenu');
+  root?.classList.remove('is-open');
+  if (menu) menu.hidden = true;
+  document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('pointerdown', (event) => {
+  const root = document.querySelector('[data-company-switcher]');
+  if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
+  closeHeaderCompanySwitcher();
+}, true);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.querySelector('[data-company-switcher]')?.classList.contains('is-open')) return;
+  closeHeaderCompanySwitcher();
+  document.getElementById('companySwitcherTrigger')?.focus({ preventScroll: true });
+});
+
 
 // Ensure session data is available before the compact selector loads its options.
 const loadSamCompanySwitcherOptionsOriginal = loadSamCompanySwitcherOptions;
