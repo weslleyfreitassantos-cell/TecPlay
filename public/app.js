@@ -4005,13 +4005,13 @@ function readDataTransferJson(dataTransfer, types) {
   }
   return null;
 }
-let activePlaylistDropPlacement = null;
-function clearPlaylistDropIndicator() { document.querySelector('[data-playlist-drop-indicator]')?.remove(); activePlaylistDropPlacement = null; }
+function clearPlaylistDropIndicator() { document.querySelector('[data-playlist-drop-indicator]')?.remove(); }
 function playlistVisibleEntryNodes(list) { return [...(list?.children || [])].filter((node) => node.matches?.('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')); }
-function playlistDropTargetForEvent(event, list) {
+function playlistDropTargetForEvent(event, list, excludedNodes = []) {
+  const excluded = new Set(excludedNodes);
   const direct = event.target.closest?.(playlistFolderEntrySelector());
-  if (direct?.parentElement === list) return direct;
-  return playlistVisibleEntryNodes(list).find((node) => event.clientY < node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2) || null;
+  if (direct?.parentElement === list && !excluded.has(direct)) return direct;
+  return playlistVisibleEntryNodes(list).find((node) => !excluded.has(node) && event.clientY < node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2) || null;
 }
 function playlistDropInsertAt(event, list, excludedSourceId = '') {
   const entries = playlistVisibleEntryNodes(list).filter((node) => !excludedSourceId || node.dataset.sourceId !== excludedSourceId);
@@ -4034,7 +4034,6 @@ function positionPlaylistDropIndicator(list, targetItem, before) {
   const anchorRect = anchor?.getBoundingClientRect();
   const top = anchorRect ? (before ? anchorRect.top : anchorRect.bottom) - listRect.top + list.scrollTop : list.scrollHeight;
   indicator.style.top = `${Math.max(0, Math.round(top))}px`;
-  activePlaylistDropPlacement = { list, target: targetItem || null, before: Boolean(before) };
 }
 function updatePlaylistDropIndicator(event) {
   const zone = event.target.closest?.('[data-playlist-dropzone]');
@@ -8304,8 +8303,8 @@ document.getElementById('content').addEventListener('dragover', (event) => {
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
-  const target = playlistDropTargetForEvent(event, list);
   const draggedBlock = draggedFolder ? playlistFolderBlockNodes(draggedFolder) : [draggedItem];
+  const target = playlistDropTargetForEvent(event, list, draggedBlock);
   if (draggedBlock.includes(target)) {
     clearPlaylistDropIndicator();
     return;
@@ -8321,11 +8320,10 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
-  const target = playlistDropTargetForEvent(event, list);
   const draggedBlock = playlistFolderBlockNodes(draggedFolder);
-  const placement = activePlaylistDropPlacement?.list === list ? activePlaylistDropPlacement : null;
-  const dropTarget = placement ? placement.target : target;
-  const before = placement ? placement.before : Boolean(dropTarget && dropTarget.parentElement === list && event.clientY < dropTarget.getBoundingClientRect().top + dropTarget.offsetHeight / 2);
+  const target = playlistDropTargetForEvent(event, list, draggedBlock);
+  const dropTarget = target?.parentElement === list ? target : null;
+  const before = Boolean(dropTarget && event.clientY < dropTarget.getBoundingClientRect().top + dropTarget.offsetHeight / 2);
   if (!draggedBlock.includes(dropTarget)) {
     movePlaylistFolderBlock(draggedFolder, dropTarget, before, list);
   }
@@ -8352,8 +8350,8 @@ document.getElementById('content').addEventListener('dragend', (event) => {
   clearPlaylistDropIndicator();
 }, true);
 
-// Itens comuns usam o mesmo alvo estabilizado das pastas. Este listener em
-// captura também permite soltar no espaço vazio depois do último item.
+// Itens comuns recalculam o destino pelo ponto exato do soltamento. Este
+// listener em captura também permite soltar no espaço vazio após o último item.
 document.getElementById('content').addEventListener('drop', async (event) => {
   const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
   const zone = event.target.closest?.('[data-playlist-dropzone]');
@@ -8361,9 +8359,8 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const list = zone.matches('[data-playlist-items]') ? zone : zone.querySelector('[data-playlist-items]') || zone;
-  const placement = activePlaylistDropPlacement?.list === list ? activePlaylistDropPlacement : null;
-  const target = placement ? placement.target : playlistDropTargetForEvent(event, list);
-  const before = placement ? placement.before : Boolean(target && event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2);
+  const target = playlistDropTargetForEvent(event, list, [draggedItem]);
+  const before = Boolean(target && event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2);
   if (target && target !== draggedItem) {
     const targetBlock = playlistEntryBlockNodes(target);
     const reference = targetBlock.length ? (before ? targetBlock[0] : targetBlock[targetBlock.length - 1].nextSibling) : null;
