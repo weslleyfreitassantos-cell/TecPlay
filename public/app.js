@@ -139,6 +139,7 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
   shell.style.setProperty('--blue', secondary);
   shell.style.setProperty('--blue-soft', `color-mix(in srgb, ${secondary} 14%, transparent)`);
   const menuColor = /^#[0-9A-F]{6}$/i.test(String(activeSystemPalette?.sharedMenu || '')) ? activeSystemPalette.sharedMenu : null;
+  const topbar = shell.querySelector('.topbar');
   if (menuColor) {
     const [r, g, b] = studioHexToRgb(menuColor);
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
@@ -148,14 +149,22 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
     shell.style.setProperty('--sidebar-muted', luminance > 0.58 ? '#526B80' : '#B8CCDC');
     shell.style.setProperty('--sidebar-search-bg', luminance > 0.58 ? 'rgba(23,50,74,.09)' : 'rgba(255,255,255,.10)');
     shell.style.setProperty('--sidebar-search-focus-bg', luminance > 0.58 ? 'rgba(23,50,74,.14)' : 'rgba(255,255,255,.16)');
+    topbar?.style.setProperty('--topbar-bg', menuColor);
+    topbar?.style.setProperty('--topbar-text', menuText);
+    topbar?.style.setProperty('--topbar-muted', luminance > 0.58 ? '#526B80' : '#B8CCDC');
+    topbar?.style.setProperty('--topbar-control-bg', luminance > 0.58 ? 'rgba(23,50,74,.08)' : 'rgba(255,255,255,.09)');
+    topbar?.style.setProperty('--topbar-control-border', luminance > 0.58 ? 'rgba(23,50,74,.18)' : 'rgba(255,255,255,.14)');
+    topbar?.style.setProperty('--topbar-control-hover-bg', luminance > 0.58 ? 'rgba(23,50,74,.14)' : 'rgba(255,255,255,.14)');
   } else {
     ['--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell.style.removeProperty(name));
+    ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => topbar?.style.removeProperty(name));
   }
   applySystemBackgroundForTheme(theme);
 }
 function clearSystemPaletteOverrides() {
   const shell = document.getElementById('appShell');
   ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--green','--green-soft','--focus-ring','--blue','--blue-soft','--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell?.style.removeProperty(name));
+  ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => shell?.querySelector('.topbar')?.style.removeProperty(name));
   ['--bg','--surface','--surface-2','--surface-3','--text','--muted','--line','--line-strong','--control-bg'].forEach(name => document.documentElement.style.removeProperty(name));
 }
 async function loadAndApplySystemPalette() {
@@ -1767,7 +1776,7 @@ function studioHexToRgb(value) { const match = String(value || '').match(/^#([0-
 function studioContrastColor(value) { const [r, g, b] = studioHexToRgb(value).map(channel => { const c = channel / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.42 ? '#152535' : '#F7FAFC'; }
 function systemMenuColorControl() {
   const color = systemPaletteDraft?.sharedMenu || (document.documentElement.dataset.theme === 'light' ? '#14324B' : '#171717');
-  return `<div class="system-menu-color-setting"><label class="system-palette-color-field system-menu-color-field"><span><strong>${icon('layout')} Cor do menu</strong><small>Personalize a barra lateral nos temas claro e escuro.</small></span><span class="system-palette-color-input"><input type="color" aria-label="Cor do menu" data-system-menu-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-system-menu-color-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor do menu"></span></label><button class="btn btn-ghost" type="button" data-action="system-menu-color-reset">Usar cor padrão</button></div>`;
+  return `<div class="system-menu-color-setting"><label class="system-palette-color-field system-menu-color-field"><span><strong>${icon('layout')} Cor do menu e da barra superior</strong><small>A mesma cor aparece na barra lateral e na barra superior nos temas claro e escuro.</small></span><span class="system-palette-color-input"><input type="color" aria-label="Cor do menu e da barra superior" data-system-menu-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-system-menu-color-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal do menu e da barra superior"></span></label><button class="btn btn-ghost" type="button" data-action="system-menu-color-reset">Usar cor padrão</button></div>`;
 }
 function studioBackgroundStyle(background = {}) {
   const mode = background.mode || background.login_background_mode || 'SOLID';
@@ -3109,7 +3118,7 @@ function stageSharedSystemMenuColor(value) {
   applySystemPaletteForTheme();
   syncSystemMenuColorControl();
   syncSystemColorsEditor();
-  document.querySelectorAll('[data-system-internal-color-state], [data-system-colors-save-state]').forEach(line => { line.textContent = 'Cor do menu atualizada na prévia. Salve para aplicar permanentemente.'; });
+  document.querySelectorAll('[data-system-internal-color-state], [data-system-colors-save-state]').forEach(line => { line.textContent = 'Cor do menu e da barra superior atualizada na prévia. Salve para aplicar permanentemente.'; });
 }
 function syncSystemInternalColorControl() {
   const color = systemPaletteDraft.sharedBackground || (document.documentElement.dataset.theme === 'light' ? '#F2F7FA' : '#081522');
