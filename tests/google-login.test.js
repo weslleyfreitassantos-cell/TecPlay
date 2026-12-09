@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const test = require('node:test');
 const {createApp} = require('../src/server');
-const {run,get} = require('../src/db');
+const {run,get,all} = require('../src/db');
 const {trustedEmail,googleReferenceTime} = require('../src/google-login');
 
 test('Google OAuth: existing account, browser binding, tab isolation, replay, rejection', async () => {
@@ -38,6 +38,7 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     const u=new URL(r.headers.get('location'));
     assert.equal(u.hostname,'accounts.google.com');
     assert.equal(u.searchParams.get('code_challenge_method'),'S256');
+    assert.equal(u.searchParams.get('scope'),'openid email profile');
     const now=Math.floor(Date.now()/1000);
     claims={iss:'https://accounts.google.com',aud:'test-id',iat:now,exp:now+300,nonce:u.searchParams.get('nonce'),sub:'google-user-1',email:'example@gmail.com',email_verified:true,...overrides};
     return '/api/v1/auth/oauth/google/callback?code=code&state='+u.searchParams.get('state');
@@ -92,6 +93,38 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     assert.match((await api(await start())).headers.get('location'),/denied$/);
     assert.equal(await me(tab),null);
     assert.equal((await get(runtime.db,'SELECT count(*) AS n FROM google_login_identities')).n,1);
+    const startSignup = await start({sub:'google-new-2',email:'new@gmail.com',name:'New Google User'});
+    assert.match((await api(startSignup)).headers.get('location'),/signup$/);
+    assert.equal(await me(tab),null);
+    assert.equal((await get(runtime.db,'SELECT COUNT(*) AS n FROM users')).n,1);
+    const headers={'X-TecPlay-Tab':tab};
+    const profile=await api('/api/auth/google/signup',{headers});
+    assert.equal(profile.status,200);
+    const details=await profile.json();
+    assert.equal(details.email,'new@gmail.com'); assert.equal(details.name,'New Google User');
+    assert.equal((await api('/api/auth/google/signup',{headers:{'X-TecPlay-Tab':other}})).status,401);
+    assert.equal((await api('/api/auth/google/signup',{headers},{})).status,401);
+    const submit=(body, browser=jar, extra={})=>api('/api/auth/google/signup',{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)},browser);
+    const payload={name:details.name,companyName:'New Google Company',csrf:details.csrf,email:'attacker@example.com',role:'SUPER_ADMIN',organizationId:original.organizationId};
+    assert.equal((await submit({...payload,csrf:'wrong'})).status,401);
+    assert.equal((await submit(payload,jar,{Origin:'https://evil.example'})).status,403);
+    assert.equal((await submit({...payload,companyName:' '})).status,400);
+    const simultaneous=await Promise.all([submit(payload),submit(payload)]);
+    assert.deepEqual(simultaneous.map(r=>r.status).sort(),[201,401]);
+    const created=simultaneous.find(r=>r.status===201);
+    const account=(await created.json()).user;
+    assert.equal(account.email,'new@gmail.com'); assert.equal(account.role,'TENANT_ADMIN'); assert.equal(account.organizationRole,'ADMIN');
+    assert.notEqual(account.organizationId,original.organizationId); assert.equal(account.organizationName,'New Google Company');
+    assert.equal((await me(tab)).id,account.id); assert.equal((await me(other)).id,original.id);
+    assert.equal((await all(runtime.db,'SELECT feature FROM organization_entitlements WHERE organization_id=? AND enabled=1',[account.organizationId])).length,8);
+    assert.equal((await get(runtime.db,'SELECT count(*) AS n FROM licenses WHERE customer_id=?',[account.customerId])).n,0);
+    assert.equal((await get(runtime.db,'SELECT user_id FROM google_login_identities WHERE subject=?',['google-new-2'])).user_id,account.id);
+    assert.equal((await submit(payload)).status,401);
+    await api('/api/auth/logout',{method:'POST',headers});
+    assert.equal(await me(tab),null);
+    assert.equal((await api(await start({sub:'google-new-2',email:'new@gmail.com'}))).headers.get('location'),origin+'/');
+    assert.equal((await me(tab)).id,account.id);
+    assert.equal((await get(runtime.db,'SELECT COUNT(*) AS n FROM users')).n,2);
   } finally {await new Promise(resolve=>server.close(resolve));await runtime.close();}
 });
 test('Google is authoritative only for verified Gmail or matching Workspace',()=>{

@@ -286,6 +286,18 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Entre na sua conta': 'Inicia sesión en tu cuenta', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Accede a Tec Player para administrar tus pantallas y contenidos.', 'Crie sua conta': 'Crea tu cuenta', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Registra tu acceso y la empresa que administrarás.', 'Seu nome': 'Tu nombre', 'Nome da empresa': 'Nombre de la empresa', 'Confirmar senha': 'Confirmar contraseña', 'Criar conta': 'Crear cuenta', 'Não tem uma conta?': '¿Aún no tienes cuenta?', 'Já tem uma conta?': '¿Ya tienes una cuenta?', 'Use seu e-mail e senha ou uma conta Google vinculada.': 'Usa tu correo y contraseña o una cuenta de Google vinculada.', 'Conta Google sem acesso autorizado. Use seu e-mail e senha.': 'Esta cuenta de Google no tiene acceso. Usa tu correo y contraseña.', 'Não foi possível entrar com Google. Tente novamente.': 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.', 'Informe seu nome e o nome da empresa.': 'Ingresa tu nombre y el de la empresa.', 'Informe um e-mail válido.': 'Ingresa un correo electrónico válido.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes.', 'As senhas não coincidem.': 'Las contraseñas no coinciden.', 'Este e-mail já está cadastrado.': 'Este correo ya está registrado.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Cuenta creada. Bienvenido a Tec Player.'
 });
+LANGUAGE_TRANSLATIONS.en["Complete seu cadastro"] = "Complete your registration";
+LANGUAGE_TRANSLATIONS.es["Complete seu cadastro"] = "Completa tu registro";
+LANGUAGE_TRANSLATIONS.en["Confirme seu nome e informe o nome da empresa para criar sua conta Google no TecPlay."] = "Confirm your name and enter your company name to create your TecPlay account with Google.";
+LANGUAGE_TRANSLATIONS.es["Confirme seu nome e informe o nome da empresa para criar sua conta Google no TecPlay."] = "Confirma tu nombre e indica el nombre de la empresa para crear tu cuenta de TecPlay con Google.";
+LANGUAGE_TRANSLATIONS.en["Concluir cadastro"] = "Complete registration";
+LANGUAGE_TRANSLATIONS.es["Concluir cadastro"] = "Completar registro";
+LANGUAGE_TRANSLATIONS.en["Voltar ao login"] = "Back to sign in";
+LANGUAGE_TRANSLATIONS.es["Voltar ao login"] = "Volver al inicio de sesión";
+LANGUAGE_TRANSLATIONS.en["Entre ou crie sua conta com Google."] = "Sign in or create your account with Google.";
+LANGUAGE_TRANSLATIONS.es["Entre ou crie sua conta com Google."] = "Inicia sesión o crea tu cuenta con Google.";
+LANGUAGE_TRANSLATIONS.en["Sessão de cadastro expirada. Entre com Google novamente."] = "Registration session expired. Sign in with Google again.";
+LANGUAGE_TRANSLATIONS.es["Sessão de cadastro expirada. Entre com Google novamente."] = "La sesión de registro caducó. Inicia sesión con Google de nuevo.";
 LANGUAGE_TRANSLATIONS.en['Previsão do tempo'] = 'Weather forecast';
 LANGUAGE_TRANSLATIONS.es['Previsão do tempo'] = 'Pronóstico del tiempo';
 LANGUAGE_TRANSLATIONS.en['Música'] = 'Music';
@@ -3239,13 +3251,17 @@ document.getElementById('content')?.addEventListener('click', async event => {
     finally { target.disabled = false; }
   }
 });
+let googleSignupCsrf = '';
+function clearGoogleSignupUrl() { const url = new URL(location.href); url.searchParams.delete('google_login'); history.replaceState(null, '', url.pathname + url.search + url.hash); }
 document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => {
+  if (document.getElementById("loginForm").dataset.authMode === "google") clearGoogleSignupUrl();
   setAuthMode(button.dataset.authMode);
   document.getElementById(button.dataset.authMode === 'register' ? 'registerName' : 'loginEmail')?.focus();
 }));
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest?.('#loginForm');
-  if (!form || form.dataset.authMode !== 'register') return;
+  if (!form || !['register','google'].includes(form.dataset.authMode)) return;
+  const google = form.dataset.authMode === 'google';
   event.preventDefault();
   event.stopImmediatePropagation();
   const submit = form.querySelector('[type="submit"]');
@@ -3253,13 +3269,14 @@ document.addEventListener('submit', async (event) => {
   error.textContent = '';
   if (submit) submit.disabled = true;
   try {
-    const data = await request('/api/auth/register', { method: 'POST', body: JSON.stringify({
+    const data = google ? await request('/api/auth/google/signup', {method:'POST',body:JSON.stringify({name:document.getElementById('registerName').value,companyName:document.getElementById('registerCompanyName').value,csrf:googleSignupCsrf})}) : await request('/api/auth/register', { method: 'POST', body: JSON.stringify({
       name: document.getElementById('registerName').value,
       companyName: document.getElementById('registerCompanyName').value,
       email: document.getElementById('loginEmail').value,
       password: document.getElementById('loginPassword').value,
       passwordConfirm: document.getElementById('registerPasswordConfirm').value
     }) });
+    if (google) { clearGoogleSignupUrl(); googleSignupCsrf = ''; }
     resetDashboardMapState();
     state.user = data.user;
     state.view = 'overview';
@@ -3273,6 +3290,7 @@ document.addEventListener('submit', async (event) => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     toast('Cadastro concluído. Bem-vindo ao Tec Player.');
   } catch (err) {
+    if (google && (err.status === 401 || err.status === 409 || err.status === 500)) { clearGoogleSignupUrl(); setAuthMode('login'); }
     error.textContent = translateText(err.detail || CLIENT_ERROR_MESSAGE);
   } finally {
     if (submit) submit.disabled = false;
@@ -3573,15 +3591,23 @@ document.getElementById('content').addEventListener('input', event => {
   syncStudioBackgroundPreview();
 });
 function setAuthMode(mode) {
-  const register = mode === 'register';
+  const register = mode === 'register', google = mode === 'google';
   const form = document.getElementById('loginForm');
-  form.dataset.authMode = register ? 'register' : 'login';
-  document.querySelectorAll('[data-login-only]').forEach(element => element.classList.toggle('hidden', register));
+  form.dataset.authMode = google ? 'google' : register ? 'register' : 'login';
+  if (!google) googleSignupCsrf = '';
+  document.querySelectorAll('[data-google-only]').forEach(element => element.classList.toggle('hidden', !google));
+  document.getElementById('loginSocial').classList.toggle('hidden', google);
+  document.querySelectorAll('[data-login-only]').forEach(element => element.classList.toggle('hidden', register || google));
   document.querySelectorAll('[data-register-only]').forEach(element => element.classList.toggle('hidden', !register));
   document.querySelectorAll('.auth-register-only').forEach(element => {
-    element.classList.toggle('hidden', !register);
-    element.querySelectorAll('input').forEach(input => { input.disabled = !register; input.required = register; });
+    const visible = register || (google && !element.querySelector('#registerPasswordConfirm'));
+    element.classList.toggle('hidden', !visible);
+    element.querySelectorAll('input').forEach(input => { input.disabled = !visible; input.required = visible; });
   });
+  const password = document.getElementById('loginPassword');
+  document.getElementById('loginPasswordField').classList.toggle('hidden', google);
+  password.disabled = google; password.required = !google;
+  document.getElementById('loginEmail').readOnly = google;
   document.getElementById('loginPassword').autocomplete = register ? 'new-password' : 'current-password';
   document.getElementById('loginEmail').autocomplete = register ? 'email' : 'username';
   document.getElementById('loginError').textContent = '';
@@ -3608,7 +3634,19 @@ async function showLogin() {
     } catch (_) { /* fail closed */ }
   }
   const oauthResult = new URLSearchParams(location.search).get('google_login');
-  if (oauthResult) {
+  if (oauthResult === 'signup') {
+    try {
+      const profile = await request('/api/auth/google/signup');
+      setAuthMode('google');
+      googleSignupCsrf = profile.csrf;
+      document.getElementById('registerName').value = profile.name;
+      document.getElementById('loginEmail').value = profile.email;
+      document.getElementById('registerCompanyName').focus();
+    } catch (_) {
+      clearGoogleSignupUrl();
+      document.getElementById('loginError').textContent = translateText('Sessão de cadastro expirada. Entre com Google novamente.');
+    }
+  } else if (oauthResult) {
     const messages = { denied: 'Conta Google sem acesso autorizado. Use seu e-mail e senha.', failed: 'Não foi possível entrar com Google. Tente novamente.' };
     document.getElementById('loginError').textContent = translateText(messages[oauthResult] || messages.failed);
     const url = new URL(location.href);
