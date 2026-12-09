@@ -4002,8 +4002,10 @@ async function createApp(options = {}) {
         cache: 'no-store',
         signal: controller.signal
       });
-      if (response.ok) return { status: 'VERIFIED', lastError: null };
-      return { status: 'PENDING', lastError: `DNS correto; HTTPS ainda não respondeu corretamente (HTTP ${response.status}).` };
+      if (!response.ok) return { status: 'PENDING', lastError: `DNS correto; HTTPS ainda não respondeu corretamente (HTTP ${response.status}).` };
+      const health = await response.json().catch(() => null);
+      if (health?.app === 'Tech Play' && health?.status === 'ok') return { status: 'VERIFIED', lastError: null };
+      return { status: 'PENDING', lastError: 'HTTPS respondeu, mas o endereço ainda não está encaminhado ao TechPlay.' };
     } catch (_) {
       return { status: 'PENDING', lastError: 'DNS correto; aguardando a emissão e ativação do certificado HTTPS.' };
     } finally {

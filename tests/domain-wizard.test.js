@@ -177,7 +177,7 @@ test('admin principal vê os domínios da própria árvore e admin de subempresa
 test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', async () => {
   let httpsAvailable = true;
   const app = await setup({ domainHttpsFetch: async () => {
-    if (httpsAvailable) return { ok: true, status: 200 };
+    if (httpsAvailable) return { ok: true, status: 200, json: async () => ({ app: 'Tech Play', status: 'ok' }) };
     throw new Error('certificate pending');
   } });
   try {
