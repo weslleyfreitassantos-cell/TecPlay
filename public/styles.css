@@ -3582,4 +3582,26 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .playlist-item .media-preview-trigger, .playlist-item .media-thumb { width: 48px; height: 34px; flex-basis: 48px; }
 }
 
+.login-card[data-auth-mode="register"] { padding-block: 18px; }
+.login-card[data-auth-mode="register"] .studio-login-brand { height: 76px; min-height: 76px; margin-bottom: 6px; }
+.login-card[data-auth-mode="register"] .brand-logo-login { height: 76px; max-height: 76px; }
+.login-card[data-auth-mode="register"] h1 { margin: 0 0 6px; font-size: 22px; }
+.login-card[data-auth-mode="register"] .auth-mode-copy p { margin-bottom: 10px; }
+.login-card[data-auth-mode="register"] .field { gap: 6px; margin: 7px 0; }
+.login-card[data-auth-mode="register"] input { min-height: 42px; padding-block: 9px; }
+.login-card[data-auth-mode="register"] .login-social { gap: 8px; margin-top: 12px; }
+.login-card[data-auth-mode="register"] .login-social-divider { margin: 0; }
+.login-card[data-auth-mode="register"] .social-login-button { min-height: 42px; padding-block: 8px; }
+.login-card[data-auth-mode="register"] .auth-mode-toggle { margin-top: 8px; }
+
+@media (max-height: 760px) {
+  .login-screen:has(.login-card[data-auth-mode="register"]) { padding-block: 10px; }
+  .login-card[data-auth-mode="register"] { padding-block: 12px; }
+  .login-card[data-auth-mode="register"] .studio-login-brand { height: 60px; min-height: 60px; margin-bottom: 4px; }
+  .login-card[data-auth-mode="register"] .brand-logo-login { height: 60px; max-height: 60px; }
+  .login-card[data-auth-mode="register"] .field { gap: 4px; margin: 5px 0; }
+  .login-card[data-auth-mode="register"] input { min-height: 38px; padding-block: 7px; }
+  .login-card[data-auth-mode="register"] .social-login-button { min-height: 38px; }
+}
+
 .organization-user-delete-button { margin-left: 8px; }
