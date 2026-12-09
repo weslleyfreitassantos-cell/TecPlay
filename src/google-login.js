@@ -1,0 +1,137 @@
+const crypto = require('node:crypto');
+const rateLimit = require('express-rate-limit');
+const { get, run, nowIso } = require('./db');
+
+const random = () => crypto.randomBytes(32).toString('base64url');
+const challenge = (v) => crypto.createHash('sha256').update(v).digest('base64url');
+const ttl = 10 * 60 * 1000;
+const saveSession = (req) => new Promise((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
+
+function configuration(override) {
+  const c = override || { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET, origin: process.env.GOOGLE_OAUTH_ORIGIN };
+  if (!c.clientId || !c.clientSecret || !c.origin) return null;
+  const url = new URL(c.origin);
+  if (url.origin !== c.origin || (url.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && ['localhost','127.0.0.1'].includes(url.hostname)))) throw new Error('Invalid Google OAuth origin');
+  return { ...c, url, redirectUri: c.origin + '/api/v1/auth/oauth/google/callback' };
+}
+
+// The token exchange is a fresh, non-cacheable POST to a fixed Google HTTPS endpoint.
+ // Use its authenticated HTTP Date as the time reference when the host clock drifts.
+ // Fail closed on excessive drift instead of relaxing JWT expiry/issued-at checks.
+function googleReferenceTime(response, localNow = Date.now()) {
+  const raw = response.headers.get('date');
+  if (!raw) return Math.floor(localNow/1000);
+  const providerNow = Date.parse(raw);
+  if (!Number.isFinite(providerNow) || Math.abs(providerNow-localNow) > 15*60*1000) throw new Error('Clock drift excessive');
+  return Math.floor(providerNow/1000);
+}
+
+async function verifyGoogleToken(token, c, nonce, http, referenceNow = Math.floor(Date.now()/1000)) {
+  if (typeof token !== 'string' || token.length > 16000) throw new Error('Invalid token');
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts.some(p => !/^[A-Za-z0-9_-]+$/.test(p))) throw new Error('Invalid token');
+  const [h,p,s] = parts;
+  const header = JSON.parse(Buffer.from(h,'base64url').toString());
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new Error('Invalid algorithm');
+  const jwks = await http('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(8000), redirect: 'error' });
+  if (!jwks.ok) throw new Error('Keys unavailable');
+  const body = await jwks.json();
+  const jwk = body.keys?.find(k => k.kid === header.kid && k.kty === 'RSA' && (!k.alg || k.alg === 'RS256'));
+  if (!jwk || !crypto.verify('RSA-SHA256',Buffer.from(h+'.'+p),crypto.createPublicKey({key:jwk,format:'jwk'}),Buffer.from(s,'base64url'))) throw new Error('Invalid signature');
+  const claims = JSON.parse(Buffer.from(p,'base64url').toString());
+  const now = referenceNow;
+  if (!['https://accounts.google.com','accounts.google.com'].includes(claims.iss) || claims.aud !== c.clientId || (claims.azp && claims.azp !== c.clientId) || !Number.isFinite(claims.exp) || claims.exp <= now || !Number.isFinite(claims.iat) || claims.iat > now+60 || claims.nonce !== nonce || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) throw new Error('Invalid claims');
+  return claims;
+}
+
+function trustedEmail(claims) {
+  if (claims.email_verified !== true || typeof claims.email !== 'string' || claims.email.length > 160) return null;
+  const email = claims.email.trim().toLowerCase();
+  const domain = email.split('@')[1];
+  if (!domain || email.split('@').length !== 2) return null;
+  if (domain !== 'gmail.com' && domain !== 'googlemail.com' && (typeof claims.hd !== 'string' || claims.hd.toLowerCase() !== domain)) return null;
+  return email;
+}
+
+function registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, config, fetchImpl }) {
+  const c = configuration(config);
+  const http = fetchImpl || globalThis.fetch;
+  const pending = new Map();
+  const allowed = req => Boolean(c && req.hostname === c.url.hostname && req.protocol === c.url.protocol.slice(0,-1));
+  const goBack = (res, result) => res.redirect(303, c.origin + '/?google_login=' + result);
+  const throttle = () => rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
+  app.get('/api/auth/google/status', (req,res) => {
+    res.set('Cache-Control','no-store').json({success:true,enabled:allowed(req)});
+  });
+  app.get('/api/v1/auth/oauth/google/start', throttle(), async (req,res) => {
+    res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer');
+    if (!allowed(req)) return res.status(404).json({success:false});
+    const tab = requestTabId(req);
+    if (!tab || ['__proto__','constructor','prototype'].includes(tab)) return goBack(res,'failed');
+    const now = Date.now();
+    for (const [key, value] of pending) if (value.expires <= now) pending.delete(key);
+    if (pending.size >= 1000) return res.status(503).json({success:false});
+    const state = random(), nonce = random(), verifier = random();
+    const marker = random();
+    req.session.googleOAuthMarker = req.session.googleOAuthMarker || marker;
+    try { await saveSession(req); } catch (_) { return goBack(res,'failed'); }
+    pending.set(state,{nonce,verifier,tab,sessionId:req.sessionID,marker:req.session.googleOAuthMarker,expires:now+ttl});
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirectUri,response_type:'code',scope:'openid email',state,nonce,code_challenge:challenge(verifier),code_challenge_method:'S256',prompt:'select_account'}).toString();
+    return res.redirect(303,url.toString());
+  });
+  app.get('/api/v1/auth/oauth/google/callback', throttle(), async (req,res) => {
+    res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer');
+    if (!allowed(req)) return res.status(404).json({success:false});
+    const state = req.query.state;
+    const flow = typeof state === 'string' && pending.get(state);
+    if (!flow || flow.expires <= Date.now() || flow.sessionId !== req.sessionID || flow.marker !== req.session.googleOAuthMarker) {
+      console.warn('[Google OAuth] callback rejected:', !flow ? 'state_missing' : flow.expires <= Date.now() ? 'state_expired' : flow.sessionId !== req.sessionID ? 'session_mismatch' : 'marker_mismatch');
+      return goBack(res,'failed');
+    }
+    pending.delete(state);
+    const code = req.query.code;
+    if (typeof code !== 'string' || !code || code.length > 4096 || req.query.error) {
+      const allowedErrors = ['access_denied','interaction_required','login_required','temporarily_unavailable','server_error'];
+      console.warn('[Google OAuth] callback rejected:', allowedErrors.includes(req.query.error) ? req.query.error : 'code_missing_or_invalid');
+      return goBack(res,'failed');
+    }
+    let stage = 'exchange';
+    try {
+      const response = await http('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:c.clientId,client_secret:c.clientSecret,redirect_uri:c.redirectUri,code_verifier:flow.verifier}),signal:AbortSignal.timeout(10000),redirect:'error'});
+      if (!response.ok) {
+        const body = await response.json().catch(()=>({}));
+        const reason = ['invalid_grant','invalid_client','invalid_request','unauthorized_client','unsupported_grant_type','redirect_uri_mismatch'].includes(body.error) ? body.error : 'unknown';
+        console.warn('[Google OAuth] exchange rejected:',response.status,reason);
+        return goBack(res,'failed');
+      }
+      stage = 'verify';
+      const referenceNow = googleReferenceTime(response);
+      const claims = await verifyGoogleToken((await response.json()).id_token,c,flow.nonce,http,referenceNow);
+      stage = 'account';
+      const email = trustedEmail(claims);
+      if (!email) return goBack(res,'denied');
+      const user = await get(db,'SELECT * FROM users WHERE email=?',[email]);
+      if (!user || user.status !== 'ACTIVE' || user.role !== 'TENANT_ADMIN') return goBack(res,'denied');
+      const sessionUser = await resolveLoginSession(user);
+      if (!sessionUser) return goBack(res,'denied');
+      stage = 'bind';
+      await run(db,'INSERT OR IGNORE INTO google_login_identities(subject,user_id,created_at) VALUES(?,?,?)',[claims.sub,user.id,nowIso()]);
+      const binding = await get(db,'SELECT user_id FROM google_login_identities WHERE subject=?',[claims.sub]);
+      if (!binding || binding.user_id !== user.id) return goBack(res,'denied');
+      // Use the originating tab, not a callback-supplied tab parameter.
+      if (!req.session.tabUsers || typeof req.session.tabUsers !== 'object') req.session.tabUsers = {};
+      req.session.tabUsers[flow.tab] = sessionUser;
+      stage = 'session_save';
+      await saveSession(req);
+      console.info('[Google OAuth] login succeeded');
+      return res.redirect(303,c.origin + '/');
+    } catch (error) {
+      const known = ['Invalid token','Invalid algorithm','Invalid signature','Invalid claims','Keys unavailable','Clock drift excessive'];
+      const reason = known.includes(error?.message) ? error.message : ['TimeoutError','AbortError','TypeError','SyntaxError'].includes(error?.name) ? error.name : 'internal_error';
+      console.warn('[Google OAuth] failed:',stage,reason);
+      return goBack(res,'failed');
+    }
+  });
+}
+module.exports = { registerGoogleLogin, verifyGoogleToken, trustedEmail, googleReferenceTime };

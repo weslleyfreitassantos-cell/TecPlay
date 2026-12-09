@@ -18,6 +18,7 @@ const QRCode = require('qrcode');
 
 const { all, closeDatabase, get, nowIso, openDatabase, run, withTransaction } = require('./db');
 const { seedDatabase } = require('./seed');
+const { registerGoogleLogin } = require('./google-login');
 const { createBuildWorker } = require('./android-build-worker');
 const { createTecRedesClient } = require('./tecredes-client');
 const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
@@ -674,17 +675,23 @@ async function createApp(options = {}) {
     } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
 
+  async function resolveLoginSession(user) {
+    const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
+    const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+    if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return null;
+    const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
+    return { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+  }
+  registerGoogleLogin(app, { db, resolveLoginSession, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
   app.post('/api/auth/login', async (req, res) => {
     try {
       const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);
       if (!user || user.status !== 'ACTIVE' || !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
         return fail(res, 401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.');
       }
-      const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
-      const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
-      if (await isSuspendedOrganizationAccess(db, effectiveOrganizationId, user.customer_id)) return suspendedOrganizationResponse(res);
-      const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
-      req.session.user = { ...publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+      const loginSession = await resolveLoginSession(user);
+      if (!loginSession) return suspendedOrganizationResponse(res);
+      req.session.user = loginSession;
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });

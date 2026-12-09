@@ -192,7 +192,7 @@ const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
 const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: 'Español' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
-    'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Continuar com Apple': 'Continue with Apple', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
+    'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
     'Tema claro': 'Light theme', 'Tema escuro': 'Dark theme', 'Mudar para tema claro': 'Switch to light theme', 'Mudar para tema escuro': 'Switch to dark theme',
     'Dashboard': 'Dashboard', 'Visão Geral': 'Dashboard', 'Controle de licenças e dispositivos': 'License and device control', 'Clientes': 'Customers', 'Empresas e administradores': 'Companies and administrators', 'Configurações do usuário': 'User settings', 'Configurações do usuário salvas.': 'User settings saved.', 'CONTA': 'ACCOUNT', 'EMPRESA': 'COMPANY', 'Loja de módulos': 'Module store', 'Configurações': 'Settings',
     'Empresas vinculadas': 'Linked companies', 'Organizações do seu escopo': 'Organizations in your scope', 'Licenças': 'Licenses', 'Direitos individuais de uso': 'Individual usage rights',
@@ -233,7 +233,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Idioma': 'Language', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'TENANT ADMIN', 'Super administrador': 'Super administrator', 'Administrador': 'Administrator'
   },
   es: {
-    'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Continuar com Apple': 'Continuar con Apple', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
+    'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
     'Tema claro': 'Tema claro', 'Tema escuro': 'Tema oscuro', 'Mudar para tema claro': 'Cambiar a tema claro', 'Mudar para tema escuro': 'Cambiar a tema oscuro',
     'Dashboard': 'Panel', 'Visão Geral': 'Panel', 'Controle de licenças e dispositivos': 'Control de licencias y dispositivos', 'Clientes': 'Clientes', 'Empresas e administradores': 'Empresas y administradores', 'Configurações do usuário': 'Configuración del usuario', 'Configurações do usuário salvas.': 'Configuración del usuario guardada.', 'CONTA': 'CUENTA', 'EMPRESA': 'EMPRESA', 'Loja de módulos': 'Tienda de módulos', 'Configurações': 'Configuración',
     'Empresas vinculadas': 'Empresas vinculadas', 'Organizações do seu escopo': 'Organizaciones de su alcance', 'Licenças': 'Licencias', 'Direitos individuais de uso': 'Derechos individuales de uso',
@@ -281,10 +281,10 @@ LANGUAGE_TRANSLATIONS.es['Administrador'] = 'Administrador';
 LANGUAGE_TRANSLATIONS.en['Notícias'] = 'News';
 LANGUAGE_TRANSLATIONS.es['Notícias'] = 'Noticias';
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
-  'Entre na sua conta': 'Sign in to your account', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Access Tec Player to manage your screens and content.', 'Crie sua conta': 'Create your account', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Create your access and the company you will manage.', 'Seu nome': 'Your name', 'Nome da empresa': 'Company name', 'Confirmar senha': 'Confirm password', 'Criar conta': 'Create account', 'Não tem uma conta?': 'New to Tec Player?', 'Já tem uma conta?': 'Already have an account?', 'Google e Apple ainda não estão conectados. Use seu e-mail e senha.': 'Google and Apple sign-in are not connected yet. Use your email and password.', 'Informe seu nome e o nome da empresa.': 'Enter your name and company name.', 'Informe um e-mail válido.': 'Enter a valid email address.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'Password must have at least 8 characters and no more than 72 bytes.', 'As senhas não coincidem.': 'Passwords do not match.', 'Este e-mail já está cadastrado.': 'This email is already registered.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Account created. Welcome to Tec Player.'
+  'Entre na sua conta': 'Sign in to your account', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Access Tec Player to manage your screens and content.', 'Crie sua conta': 'Create your account', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Create your access and the company you will manage.', 'Seu nome': 'Your name', 'Nome da empresa': 'Company name', 'Confirmar senha': 'Confirm password', 'Criar conta': 'Create account', 'Não tem uma conta?': 'New to Tec Player?', 'Já tem uma conta?': 'Already have an account?', 'Use seu e-mail e senha ou uma conta Google vinculada.': 'Use your email and password or a linked Google account.', 'Conta Google sem acesso autorizado. Use seu e-mail e senha.': 'This Google account is not authorized. Use your email and password.', 'Não foi possível entrar com Google. Tente novamente.': 'Could not sign in with Google. Try again.', 'Informe seu nome e o nome da empresa.': 'Enter your name and company name.', 'Informe um e-mail válido.': 'Enter a valid email address.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'Password must have at least 8 characters and no more than 72 bytes.', 'As senhas não coincidem.': 'Passwords do not match.', 'Este e-mail já está cadastrado.': 'This email is already registered.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Account created. Welcome to Tec Player.'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
-  'Entre na sua conta': 'Inicia sesión en tu cuenta', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Accede a Tec Player para administrar tus pantallas y contenidos.', 'Crie sua conta': 'Crea tu cuenta', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Registra tu acceso y la empresa que administrarás.', 'Seu nome': 'Tu nombre', 'Nome da empresa': 'Nombre de la empresa', 'Confirmar senha': 'Confirmar contraseña', 'Criar conta': 'Crear cuenta', 'Não tem uma conta?': '¿Aún no tienes cuenta?', 'Já tem uma conta?': '¿Ya tienes una cuenta?', 'Google e Apple ainda não estão conectados. Use seu e-mail e senha.': 'Google y Apple aún no están conectados. Usa tu correo y contraseña.', 'Informe seu nome e o nome da empresa.': 'Ingresa tu nombre y el de la empresa.', 'Informe um e-mail válido.': 'Ingresa un correo electrónico válido.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes.', 'As senhas não coincidem.': 'Las contraseñas no coinciden.', 'Este e-mail já está cadastrado.': 'Este correo ya está registrado.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Cuenta creada. Bienvenido a Tec Player.'
+  'Entre na sua conta': 'Inicia sesión en tu cuenta', 'Acesse o Tec Player para gerenciar suas telas e conteúdos.': 'Accede a Tec Player para administrar tus pantallas y contenidos.', 'Crie sua conta': 'Crea tu cuenta', 'Cadastre seu acesso e a empresa que você vai administrar.': 'Registra tu acceso y la empresa que administrarás.', 'Seu nome': 'Tu nombre', 'Nome da empresa': 'Nombre de la empresa', 'Confirmar senha': 'Confirmar contraseña', 'Criar conta': 'Crear cuenta', 'Não tem uma conta?': '¿Aún no tienes cuenta?', 'Já tem uma conta?': '¿Ya tienes una cuenta?', 'Use seu e-mail e senha ou uma conta Google vinculada.': 'Usa tu correo y contraseña o una cuenta de Google vinculada.', 'Conta Google sem acesso autorizado. Use seu e-mail e senha.': 'Esta cuenta de Google no tiene acceso. Usa tu correo y contraseña.', 'Não foi possível entrar com Google. Tente novamente.': 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.', 'Informe seu nome e o nome da empresa.': 'Ingresa tu nombre y el de la empresa.', 'Informe um e-mail válido.': 'Ingresa un correo electrónico válido.', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.': 'La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes.', 'As senhas não coincidem.': 'Las contraseñas no coinciden.', 'Este e-mail já está cadastrado.': 'Este correo ya está registrado.', 'Cadastro concluído. Bem-vindo ao Tec Player.': 'Cuenta creada. Bienvenido a Tec Player.'
 });
 LANGUAGE_TRANSLATIONS.en['Previsão do tempo'] = 'Weather forecast';
 LANGUAGE_TRANSLATIONS.es['Previsão do tempo'] = 'Pronóstico del tiempo';
@@ -3278,6 +3278,9 @@ document.addEventListener('submit', async (event) => {
     if (submit) submit.disabled = false;
   }
 }, true);
+document.getElementById('googleLoginButton')?.addEventListener('click', () => {
+  location.assign(tabUrl('/api/v1/auth/oauth/google/start'));
+});
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
 document.getElementById('loginForm').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
@@ -3595,6 +3598,23 @@ async function showLogin() {
   document.getElementById('loginPassword').value = '';
   applyLanguage(currentLanguage());
   await loadPublicBranding();
+  const googleButton = document.getElementById('googleLoginButton');
+  if (googleButton) {
+    googleButton.disabled = true;
+    try {
+      const availability = await request('/api/auth/google/status');
+      googleButton.disabled = !availability.enabled;
+      if (availability.enabled) googleButton.removeAttribute('title');
+    } catch (_) { /* fail closed */ }
+  }
+  const oauthResult = new URLSearchParams(location.search).get('google_login');
+  if (oauthResult) {
+    const messages = { denied: 'Conta Google sem acesso autorizado. Use seu e-mail e senha.', failed: 'Não foi possível entrar com Google. Tente novamente.' };
+    document.getElementById('loginError').textContent = translateText(messages[oauthResult] || messages.failed);
+    const url = new URL(location.href);
+    url.searchParams.delete('google_login');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
   loginScreen.classList.remove('branding-pending');
 }
 async function showApp() {

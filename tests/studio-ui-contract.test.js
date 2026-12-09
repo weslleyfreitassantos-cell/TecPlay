@@ -143,11 +143,13 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.match(indexSource, /id="themeToggle"/);
   assert.match(indexSource, /class="login-social"/);
   assert.match(indexSource, /Continuar com Google/);
-  assert.match(indexSource, /Continuar com Apple/);
+  assert.doesNotMatch(indexSource, /Continuar com Apple/);
   assert.match(indexSource, /social-google/);
-  assert.match(indexSource, /social-apple/);
+  assert.doesNotMatch(indexSource, /social-apple/);
   assert.match(appSource, /'Continuar com Google': 'Continue with Google'/);
-  assert.match(appSource, /'Continuar com Apple': 'Continue with Apple'/);
+  assert.doesNotMatch(appSource, /Continuar com Apple/);
+  assert.match(indexSource, /id="googleLoginButton"/);
+  assert.match(appSource, /api\/auth\/google\/status/);
   assert.match(appSource, /THEME_STORAGE_KEY/);
   assert.match(appSource, /localStorage\.setItem\(THEME_STORAGE_KEY/);
   assert.match(appSource, /applyTheme\(readThemePreference\(\) \|\| document\.documentElement\.dataset\.theme/);
