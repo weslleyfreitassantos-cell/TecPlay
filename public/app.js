@@ -8284,7 +8284,10 @@ document.getElementById('content').addEventListener('click', async (event) => {
   event.preventDefault();
   try {
     const moduleKey = target.dataset.moduleKey || target.closest('[data-module-key]')?.dataset.moduleKey;
-    if (action === 'techplay-reference-open') return await openTechPlayReferenceModal(moduleKey, target.dataset.referenceAction || '');
+    if (action === 'techplay-reference-open') {
+      if (moduleKey === 'championships') return await openTechPlayModuleEditor('championships', '', 'competition');
+      return await openTechPlayReferenceModal(moduleKey, target.dataset.referenceAction || '');
+    }
     if (action === 'techplay-youtube-mode') {
       const root = target.closest('[data-techplay-module-view][data-module-context="true"]');
       const mode = target.dataset.youtubePlaylistType || '';
