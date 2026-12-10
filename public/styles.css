@@ -1299,6 +1299,9 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .studio-background-card > .studio-background-state { margin-top: 16px; }
 .studio-background-card > .studio-branding-actions { margin-top: 12px; }
 .tenant-brand-identity { margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.tenant-branding-fields .studio-login-editor-layout { align-items: stretch; }
+.tenant-branding-fields .studio-login-editor-controls { grid-template-rows: auto minmax(0, 1fr); }
+.tenant-branding-fields .studio-login-background-settings { height: 100%; box-sizing: border-box; }
 .tenant-brand-identity-heading h4 { margin: 0 0 3px; color: var(--text); font-size: 13px; }
 .tenant-brand-identity-heading small, .tenant-favicon-controls > small, .tenant-site-title-field > small, .tenant-logo-color-field > small { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 .tenant-brand-identity-grid { display: grid; grid-template-columns: minmax(120px, .7fr) minmax(0, 1.3fr); gap: 12px; margin-top: 12px; align-items: center; }
@@ -1320,7 +1323,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-logo-color-field > .wl-color-control { grid-column: 2; grid-row: 1; align-self: center; }
 .tenant-logo-color-field > small { grid-column: 1 / -1; }
 @media (max-width: 600px) { .tenant-brand-identity-grid { grid-template-columns: 1fr; } .tenant-logo-color-field { grid-template-columns: minmax(0, 1fr); } .tenant-logo-color-field > .wl-color-control { grid-column: 1; grid-row: auto; } }
-@media (max-width: 1080px) { .studio-login-editor-layout { grid-template-columns: 1fr; } .studio-login-device-previews { grid-template-columns: minmax(0,1fr) minmax(155px,.42fr); } }
+@media (max-width: 1080px) { .studio-login-editor-layout { grid-template-columns: 1fr; } .tenant-branding-fields .studio-login-editor-layout { align-items: start; } .tenant-branding-fields .studio-login-editor-controls { grid-template-rows: auto; } .tenant-branding-fields .studio-login-background-settings { height: auto; } .studio-login-device-previews { grid-template-columns: minmax(0,1fr) minmax(155px,.42fr); } }
 @media (max-width: 600px) { .studio-login-editor-layout { padding: 14px 12px 0; gap: 14px; } .studio-login-preview-column { padding: 12px; } .studio-login-device-previews { grid-template-columns: 1fr; } .studio-login-device-mobile .studio-login-preview-screen { width: min(100%, 220px); } .studio-background-card > .studio-background-state, .studio-background-card > .studio-branding-actions { margin-left: 12px; margin-right: 12px; } }
 
 /* NeoNews visual language: neutral dark surfaces and restrained light cards. */
