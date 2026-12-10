@@ -281,3 +281,11 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   assert.match(appSource, /<strong>Nome da aba<\/strong><span class="tenant-auto-value">Automático<\/span>/);
   assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
 });
+
+test('Contorno do painel de fundo alinha com identidade da aba em telas largas', async () => {
+  const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(cssSource, /\.tenant-branding-fields \.studio-login-editor-layout \{ align-items: stretch; \}/);
+  assert.match(cssSource, /\.tenant-branding-fields \.studio-login-editor-controls \{ grid-template-rows: auto minmax\(0, 1fr\); \}/);
+  assert.match(cssSource, /\.tenant-branding-fields \.studio-login-background-settings \{ height: 100%; box-sizing: border-box; \}/);
+  assert.match(cssSource, /@media \(max-width: 1080px\)[^\n]*\.tenant-branding-fields \.studio-login-background-settings \{ height: auto; \}/);
+});
