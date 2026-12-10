@@ -1305,14 +1305,14 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-brand-identity-heading h4 { margin: 0 0 3px; color: var(--text); font-size: 13px; }
 .tenant-brand-identity-heading small, .tenant-favicon-controls > small, .tenant-site-title-field > small, .tenant-logo-color-field > small { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 .tenant-brand-identity-grid { display: grid; grid-template-columns: minmax(120px, .7fr) minmax(0, 1.3fr); gap: 12px; margin-top: 12px; align-items: center; }
-.tenant-favicon-tab-preview { display: flex; width: fit-content; min-width: 50px; min-height: 48px; align-items: center; justify-content: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
-.tenant-favicon-tab-preview img { width: 28px; height: 28px; flex: 0 0 28px; object-fit: contain; border-radius: 5px; }
+.tenant-favicon-tab-preview { display: flex; width: fit-content; min-width: 68px; min-height: 68px; align-items: center; justify-content: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.tenant-favicon-tab-preview img { width: 48px; height: 48px; flex: 0 0 48px; object-fit: contain; image-rendering: auto; border-radius: 7px; }
 .tenant-favicon-controls, .tenant-site-title-field { display: grid; min-width: 0; gap: 5px; }
 .tenant-favicon-upload { width: fit-content; min-height: 34px; }
 .tenant-site-title-field > strong { color: var(--muted); font-size: 10.5px; }
 .tenant-site-title-field > div { display: flex; align-items: center; gap: 8px; }
 .tenant-site-title-field .tenant-auto-value { padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 9px; font-weight: 650; }
-.tenant-site-title-field > output { display: block; overflow: hidden; color: var(--text); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.tenant-site-title-field > input { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 650; }
 .tenant-logo-color-field { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
 .tenant-logo-color-toggle { display: flex; min-width: 0; align-items: flex-start; gap: 8px; cursor: pointer; }
 .tenant-logo-color-toggle > input[type="checkbox"] { appearance: auto; width: 16px; min-width: 16px; height: 16px; flex: 0 0 16px; margin: 2px 0 0; padding: 0; border: 0; border-radius: 3px; box-shadow: none; accent-color: var(--blue); }

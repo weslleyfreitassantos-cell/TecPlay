@@ -1771,10 +1771,21 @@ function resetStudioBackgroundDraft() {
 }
 function applyFavicon(branding = {}) {
   const link = document.getElementById('siteFavicon');
+  const faviconUrl = branding.favicon_url || '/techplay-favicon.png?v=20261121-favicon-large';
   if (link) {
-    link.href = branding.favicon_url || '/techplay-favicon.png?v=20261121-favicon-large';
+    link.href = faviconUrl;
   link.type = 'image/png';
   link.sizes = '512x512';
+  }
+  document.querySelectorAll('[data-company-favicon-size]').forEach(node => node.remove());
+  if (branding.favicon_url?.startsWith('/api/')) {
+    [16, 32, 48, 96, 180, 192, 256].forEach(size => {
+      const sizedLink = document.createElement('link');
+      sizedLink.rel = 'icon'; sizedLink.type = 'image/png'; sizedLink.sizes = `${size}x${size}`;
+      sizedLink.href = `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
+      sizedLink.dataset.companyFaviconSize = String(size);
+      document.head.appendChild(sizedLink);
+    });
   }
   document.title = branding.site_title || 'Tec Player';
 }
@@ -5569,8 +5580,10 @@ function tenantBrandIdentityMarkup(branding) {
   const logoColorEnabled = /^#[0-9A-F]{6}$/i.test(branding.logo_color || '');
   const logoColor = logoColorEnabled ? branding.logo_color : '#0B4A78';
   const faviconLabel = branding.favicon_has_custom ? 'Trocar favicon' : 'Selecionar favicon';
-  const siteTitle = branding.site_title || branding.organization_name || 'Subdomínio';
-  return `<section class="tenant-brand-identity"><div class="tenant-brand-identity-heading"><div><h4>Identidade da aba</h4><small>O ícone e o nome aparecem na aba do navegador.</small></div></div><div class="tenant-brand-identity-grid"><div class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview src="${escapeHtml(favicon || '/techplay-favicon.png') }" alt="Prévia do favicon"></div><div class="tenant-favicon-controls"><label class="btn btn-secondary tenant-favicon-upload">${faviconLabel}<input type="file" data-tenant-favicon-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-tenant-favicon-file-name>${branding.favicon_has_custom ? 'Favicon personalizado selecionado.' : 'Sem arquivo próprio; será usada a logo do login.'}</small></div><div class="tenant-site-title-field"><div><strong>Nome da aba</strong><span class="tenant-auto-value">Automático</span></div><output data-tenant-site-title-copy>${escapeHtml(siteTitle)}</output><small>Usa o nome da empresa ou do subdomínio.</small></div><div class="tenant-logo-color-field"><label class="tenant-logo-color-toggle"><input type="checkbox" data-tenant-logo-color-enabled ${logoColorEnabled ? 'checked' : ''}><span><strong>Aplicar cor à logo</strong><small>A cor escolhida será aplicada no login, menu e favicon.</small></span></label><div class="wl-color-control"><input type="color" aria-label="Cor da logo" data-tenant-logo-color value="${escapeHtml(logoColor)}" ${logoColorEnabled ? '' : 'disabled'}><input class="wl-hex-input" type="text" data-tenant-logo-color-hex value="${escapeHtml(logoColor)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor da logo" ${logoColorEnabled ? '' : 'disabled'}></div><small class="muted-copy">Use uma logo com fundo transparente para aplicar a cor com precisão.</small></div></div></section>`;
+  const defaultTitle = branding.site_title || branding.organization_name || 'Subdomínio';
+  const siteTitle = branding.site_title_custom || defaultTitle;
+  const titleIsCustom = Boolean(branding.site_title_custom);
+  return `<section class="tenant-brand-identity"><div class="tenant-brand-identity-heading"><div><h4>Identidade da aba</h4><small>O ícone e o nome aparecem na aba do navegador.</small></div></div><div class="tenant-brand-identity-grid"><div class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview src="${escapeHtml(favicon || '/techplay-favicon.png') }" alt="Prévia do favicon"></div><div class="tenant-favicon-controls"><label class="btn btn-secondary tenant-favicon-upload">${faviconLabel}<input type="file" data-tenant-favicon-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-tenant-favicon-file-name>${branding.favicon_has_custom ? 'Favicon personalizado selecionado.' : 'Sem arquivo próprio; será usada a logo do login.'}</small><small class="muted-copy">Ícone preparado em alta resolução para a aba e atalhos.</small></div><div class="tenant-site-title-field"><div><strong>Nome da aba</strong><span class="tenant-auto-value" data-tenant-site-title-mode>${titleIsCustom ? 'Personalizado' : 'Automático'}</span></div><input type="text" data-tenant-site-title value="${escapeHtml(siteTitle)}" maxlength="80" aria-label="Nome da aba do navegador" placeholder="Nome da empresa ou do domínio"><small>Edite o texto que aparece ao lado do favicon; deixe vazio para usar o nome do domínio.</small></div><div class="tenant-logo-color-field"><label class="tenant-logo-color-toggle"><input type="checkbox" data-tenant-logo-color-enabled ${logoColorEnabled ? 'checked' : ''}><span><strong>Aplicar cor à logo</strong><small>A cor escolhida será aplicada no login, menu e favicon.</small></span></label><div class="wl-color-control"><input type="color" aria-label="Cor da logo" data-tenant-logo-color value="${escapeHtml(logoColor)}" ${logoColorEnabled ? '' : 'disabled'}><input class="wl-hex-input" type="text" data-tenant-logo-color-hex value="${escapeHtml(logoColor)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor da logo" ${logoColorEnabled ? '' : 'disabled'}></div><small class="muted-copy">Use uma logo com fundo transparente para aplicar a cor com precisão.</small></div></div></section>`;
 }
 function tenantBackgroundCard(branding) {
   return studioBackgroundCard(branding, tenantBrandIdentityMarkup(branding)).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-');
@@ -5615,6 +5628,7 @@ function ensureTenantPrimaryColorControl() {
 }
 function tenantBackgroundFormValues() {
   return {
+    site_title: document.querySelector('[data-tenant-site-title]')?.value.trim() || '',
     mode: document.querySelector('select[data-tenant-background-mode]')?.value || 'SOLID',
     color: document.querySelector('[data-tenant-background-color]')?.value || '#0A111E',
     color2: document.querySelector('[data-tenant-background-color2]')?.value || '#101114',
@@ -5721,11 +5735,11 @@ function syncTenantBrandIdentityPreview(values = tenantBackgroundFormValues()) {
   if (hexInput) hexInput.disabled = !enabled;
   if (colorInput && colorInput.value !== color) colorInput.value = color;
   if (hexInput && hexInput.value !== color) hexInput.value = color;
-  const title = document.querySelector('[data-tenant-site-title-copy]')?.textContent || tenantBrandingData?.site_title || 'Subdomínio';
-  document.querySelectorAll('[data-tenant-site-title-copy]').forEach(node => { node.textContent = title; });
   scheduleTenantLogoPreviewTint(enabled, color);
 }
 function bindTenantBackgroundControls() {
+  const siteTitle = document.querySelector('[data-tenant-site-title]');
+  if (siteTitle && siteTitle.dataset.bound !== 'true') { siteTitle.addEventListener('input', () => { const mode = document.querySelector('[data-tenant-site-title-mode]'); if (mode) mode.textContent = siteTitle.value.trim() ? 'Personalizado' : 'Automático'; markTenantBackgroundDirty(); }); siteTitle.dataset.bound = 'true'; }
   const mode = document.querySelector('[data-tenant-background-mode]');
   if (mode && mode.dataset.bound !== 'true') { mode.addEventListener('change', () => { syncTenantBackgroundFields(); syncTenantBackgroundPreview(); markTenantBackgroundDirty(); }); mode.dataset.bound = 'true'; }
   const transparent = document.querySelector('[data-tenant-login-card-transparent]');

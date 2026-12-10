@@ -663,7 +663,7 @@ async function createApp(options = {}) {
   app.get('/api/public/branding', async (req, res) => {
     const tenantBranding = await verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
-    if (tenantBranding) branding.site_title = brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name);
+    if (tenantBranding) branding.site_title = brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, branding.site_title);
     return ok(res, { branding });
   });
   app.get('/api/public/branding/assets/:kind', async (req, res) => {
@@ -677,7 +677,7 @@ async function createApp(options = {}) {
       const stat = await fs.promises.stat(resolved);
       if (!stat.isFile()) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
       res.set('Cache-Control', 'public, max-age=0, must-revalidate');
-      return await sendOrganizationBrandingAsset(res, resolved, tenantBranding?.branding, kind);
+      return await sendOrganizationBrandingAsset(res, resolved, tenantBranding?.branding, kind, requestedFaviconSize(req));
     } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
 
@@ -4002,7 +4002,9 @@ async function createApp(options = {}) {
       ? `/api/studio/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
       : null;
   }
-  function brandingSiteTitle(hostname, fallback = 'Tec Player') {
+  function brandingSiteTitle(hostname, fallback = 'Tec Player', customTitle = '') {
+    const savedTitle = clean(customTitle, 80);
+    if (savedTitle) return savedTitle;
     const normalized = normalizeDomainHostname(hostname);
     const label = normalized?.split('.')[0] || String(fallback || '').trim();
     return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Tec Player';
@@ -4037,11 +4039,15 @@ async function createApp(options = {}) {
     while (tintedBrandingImageCache.size > 16) tintedBrandingImageCache.delete(tintedBrandingImageCache.keys().next().value);
     return result;
   }
-  async function sendOrganizationBrandingAsset(res, filePath, branding, kind) {
+  function requestedFaviconSize(req) {
+    const size = Number(req.query?.size || 512);
+    return [16, 32, 48, 96, 180, 192, 256, 512].includes(size) ? size : 512;
+  }
+  async function sendOrganizationBrandingAsset(res, filePath, branding, kind, faviconSize = 512) {
     const color = kind === 'login-background' ? null : branding?.logo_color;
     let buffer = color ? await tintedBrandingImage(filePath, color, branding?.updated_at || '') : await fs.promises.readFile(filePath);
     if (kind === 'favicon') {
-      buffer = await sharp(buffer).rotate().resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      buffer = await sharp(buffer).rotate().resize(faviconSize, faviconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
       res.type('png');
     } else if (color) res.type('png');
     else res.type(path.extname(filePath).slice(1));
@@ -4057,6 +4063,7 @@ async function createApp(options = {}) {
       login_logo_url: organizationBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationBrandingUrl(row, 'studio', orgId),
       favicon_url: organizationBrandingUrl(row, 'favicon', orgId),
+      site_title: clean(row?.site_title, 80) || null,
       logo_color: /^#[0-9A-F]{6}$/i.test(row?.logo_color || '') ? row.logo_color : null,
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
       login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
@@ -4068,6 +4075,7 @@ async function createApp(options = {}) {
     const background = organizationBackgroundConfig(row, orgId);
     return {
       ...publicOrganizationBranding(row, orgId),
+      site_title_custom: clean(row?.site_title, 80),
       login_logo_url: organizationAdminBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationAdminBrandingUrl(row, 'studio', orgId),
       favicon_url: organizationAdminBrandingUrl(row, 'favicon', orgId),
@@ -4983,13 +4991,14 @@ async function createApp(options = {}) {
     const loginCardMode = String(req.body?.login_card_mode || current.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
     const loginCardColor = safeStudioColor(req.body?.login_card_color, current.login_card_color || '#E7EDF3');
     const logoColorValue = String(req.body?.logo_color_enabled || '').toLowerCase() === 'true' ? safeStudioColor(req.body?.logo_color, '#0B4A78') : null;
-    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,login_card_mode=?,login_card_color=?,logo_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, loginCardMode, loginCardColor, logoColorValue, nowIso(), req.session.user.id, org.id]);
+    const siteTitle = clean(req.body?.site_title, 80) || null;
+    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,login_card_mode=?,login_card_color=?,logo_color=?,site_title=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, loginCardMode, loginCardColor, logoColorValue, siteTitle, nowIso(), req.session.user.id, org.id]);
     return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
   }
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const domain = await get(db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
-    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name) }, inheritance: await organizationBrandingInheritanceInfo(req) });
+    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name, resolved.branding.site_title) }, inheritance: await organizationBrandingInheritanceInfo(req) });
   });
   app.get('/api/admin/organizations/:orgId/studio-branding', requireRole('SUPER_ADMIN'), async (req, res) => {
     const orgId = clean(req.params.orgId, 100);
@@ -5005,7 +5014,7 @@ async function createApp(options = {}) {
     branding.studio_logo_url = assetUrl('studio');
     branding.favicon_url = assetUrl('favicon');
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
-    branding.site_title = brandingSiteTitle(domain?.hostname, organization.name);
+    branding.site_title = brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
     return ok(res, { branding });
   });
   app.get('/api/admin/organizations/:orgId/studio-branding/assets/:kind', requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -5017,7 +5026,7 @@ async function createApp(options = {}) {
     const resolved = await resolveOrganizationBranding(organization.id);
     const filePath = organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
     if (!filePath) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await sendOrganizationBrandingAsset(res, filePath, resolved.branding, kind); }
+    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await sendOrganizationBrandingAsset(res, filePath, resolved.branding, kind, requestedFaviconSize(req)); }
     catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   app.get('/api/studio/system-palette', requireTenantOrganizationAdmin, async (req, res) => {
@@ -5038,7 +5047,7 @@ async function createApp(options = {}) {
     const branding = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const resolved = organizationBrandingActivePath(branding.branding, kind, branding.organization.id);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    try { res.set('Cache-Control', 'private, no-cache'); return await sendOrganizationBrandingAsset(res, resolved, branding.branding, kind); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+    try { res.set('Cache-Control', 'private, no-cache'); return await sendOrganizationBrandingAsset(res, resolved, branding.branding, kind, requestedFaviconSize(req)); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   for (const kind of ['login', 'studio']) {
     app.post(`/api/studio/branding/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
@@ -5064,7 +5073,7 @@ async function createApp(options = {}) {
     const faviconPath = path.join(dir, `${Date.now()}-${crypto.randomUUID()}.png`);
     try {
       fs.mkdirSync(dir, { recursive: true });
-      await sharp(req.file.buffer).rotate().resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile(faviconPath);
+      await sharp(req.file.buffer).rotate().resize(1024, 1024, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(faviconPath);
       await ensureOrganizationBranding(org);
       await run(db, 'UPDATE organization_branding_settings SET favicon_path=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [faviconPath, nowIso(), req.session.user.id, org.id]);
       return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });

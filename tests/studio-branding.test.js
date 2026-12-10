@@ -21,7 +21,10 @@ async function setup() {
     const response = await fetch(base + url, { ...options, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(options.headers || {}) } });
     const setCookie = response.headers.get('set-cookie');
     if (setCookie) cookie = setCookie.split(';')[0];
-    return { response, status: response.status, body: await response.json().catch(() => ({})) };
+    const isImage = (response.headers.get('content-type') || '').startsWith('image/');
+    const body = isImage ? {} : await response.json().catch(() => ({}));
+    const bytes = isImage ? Buffer.from(await response.arrayBuffer()) : null;
+    return { response, status: response.status, body, bytes };
   }
   return {
     dir,
@@ -93,6 +96,36 @@ test('Super Admin carrega a logo da empresa selecionada com asset restrito à ro
 
     await login(s, 'admin@cocacola.local');
     assert.equal((await s.api(branding.body.branding.studio_logo_url)).status, 403);
+  } finally { await s.close(); }
+});
+
+test('título da aba é personalizável por empresa e favicon entrega versões nítidas', async () => {
+  const s = await setup();
+  try {
+    await login(s, 'admin@cocacola.local');
+    const saved = await s.api('/api/studio/branding/login-background', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'SOLID', color: '#0A111E', site_title: 'Painel da Coca-Cola' })
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.branding.site_title_custom, 'Painel da Coca-Cola');
+    const loaded = await s.api('/api/studio/branding');
+    assert.equal(loaded.body.branding.site_title, 'Painel da Coca-Cola');
+
+    const image = await sharp({ create: { width: 420, height: 120, channels: 4, background: { r: 20, g: 90, b: 180, alpha: 1 } } }).png().toBuffer();
+    const form = new FormData();
+    form.append('file', new Blob([image], { type: 'image/png' }), 'company-icon.png');
+    const uploaded = await s.api('/api/studio/branding/favicon', { method: 'POST', body: form });
+    assert.equal(uploaded.status, 200, JSON.stringify(uploaded.body));
+    const assetUrl = uploaded.body.branding.favicon_url;
+    const asset = await s.api(`${assetUrl}&size=192`);
+    assert.equal(asset.status, 200);
+    const metadata = await sharp(asset.bytes).metadata();
+    assert.equal(metadata.width, 192);
+    assert.equal(metadata.height, 192);
+    const masterPath = (await get(s.runtime.db, 'SELECT favicon_path FROM organization_branding_settings WHERE organization_id=(SELECT id FROM organizations WHERE name=\'Coca-Cola\')')).favicon_path;
+    assert.equal((await sharp(masterPath).metadata()).width, 1024);
   } finally { await s.close(); }
 });
 
@@ -232,7 +265,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /\/api\/public\/branding/);
   assert.match(appSource, /Logo da tela de login/);
   assert.match(appSource, /function applyFavicon/);
-  assert.match(appSource, /brand\.login_logo_url \|\| brand\.studio_logo_url/);
+  assert.match(appSource, /brandingPreviewUrl\(brand\.login_logo_url\) \|\| brandingPreviewUrl\(brand\.studio_logo_url\)/);
   assert.match(appSource, /Logo interna do sistema/);
   assert.match(appSource, /Background da tela de login/);
   assert.match(appSource, /data-studio-login-card-transparent/);
@@ -315,7 +348,10 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
   assert.doesNotMatch(htmlSource, /data-studio-brand-fallback="studio">[\s\S]*?<span>Tec Player<\/span>/);
-  assert.match(appSource, /<strong>Nome da aba<\/strong><span class="tenant-auto-value">Automático<\/span>/);
+  assert.match(appSource, /data-tenant-site-title value="\$\{escapeHtml\(siteTitle\)\}" maxlength="80"/);
+  assert.match(appSource, /data-tenant-site-title-mode/);
+  assert.match(appSource, /site_title: document\.querySelector\('\[data-tenant-site-title\]'\)\?\.value\.trim\(\)/);
+  assert.match(appSource, /\[16, 32, 48, 96, 180, 192, 256\]/);
   assert.match(appSource, /class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview/);
   assert.doesNotMatch(appSource, /class="tenant-favicon-tab-preview"><img[^<]*<span/);
   assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
