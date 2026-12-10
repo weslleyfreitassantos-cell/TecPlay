@@ -663,21 +663,21 @@ async function createApp(options = {}) {
   app.get('/api/public/branding', async (req, res) => {
     const tenantBranding = await verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding ? publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id) : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
+    if (tenantBranding) branding.site_title = brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name);
     return ok(res, { branding });
   });
   app.get('/api/public/branding/assets/:kind', async (req, res) => {
     const kind = clean(req.params.kind, 20);
-    if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     const tenantBranding = await verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding?.branding || await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1');
-    const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.brandingOrganization.id) : studioBrandingActivePath(branding, kind);
+    const resolved = tenantBranding ? organizationBrandingActivePath(branding, kind, tenantBranding.brandingOrganization.id) : kind === 'favicon' ? path.join(PUBLIC_DIR, 'techplay-favicon.png') : studioBrandingActivePath(branding, kind);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     try {
       const stat = await fs.promises.stat(resolved);
       if (!stat.isFile()) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
       res.set('Cache-Control', 'public, max-age=0, must-revalidate');
-      res.type(path.extname(resolved).slice(1));
-      return res.send(await fs.promises.readFile(resolved));
+      return await sendOrganizationBrandingAsset(res, resolved, tenantBranding?.branding, kind);
     } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
 
@@ -1014,6 +1014,7 @@ async function createApp(options = {}) {
       ma.source_type, ma.remote_source_id, ma.remote_file_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
+    playlist.items.forEach((item) => { try { item.schedule = item.schedule_json ? JSON.parse(item.schedule_json) : null; } catch (_) { item.schedule = null; } });
     playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at
@@ -1033,6 +1034,37 @@ async function createApp(options = {}) {
     }
     playlist.frame = playlist.module_resources.find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
     return playlist;
+  }
+  async function savePlaylistItemSchedule(req, res, orgId, playlistId, itemId) {
+    const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const item = await get(db, 'SELECT id FROM playlist_items WHERE id=? AND playlist_id=?', [itemId, playlistId]);
+    if (!item) return fail(res, 404, 'PLAYLIST_ITEM_NOT_FOUND', 'Item não encontrado nesta playlist.');
+    if (req.method === 'DELETE') {
+      await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE id=? AND playlist_id=?', [nowIso(), itemId, playlistId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_DELETED', null, { organizationId: orgId, playlistId });
+      return ok(res, { deleted: true });
+    }
+    const body = req.body || {};
+    const days = [...new Set(Array.isArray(body.days) ? body.days.map((day) => clean(day, 3).toLowerCase()) : [])];
+    const allowedDays = new Set(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    const startDate = clean(body.startDate, 10), endDate = clean(body.endDate, 10);
+    const startTime = clean(body.startTime, 5), endTime = clean(body.endTime, 5);
+    const terminalIds = [...new Set(Array.isArray(body.terminalIds) ? body.terminalIds.map((idValue) => clean(idValue, 100)).filter(Boolean) : [])];
+    const maxPerHour = Number(body.maxPerHour), maxPerDay = Number(body.maxPerDay);
+    const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!days.length || days.some((day) => !allowedDays.has(day))) return fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione ao menos um dia válido da semana.');
+    if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) return fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe um período válido, com término igual ou posterior ao início.');
+    if (!validTime(startTime) || !validTime(endTime) || startTime >= endTime) return fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; o término deve ser posterior ao início no mesmo dia.');
+    if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60 || !Number.isInteger(maxPerDay) || maxPerDay < maxPerHour || maxPerDay > 1000) return fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Defina limites válidos: de 1 a 60 exibições por hora e um limite diário igual ou maior, até 1.000.');
+    if (!terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_REQUIRED', 'Selecione ao menos uma tela.');
+    const terminals = await all(db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
+    if (terminals.length !== terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.');
+    const schedule = { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay };
+    await run(db, 'UPDATE playlist_items SET schedule_json=?,updated_at=? WHERE id=? AND playlist_id=?', [JSON.stringify(schedule), nowIso(), itemId, playlistId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_UPDATED', null, { organizationId: orgId, playlistId, schedule });
+    return ok(res, { schedule });
   }
   async function playlistGroupingRows(orgId) {
     const groups = await all(db, `SELECT g.*, COUNT(gi.media_asset_id) AS asset_count
@@ -1590,7 +1622,7 @@ async function createApp(options = {}) {
       const folderInstanceId = clean(item.folderInstanceId || item.folder_instance_id, 120) || null;
       const requestedZoneId = clean(item.zoneId || item.zone_id, 60) || defaultPlayableZoneId;
       const zoneId = requestedZoneId.toLowerCase() === 'footer' || (playableFrameZones?.length && !playableFrameZones.some((zone) => zone.id === requestedZoneId)) ? defaultPlayableZoneId : requestedZoneId;
-      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
+      return { id: clean(item.mediaAssetId || item.media_asset_id, 100), playlistItemId: clean(item.playlistItemId || item.playlist_item_id, 100) || null, folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
     });
   }
   async function createPlaylistForOrganization(req, res, orgId) {
@@ -1615,8 +1647,8 @@ async function createApp(options = {}) {
       const matchedCurrentItemIds = new Set();
       const playlistItems = items.map((item) => {
         const existing = current.items.find((candidate) => !matchedCurrentItemIds.has(candidate.id)
-          && candidate.media_asset_id === item.id
-          && (candidate.drive_folder_instance_id || null) === (item.folderInstanceId || null));
+          && (item.playlistItemId ? candidate.id === item.playlistItemId : candidate.media_asset_id === item.id && (candidate.drive_folder_instance_id || null) === (item.folderInstanceId || null)));
+        if (item.playlistItemId && !existing) throw Object.assign(new Error('Um item informado não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_ITEM_SCOPE_INVALID' });
         if (existing) matchedCurrentItemIds.add(existing.id);
         return { ...item, playlistItemId: existing?.id || id() };
       });
@@ -2914,7 +2946,7 @@ async function createApp(options = {}) {
       return normalizeFrameConfig(value) || {};
     }
     if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => clean(assetId, 100)).filter(Boolean))].slice(0, 100) };
-    const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel'];
+    const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel', 'orientation', 'leagueCode', 'sourceId', 'sourceName', 'refreshPolicy'];
     const output = {};
     for (const key of allowed) {
       if (value[key] === undefined || value[key] === null) continue;
@@ -3159,12 +3191,19 @@ async function createApp(options = {}) {
       if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
       const name = clean(req.body.name, 160);
       const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, module.resourceTypes[0]?.key);
-      const resourceUrl = req.body.url ? validExternalUrl(req.body.url) : null;
+      let resourceUrl = req.body.url ? validExternalUrl(req.body.url) : null;
       const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
       const identifier = clean(req.body.identifier || req.body.handle || req.body.city || submittedConfig.city || req.body.code, 180) || null;
       const normalizedConfig = moduleResourceConfig(submittedConfig, module.key);
+      const orgId = moduleRouteOrganizationId(req);
+      if (module.key === 'championships') {
+        const source = await get(db, 'SELECT id,name,url FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [clean(normalizedConfig.sourceId, 100), orgId, 'ACTIVE']);
+        if (!source || !normalizedConfig.leagueCode || !['landscape', 'portrait'].includes(normalizedConfig.orientation)) return fail(res, 400, 'INVALID_CHAMPIONSHIP_SOURCE', 'Selecione um campeonato, uma orientação e uma fonte RSS ativa desta empresa.');
+        normalizedConfig.sourceName = source.name;
+        resourceUrl = source.url;
+      }
       if (!name || !type || (req.body.url && !resourceUrl) || (module.key === 'frame' && !normalizedConfig.layoutKey)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Confira o modelo, as regiões e as opções do rodapé.');
-      const resourceId = id(), stamp = nowIso(), orgId = moduleRouteOrganizationId(req);
+      const resourceId = id(), stamp = nowIso();
       await run(db, `INSERT INTO techplay_module_resources
         (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(normalizedConfig), 'ACTIVE', stamp, stamp]);
@@ -3180,11 +3219,17 @@ async function createApp(options = {}) {
       if (!current) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
       const name = clean(req.body.name ?? current.name, 160);
       const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, current.resource_type);
-      const resourceUrl = req.body.url === undefined ? current.url : (req.body.url ? validExternalUrl(req.body.url) : null);
+      let resourceUrl = req.body.url === undefined ? current.url : (req.body.url ? validExternalUrl(req.body.url) : null);
       const submittedConfig = req.body.config && typeof req.body.config === 'object' ? req.body.config : {};
       const identifier = req.body.identifier === undefined && req.body.handle === undefined ? clean(submittedConfig.city || current.identifier, 180) || null : clean(req.body.identifier || req.body.handle, 180) || null;
       const status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : current.status;
       const normalizedConfig = req.body.config === undefined ? null : moduleResourceConfig(submittedConfig, module.key);
+      if (module.key === 'championships' && normalizedConfig) {
+        const source = await get(db, 'SELECT id,name,url FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [clean(normalizedConfig.sourceId, 100), orgId, 'ACTIVE']);
+        if (!source || !normalizedConfig.leagueCode || !['landscape', 'portrait'].includes(normalizedConfig.orientation)) return fail(res, 400, 'INVALID_CHAMPIONSHIP_SOURCE', 'Selecione um campeonato, uma orientação e uma fonte RSS ativa desta empresa.');
+        normalizedConfig.sourceName = source.name;
+        resourceUrl = source.url;
+      }
       if (!name || !type || (req.body.url && !resourceUrl) || (module.key === 'frame' && req.body.config !== undefined && !normalizedConfig.layoutKey)) return fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Confira o modelo, as regiões e as opções do rodapé.');
       const config = req.body.config === undefined ? current.config_json : JSON.stringify(normalizedConfig);
       await run(db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, nowIso(), resourceId, orgId, module.key]);
@@ -3622,6 +3667,8 @@ async function createApp(options = {}) {
   app.post(`${currentPlaylistPrefix}/playlists/:playlistId/groupings`, playlistManager, async (req, res) => attachPlaylistGrouping(req, res, organizationId(req), req.params.playlistId));
   app.get(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistViewer, async (req, res) => { const playlist = await playlistDetail(organizationId(req), req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   app.put(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => updatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
+  app.patch(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => savePlaylistItemSchedule(req, res, organizationId(req), req.params.playlistId, req.params.itemId));
+  app.delete(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => savePlaylistItemSchedule(req, res, organizationId(req), req.params.playlistId, req.params.itemId));
   app.post(`${currentPlaylistPrefix}/playlists/:playlistId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => deletePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.get(`${currentPlaylistPrefix}/media/folders`, playlistViewer, async (req, res) => ok(res, { folders: await mediaFolders(organizationId(req)) }));
@@ -3647,6 +3694,10 @@ async function createApp(options = {}) {
   app.get('/api/admin/media/folders', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { folders: await mediaFolders(target && target !== 'all' ? target : null) }); });
   app.get('/api/admin/media', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); const folderId = clean(req.query.folderId, 100) || null; if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); const assets = await mediaRows(target && target !== 'all' ? target : null, folderId, req.query.includeFolders === '1'); return ok(res, { assets: assets.map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(asset.organization_id)}/media`)) }); });
   app.get('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => ok(res, { playlists: await playlistRows(req.params.orgId) }));
+  app.get('/api/organizations/:orgId/external-content', organizationPathMiddleware(), async (req, res) => {
+    const sources = await all(db, 'SELECT s.id,s.organization_id,s.name,s.url,s.status,s.updated_at,f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'),s.name COLLATE NOCASE', [req.params.orgId]);
+    return ok(res, { sources });
+  });
   app.get('/api/organizations/:orgId/playlist-groupings', organizationPathMiddleware(), async (req, res) => ok(res, { groupings: await playlistGroupingRows(req.params.orgId) }));
   app.post('/api/organizations/:orgId/playlist-groupings', organizationPathMiddleware(), async (req, res) => savePlaylistGrouping(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/playlist-groupings/:groupingId', organizationPathMiddleware(), async (req, res) => savePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
@@ -3656,6 +3707,8 @@ async function createApp(options = {}) {
   app.post('/api/organizations/:orgId/playlists/:playlistId/groupings', organizationPathMiddleware(), async (req, res) => attachPlaylistGrouping(req, res, req.params.orgId, req.params.playlistId));
   app.get('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => { const playlist = await playlistDetail(req.params.orgId, req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   app.put('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => updatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
+  app.patch('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistItemSchedule(req, res, req.params.orgId, req.params.playlistId, req.params.itemId));
+  app.delete('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistItemSchedule(req, res, req.params.orgId, req.params.playlistId, req.params.itemId));
   app.post('/api/organizations/:orgId/playlists/:playlistId/duplicate', organizationPathMiddleware(), async (req, res) => duplicatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.delete('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => deletePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.get('/api/organizations/:orgId/media/folders', organizationPathMiddleware(), async (req, res) => ok(res, { folders: await mediaFolders(req.params.orgId) }));
@@ -3890,6 +3943,7 @@ async function createApp(options = {}) {
       version: row?.updated_at || null,
       login_logo_url: studioBrandingUrl(row, 'login'),
       studio_logo_url: studioBrandingUrl(row, 'studio'),
+      favicon_url: '/techplay-favicon.png?v=20261209',
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
       login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
       login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
@@ -3931,6 +3985,7 @@ async function createApp(options = {}) {
   function organizationBrandingActivePath(row, kind, orgId) {
     if (!row) return null;
     if (kind === 'login-background') return organizationBrandingAssetPath(row.login_background_image_path, orgId);
+    if (kind === 'favicon') return organizationBrandingAssetPath(row.favicon_path, orgId) || organizationBrandingActivePath(row, 'login', orgId);
     const prefix = kind === 'login' ? 'login' : 'studio';
     const variant = row[`${prefix}_logo_active_variant`];
     if (variant === 'TRANSPARENT') return organizationBrandingAssetPath(row[`${prefix}_logo_processed_path`], orgId);
@@ -3947,6 +4002,51 @@ async function createApp(options = {}) {
       ? `/api/studio/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
       : null;
   }
+  function brandingSiteTitle(hostname, fallback = 'Tec Player') {
+    const normalized = normalizeDomainHostname(hostname);
+    const label = normalized?.split('.')[0] || String(fallback || '').trim();
+    return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Tec Player';
+  }
+  const tintedBrandingImageCache = new Map();
+  async function tintedBrandingImage(filePath, color, version = '') {
+    const match = String(color || '').match(/^#([0-9A-F]{6})$/i);
+    if (!match) return null;
+    const stat = await fs.promises.stat(filePath);
+    const cacheKey = `${filePath}|${stat.mtimeMs}|${version}|${match[1].toUpperCase()}`;
+    if (tintedBrandingImageCache.has(cacheKey)) {
+      const cached = tintedBrandingImageCache.get(cacheKey);
+      tintedBrandingImageCache.delete(cacheKey);
+      tintedBrandingImageCache.set(cacheKey, cached);
+      return cached;
+    }
+    let source = await sharp(await fs.promises.readFile(filePath)).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+    const metadata = await sharp(source).metadata();
+    if (!metadata.hasAlpha && metadata.channels !== 4) {
+      const transparent = await transparentCandidate(source);
+      if (transparent.status === 'REMOVABLE' && transparent.buffer) source = transparent.buffer;
+    }
+    const raw = await sharp(source).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const rgb = [0, 1, 2].map(index => parseInt(match[1].slice(index * 2, index * 2 + 2), 16));
+    for (let index = 0; index < raw.data.length; index += 4) {
+      raw.data[index] = rgb[0];
+      raw.data[index + 1] = rgb[1];
+      raw.data[index + 2] = rgb[2];
+    }
+    const result = await sharp(raw.data, { raw: { width: raw.info.width, height: raw.info.height, channels: 4 } }).png().toBuffer();
+    tintedBrandingImageCache.set(cacheKey, result);
+    while (tintedBrandingImageCache.size > 16) tintedBrandingImageCache.delete(tintedBrandingImageCache.keys().next().value);
+    return result;
+  }
+  async function sendOrganizationBrandingAsset(res, filePath, branding, kind) {
+    const color = kind === 'login-background' ? null : branding?.logo_color;
+    let buffer = color ? await tintedBrandingImage(filePath, color, branding?.updated_at || '') : await fs.promises.readFile(filePath);
+    if (kind === 'favicon') {
+      buffer = await sharp(buffer).rotate().resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      res.type('png');
+    } else if (color) res.type('png');
+    else res.type(path.extname(filePath).slice(1));
+    return res.send(buffer);
+  }
   function organizationBackgroundConfig(row, orgId) {
     const config = studioBackgroundConfig(row);
     return { ...config, image_url: organizationBrandingUrl(row, 'login-background', orgId) };
@@ -3956,6 +4056,8 @@ async function createApp(options = {}) {
       version: row?.updated_at || null,
       login_logo_url: organizationBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationBrandingUrl(row, 'studio', orgId),
+      favicon_url: organizationBrandingUrl(row, 'favicon', orgId),
+      logo_color: /^#[0-9A-F]{6}$/i.test(row?.logo_color || '') ? row.logo_color : null,
       studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
       login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
       login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
@@ -3968,6 +4070,8 @@ async function createApp(options = {}) {
       ...publicOrganizationBranding(row, orgId),
       login_logo_url: organizationAdminBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationAdminBrandingUrl(row, 'studio', orgId),
+      favicon_url: organizationAdminBrandingUrl(row, 'favicon', orgId),
+      favicon_has_custom: Boolean(organizationBrandingAssetPath(row?.favicon_path, orgId)),
       login_background: { ...background, image_url: organizationAdminBrandingUrl(row, 'login-background', orgId) },
       login_logo_active_variant: row?.login_logo_active_variant || 'DEFAULT',
       login_logo_transparency_status: row?.login_logo_transparency_status || 'UNKNOWN',
@@ -4096,7 +4200,7 @@ async function createApp(options = {}) {
       JOIN organizations o ON o.id=od.organization_id WHERE od.hostname=? AND od.status='VERIFIED'`, [normalized]);
     if (!domain?.organization_id || domain.status !== 'ACTIVE') return null;
     const resolved = await resolveOrganizationBranding(domain.organization_id);
-    return { organization: { id: domain.organization_id, name: domain.name }, brandingOrganization: resolved.organization, branding: resolved.branding };
+    return { organization: { id: domain.organization_id, name: domain.name }, brandingOrganization: resolved.organization, branding: resolved.branding, hostname: normalized };
   }
   function publicOrganizationDomain(row) {
     const storedType = normalizeOrganizationDomainType(row?.domain_type) || 'SUBDOMAIN';
@@ -4878,12 +4982,14 @@ async function createApp(options = {}) {
     const primary = safeStudioColor(req.body?.studio_primary_color, current.studio_primary_color || '#2BD576');
     const loginCardMode = String(req.body?.login_card_mode || current.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
     const loginCardColor = safeStudioColor(req.body?.login_card_color, current.login_card_color || '#E7EDF3');
-    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,login_card_mode=?,login_card_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, loginCardMode, loginCardColor, nowIso(), req.session.user.id, org.id]);
+    const logoColorValue = String(req.body?.logo_color_enabled || '').toLowerCase() === 'true' ? safeStudioColor(req.body?.logo_color, '#0B4A78') : null;
+    await run(db, `UPDATE organization_branding_settings SET login_background_mode=?,login_background_color=?,login_background_color2=?,login_background_direction=?,login_background_overlay_opacity=?,studio_primary_color=?,login_card_mode=?,login_card_color=?,logo_color=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?`, [mode, color, color2, direction, overlayOpacity, primary, loginCardMode, loginCardColor, logoColorValue, nowIso(), req.session.user.id, org.id]);
     return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
   }
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
-    return ok(res, { branding: adminOrganizationBranding(resolved.branding, resolved.organization.id), inheritance: await organizationBrandingInheritanceInfo(req) });
+    const domain = await get(db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name) }, inheritance: await organizationBrandingInheritanceInfo(req) });
   });
   app.get('/api/studio/system-palette', requireTenantOrganizationAdmin, async (req, res) => {
     const row = await ensureOrganizationBranding(req.whiteLabelOrganization);
@@ -4899,11 +5005,11 @@ async function createApp(options = {}) {
   app.put('/api/studio/branding/inheritance', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationBrandingInheritance(req, res));
   app.get('/api/studio/branding/assets/:kind', requireTenantOrganizationAdmin, async (req, res) => {
     const kind = clean(req.params.kind, 20);
-    if (!['login', 'studio', 'login-background'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     const branding = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const resolved = organizationBrandingActivePath(branding.branding, kind, branding.organization.id);
     if (!resolved) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    try { res.set('Cache-Control', 'private, no-cache'); res.type(path.extname(resolved).slice(1)); return res.send(await fs.promises.readFile(resolved)); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+    try { res.set('Cache-Control', 'private, no-cache'); return await sendOrganizationBrandingAsset(res, resolved, branding.branding, kind); } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   for (const kind of ['login', 'studio']) {
     app.post(`/api/studio/branding/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
@@ -4918,6 +5024,26 @@ async function createApp(options = {}) {
       return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]), req.whiteLabelOrganization.id) });
     });
   }
+  app.post('/api/studio/branding/favicon', requireTenantOrganizationAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => {
+    const org = req.whiteLabelOrganization;
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
+    if (!req.file) return fail(res, 400, 'IMAGE_REQUIRED', 'Selecione uma imagem PNG, JPEG ou WEBP para o favicon.');
+    let metadata;
+    try { metadata = await sharp(req.file.buffer).metadata(); } catch (_) { return fail(res, 400, 'INVALID_IMAGE', 'Imagem inválida ou corrompida.'); }
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format) || !metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || metadata.width * metadata.height > 40000000) return fail(res, 400, 'INVALID_IMAGE', 'Formato ou dimensões de imagem inválidos.');
+    const dir = path.join(organizationBrandingRoot(org.id), 'favicon');
+    const faviconPath = path.join(dir, `${Date.now()}-${crypto.randomUUID()}.png`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      await sharp(req.file.buffer).rotate().resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile(faviconPath);
+      await ensureOrganizationBranding(org);
+      await run(db, 'UPDATE organization_branding_settings SET favicon_path=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [faviconPath, nowIso(), req.session.user.id, org.id]);
+      return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+    } catch (_) {
+      await fs.promises.rm(faviconPath, { force: true }).catch(() => {});
+      return fail(res, 500, 'FAVICON_PROCESSING_FAILED', 'Não foi possível preparar o favicon.');
+    }
+  });
   app.post('/api/studio/branding/login-background', requireTenantOrganizationAdmin, (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
   app.put('/api/studio/branding/login-background', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
   async function composeDerivedIcon(source, backgroundColor) {
