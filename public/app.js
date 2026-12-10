@@ -1783,7 +1783,7 @@ function applyPublicLoginBranding(branding) {
   const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
   loginCustomizationState.systemColor = studioPrimary;
   document.documentElement.style.setProperty('--studio-primary', studioPrimary);
-  const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url };
+  const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url || studioBrandingData.login_logo_url };
   Object.entries(sources).forEach(([kind, source]) => {
     const image = document.querySelector(`[data-studio-logo="${kind}"]`);
     const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
@@ -9359,7 +9359,7 @@ document.addEventListener('click', async (event) => {
     }
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
-    await loadAndApplySystemPalette();
+    await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
     saveTenantOrganizationPreference(state.user);
     state.organizationId = null;
     state.organizationName = '';
