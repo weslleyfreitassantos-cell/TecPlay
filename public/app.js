@@ -1875,7 +1875,7 @@ async function loadPublicBranding() {
   return studioBrandingData || {};
 }
 function studioBrandingStatus(item) { if (item[`${item.kind}_logo_active_variant`] === 'TRANSPARENT') return 'Processada'; if (item[`${item.kind}_logo_transparency_status`] === 'NATIVE') return 'Transparência preservada'; if (item[`${item.kind}_logo_active_variant`] === 'ORIGINAL') return 'Original'; return 'Padrão Tec Play'; }
-function brandingPreviewUrl(url) { const value = String(url || ''); return value.startsWith('/api/studio/branding/assets/') ? tabUrl(value) : value; }
+function brandingPreviewUrl(url) { const value = String(url || ''); return value.startsWith('/api/studio/branding/assets/') && !/[?&]tab=/.test(value) ? tabUrl(value) : value; }
 function studioBrandingCard(kind, label, description, branding) {
   const prefix = `${kind}_logo`;
   const source = branding[`${prefix}_url`];
@@ -1903,7 +1903,8 @@ function studioBackgroundStyle(background = {}) {
   const direction = ['to right', 'to left', 'to bottom', 'to top', '45deg', '90deg', '135deg', '180deg'].includes(background.direction) ? background.direction : 'to right';
   const opacity = Math.max(0, Math.min(1, Number(background.overlay_opacity ?? 0.35) || 0));
   const imageUrl = brandingPreviewUrl(background.image_url);
-  const image = imageUrl ? `url("${escapeHtml(imageUrl)}")` : '';
+  const cssImageUrl = imageUrl ? imageUrl.replace(/["\\\n\r\f]/g, character => `\\${character}`) : '';
+  const image = cssImageUrl ? `url("${cssImageUrl}")` : '';
   const [r2, g2, b2] = studioHexToRgb(color2);
   const gradient = `linear-gradient(${direction}, rgba(${r2},${g2},${b2},0) 0%, rgba(${r2},${g2},${b2},${Math.min(1, opacity * 0.2)}) 38%, rgba(${r2},${g2},${b2},${Math.min(1, opacity * 0.72)}) 72%, rgba(${r2},${g2},${b2},${opacity}) 100%)`;
   const layers = mode === 'IMAGE_GRADIENT' && image ? `${gradient}, ${image}` : mode === 'IMAGE' && image ? image : '';
@@ -3721,9 +3722,28 @@ function syncStudioBackgroundPreview() {
     preview.dataset.loginCardMode = values.login_card_mode;
     preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};--studio-preview-primary-color:${values.studio_primary_color};`;
   });
+  scheduleStudioLoginPreviewFit();
   const output = document.querySelector('[data-studio-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
 }
+let studioLoginPreviewFitFrame = 0;
+function scheduleStudioLoginPreviewFit() {
+  if (studioLoginPreviewFitFrame) window.cancelAnimationFrame(studioLoginPreviewFitFrame);
+  studioLoginPreviewFitFrame = window.requestAnimationFrame(() => {
+    studioLoginPreviewFitFrame = 0;
+    document.querySelectorAll('[data-studio-login-preview], [data-tenant-login-preview]').forEach(screen => {
+      const card = screen.querySelector('[data-studio-preview-card], [data-tenant-preview-card]');
+      if (!card || !screen.clientWidth || !screen.clientHeight) return;
+      card.style.setProperty('--studio-preview-scale', '1');
+      const screenStyle = window.getComputedStyle(screen);
+      const availableWidth = screen.clientWidth - parseFloat(screenStyle.paddingLeft) - parseFloat(screenStyle.paddingRight);
+      const availableHeight = screen.clientHeight - parseFloat(screenStyle.paddingTop) - parseFloat(screenStyle.paddingBottom);
+      const scale = Math.min(1, availableWidth / card.offsetWidth, availableHeight / card.offsetHeight);
+      card.style.setProperty('--studio-preview-scale', String(scale));
+    });
+  });
+}
+window.addEventListener('resize', scheduleStudioLoginPreviewFit, { passive: true });
 function bindStudioBackgroundMode() {
   const mode = document.querySelector('select[data-studio-background-mode]');
   if (!mode || mode.dataset.bound === 'true') return;
@@ -5674,6 +5694,7 @@ function syncTenantBackgroundPreview() {
     preview.dataset.loginCardMode = values.login_card_mode;
     preview.style.cssText = `${studioBackgroundStyle({ mode: values.mode, color: values.color, color2: values.color2, direction: values.direction, overlay_opacity: values.overlay_opacity, image_url: imageUrl })}--studio-preview-card-color:${values.login_card_color};--studio-preview-card-text:${contrast};--studio-preview-primary-color:${values.studio_primary_color};`;
   });
+  scheduleStudioLoginPreviewFit();
   const output = document.querySelector('[data-tenant-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
   syncTenantBrandIdentityPreview(values);
