@@ -24,6 +24,7 @@ function readNavGroupExpanded() {
   } catch (_) { return defaults; }
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaLibrarySort: 'recent', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
+const contentOrientationFilters = { files: 'ALL', drive: 'ALL', news: 'ALL', weather: 'ALL' };
 let currentPlaylistFrameZones = [];
 let currentPlaylistFrameResource = null;
 let currentPlaylistSequenceSelection = { playlistId: '', zoneId: '' };
@@ -160,6 +161,19 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
     ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => topbar?.style.removeProperty(name));
   }
   applySystemBackgroundForTheme(theme);
+  updateDashboardChartTextColors();
+}
+function updateDashboardChartTextColors() {
+  const chart = window.__tecPlayDashboardChart;
+  if (!chart) return;
+  const styles = getComputedStyle(document.documentElement);
+  const textColor = styles.getPropertyValue('--text').trim() || '#163247';
+  const mutedColor = styles.getPropertyValue('--muted').trim() || '#587487';
+  chart.options.scales.x.ticks.color = mutedColor;
+  chart.options.scales.y.ticks.color = mutedColor;
+  chart.options.scales.y.title.color = mutedColor;
+  chart.options.plugins.legend.labels.color = textColor;
+  chart.update('none');
 }
 function clearSystemPaletteOverrides() {
   const shell = document.getElementById('appShell');
@@ -954,6 +968,7 @@ const ICONS = {
   flights: '<path d="M3 12h18M12 3l3 9-3 9-3-9zM6 12 3 9M18 12l3-3"/>',
   trophy: '<path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 12v5M8 20h8M9 17h6"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  schedule: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M7.5 3v4M16.5 3v4M4 9h16M12 12v3l2 1"/><circle cx="12" cy="15" r="4.5"/>',
   simulator: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M9 5h6M10 18h4"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1618,6 +1633,21 @@ document.getElementById('mainNav')?.addEventListener('pointerover', (event) => {
 document.getElementById('mainNav')?.addEventListener('focusin', (event) => {
   warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
 });
+const playlistSourceTransitionTimers = new WeakMap();
+function playPlaylistSourceTransition() {
+  const editor = document.querySelector('#content [data-playlist-editor]');
+  if (!editor) return;
+  const timer = playlistSourceTransitionTimers.get(editor);
+  if (timer) clearTimeout(timer);
+  editor.classList.remove('is-source-switching');
+  void editor.offsetWidth;
+  editor.classList.add('is-source-switching');
+  playlistSourceTransitionTimers.set(editor, setTimeout(() => {
+    editor.classList.remove('is-source-switching');
+    playlistSourceTransitionTimers.delete(editor);
+  }, 1100));
+}
+
 document.getElementById('content')?.addEventListener('click', (event) => {
   const button = event.target.closest('[data-content-source-tab], [data-programming-tab], [data-playlist-editor-source]');
   if (!button || !event.currentTarget.contains(button) || !state.user) return;
@@ -1634,7 +1664,7 @@ document.getElementById('content')?.addEventListener('click', (event) => {
     state.playlistSection = source;
     state.playlistLibrarySearch = '';
     if (source === 'files') state.mediaFolderId = '';
-    void refreshPlaylistEditor().catch((error) => toast(error.message || 'Não foi possível carregar esta fonte.', true));
+    void refreshPlaylistEditor().then(playPlaylistSourceTransition).catch((error) => toast(error.message || 'Não foi possível carregar esta fonte.', true));
     return;
   }
   void navigateAppView(button);
@@ -1738,12 +1768,14 @@ function resetStudioBackgroundDraft() {
   loginCustomizationState.pendingImageUrl = '';
   loginCustomizationState.dirty = false;
 }
-function applyFavicon() {
+function applyFavicon(branding = {}) {
   const link = document.getElementById('siteFavicon');
-  if (!link) return;
-  link.href = '/techplay-favicon.png?v=20261121-favicon-large';
+  if (link) {
+    link.href = branding.favicon_url || '/techplay-favicon.png?v=20261121-favicon-large';
   link.type = 'image/png';
   link.sizes = '512x512';
+  }
+  document.title = branding.site_title || 'Tec Player';
 }
 function applyPublicLoginBranding(branding) {
   studioBrandingData = branding || {};
@@ -1776,7 +1808,14 @@ async function loadPublicBranding() {
   try {
     const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
     const body = await response.json();
-    applyPublicLoginBranding(body.branding || {});
+    let branding = body.branding || {};
+    if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN') {
+      try {
+        const organization = await request('/api/studio/branding');
+        if (organization.branding) branding = { ...branding, ...organization.branding };
+      } catch (_) { /* the platform identity remains active for users without tenant branding access */ }
+    }
+    applyPublicLoginBranding(branding);
   } catch (_) {
     applyFavicon();
     document.documentElement.style.setProperty('--studio-primary', '#2BD576');
@@ -2014,7 +2053,10 @@ function initDashboardWidgets() {
     const chartContext = chart.getContext('2d');
     const areaGradient = (topColor, bottomColor) => { const gradient = chartContext.createLinearGradient(0, 0, 0, 320); gradient.addColorStop(0, topColor); gradient.addColorStop(1, bottomColor); return gradient; };
     const lineDataset = (label, values, color, fill) => ({ label, data: values, borderColor: color, backgroundColor: fill, borderWidth: 3, pointRadius: 4, pointHoverRadius: 7, pointBackgroundColor: color, pointBorderColor: '#0a111e', pointBorderWidth: 2, fill: true, tension: .42, cubicInterpolationMode: 'monotone' });
-    window.__tecPlayDashboardChart = new Chart(chart, { type: 'line', data: { labels: organizations.map((item) => item.name), datasets: [lineDataset(translateText('Contratadas'), organizations.map((item) => Number(item.licenses || 0)), '#58b9ff', areaGradient('rgba(88,185,255,.24)', 'rgba(88,185,255,0)')), lineDataset(translateText('Utilizadas'), organizations.map((item) => Number(item.used_licenses || 0)), '#2bd576', areaGradient('rgba(43,213,118,.2)', 'rgba(43,213,118,0)')), lineDataset(translateText('Disponíveis'), organizations.map((item) => Math.max(0, Number(item.licenses || 0) - Number(item.used_licenses || 0))), '#f6bd4f', areaGradient('rgba(246,189,79,.18)', 'rgba(246,189,79,0)'))] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1400, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { color: '#9db1ca', padding: 8 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#9db1ca', precision: 0, padding: 8 }, title: { display: false, text: translateText('Licenças'), color: '#91a1b8' }, grid: { color: 'rgba(135,164,198,.12)' } } }, plugins: { legend: { labels: { color: document.documentElement.dataset.theme === 'light' ? '#3f4f61' : '#dbe8f7', font: { size: 14, weight: '700' }, usePointStyle: true, pointStyle: 'line', padding: 22 } }, tooltip: { mode: 'index', intersect: false } } } });
+    const chartStyles = getComputedStyle(document.documentElement);
+    const chartTextColor = chartStyles.getPropertyValue('--text').trim() || '#163247';
+    const chartMutedColor = chartStyles.getPropertyValue('--muted').trim() || '#587487';
+    window.__tecPlayDashboardChart = new Chart(chart, { type: 'line', data: { labels: organizations.map((item) => item.name), datasets: [lineDataset(translateText('Contratadas'), organizations.map((item) => Number(item.licenses || 0)), '#58b9ff', areaGradient('rgba(88,185,255,.24)', 'rgba(88,185,255,0)')), lineDataset(translateText('Utilizadas'), organizations.map((item) => Number(item.used_licenses || 0)), '#2bd576', areaGradient('rgba(43,213,118,.2)', 'rgba(43,213,118,0)')), lineDataset(translateText('Disponíveis'), organizations.map((item) => Math.max(0, Number(item.licenses || 0) - Number(item.used_licenses || 0))), '#f6bd4f', areaGradient('rgba(246,189,79,.18)', 'rgba(246,189,79,0)'))] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1400, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { color: chartMutedColor, padding: 8 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: chartMutedColor, precision: 0, padding: 8 }, title: { display: false, text: translateText('Licenças'), color: chartMutedColor }, grid: { color: 'rgba(135,164,198,.12)' } } }, plugins: { legend: { labels: { color: chartTextColor, font: { size: 14, weight: '700' }, usePointStyle: true, pointStyle: 'line', padding: 22 } }, tooltip: { mode: 'index', intersect: false } } } });
   }
   const root = document.getElementById('terminalMap'); if (!root) return;
   if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
@@ -2155,6 +2197,60 @@ function syncLicenseDistributionButton(root = document) {
 }
 document.getElementById('content').addEventListener('change', (event) => { if (event.target.closest('[data-license-distribution-company], [data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
 document.getElementById('content').addEventListener('input', (event) => { if (event.target.closest('[data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
+async function openPlaylistItemSchedule(button) {
+  const editor = document.querySelector('[data-playlist-editor]');
+  if (!editor || !button.dataset.itemId) return;
+  const orgId = editor.dataset.orgId || playlistTargetOrg();
+  const base = playlistBase(orgId);
+  const terminalPath = state.user?.role === 'SUPER_ADMIN'
+    ? `/api/organizations/${encodeURIComponent(orgId)}/terminals`
+    : '/api/studio/terminals';
+  const [detail, terminalResult] = await Promise.all([
+    request(`${base}/playlists/${encodeURIComponent(editor.dataset.playlistId)}`),
+    request(terminalPath)
+  ]);
+  const item = (detail.playlist?.items || []).find((entry) => entry.id === button.dataset.itemId);
+  if (!item) throw new Error('Não encontrei este item na playlist. Atualize a tela e tente novamente.');
+  const schedule = item.schedule || {};
+  const terminals = (terminalResult.terminals || []).filter((terminal) => terminal.status === 'ACTIVE');
+  const days = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
+  const selectedDays = Array.isArray(schedule.days) ? schedule.days : ['mon','tue','wed','thu','fri'];
+  const selectedTerminals = Array.isArray(schedule.terminalIds) ? schedule.terminalIds : [];
+  const dayOptions = days.map(([value, label]) => `<label class="playlist-schedule-day"><input type="checkbox" name="days" value="${value}" ${selectedDays.includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('');
+  const screenOptions = terminals.map((terminal) => `<label class="playlist-schedule-screen"><input type="checkbox" name="terminalIds" value="${escapeHtml(terminal.id)}" ${selectedTerminals.includes(terminal.id) ? 'checked' : ''}><span><strong>${escapeHtml(terminal.name || 'Tela')}</strong><small>${escapeHtml(terminal.location_label || terminal.license_number || 'Tela cadastrada')}</small></span></label>`).join('');
+  const body = `<p class="muted-copy">Defina quando este conteúdo pode ser exibido e em quais telas. O player ainda precisa aplicar estas regras para controlar a reprodução.</p>
+    <fieldset class="playlist-schedule-fieldset"><legend>Dias da semana</legend><div class="playlist-schedule-days">${dayOptions}</div></fieldset>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-date">Data de início</label><input id="playlist-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}" required></div><div class="field"><label for="playlist-schedule-end-date">Data de término</label><input id="playlist-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}" required></div></div>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-time">Horário inicial</label><input id="playlist-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '08:00')}" required></div><div class="field"><label for="playlist-schedule-end-time">Horário final</label><input id="playlist-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '18:00')}" required></div></div>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-hour-limit">Exibições por hora</label><input id="playlist-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" value="${escapeHtml(schedule.maxPerHour || 1)}" required></div><div class="field"><label for="playlist-schedule-day-limit">Exibições por dia</label><input id="playlist-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" value="${escapeHtml(schedule.maxPerDay || 10)}" required></div></div>
+    <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas</legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
+    ${schedule.enabled ? '<button type="button" class="btn btn-ghost playlist-schedule-clear" data-playlist-schedule-clear>Remover agendamento</button>' : ''}`;
+  openModal('Agendamento do conteúdo', body, 'Salvar agendamento', async (form) => {
+    const data = Object.fromEntries(form.entries());
+    data.days = form.getAll('days');
+    data.terminalIds = form.getAll('terminalIds');
+    data.maxPerHour = Number(data.maxPerHour);
+    data.maxPerDay = Number(data.maxPerDay);
+    if (!data.days.length) throw new Error('Selecione ao menos um dia da semana.');
+    if (!data.terminalIds.length) throw new Error('Selecione ao menos uma tela.');
+    if (data.endDate < data.startDate) throw new Error('A data de término deve ser igual ou posterior à data de início.');
+    if (data.endTime <= data.startTime) throw new Error('O horário final deve ser posterior ao horário inicial.');
+    if (data.maxPerDay < data.maxPerHour) throw new Error('O limite diário deve ser igual ou maior que o limite por hora.');
+    await request(`${base}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/items/${encodeURIComponent(button.dataset.itemId)}/schedule`, { method: 'PATCH', body: JSON.stringify(data) });
+    toast('Agendamento salvo. O player aplicará as regras quando receber suporte a essa função.');
+  }, 'btn-primary', 'playlist-item-schedule-modal');
+  const modal = document.getElementById('activeModal');
+  modal?.addEventListener('click', async (event) => {
+    if (!event.target.closest('[data-playlist-schedule-clear]')) return;
+    try {
+      await request(`${base}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/items/${encodeURIComponent(button.dataset.itemId)}/schedule`, { method: 'DELETE' });
+      document.getElementById('modalRoot').innerHTML = '';
+      await refreshPlaylistEditor();
+      toast('Agendamento removido.');
+    } catch (error) { toast(error.message, true); }
+  });
+}
+
 document.getElementById('content').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-action="distribute-company-licenses"]');
   if (!button || !canAccessTecPlayStore()) return;
@@ -2915,7 +3011,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
       sourceOffsets.set(offsetKey, offset + 1);
       sortOrder = (Number.isFinite(folderPosition) ? folderPosition : index) * 1000 + offset;
     } else sortOrder = (Number.isFinite(sortOrder) ? sortOrder : index) * 1000;
-    return { mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
+    return { playlistItemId: row.dataset.playlistItemId || null, mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', durationSeconds: Number(row.dataset.playlistFolderDuration || 0), sortOrder: (currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0) * 1000 }));
   const base = playlistBase(editor.dataset.orgId);
@@ -2941,6 +3037,8 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     const main = row.querySelector('.playlist-item-main');
     const duration = row.querySelector('.playlist-duration');
     const actions = row.querySelector('.playlist-item-actions');
+    row.dataset.playlistItemId = item.id || '';
+    if (actions) actions.insertAdjacentHTML('afterbegin', `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${item.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="playlist-item-schedule" data-item-id="${escapeHtml(item.id || '')}">${icon('schedule')}</button>`);
     const primary = document.createElement('div');
     primary.className = 'playlist-item-primary';
     [drag, order, preview, main].filter(Boolean).forEach((element) => primary.append(element));
@@ -3964,6 +4062,20 @@ document.getElementById('content').addEventListener('click', async (event) => {
   const action = target.dataset.action;
   try {
     if (action === 'media-open-upload') { if (target.disabled) return; document.querySelector('[data-media-library-upload]')?.click();
+    } else if (action === 'playlist-item-schedule') {
+      let scheduleButton = target;
+      if (!target.dataset.itemId) {
+        const row = target.closest('[data-playlist-item]');
+        const editor = document.querySelector('[data-playlist-editor]');
+        const mediaId = row?.dataset.mediaId;
+        const duplicateIndex = [...(editor?.querySelectorAll('[data-playlist-item]') || [])].filter((itemRow) => itemRow.dataset.mediaId === mediaId).indexOf(row);
+        if (!row || !editor || duplicateIndex < 0) throw new Error('Salve este conteúdo na playlist antes de agendá-lo.');
+        await savePlaylistEditor();
+        const savedRows = [...(document.querySelector('[data-playlist-editor]')?.querySelectorAll('[data-playlist-item]') || [])].filter((itemRow) => itemRow.dataset.mediaId === mediaId);
+        scheduleButton = savedRows[duplicateIndex]?.querySelector('[data-action="playlist-item-schedule"]');
+        if (!scheduleButton?.dataset.itemId) throw new Error('Salve a playlist antes de configurar o agendamento.');
+      }
+      await openPlaylistItemSchedule(scheduleButton);
     } else if (action === 'playlist-files') { state.view = 'contents'; state.contentSection = 'files'; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; state.programmingExpanded = false; state.contentsExpanded = true; state.playlistId = null; state.mediaFolderId = ''; await renderView();
     } else if (action === 'playlist-list') { state.playlistSection = 'playlists'; state.playlistId = null; await renderView();
     } else if (action === 'media-folder-select') { state.mediaFolderId = target.dataset.folderId || ''; await renderView();
@@ -5142,6 +5254,8 @@ let tenantBrandingInheritanceData = null;
 let tenantBackgroundDirty = false;
 let tenantBackgroundPendingFile = null;
 let tenantBackgroundPendingPreviewUrl = '';
+let tenantFaviconPendingFile = null;
+let tenantFaviconPendingPreviewUrl = '';
 let tenantDomainWizard = null;
 let tenantDomainWizardDismissed = false;
 let tenantDomainCurrent = null;
@@ -5415,8 +5529,16 @@ async function loadTenantDomainView() {
 function tenantBrandingCard(kind, label, description, branding) {
   return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');
 }
+function tenantBrandIdentityMarkup(branding) {
+  const favicon = brandingPreviewUrl(branding.favicon_url || branding.login_logo_url);
+  const logoColorEnabled = /^#[0-9A-F]{6}$/i.test(branding.logo_color || '');
+  const logoColor = logoColorEnabled ? branding.logo_color : '#0B4A78';
+  const faviconLabel = branding.favicon_has_custom ? 'Trocar favicon' : 'Selecionar favicon';
+  const siteTitle = branding.site_title || branding.organization_name || 'Subdomínio';
+  return `<section class="tenant-brand-identity"><div class="tenant-brand-identity-heading"><div><h4>Identidade da aba</h4><small>O ícone e o nome aparecem na aba do navegador.</small></div></div><div class="tenant-brand-identity-grid"><div class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview src="${escapeHtml(favicon || '/techplay-favicon.png') }" alt="Prévia do favicon"><span data-tenant-site-title>${escapeHtml(siteTitle)}</span></div><div class="tenant-favicon-controls"><label class="btn btn-secondary tenant-favicon-upload">${faviconLabel}<input type="file" data-tenant-favicon-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-tenant-favicon-file-name>${branding.favicon_has_custom ? 'Favicon personalizado selecionado.' : 'Sem arquivo próprio; será usada a logo do login.'}</small></div><div class="tenant-site-title-field"><strong>Nome da aba</strong><span data-tenant-site-title-copy>${escapeHtml(siteTitle)}</span><small>Preenchido automaticamente com o subdomínio da empresa.</small></div><div class="tenant-logo-color-field"><label class="tenant-logo-color-toggle"><input type="checkbox" data-tenant-logo-color-enabled ${logoColorEnabled ? 'checked' : ''}><span><strong>Aplicar cor à logo</strong><small>A cor será usada na logo do login, no menu e no favicon.</small></span></label><div class="wl-color-control"><input type="color" aria-label="Cor da logo" data-tenant-logo-color value="${escapeHtml(logoColor)}" ${logoColorEnabled ? '' : 'disabled'}><input class="wl-hex-input" type="text" data-tenant-logo-color-hex value="${escapeHtml(logoColor)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor da logo" ${logoColorEnabled ? '' : 'disabled'}></div><small class="muted-copy">Use uma imagem com fundo transparente para uma aplicação precisa da cor.</small></div></div></section>`;
+}
 function tenantBackgroundCard(branding) {
-  return studioBackgroundCard(branding).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-');
+  return studioBackgroundCard(branding).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-').replace('</div></section></div><div class="studio-background-state"', `</div>${tenantBrandIdentityMarkup(branding)}</section></div><div class="studio-background-state"`);
 }
 function tenantBrandingInheritanceMarkup(inheritance) {
   const currentSource = inheritance?.source_organization_id || '';
@@ -5431,9 +5553,13 @@ function tenantBrandingInheritanceMarkup(inheritance) {
 async function loadTenantPersonalizationView() {
   const data = await request('/api/studio/branding');
   tenantBrandingData = data.branding || {};
+  applyPublicLoginBranding(tenantBrandingData);
   tenantBrandingInheritanceData = data.inheritance || {};
   tenantBackgroundDirty = false;
   tenantBackgroundPendingFile = null;
+  tenantFaviconPendingFile = null;
+  if (tenantFaviconPendingPreviewUrl) URL.revokeObjectURL(tenantFaviconPendingPreviewUrl);
+  tenantFaviconPendingPreviewUrl = '';
   if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
   tenantBackgroundPendingPreviewUrl = '';
   const inherited = Boolean(tenantBrandingInheritanceData.inherited);
@@ -5461,7 +5587,9 @@ function tenantBackgroundFormValues() {
     overlay_opacity: Number(document.querySelector('[data-tenant-background-opacity]')?.value || 0.35),
     studio_primary_color: document.querySelector('[data-tenant-primary-color]')?.value || tenantBrandingData?.studio_primary_color || '#2BD576',
     login_card_mode: document.querySelector('[data-tenant-login-card-transparent]')?.checked ? 'TRANSPARENT' : 'SOLID',
-    login_card_color: document.querySelector('[data-tenant-login-card-color]')?.value || tenantBrandingData?.login_card_color || '#E7EDF3'
+    login_card_color: document.querySelector('[data-tenant-login-card-color]')?.value || tenantBrandingData?.login_card_color || '#E7EDF3',
+    logo_color_enabled: Boolean(document.querySelector('[data-tenant-logo-color-enabled]')?.checked),
+    logo_color: document.querySelector('[data-tenant-logo-color]')?.value || tenantBrandingData?.logo_color || '#0B4A78'
   };
 }
 function syncTenantBackgroundFields() {
@@ -5484,7 +5612,6 @@ function markTenantBackgroundDirty() {
 }
 function syncTenantBackgroundPreview() {
   const previews = [...document.querySelectorAll('[data-tenant-login-preview]')];
-  if (!previews.length) return;
   const values = tenantBackgroundFormValues();
   const contrast = studioContrastColor(values.login_card_color);
   previews.forEach(preview => {
@@ -5495,12 +5622,63 @@ function syncTenantBackgroundPreview() {
   });
   const output = document.querySelector('[data-tenant-background-opacity-value]');
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
+  syncTenantBrandIdentityPreview(values);
+}
+function tintTenantPreviewImage(image, enabled, color) {
+  if (!image) return;
+  const source = image.dataset.tenantTintSource || image.currentSrc || image.src;
+  if (!image.dataset.tenantTintSource) image.dataset.tenantTintSource = source;
+  if (!enabled) {
+    if (image.dataset.tenantTinted) image.src = image.dataset.tenantTintSource;
+    image.dataset.tenantTinted = '';
+    image.dataset.tenantTintColor = '';
+    return;
+  }
+  if (!/^#[0-9A-F]{6}$/i.test(color || '') || image.dataset.tenantTintColor === color || !image.complete || !image.naturalWidth) return;
+  try {
+    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    const rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      pixels.data[index] = rgb[0]; pixels.data[index + 1] = rgb[1]; pixels.data[index + 2] = rgb[2];
+    }
+    context.putImageData(pixels, 0, 0);
+    image.dataset.tenantTintColor = color;
+    image.dataset.tenantTinted = 'true';
+    image.src = canvas.toDataURL('image/png');
+  } catch (_) { /* Keep the source visible if the browser cannot tint the preview. */ }
+}
+function syncTenantBrandIdentityPreview(values = tenantBackgroundFormValues()) {
+  const enabled = Boolean(values.logo_color_enabled);
+  const color = values.logo_color || '#0B4A78';
+  const colorInput = document.querySelector('[data-tenant-logo-color]');
+  const hexInput = document.querySelector('[data-tenant-logo-color-hex]');
+  if (colorInput) colorInput.disabled = !enabled;
+  if (hexInput) hexInput.disabled = !enabled;
+  if (colorInput && colorInput.value !== color) colorInput.value = color;
+  if (hexInput && hexInput.value !== color) hexInput.value = color;
+  const title = document.querySelector('[data-tenant-site-title]')?.textContent || tenantBrandingData?.site_title || 'Subdomínio';
+  document.querySelectorAll('[data-tenant-site-title-copy]').forEach(node => { node.textContent = title; });
+  document.querySelectorAll('#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content [data-tenant-branding-preview]').forEach(image => {
+    if (image.complete && image.naturalWidth) tintTenantPreviewImage(image, enabled, color);
+    else if (image.dataset.tenantTintReady !== 'true') {
+      image.dataset.tenantTintReady = 'true';
+      image.addEventListener('load', () => tintTenantPreviewImage(image, enabled, color), { once: true });
+    }
+  });
 }
 function bindTenantBackgroundControls() {
   const mode = document.querySelector('[data-tenant-background-mode]');
   if (mode && mode.dataset.bound !== 'true') { mode.addEventListener('change', () => { syncTenantBackgroundFields(); syncTenantBackgroundPreview(); markTenantBackgroundDirty(); }); mode.dataset.bound = 'true'; }
   const transparent = document.querySelector('[data-tenant-login-card-transparent]');
   if (transparent && transparent.dataset.bound !== 'true') { transparent.addEventListener('change', () => { syncTenantBackgroundFields(); markTenantBackgroundDirty(); syncTenantBackgroundPreview(); }); transparent.dataset.bound = 'true'; }
+  const logoColorEnabled = document.querySelector('[data-tenant-logo-color-enabled]');
+  if (logoColorEnabled && logoColorEnabled.dataset.bound !== 'true') { logoColorEnabled.addEventListener('change', () => { markTenantBackgroundDirty(); syncTenantBackgroundPreview(); }); logoColorEnabled.dataset.bound = 'true'; }
   syncTenantBackgroundFields(); syncTenantBackgroundPreview();
 }
 function stageTenantBackgroundFile(file) {
@@ -5509,6 +5687,19 @@ function stageTenantBackgroundFile(file) {
   tenantBackgroundPendingFile = file; tenantBackgroundPendingPreviewUrl = URL.createObjectURL(file);
   const fileName = document.querySelector('[data-tenant-background-file-name]');
   if (fileName) fileName.textContent = `Arquivo selecionado: ${file.name}`;
+  markTenantBackgroundDirty(); syncTenantBackgroundPreview();
+}
+function stageTenantFaviconFile(file) {
+  if (!file) return;
+  if (tenantFaviconPendingPreviewUrl) URL.revokeObjectURL(tenantFaviconPendingPreviewUrl);
+  tenantFaviconPendingFile = file;
+  tenantFaviconPendingPreviewUrl = URL.createObjectURL(file);
+  const preview = document.querySelector('[data-tenant-favicon-preview]');
+  if (preview) { preview.dataset.tenantTintSource = tenantFaviconPendingPreviewUrl; preview.dataset.tenantTinted = ''; preview.dataset.tenantTintColor = ''; preview.src = tenantFaviconPendingPreviewUrl; }
+  const fileName = document.querySelector('[data-tenant-favicon-file-name]');
+  if (fileName) fileName.textContent = `Selecionado: ${file.name}`;
+  const label = document.querySelector('.tenant-favicon-upload');
+  if (label) label.childNodes[0].textContent = 'Favicon selecionado';
   markTenantBackgroundDirty(); syncTenantBackgroundPreview();
 }
 function refreshTenantPersonalizationView() {
@@ -5634,7 +5825,9 @@ document.getElementById('content').addEventListener('click', async event => {
     if (action === 'tenant-background-save') {
       target.disabled = true; const values = tenantBackgroundFormValues();
       if (tenantBackgroundPendingFile) { const form = new FormData(); form.append('file', tenantBackgroundPendingFile); form.append('mode', values.mode); const response = await fetch('/api/studio/branding/login-background', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao salvar a imagem de fundo.'); }
-      await request('/api/studio/branding/login-background', { method: 'PUT', body: JSON.stringify(values) }); toast('Personalização salva.'); return await refreshTenantPersonalizationView();
+      await request('/api/studio/branding/login-background', { method: 'PUT', body: JSON.stringify(values) });
+      if (tenantFaviconPendingFile) { const form = new FormData(); form.append('file', tenantFaviconPendingFile); const response = await fetch('/api/studio/branding/favicon', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao salvar o favicon.'); }
+      toast('Personalização salva.'); return await refreshTenantPersonalizationView();
     }
   } catch (error) { target.disabled = false; toast(error.message, true); }
 });
@@ -5675,6 +5868,8 @@ document.getElementById('content').addEventListener('change', async event => {
     return;
   }
   if (state.view !== 'tenant-personalization') return;
+  const favicon = event.target.closest('[data-tenant-favicon-upload]');
+  if (favicon?.files?.[0]) { stageTenantFaviconFile(favicon.files[0]); favicon.value = ''; return; }
   const sourceSelector = event.target.closest('[data-tenant-branding-source]');
   if (sourceSelector) {
     sourceSelector.disabled = true;
@@ -5692,6 +5887,8 @@ document.getElementById('content').addEventListener('change', async event => {
 });
 document.getElementById('content').addEventListener('input', event => {
   if (state.view !== 'tenant-personalization' || !event.target.closest('[data-tenant-background-card]')) return;
+  const logoColor = event.target.closest('[data-tenant-logo-color]'); const logoColorHex = event.target.closest('[data-tenant-logo-color-hex]');
+  if (logoColor || logoColorHex) { const value = (logoColor ? logoColor.value : logoColorHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-logo-color]').value = value; document.querySelector('[data-tenant-logo-color-hex]').value = value; markTenantBackgroundDirty(); syncTenantBackgroundPreview(); } return; }
   const primary = event.target.closest('[data-tenant-primary-color]'); const primaryHex = event.target.closest('[data-tenant-primary-hex]');
   if (primary || primaryHex) { const value = (primary ? primary.value : primaryHex.value).trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(value)) { document.querySelector('[data-tenant-primary-color]').value = value; document.querySelector('[data-tenant-primary-hex]').value = value; markTenantBackgroundDirty(); syncTenantBackgroundPreview(); } return; }
   const cardHex = event.target.closest('[data-tenant-login-card-hex]');
@@ -7578,12 +7775,34 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
     <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
   </section>`;
 }
-function techPlayModuleForm(module, resource = null, preferredType = '', frameLayouts = [], mediaAssets = [], weatherResources = []) {
+const CHAMPIONSHIP_LEAGUES = Object.freeze([
+  ['ucl', 'Champions League'],
+  ['brasileirao-serie-a', 'Campeonato Brasileiro · Série A'],
+  ['ligue-1', 'Campeonato Francês · Ligue 1'],
+  ['la-liga', 'Campeonato Espanhol · La Liga'],
+  ['premier-league', 'Campeonato Inglês · Premier League'],
+  ['fa-cup', 'Copa da Inglaterra · FA Cup'],
+  ['dfb-pokal', 'Copa da Alemanha · DFB-Pokal']
+]);
+function championshipWizardMarkup(step, config, sources) {
+  const stages = ['Layout', 'Orientação', 'Campeonato e RSS'];
+  const sourceOptions = sources.filter(source => source.status === 'ACTIVE').map(source => `<option value="${escapeHtml(source.id)}" ${config.sourceId === source.id ? 'selected' : ''}>${escapeHtml(source.folder_name ? `${source.folder_name} · ${source.name}` : source.name)}</option>`).join('');
+  const templatePreview = `<span class="championship-template-preview-row is-heading"><i></i><i></i><i></i></span><span class="championship-template-preview-row"><i></i><i></i><i></i></span><span class="championship-template-preview-row"><i></i><i></i><i></i></span><span class="championship-template-preview-row"><i></i><i></i><i></i></span>`;
+  const orientation = config.orientation || 'landscape';
+  const leagueOptions = CHAMPIONSHIP_LEAGUES.map(([key, label]) => `<option value="${key}" ${config.leagueCode === key ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  let body = `<ol class="championship-wizard-steps" aria-label="Etapas">${stages.map((label, index) => `<li class="${index + 1 === step ? 'is-current' : index + 1 < step ? 'is-complete' : ''}"><span>${index + 1}</span>${label}</li>`).join('')}</ol>`;
+  if (step === 1) body += `<section class="championship-wizard-section"><div><h4>Escolha o layout</h4><p>Selecione o modelo que será a base do conteúdo esportivo.</p></div><label class="championship-template-choice"><input type="radio" name="templateKey" value="standings" ${config.templateKey === 'standings' || !config.templateKey ? 'checked' : ''} required><span class="championship-template-preview" aria-hidden="true">${templatePreview}</span><span class="championship-template-copy"><strong>Classificação do campeonato</strong><small>Posições, equipes e pontuação em uma tabela.</small><em>O visual será refinado com a referência que você enviar.</em></span></label></section>`;
+  if (step === 2) body += `<section class="championship-wizard-section"><div><h4>Escolha a orientação</h4><p>Defina o formato da tela em que o conteúdo será exibido.</p></div><input type="hidden" name="templateKey" value="${escapeHtml(config.templateKey || 'standings')}"><div class="championship-orientation-grid"><label class="championship-orientation-choice"><input type="radio" name="orientation" value="landscape" ${orientation === 'landscape' ? 'checked' : ''} required><span class="championship-orientation-preview is-landscape"></span><strong>Horizontal</strong><small>16:9 · paisagem</small></label><label class="championship-orientation-choice"><input type="radio" name="orientation" value="portrait" ${orientation === 'portrait' ? 'checked' : ''} required><span class="championship-orientation-preview is-portrait"></span><strong>Vertical</strong><small>9:16 · retrato</small></label></div></section>`;
+  if (step === 3) body += `<section class="championship-wizard-section"><div><h4>Associe o campeonato à fonte RSS</h4><p>Escolha a competição e uma fonte já cadastrada nesta empresa.</p></div><input type="hidden" name="templateKey" value="${escapeHtml(config.templateKey || 'standings')}"><input type="hidden" name="orientation" value="${orientation}"><div class="championship-source-fields"><label class="field"><span>Campeonato</span><select name="leagueCode" required><option value="">Selecione um campeonato</option>${leagueOptions}</select></label><label class="field"><span>Fonte RSS</span><select name="sourceId" required><option value="">Selecione uma fonte RSS</option>${sourceOptions}</select></label></div>${sourceOptions ? `<p class="muted-copy">A fonte escolhida será associada a este campeonato. Cadastre ou atualize a fonte em Informações externas → RSS.</p>` : '<div class="championship-rss-empty"><strong>Nenhuma fonte RSS ativa cadastrada.</strong><span>Cadastre uma fonte em Informações externas → RSS para continuar.</span></div>'}<div class="championship-refresh-note">A configuração ficará preparada para atualização diária ou conforme a rodada quando a integração de dados esportivos e o player forem implementados.</div></section>`;
+  return `${body}<div class="championship-wizard-footer">${step > 1 ? '<button type="button" class="btn btn-ghost" data-championship-step-back>Voltar</button>' : '<span></span>'}<span>Etapa ${step} de 3</span></div>`;
+}
+function techPlayModuleForm(module, resource = null, preferredType = '', frameLayouts = [], mediaAssets = [], weatherResources = [], externalSources = []) {
   const type = resource?.resource_type || preferredType || module.types[0]?.[0] || '';
   const typeOptions = module.types.map(([key, label]) => `<option value="${escapeHtml(key)}" ${type === key ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
   const moduleKey = moduleKeyFromUi(module);
   const identifierLabel = ['weather', 'flights', 'clock', 'championships'].includes(moduleKey) ? 'Identificador ou configuração' : moduleKey === 'tiktok' ? 'Usuário ou identificador TikTok (opcional)' : 'Usuário, código ou identificador (opcional)';
   const placeholder = moduleKey === 'tiktok' ? '@usuario ou identificador' : '@perfil, cidade, aeroporto ou fuso';
+  if (moduleKey === 'championships') return championshipWizardMarkup(1, resource?.config || {}, externalSources);
   if (moduleKey === 'frame') {
     const savedConfig = resource?.config || {};
     const selectedLayout = savedConfig.layoutKey || 'fullscreen';
@@ -7605,7 +7824,15 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   let moduleData = null;
   let mediaAssets = [];
   let weatherResources = [];
-  if (resourceId || moduleKey === 'frame') moduleData = await requestCached(techPlayModulePath(moduleKey));
+  let championshipSources = [];
+  if (resourceId || moduleKey === 'frame' || moduleKey === 'championships') moduleData = await requestCached(techPlayModulePath(moduleKey));
+  if (moduleKey === 'championships') {
+    const organizationId = state.user?.role === 'SUPER_ADMIN'
+      ? document.querySelector('[data-playlist-editor]')?.dataset.orgId || state.playlistOrganizationId || state.organizationId || ''
+      : '';
+    const externalPath = organizationId ? `/api/organizations/${encodeURIComponent(organizationId)}/external-content` : '/api/org/external-content';
+    championshipSources = (await request(externalPath)).sources || [];
+  }
   if (moduleKey === 'frame') {
     const base = techPlayModuleBasePath();
     const [media, weather] = await Promise.all([
@@ -7618,7 +7845,51 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   if (resourceId) resource = moduleData?.resources?.find((item) => item.id === resourceId) || null;
   const frameLayouts = moduleKey === 'frame' ? (moduleData?.layouts || []) : [];
   const title = resource ? `Editar ${module.label}` : moduleKey === 'tiktok' && preferredType === 'account' ? 'Adicionar conta TikTok' : moduleKey === 'tiktok' && preferredType === 'playlist' ? 'Criar playlist TikTok' : `Adicionar em ${module.label}`;
-  openModal(title, techPlayModuleForm(module, resource, preferredType, frameLayouts, mediaAssets, weatherResources), 'Salvar', async (form) => {
+  const championshipDraft = { ...(resource?.config || {}) };
+  let championshipStep = 1;
+  const modalTitle = moduleKey === 'championships' ? `${resource ? 'Editar' : 'Adicionar'} campeonato · Escolha um layout` : title;
+  const modalActionLabel = moduleKey === 'championships' ? 'Avançar' : 'Salvar';
+  openModal(modalTitle, techPlayModuleForm(module, resource, preferredType, frameLayouts, mediaAssets, weatherResources, championshipSources), modalActionLabel, async (form) => {
+    if (moduleKey === 'championships') {
+      if (championshipStep === 1) {
+        championshipDraft.templateKey = String(form.get('templateKey') || '').trim();
+        if (!championshipDraft.templateKey) throw new Error('Escolha um layout para continuar.');
+        championshipStep = 2;
+        const modal = document.getElementById('activeModal');
+        modal.querySelector('.modal-header h3').textContent = `${resource ? 'Editar' : 'Adicionar'} campeonato · Orientação`;
+        modal.querySelector('.modal-body').innerHTML = championshipWizardMarkup(championshipStep, championshipDraft, championshipSources);
+        modal.querySelector('button[type="submit"]').textContent = 'Avançar';
+        return false;
+      }
+      if (championshipStep === 2) {
+        championshipDraft.templateKey = String(form.get('templateKey') || championshipDraft.templateKey || 'standings');
+        championshipDraft.orientation = String(form.get('orientation') || '').trim();
+        if (!['landscape', 'portrait'].includes(championshipDraft.orientation)) throw new Error('Escolha a orientação horizontal ou vertical.');
+        championshipStep = 3;
+        const modal = document.getElementById('activeModal');
+        modal.querySelector('.modal-header h3').textContent = `${resource ? 'Editar' : 'Adicionar'} campeonato · Fonte de conteúdo`;
+        modal.querySelector('.modal-body').innerHTML = championshipWizardMarkup(championshipStep, championshipDraft, championshipSources);
+        modal.querySelector('button[type="submit"]').textContent = resource ? 'Salvar alterações' : 'Salvar campeonato';
+        return false;
+      }
+      const leagueCode = String(form.get('leagueCode') || '').trim();
+      const sourceId = String(form.get('sourceId') || '').trim();
+      const league = CHAMPIONSHIP_LEAGUES.find(([key]) => key === leagueCode);
+      const source = championshipSources.find(item => item.id === sourceId && item.status === 'ACTIVE');
+      if (!league) throw new Error('Selecione um campeonato.');
+      if (!source) throw new Error('Selecione uma fonte RSS ativa desta empresa.');
+      const body = {
+        name: league[1],
+        resourceType: 'competition',
+        url: source.url,
+        identifier: leagueCode,
+        config: { templateKey: championshipDraft.templateKey || 'standings', orientation: championshipDraft.orientation || 'landscape', leagueCode, sourceId, sourceName: source.name, refreshPolicy: 'DAILY' }
+      };
+      const endpoint = resource ? techPlayModulePath(moduleKey, `/resources/${encodeURIComponent(resource.id)}`) : techPlayModulePath(moduleKey, '/resources');
+      await request(endpoint, { method: resource ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+      toast(resource ? 'Campeonato atualizado.' : 'Campeonato adicionado.');
+      return;
+    }
     let body = Object.fromEntries(form.entries());
     if (moduleKey === 'frame') {
       const formElement = document.querySelector('#activeModal');
@@ -7669,6 +7940,27 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       toast(resource ? 'Recurso atualizado.' : 'Recurso adicionado.');
     }
   }, 'btn-primary', moduleKey === 'frame' ? 'frame-editor-modal' : '');
+  if (moduleKey === 'championships') {
+    document.getElementById('activeModal')?.addEventListener('click', event => {
+      const back = event.target.closest('[data-championship-step-back]');
+      if (!back || championshipStep <= 1) return;
+      event.preventDefault();
+      const modal = document.getElementById('activeModal');
+      const current = new FormData(modal);
+      championshipDraft.templateKey = String(current.get('templateKey') || championshipDraft.templateKey || 'standings');
+      const chosenOrientation = String(current.get('orientation') || championshipDraft.orientation || 'landscape');
+      if (['landscape', 'portrait'].includes(chosenOrientation)) championshipDraft.orientation = chosenOrientation;
+      if (championshipStep === 3) {
+        championshipDraft.leagueCode = String(current.get('leagueCode') || championshipDraft.leagueCode || '');
+        championshipDraft.sourceId = String(current.get('sourceId') || championshipDraft.sourceId || '');
+      }
+      championshipStep -= 1;
+      const heading = championshipStep === 1 ? 'Escolha um layout' : 'Orientação';
+      modal.querySelector('.modal-header h3').textContent = `${resource ? 'Editar' : 'Adicionar'} campeonato · ${heading}`;
+      modal.querySelector('.modal-body').innerHTML = championshipWizardMarkup(championshipStep, championshipDraft, championshipSources);
+      modal.querySelector('button[type="submit"]').textContent = 'Avançar';
+    });
+  }
   if (moduleKey === 'frame') {
     const modal = document.getElementById('activeModal');
     let customZones = [...(resource?.config?.layoutKey === 'custom' ? resource.config.zones : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []))].map((zone) => ({ ...zone }));
@@ -9217,3 +9509,132 @@ syncPlaylistLibrarySearch = function syncPlaylistLibrarySearchInlinePlacement(sc
   if (filters && search && sort && (search.parentElement !== filters || search.nextElementSibling !== sort)) filters.insertBefore(search, sort);
 };
 syncPlaylistLibrarySearch(document);
+
+function contentOrientationFilterMarkup(key) {
+  const selected = contentOrientationFilters[key] || 'ALL';
+  return `<div class="content-orientation-filter" data-orientation-filter-group="${key}" role="group" aria-label="Filtrar por orientação">${[['ALL','Todos'],['HORIZONTAL','Horizontal'],['VERTICAL','Vertical']].map(([value,label]) => `<button type="button" class="content-orientation-option${selected === value ? ' is-active' : ''}" data-orientation-filter data-orientation-key="${key}" data-orientation-value="${value}" aria-pressed="${selected === value}">${label}</button>`).join('')}</div>`;
+}
+function orientationForContentCard(card) {
+  const explicit = String(card.dataset.contentOrientation || '').toUpperCase();
+  if (explicit === 'HORIZONTAL' || explicit === 'VERTICAL') return explicit;
+  const width = Number(card.dataset.assetWidth || card.dataset.fileWidth || card.dataset.width || 0);
+  const height = Number(card.dataset.assetHeight || card.dataset.fileHeight || card.dataset.height || 0);
+  if (!width || !height) return 'UNKNOWN';
+  return width >= height ? 'HORIZONTAL' : 'VERTICAL';
+}
+function applyContentOrientation(key, scope = document) {
+  const filter = contentOrientationFilters[key] || 'ALL';
+  scope.querySelectorAll(`[data-orientation-filter-group="${key}"] [data-orientation-filter]`).forEach((button) => {
+    const active = button.dataset.orientationValue === filter;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const selectors = {
+    files: '[data-playlist-library-asset], [data-media-library-asset]',
+    drive: '[data-google-drive-file]',
+    news: '.news-card',
+    weather: '.weather-resource-card'
+  };
+  const cards = [...scope.querySelectorAll(selectors[key] || '')];
+  cards.forEach((card) => {
+    const type = String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
+    const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
+    const matches = filter === 'ALL' || !visualType || orientationForContentCard(card) === filter;
+    card.hidden = !matches;
+  });
+  if (key === 'drive') {
+    scope.querySelectorAll('[data-google-drive-source]').forEach((source) => {
+      const files = [...source.querySelectorAll('[data-google-drive-file]')];
+      const hasVisibleFile = files.some((file) => !file.hidden);
+      const query = normalizeSearch(source.closest('[data-google-drive-view], [data-google-drive-context-body]')?.querySelector('[data-google-drive-search]')?.value || '');
+      const sourceText = normalizeSearch(source.dataset.googleDriveSearchText || source.textContent || '');
+      source.hidden = (Boolean(query) && !sourceText.includes(query)) || (filter !== 'ALL' && files.length > 0 && !hasVisibleFile);
+    });
+    const root = scope.querySelector('[data-google-drive-view], [data-google-drive-context-body]') || scope;
+    const sources = [...root.querySelectorAll('[data-google-drive-source]')];
+    const visible = sources.filter((source) => !source.hidden).length;
+    const count = root.querySelector('[data-google-drive-source-count]');
+    if (count) count.textContent = `${visible} ${visible === 1 ? 'pasta' : 'pastas'}`;
+    const empty = root.querySelector('[data-google-drive-search-empty]');
+    if (empty) empty.classList.toggle('hidden', visible !== 0 || sources.length === 0);
+  }
+  if (key === 'files') {
+    scope.querySelectorAll('[data-media-library-panel]').forEach((panel) => {
+      const visible = [...panel.querySelectorAll('[data-media-library-asset]')].filter((card) => !card.hidden).length;
+      const count = panel.querySelector('[data-media-library-count]');
+      if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
+      const empty = panel.querySelector('[data-media-library-filter-empty]');
+      if (empty) empty.hidden = visible !== 0;
+    });
+    scope.querySelectorAll('[data-playlist-editor]').forEach((editor) => {
+      const visible = [...editor.querySelectorAll('[data-playlist-library-asset]')].filter((card) => !card.hidden).length;
+      const count = editor.querySelector('[data-playlist-library-count]');
+      if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
+    });
+  }
+  if (key === 'news' || key === 'weather') {
+    const cardsSelector = selectors[key];
+    scope.querySelectorAll(key === 'news' ? '.news-items-panel, [data-news-source-body]' : '.weather-module-panel').forEach((panel) => {
+      const cardsInPanel = [...panel.querySelectorAll(cardsSelector)];
+      const visible = cardsInPanel.filter((card) => !card.hidden).length;
+      const counter = panel.querySelector('.panel-header small:last-child, .panel-header [data-content-count]');
+      if (counter) counter.textContent = `${visible} ${key === 'news' ? (visible === 1 ? 'notícia' : 'notícias') : (visible === 1 ? 'previsão' : 'previsões')}`;
+      const empty = panel.querySelector('[data-orientation-empty]');
+      if (visible === 0 && cardsInPanel.length) {
+        if (!empty) panel.querySelector('.news-card-list, .weather-resource-list')?.insertAdjacentHTML('beforeend', '<div class="empty content-orientation-empty" data-orientation-empty>Nenhum conteúdo nesta orientação.</div>');
+      } else empty?.remove();
+    });
+  }
+}
+function syncContentOrientationFilters(scope = document) {
+  const mount = (target, key) => {
+    if (!target || target.querySelector(':scope > [data-orientation-filter-group]')) return;
+    target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key));
+  };
+  scope.querySelectorAll('.media-library-filter-bar').forEach((bar) => mount(bar, 'files'));
+  scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => mount(bar, 'files'));
+  scope.querySelectorAll('.google-drive-panel .panel-header').forEach((bar) => mount(bar, 'drive'));
+  scope.querySelectorAll('.news-view-actions, .news-context-actions').forEach((bar) => mount(bar, 'news'));
+  scope.querySelectorAll('.weather-view-actions').forEach((bar) => mount(bar, 'weather'));
+  scope.querySelectorAll('.weather-module-view[data-module-context="true"] .weather-module-panel .panel-header').forEach((bar) => mount(bar, 'weather'));
+  applyContentOrientation('drive', scope);
+  applyContentOrientation('news', scope);
+  applyContentOrientation('weather', scope);
+}
+const baseApplyPlaylistLibrarySearchWithOrientation = applyPlaylistLibrarySearch;
+applyPlaylistLibrarySearch = function applyPlaylistLibrarySearchWithOrientation(scope = document) { baseApplyPlaylistLibrarySearchWithOrientation(scope); applyContentOrientation('files', scope); };
+const baseApplyMediaLibraryFiltersWithOrientation = applyMediaLibraryFilters;
+applyMediaLibraryFilters = function applyMediaLibraryFiltersWithOrientation(scope = document) { baseApplyMediaLibraryFiltersWithOrientation(scope); applyContentOrientation('files', scope); };
+const baseApplyGoogleDriveSearchWithOrientation = applyGoogleDriveSearch;
+applyGoogleDriveSearch = function applyGoogleDriveSearchWithOrientation(scope = document) { baseApplyGoogleDriveSearchWithOrientation(scope); applyContentOrientation('drive', scope); };
+const baseNewsCardMarkupWithOrientation = newsCardMarkup;
+newsCardMarkup = function newsCardMarkupWithOrientation(item, context = false) {
+  const orientation = /-vertical$/i.test(newsTemplateKeyFromItem(item)) ? 'VERTICAL' : 'HORIZONTAL';
+  return baseNewsCardMarkupWithOrientation(item, context).replace('<article class="news-card"', `<article class="news-card" data-content-orientation="${orientation}"`);
+};
+const baseWeatherResourceCardWithOrientation = weatherResourceCard;
+weatherResourceCard = function weatherResourceCardWithOrientation(resource, context = false) {
+  const key = weatherTemplateKey(weatherConfig(resource));
+  const orientation = /-vertical$/i.test(key) ? 'VERTICAL' : 'HORIZONTAL';
+  return baseWeatherResourceCardWithOrientation(resource, context).replace('<article class="weather-resource-card ', `<article class="weather-resource-card `).replace(' data-techplay-module-resource', ` data-content-orientation="${orientation}" data-techplay-module-resource`);
+};
+const baseGoogleDriveFileMarkupWithOrientation = tecRedesDriveFileMarkup;
+tecRedesDriveFileMarkup = function tecRedesDriveFileMarkupWithOrientation(source, file) {
+  return baseGoogleDriveFileMarkupWithOrientation(source, file)
+    .replace(' data-google-drive-file', ` data-file-width="${Number(file.width || 0)}" data-file-height="${Number(file.height || 0)}" data-google-drive-file`);
+};
+document.getElementById('content').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-orientation-filter]');
+  if (!button) return;
+  const key = button.dataset.orientationKey;
+  if (!Object.prototype.hasOwnProperty.call(contentOrientationFilters, key)) return;
+  contentOrientationFilters[key] = ['ALL','HORIZONTAL','VERTICAL'].includes(button.dataset.orientationValue) ? button.dataset.orientationValue : 'ALL';
+  if (key === 'files') { applyPlaylistLibrarySearch(document); applyMediaLibraryFilters(document); }
+  else if (key === 'drive') applyGoogleDriveSearch(document);
+  else applyContentOrientation(key, document);
+});
+const contentOrientationObserver = new MutationObserver((records) => {
+  if (records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 || node.nodeType === 11))) syncContentOrientationFilters(document.getElementById('content'));
+});
+contentOrientationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+syncContentOrientationFilters(document.getElementById('content'));
