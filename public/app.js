@@ -5624,6 +5624,30 @@ function syncTenantBackgroundPreview() {
   if (output) output.textContent = `${Math.round(values.overlay_opacity * 100)}%`;
   syncTenantBrandIdentityPreview(values);
 }
+let tenantLogoTintFrame = 0;
+let tenantLogoTintPending = null;
+const TENANT_LOGO_PREVIEW_MAX_SIZE = 256;
+const TENANT_LOGO_PREVIEW_SELECTOR = '#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content [data-tenant-branding-preview]';
+function scheduleTenantLogoPreviewTint(enabled, color) {
+  tenantLogoTintPending = { enabled, color };
+  if (tenantLogoTintFrame) return;
+  tenantLogoTintFrame = window.requestAnimationFrame(() => {
+    tenantLogoTintFrame = 0;
+    const update = tenantLogoTintPending;
+    tenantLogoTintPending = null;
+    if (!update) return;
+    document.querySelectorAll(TENANT_LOGO_PREVIEW_SELECTOR).forEach(image => {
+      if (image.complete && image.naturalWidth) tintTenantPreviewImage(image, update.enabled, update.color);
+      else if (image.dataset.tenantTintReady !== 'true') {
+        image.dataset.tenantTintReady = 'true';
+        image.addEventListener('load', () => {
+          const latest = tenantBackgroundFormValues();
+          tintTenantPreviewImage(image, latest.logo_color_enabled, latest.logo_color);
+        }, { once: true });
+      }
+    });
+  });
+}
 function tintTenantPreviewImage(image, enabled, color) {
   if (!image) return;
   const source = image.dataset.tenantTintSource || image.currentSrc || image.src;
@@ -5636,7 +5660,7 @@ function tintTenantPreviewImage(image, enabled, color) {
   }
   if (!/^#[0-9A-F]{6}$/i.test(color || '') || image.dataset.tenantTintColor === color || !image.complete || !image.naturalWidth) return;
   try {
-    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, TENANT_LOGO_PREVIEW_MAX_SIZE / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -5664,13 +5688,7 @@ function syncTenantBrandIdentityPreview(values = tenantBackgroundFormValues()) {
   if (hexInput && hexInput.value !== color) hexInput.value = color;
   const title = document.querySelector('[data-tenant-site-title-copy]')?.textContent || tenantBrandingData?.site_title || 'Subdomínio';
   document.querySelectorAll('[data-tenant-site-title-copy]').forEach(node => { node.textContent = title; });
-  document.querySelectorAll('#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content [data-tenant-branding-preview]').forEach(image => {
-    if (image.complete && image.naturalWidth) tintTenantPreviewImage(image, enabled, color);
-    else if (image.dataset.tenantTintReady !== 'true') {
-      image.dataset.tenantTintReady = 'true';
-      image.addEventListener('load', () => tintTenantPreviewImage(image, enabled, color), { once: true });
-    }
-  });
+  scheduleTenantLogoPreviewTint(enabled, color);
 }
 function bindTenantBackgroundControls() {
   const mode = document.querySelector('[data-tenant-background-mode]');
