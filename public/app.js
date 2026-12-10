@@ -1784,7 +1784,7 @@ function applyFavicon(branding = {}) {
   }
   document.querySelectorAll('[data-company-favicon-size]').forEach(node => node.remove());
   if (branding.favicon_url?.startsWith('/api/')) {
-    [16, 32, 48, 96, 180, 192, 256].forEach(size => {
+    [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
       const sizedLink = document.createElement('link');
       sizedLink.rel = 'icon'; sizedLink.type = 'image/png'; sizedLink.sizes = `${size}x${size}`;
       sizedLink.href = `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;

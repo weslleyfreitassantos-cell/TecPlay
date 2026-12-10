@@ -676,7 +676,7 @@ async function createApp(options = {}) {
     try {
       const stat = await fs.promises.stat(resolved);
       if (!stat.isFile()) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate').set('Vary', 'Host');
       return await sendOrganizationBrandingAsset(res, resolved, tenantBranding?.branding, kind, requestedFaviconSize(req));
     } catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
@@ -4041,7 +4041,7 @@ async function createApp(options = {}) {
   }
   function requestedFaviconSize(req) {
     const size = Number(req.query?.size || 512);
-    return [16, 32, 48, 96, 180, 192, 256, 512].includes(size) ? size : 512;
+    return [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].includes(size) ? size : 512;
   }
   async function sendOrganizationBrandingAsset(res, filePath, branding, kind, faviconSize = 512) {
     const color = kind === 'login-background' ? null : branding?.logo_color;
