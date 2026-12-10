@@ -1769,9 +1769,14 @@ function resetStudioBackgroundDraft() {
   loginCustomizationState.pendingImageUrl = '';
   loginCustomizationState.dirty = false;
 }
+function brandingAssetRequestUrl(url) {
+  const value = String(url || '');
+  if (/^\/api\/(?:studio\/branding\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
+  return value;
+}
 function applyFavicon(branding = {}) {
   const link = document.getElementById('siteFavicon');
-  const faviconUrl = branding.favicon_url || '/techplay-favicon.png?v=20261121-favicon-large';
+  const faviconUrl = brandingAssetRequestUrl(branding.favicon_url) || '/techplay-favicon.png?v=20261121-favicon-large';
   if (link) {
     link.href = faviconUrl;
   link.type = 'image/png';
@@ -1796,8 +1801,8 @@ function applyPublicLoginBranding(branding) {
   loginCustomizationState.systemColor = studioPrimary;
   document.documentElement.style.setProperty('--studio-primary', studioPrimary);
   const sources = {
-    login: [studioBrandingData.login_logo_url],
-    studio: [studioBrandingData.studio_logo_url, studioBrandingData.login_logo_url]
+    login: [brandingAssetRequestUrl(studioBrandingData.login_logo_url)],
+    studio: [brandingAssetRequestUrl(studioBrandingData.studio_logo_url), brandingAssetRequestUrl(studioBrandingData.login_logo_url)]
   };
   Object.entries(sources).forEach(([kind, candidates]) => {
     const image = document.querySelector(`[data-studio-logo="${kind}"]`);
