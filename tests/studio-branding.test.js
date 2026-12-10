@@ -292,3 +292,11 @@ test('Contorno do painel de fundo alinha com identidade da aba em telas largas',
   assert.match(cssSource, /\.tenant-branding-fields \.studio-login-background-settings \{ height: 100%; box-sizing: border-box; \}/);
   assert.match(cssSource, /@media \(max-width: 1080px\)[^\n]*\.tenant-branding-fields \.studio-login-background-settings \{ height: auto; \}/);
 });
+
+test('Prévia da cor da logo agrupa atualizações e limita processamento para mobile', async () => {
+  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.match(appSource, /const TENANT_LOGO_PREVIEW_MAX_SIZE = 256/);
+  assert.match(appSource, /function scheduleTenantLogoPreviewTint\(enabled, color\)[\s\S]*requestAnimationFrame/);
+  assert.match(appSource, /const update = tenantLogoTintPending;[\s\S]*TENANT_LOGO_PREVIEW_SELECTOR/);
+  assert.doesNotMatch(appSource, /1200 \/ Math\.max\(image\.naturalWidth, image\.naturalHeight\)/);
+});
