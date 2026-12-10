@@ -1834,7 +1834,12 @@ async function loadPublicBranding() {
     const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
     const body = await response.json();
     let branding = body.branding || {};
-    if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN') {
+    if (state.user?.role === 'SUPER_ADMIN' && state.organizationId) {
+      try {
+        const organization = await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`);
+        if (organization.branding) branding = { ...branding, ...organization.branding };
+      } catch (_) { /* keep the platform mark when the selected organization has no available branding */ }
+    } else if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN') {
       try {
         const organization = await request('/api/studio/branding');
         if (organization.branding) branding = { ...branding, ...organization.branding };
@@ -3524,6 +3529,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
         state.playlistOrganizationId = null;
         state.programmingExpanded = false;
         state.contentsExpanded = false;
+        await loadPublicBranding();
         await renderView();
       } else if (state.user?.role === 'SUPER_ADMIN' && recordId) {
         state.organizationId = recordId;
@@ -3533,6 +3539,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
         state.organizationReturnView = 'organizations';
         state.view = 'overview';
         resetDashboardMapState();
+        await loadPublicBranding();
         await renderView();
       } else { rememberOrganizationList(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
     }
@@ -9110,6 +9117,9 @@ function shouldUseCompanyPickerShell() {
 }
 const baseShowAppWithCompanyPicker = showApp;
 showApp = async function showAppWithCompanyPicker() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) {
+    try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {}
+  }
   if (state.user && state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationRootId && state.organizationId === state.user.organizationRootId) {
     try {
       const linked = await requestCached('/api/org/children');
@@ -9403,6 +9413,7 @@ document.addEventListener('click', async (event) => {
       state.view = children.length ? 'organizations' : 'overview';
       state.playlistOrganizationId = children.length ? null : id;
       if (!children.length) resetDashboardMapState();
+      await loadPublicBranding();
       await renderView();
       return;
     }
