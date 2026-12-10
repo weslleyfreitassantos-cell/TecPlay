@@ -288,6 +288,7 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
+  assert.doesNotMatch(htmlSource, /data-studio-brand-fallback="studio">[\s\S]*?<span>Tec Player<\/span>/);
   assert.match(appSource, /<strong>Nome da aba<\/strong><span class="tenant-auto-value">Automático<\/span>/);
   assert.match(appSource, /class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview/);
   assert.doesNotMatch(appSource, /class="tenant-favicon-tab-preview"><img[^<]*<span/);
