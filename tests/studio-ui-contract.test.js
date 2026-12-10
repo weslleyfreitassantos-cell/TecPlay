@@ -827,6 +827,16 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(indexSource, /Tec Player/);
 });
 
+test('Atalho de campeonatos abre o assistente de layout, orientação e RSS', () => {
+  assert.match(appSource, /if \(moduleKey === 'championships'\) return await openTechPlayModuleEditor\('championships', '', 'competition'\)/);
+  assert.match(appSource, /Escolha o layout/);
+  assert.match(appSource, /Escolha a orientação/);
+  assert.match(appSource, /Associe o campeonato à fonte RSS/);
+  for (const league of ['Champions League', 'Campeonato Brasileiro', 'Campeonato Francês', 'Campeonato Espanhol', 'Campeonato Inglês', 'Copa da Inglaterra', 'Copa da Alemanha']) {
+    assert.ok(appSource.includes(league), `Campeonato ausente do seletor: ${league}`);
+  }
+});
+
 test('Editor de playlist permite editar arquivos e trata pasta do Google Drive como item', () => {
   assert.match(appSource, /data-action="playlist-edit-item"/);
   assert.match(appSource, /media-edit-modal/);
