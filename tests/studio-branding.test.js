@@ -272,3 +272,12 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(cssSource, /\.brand-logo-login \{[^}]*height: 180px/);
   assert.match(cssSource, /\.brand-logo-sidebar \{[^}]*height: 96px/);
 });
+
+test('Logo padrão do menu e controles compactos da identidade da aba', async () => {
+  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
+  assert.match(appSource, /<strong>Nome da aba<\/strong><span class="tenant-auto-value">Automático<\/span>/);
+  assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
+});
