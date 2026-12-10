@@ -304,7 +304,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(htmlSource, /data-studio-logo="login"/);
   assert.match(htmlSource, /data-studio-logo="studio"/);
   assert.match(htmlSource, /id="siteFavicon"/);
-  assert.match(htmlSource, /techplay-favicon\.png/);
+  assert.match(htmlSource, /href="\/api\/public\/branding\/assets\/favicon\?size=32&initial=1"/);
   assert.doesNotMatch(htmlSource, /Entrar na central/);
   assert.doesNotMatch(htmlSource, /Entrar na central de mídia/);
   assert.match(cssSource, /\.studio-branding-grid/);
@@ -331,7 +331,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
 
 test('logo interna prioriza a marca da empresa e ignora respostas de branding antigas', async () => {
   const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  assert.match(appSource, /studio: \[studioBrandingData\.studio_logo_url, studioBrandingData\.login_logo_url\]/);
+  assert.match(appSource, /studio: \[brandingAssetRequestUrl\(studioBrandingData\.studio_logo_url\), brandingAssetRequestUrl\(studioBrandingData\.login_logo_url\)\]/);
   assert.match(appSource, /const generation = Number\(image\.dataset\.brandingGeneration \|\| 0\) \+ 1/);
   assert.match(appSource, /if \(image\.dataset\.brandingGeneration !== String\(generation\)\) return/);
   assert.match(appSource, /sourceIndex \+= 1;\s+showCandidate\(\);/);
@@ -351,7 +351,7 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   assert.match(appSource, /data-tenant-site-title value="\$\{escapeHtml\(siteTitle\)\}" maxlength="80"/);
   assert.match(appSource, /data-tenant-site-title-mode/);
   assert.match(appSource, /site_title: document\.querySelector\('\[data-tenant-site-title\]'\)\?\.value\.trim\(\)/);
-  assert.match(appSource, /\[16, 32, 48, 96, 180, 192, 256\]/);
+  assert.match(appSource, /\[16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512\]/);
   assert.match(appSource, /class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview/);
   assert.doesNotMatch(appSource, /class="tenant-favicon-tab-preview"><img[^<]*<span/);
   assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
