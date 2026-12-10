@@ -273,6 +273,16 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(cssSource, /\.brand-logo-sidebar \{[^}]*height: 96px/);
 });
 
+test('logo interna prioriza a marca da empresa e ignora respostas de branding antigas', async () => {
+  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.match(appSource, /studio: \[studioBrandingData\.studio_logo_url, studioBrandingData\.login_logo_url\]/);
+  assert.match(appSource, /const generation = Number\(image\.dataset\.brandingGeneration \|\| 0\) \+ 1/);
+  assert.match(appSource, /if \(image\.dataset\.brandingGeneration !== String\(generation\)\) return/);
+  assert.match(appSource, /sourceIndex \+= 1;\s+showCandidate\(\);/);
+  assert.match(appSource, /let publicBrandingLoadGeneration = 0/);
+  assert.match(appSource, /if \(generation !== publicBrandingLoadGeneration\) return studioBrandingData \|\| \{\}/);
+});
+
 test('Logo padrão do menu e controles compactos da identidade da aba', async () => {
   const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
