@@ -73,6 +73,29 @@ test('branding público tem fallback seguro e não expõe configurações admini
   } finally { await s.close(); }
 });
 
+test('Super Admin carrega a logo da empresa selecionada com asset restrito à rota administrativa', async () => {
+  const s = await setup();
+  try {
+    const organization = await get(s.runtime.db, "SELECT id FROM organizations WHERE name='Coca-Cola' AND status='ACTIVE'");
+    assert.ok(organization?.id);
+    await login(s, 'admin@cocacola.local');
+    const form = new FormData();
+    form.append('file', new Blob([await sharp({ create: { width: 180, height: 60, channels: 4, background: { r: 15, g: 60, b: 130, alpha: 1 } } }).png().toBuffer()], { type: 'image/png' }), 'company-logo.png');
+    const uploaded = await s.api('/api/studio/branding/studio', { method: 'POST', body: form });
+    assert.equal(uploaded.status, 200, JSON.stringify(uploaded.body));
+
+    await login(s);
+    const branding = await s.api(`/api/admin/organizations/${encodeURIComponent(organization.id)}/studio-branding`);
+    assert.equal(branding.status, 200, JSON.stringify(branding.body));
+    assert.match(branding.body.branding.studio_logo_url, new RegExp(`/api/admin/organizations/${organization.id}/studio-branding/assets/studio`));
+    const asset = await s.api(branding.body.branding.studio_logo_url);
+    assert.equal(asset.status, 200);
+
+    await login(s, 'admin@cocacola.local');
+    assert.equal((await s.api(branding.body.branding.studio_logo_url)).status, 403);
+  } finally { await s.close(); }
+});
+
 test('background do login suporta cor sólida, imagem, imagem com degradê e cache seguro', async () => {
   const s = await setup();
   try {
@@ -281,6 +304,9 @@ test('logo interna prioriza a marca da empresa e ignora respostas de branding an
   assert.match(appSource, /sourceIndex \+= 1;\s+showCandidate\(\);/);
   assert.match(appSource, /let publicBrandingLoadGeneration = 0/);
   assert.match(appSource, /if \(generation !== publicBrandingLoadGeneration\) return studioBrandingData \|\| \{\}/);
+  assert.match(appSource, /state\.user\?\.role === 'SUPER_ADMIN' && state\.organizationId[\s\S]*?\/api\/admin\/organizations\/\$\{encodeURIComponent\(state\.organizationId\)\}\/studio-branding/);
+  assert.match(appSource, /if \(!children\.length\) resetDashboardMapState\(\);\s+await loadPublicBranding\(\);/);
+  assert.match(appSource, /showApp = async function showAppWithCompanyPicker\(\) \{\s+if \(state\.user\?\.role === 'SUPER_ADMIN'[\s\S]*?tecplay-scoped-organization-\$\{state\.user\.id\}[\s\S]*?const result = await baseShowAppWithCompanyPicker\(\);/);
 });
 
 test('Logo padrão do menu e controles compactos da identidade da aba', async () => {

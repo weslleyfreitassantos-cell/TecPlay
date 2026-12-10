@@ -4991,6 +4991,35 @@ async function createApp(options = {}) {
     const domain = await get(db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name) }, inheritance: await organizationBrandingInheritanceInfo(req) });
   });
+  app.get('/api/admin/organizations/:orgId/studio-branding', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const orgId = clean(req.params.orgId, 100);
+    const organization = await get(db, 'SELECT id,name,status FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
+    if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const resolved = await resolveOrganizationBranding(organization.id);
+    const domain = await get(db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [organization.id]);
+    const branding = adminOrganizationBranding(resolved.branding, resolved.organization.id);
+    const assetUrl = kind => organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+      ? `/api/admin/organizations/${encodeURIComponent(organization.id)}/studio-branding/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}`
+      : null;
+    branding.login_logo_url = assetUrl('login');
+    branding.studio_logo_url = assetUrl('studio');
+    branding.favicon_url = assetUrl('favicon');
+    branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
+    branding.site_title = brandingSiteTitle(domain?.hostname, organization.name);
+    return ok(res, { branding });
+  });
+  app.get('/api/admin/organizations/:orgId/studio-branding/assets/:kind', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const orgId = clean(req.params.orgId, 100);
+    const kind = clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const organization = await get(db, 'SELECT id FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
+    if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const resolved = await resolveOrganizationBranding(organization.id);
+    const filePath = organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+    if (!filePath) return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await sendOrganizationBrandingAsset(res, filePath, resolved.branding, kind); }
+    catch (_) { return fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
   app.get('/api/studio/system-palette', requireTenantOrganizationAdmin, async (req, res) => {
     const row = await ensureOrganizationBranding(req.whiteLabelOrganization);
     return ok(res, { palette: studioSystemPalette(row.system_palette_json) });
