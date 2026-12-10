@@ -279,7 +279,10 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
   assert.match(appSource, /<strong>Nome da aba<\/strong><span class="tenant-auto-value">Automático<\/span>/);
+  assert.match(appSource, /class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview/);
+  assert.doesNotMatch(appSource, /class="tenant-favicon-tab-preview"><img[^<]*<span/);
   assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
+  assert.match(cssSource, /\.tenant-favicon-tab-preview \{[^}]*width: fit-content/);
 });
 
 test('Contorno do painel de fundo alinha com identidade da aba em telas largas', async () => {

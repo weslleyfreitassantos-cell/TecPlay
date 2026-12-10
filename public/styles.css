@@ -1305,9 +1305,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-brand-identity-heading h4 { margin: 0 0 3px; color: var(--text); font-size: 13px; }
 .tenant-brand-identity-heading small, .tenant-favicon-controls > small, .tenant-site-title-field > small, .tenant-logo-color-field > small { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 .tenant-brand-identity-grid { display: grid; grid-template-columns: minmax(120px, .7fr) minmax(0, 1.3fr); gap: 12px; margin-top: 12px; align-items: center; }
-.tenant-favicon-tab-preview { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.tenant-favicon-tab-preview { display: flex; width: fit-content; min-width: 50px; min-height: 48px; align-items: center; justify-content: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 .tenant-favicon-tab-preview img { width: 28px; height: 28px; flex: 0 0 28px; object-fit: contain; border-radius: 5px; }
-.tenant-favicon-tab-preview span { overflow: hidden; color: var(--text); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .tenant-favicon-controls, .tenant-site-title-field { display: grid; min-width: 0; gap: 5px; }
 .tenant-favicon-upload { width: fit-content; min-height: 34px; }
 .tenant-site-title-field > strong { color: var(--muted); font-size: 10.5px; }
