@@ -1742,6 +1742,7 @@ function dashboardStoragePanel(summary) {
 }
 
 let studioBrandingData = null;
+let publicBrandingLoadGeneration = 0;
 let studioBackgroundDirty = false;
 let studioBackgroundPendingFile = null;
 let studioBackgroundPendingPreviewUrl = '';
@@ -1783,14 +1784,37 @@ function applyPublicLoginBranding(branding) {
   const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
   loginCustomizationState.systemColor = studioPrimary;
   document.documentElement.style.setProperty('--studio-primary', studioPrimary);
-  const sources = { login: studioBrandingData.login_logo_url, studio: studioBrandingData.studio_logo_url || studioBrandingData.login_logo_url };
-  Object.entries(sources).forEach(([kind, source]) => {
+  const sources = {
+    login: [studioBrandingData.login_logo_url],
+    studio: [studioBrandingData.studio_logo_url, studioBrandingData.login_logo_url]
+  };
+  Object.entries(sources).forEach(([kind, candidates]) => {
     const image = document.querySelector(`[data-studio-logo="${kind}"]`);
     const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
     if (!image || !fallback) return;
-    image.onerror = () => { image.hidden = true; fallback.hidden = false; };
-    if (source) { image.src = source; image.hidden = false; fallback.hidden = true; }
-    else { image.removeAttribute('src'); image.hidden = true; fallback.hidden = false; }
+    const generation = Number(image.dataset.brandingGeneration || 0) + 1;
+    image.dataset.brandingGeneration = String(generation);
+    const validSources = [...new Set(candidates.filter(Boolean))];
+    let sourceIndex = 0;
+    const showCandidate = () => {
+      if (image.dataset.brandingGeneration !== String(generation)) return;
+      const source = validSources[sourceIndex];
+      if (!source) {
+        image.removeAttribute('src');
+        image.hidden = true;
+        fallback.hidden = false;
+        return;
+      }
+      image.hidden = false;
+      fallback.hidden = true;
+      image.src = source;
+    };
+    image.onerror = () => {
+      if (image.dataset.brandingGeneration !== String(generation)) return;
+      sourceIndex += 1;
+      showCandidate();
+    };
+    showCandidate();
   });
   const loginScreen = document.getElementById('loginScreen');
   if (loginScreen) {
@@ -1803,6 +1827,7 @@ function applyPublicLoginBranding(branding) {
   }
 }
 async function loadPublicBranding() {
+  const generation = ++publicBrandingLoadGeneration;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   try {
@@ -1815,11 +1840,14 @@ async function loadPublicBranding() {
         if (organization.branding) branding = { ...branding, ...organization.branding };
       } catch (_) { /* the platform identity remains active for users without tenant branding access */ }
     }
+    if (generation !== publicBrandingLoadGeneration) return studioBrandingData || {};
     applyPublicLoginBranding(branding);
   } catch (_) {
-    applyFavicon();
-    document.documentElement.style.setProperty('--studio-primary', '#2BD576');
-    /* fallback Tec Play remains visible */
+    if (generation === publicBrandingLoadGeneration) {
+      applyFavicon();
+      document.documentElement.style.setProperty('--studio-primary', '#2BD576');
+      /* fallback Tec Play remains visible */
+    }
   } finally {
     window.clearTimeout(timeout);
   }
