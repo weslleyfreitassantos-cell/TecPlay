@@ -2268,30 +2268,29 @@ async function openPlaylistItemSchedule(button) {
   const schedule = item.schedule || {};
   const terminals = (terminalResult.terminals || []).filter((terminal) => terminal.status === 'ACTIVE');
   const days = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
-  const selectedDays = Array.isArray(schedule.days) ? schedule.days : ['mon','tue','wed','thu','fri'];
+  const selectedDays = Array.isArray(schedule.days) ? schedule.days : [];
   const selectedTerminals = Array.isArray(schedule.terminalIds) ? schedule.terminalIds : [];
   const dayOptions = days.map(([value, label]) => `<label class="playlist-schedule-day"><input type="checkbox" name="days" value="${value}" ${selectedDays.includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('');
   const screenOptions = terminals.map((terminal) => `<label class="playlist-schedule-screen"><input type="checkbox" name="terminalIds" value="${escapeHtml(terminal.id)}" ${selectedTerminals.includes(terminal.id) ? 'checked' : ''}><span><strong>${escapeHtml(terminal.name || 'Tela')}</strong><small>${escapeHtml(terminal.location_label || terminal.license_number || 'Tela cadastrada')}</small></span></label>`).join('');
   const modulePlaybackNote = entryType === 'module' ? 'Este módulo ainda não é reproduzido pelo player; o agendamento fica salvo na playlist até a reprodução do módulo ser implementada.' : '';
-  const body = `<p class="muted-copy">Defina quando este conteúdo pode ser exibido e em quais telas.${modulePlaybackNote ? ` ${escapeHtml(modulePlaybackNote)}` : ''}</p>
+  const body = `<p class="muted-copy">Defina as regras que quiser usar. Datas, horários, limites e telas podem ficar vazios; sem limite de telas, vale para todas.${modulePlaybackNote ? ` ${escapeHtml(modulePlaybackNote)}` : ''}</p>
     <fieldset class="playlist-schedule-fieldset"><legend>Dias da semana</legend><div class="playlist-schedule-days">${dayOptions}</div></fieldset>
-    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-date">Data de início</label><input id="playlist-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}" required></div><div class="field"><label for="playlist-schedule-end-date">Data de término</label><input id="playlist-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}" required></div></div>
-    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-time">Horário inicial</label><input id="playlist-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '08:00')}" required></div><div class="field"><label for="playlist-schedule-end-time">Horário final</label><input id="playlist-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '18:00')}" required></div></div>
-    <div class="split-grid"><div class="field"><label for="playlist-schedule-hour-limit">Exibições por hora</label><input id="playlist-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" value="${escapeHtml(schedule.maxPerHour || 1)}" required></div><div class="field"><label for="playlist-schedule-day-limit">Exibições por dia</label><input id="playlist-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" value="${escapeHtml(schedule.maxPerDay || 10)}" required></div></div>
-    <div class="field"><label for="playlist-schedule-month-limit">Exibições por mês</label><input id="playlist-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" value="${escapeHtml(schedule.maxPerMonth || 300)}" required></div>
-    <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas</legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-date">Data de início <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}"></div><div class="field"><label for="playlist-schedule-end-date">Data de término <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}"></div></div>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-time">Horário inicial <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="playlist-schedule-end-time">Horário final <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
+    <div class="split-grid"><div class="field"><label for="playlist-schedule-hour-limit">Exibições por hora <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerHour ?? '')}"></div><div class="field"><label for="playlist-schedule-day-limit">Exibições por dia <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerDay ?? '')}"></div></div>
+    <div class="field"><label for="playlist-schedule-month-limit">Exibições por mês <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerMonth ?? '')}"></div>
+    <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas <span class="muted-copy">(opcional; vazio = todas)</span></legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
     ${schedule.enabled ? '<button type="button" class="btn btn-ghost playlist-schedule-clear" data-playlist-schedule-clear>Remover agendamento</button>' : ''}`;
   openModal('Agendamento do conteúdo', body, 'Salvar agendamento', async (form) => {
     const data = Object.fromEntries(form.entries());
     data.days = form.getAll('days');
     data.terminalIds = form.getAll('terminalIds');
-    data.maxPerHour = Number(data.maxPerHour);
-    data.maxPerDay = Number(data.maxPerDay);
-    data.maxPerMonth = Number(data.maxPerMonth);
-    if (!data.days.length) throw new Error('Selecione ao menos um dia da semana.');
-    if (!data.terminalIds.length) throw new Error('Selecione ao menos uma tela.');
-    if (data.endDate < data.startDate) throw new Error('A data de término deve ser igual ou posterior à data de início.');
-    if (data.endTime <= data.startTime) throw new Error('O horário final deve ser posterior ao horário inicial.');
+    data.maxPerHour = data.maxPerHour === '' ? null : Number(data.maxPerHour);
+    data.maxPerDay = data.maxPerDay === '' ? null : Number(data.maxPerDay);
+    data.maxPerMonth = data.maxPerMonth === '' ? null : Number(data.maxPerMonth);
+    if (data.startDate && data.endDate && data.endDate < data.startDate) throw new Error('A data de término deve ser igual ou posterior à data de início.');
+    if (data.startTime && data.endTime && data.endTime <= data.startTime) throw new Error('O horário final deve ser posterior ao horário inicial.');
+    if (!data.days.length && !data.startDate && !data.endDate && !data.startTime && !data.endTime && !data.terminalIds.length && !data.maxPerHour && !data.maxPerDay && !data.maxPerMonth) throw new Error('Defina ao menos uma regra, como dia, data ou horário.');
     await request(`${base}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/entries/${encodeURIComponent(entryType)}/${encodeURIComponent(button.dataset.itemId)}/schedule`, { method: 'PATCH', body: JSON.stringify(data) });
     toast('Agendamento salvo.');
   }, 'btn-primary', 'playlist-item-schedule-modal');
@@ -2470,30 +2469,29 @@ async function openMediaAssetSchedule(button) {
   try { schedule = JSON.parse(button.dataset.assetSchedule || '{}'); } catch (_) { schedule = {}; }
   const terminals = (terminalResult.terminals || []).filter((terminal) => terminal.status === 'ACTIVE');
   const days = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
-  const selectedDays = Array.isArray(schedule.days) ? schedule.days : ['mon','tue','wed','thu','fri'];
+  const selectedDays = Array.isArray(schedule.days) ? schedule.days : [];
   const selectedTerminals = Array.isArray(schedule.terminalIds) ? schedule.terminalIds : [];
   const dayOptions = days.map(([value, label]) => `<label class="playlist-schedule-day"><input type="checkbox" name="days" value="${value}" ${selectedDays.includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('');
   const screenOptions = terminals.map((terminal) => `<label class="playlist-schedule-screen"><input type="checkbox" name="terminalIds" value="${escapeHtml(terminal.id)}" ${selectedTerminals.includes(terminal.id) ? 'checked' : ''}><span><strong>${escapeHtml(terminal.name || 'Tela')}</strong><small>${escapeHtml(terminal.location_label || terminal.license_number || 'Tela cadastrada')}</small></span></label>`).join('');
-  const body = `<p class="muted-copy">Este agendamento pertence ao arquivo da biblioteca e será refletido em todas as playlists e telas que usam esta mídia.</p>
+  const body = `<p class="muted-copy">Este agendamento pertence ao arquivo da biblioteca e será refletido em todas as playlists e telas que usam esta mídia. Datas, horários e limites podem ficar vazios.</p>
     <fieldset class="playlist-schedule-fieldset"><legend>Dias da semana</legend><div class="playlist-schedule-days">${dayOptions}</div></fieldset>
-    <div class="split-grid"><div class="field"><label for="media-schedule-start-date">Data de início</label><input id="media-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}" required></div><div class="field"><label for="media-schedule-end-date">Data de término</label><input id="media-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}" required></div></div>
-    <div class="split-grid"><div class="field"><label for="media-schedule-start-time">Horário inicial</label><input id="media-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '08:00')}" required></div><div class="field"><label for="media-schedule-end-time">Horário final</label><input id="media-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '18:00')}" required></div></div>
-    <div class="split-grid"><div class="field"><label for="media-schedule-hour-limit">Exibições por hora</label><input id="media-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" value="${escapeHtml(schedule.maxPerHour || 1)}" required></div><div class="field"><label for="media-schedule-day-limit">Exibições por dia</label><input id="media-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" value="${escapeHtml(schedule.maxPerDay || 10)}" required></div></div>
-    <div class="field"><label for="media-schedule-month-limit">Exibições por mês</label><input id="media-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" value="${escapeHtml(schedule.maxPerMonth || 300)}" required></div>
-    <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas</legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
+    <div class="split-grid"><div class="field"><label for="media-schedule-start-date">Data de início <span class="muted-copy">(opcional)</span></label><input id="media-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}"></div><div class="field"><label for="media-schedule-end-date">Data de término <span class="muted-copy">(opcional)</span></label><input id="media-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}"></div></div>
+    <div class="split-grid"><div class="field"><label for="media-schedule-start-time">Horário inicial <span class="muted-copy">(opcional)</span></label><input id="media-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="media-schedule-end-time">Horário final <span class="muted-copy">(opcional)</span></label><input id="media-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
+    <div class="split-grid"><div class="field"><label for="media-schedule-hour-limit">Exibições por hora <span class="muted-copy">(opcional)</span></label><input id="media-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerHour ?? '')}"></div><div class="field"><label for="media-schedule-day-limit">Exibições por dia <span class="muted-copy">(opcional)</span></label><input id="media-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerDay ?? '')}"></div></div>
+    <div class="field"><label for="media-schedule-month-limit">Exibições por mês <span class="muted-copy">(opcional)</span></label><input id="media-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerMonth ?? '')}"></div>
+    <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas <span class="muted-copy">(opcional; vazio = todas)</span></legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
     ${schedule.enabled ? '<button type="button" class="btn btn-ghost playlist-schedule-clear" data-media-schedule-clear>Remover agendamento</button>' : ''}`;
   const endpoint = `${base}/media/${encodeURIComponent(assetId)}/schedule`;
   openModal('Agendamento do arquivo', body, 'Salvar agendamento', async (form) => {
     const data = Object.fromEntries(form.entries());
     data.days = form.getAll('days');
     data.terminalIds = form.getAll('terminalIds');
-    data.maxPerHour = Number(data.maxPerHour);
-    data.maxPerDay = Number(data.maxPerDay);
-    data.maxPerMonth = Number(data.maxPerMonth);
-    if (!data.days.length) throw new Error('Selecione ao menos um dia da semana.');
-    if (!data.terminalIds.length) throw new Error('Selecione ao menos uma tela.');
-    if (data.endDate < data.startDate) throw new Error('A data de término deve ser igual ou posterior à data de início.');
-    if (data.endTime <= data.startTime) throw new Error('O horário final deve ser posterior ao horário inicial.');
+    data.maxPerHour = data.maxPerHour === '' ? null : Number(data.maxPerHour);
+    data.maxPerDay = data.maxPerDay === '' ? null : Number(data.maxPerDay);
+    data.maxPerMonth = data.maxPerMonth === '' ? null : Number(data.maxPerMonth);
+    if (data.startDate && data.endDate && data.endDate < data.startDate) throw new Error('A data de término deve ser igual ou posterior à data de início.');
+    if (data.startTime && data.endTime && data.endTime <= data.startTime) throw new Error('O horário final deve ser posterior ao horário inicial.');
+    if (!data.days.length && !data.startDate && !data.endDate && !data.startTime && !data.endTime && !data.terminalIds.length && !data.maxPerHour && !data.maxPerDay && !data.maxPerMonth) throw new Error('Defina ao menos uma regra, como dia, data ou horário.');
     await request(endpoint, { method: 'PATCH', body: JSON.stringify(data) });
     toast('Agendamento do arquivo salvo e refletido nas playlists.');
   }, 'btn-primary', 'media-asset-schedule-modal');
