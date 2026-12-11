@@ -3213,6 +3213,12 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     const drag = row.querySelector('.drag-handle');
     const order = row.querySelector('.playlist-order');
     const preview = row.querySelector('.media-preview-trigger');
+    if (preview && item.news_item_id && item.media_type === 'IMAGE') {
+      preview.dataset.action = 'news-rss-preview';
+      preview.dataset.newsId = item.news_item_id;
+      preview.title = 'Pré-visualizar notícias atuais do RSS';
+      preview.setAttribute('aria-label', preview.title);
+    }
     const main = row.querySelector('.playlist-item-main');
     const duration = row.querySelector('.playlist-duration');
     const actions = row.querySelector('.playlist-item-actions');
