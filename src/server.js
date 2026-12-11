@@ -1039,6 +1039,25 @@ async function createApp(options = {}) {
     playlist.frame = playlist.module_resources.find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
     return playlist;
   }
+  async function validateContentSchedule(req, res, orgId) {
+    const body = req.body || {};
+    const days = [...new Set(Array.isArray(body.days) ? body.days.map((day) => clean(day, 3).toLowerCase()) : [])];
+    const allowedDays = new Set(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    const startDate = clean(body.startDate, 10), endDate = clean(body.endDate, 10);
+    const startTime = clean(body.startTime, 5), endTime = clean(body.endTime, 5);
+    const terminalIds = [...new Set(Array.isArray(body.terminalIds) ? body.terminalIds.map((idValue) => clean(idValue, 100)).filter(Boolean) : [])];
+    const maxPerHour = Number(body.maxPerHour), maxPerDay = Number(body.maxPerDay), maxPerMonth = Number(body.maxPerMonth);
+    const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!days.length || days.some((day) => !allowedDays.has(day))) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione ao menos um dia válido da semana.'); return null; }
+    if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) { fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe um período válido, com término igual ou posterior ao início.'); return null; }
+    if (!validTime(startTime) || !validTime(endTime) || startTime >= endTime) { fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; o término deve ser posterior ao início no mesmo dia.'); return null; }
+    if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60 || !Number.isInteger(maxPerDay) || maxPerDay < 1 || maxPerDay > 1000 || !Number.isInteger(maxPerMonth) || maxPerMonth < 1 || maxPerMonth > 30000) { fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Defina limites de exibição válidos por hora, dia e mês.'); return null; }
+    if (!terminalIds.length) { fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_REQUIRED', 'Selecione ao menos uma tela.'); return null; }
+    const terminals = await all(db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
+    if (terminals.length !== terminalIds.length) { fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.'); return null; }
+    return { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
+  }
   async function savePlaylistEntrySchedule(req, res, orgId, playlistId, entryType, itemId) {
     const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
     if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
@@ -1063,23 +1082,8 @@ async function createApp(options = {}) {
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_DELETED', null, { organizationId: orgId, playlistId, entryType });
       return ok(res, { deleted: true });
     }
-    const body = req.body || {};
-    const days = [...new Set(Array.isArray(body.days) ? body.days.map((day) => clean(day, 3).toLowerCase()) : [])];
-    const allowedDays = new Set(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
-    const startDate = clean(body.startDate, 10), endDate = clean(body.endDate, 10);
-    const startTime = clean(body.startTime, 5), endTime = clean(body.endTime, 5);
-    const terminalIds = [...new Set(Array.isArray(body.terminalIds) ? body.terminalIds.map((idValue) => clean(idValue, 100)).filter(Boolean) : [])];
-    const maxPerHour = Number(body.maxPerHour), maxPerDay = Number(body.maxPerDay), maxPerMonth = Number(body.maxPerMonth);
-    const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-    const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-    if (!days.length || days.some((day) => !allowedDays.has(day))) return fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione ao menos um dia válido da semana.');
-    if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) return fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe um período válido, com término igual ou posterior ao início.');
-    if (!validTime(startTime) || !validTime(endTime) || startTime >= endTime) return fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; o término deve ser posterior ao início no mesmo dia.');
-    if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60 || !Number.isInteger(maxPerDay) || maxPerDay < 1 || maxPerDay > 1000 || !Number.isInteger(maxPerMonth) || maxPerMonth < 1 || maxPerMonth > 30000) return fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Defina limites de exibição válidos por hora, dia e mês.');
-    if (!terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_REQUIRED', 'Selecione ao menos uma tela.');
-    const terminals = await all(db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
-    if (terminals.length !== terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.');
-    const schedule = { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
+    const schedule = await validateContentSchedule(req, res, orgId);
+    if (!schedule) return undefined;
     if (entryType === 'item') {
       await run(db, 'UPDATE media_assets SET schedule_json=?,updated_at=? WHERE id=? AND organization_id=?', [JSON.stringify(schedule), nowIso(), target.media_asset_id, orgId]);
       await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE media_asset_id=?', [nowIso(), target.media_asset_id]);
@@ -1088,6 +1092,22 @@ async function createApp(options = {}) {
     return ok(res, { schedule });
   }
   async function savePlaylistItemSchedule(req, res, orgId, playlistId, itemId) { return savePlaylistEntrySchedule(req, res, orgId, playlistId, 'item', itemId); }
+  async function saveMediaAssetSchedule(req, res, orgId, assetId) {
+    const asset = await get(db, 'SELECT id FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
+    if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada nesta empresa.');
+    if (req.method === 'DELETE') {
+      await run(db, 'UPDATE media_assets SET schedule_json=NULL,updated_at=? WHERE id=? AND organization_id=?', [nowIso(), assetId, orgId]);
+      await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE media_asset_id=?', [nowIso(), assetId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_SCHEDULE_DELETED', null, { organizationId: orgId });
+      return ok(res, { deleted: true });
+    }
+    const schedule = await validateContentSchedule(req, res, orgId);
+    if (!schedule) return undefined;
+    await run(db, 'UPDATE media_assets SET schedule_json=?,updated_at=? WHERE id=? AND organization_id=?', [JSON.stringify(schedule), nowIso(), assetId, orgId]);
+    await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE media_asset_id=?', [nowIso(), assetId]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_SCHEDULE_UPDATED', null, { organizationId: orgId, schedule });
+    return ok(res, { schedule, asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+  }
   async function playlistGroupingRows(orgId) {
     const groups = await all(db, `SELECT g.*, COUNT(gi.media_asset_id) AS asset_count
       FROM playlist_groupings g LEFT JOIN playlist_grouping_items gi ON gi.grouping_id=g.id
@@ -3703,6 +3723,8 @@ async function createApp(options = {}) {
   app.patch(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => updateMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.delete(`${currentPlaylistPrefix}/media/folders/:folderId`, playlistManager, async (req, res) => deleteMediaFolder(req, res, organizationId(req), req.params.folderId));
   app.get(`${currentPlaylistPrefix}/media`, playlistViewer, async (req, res) => ok(res, { assets: (await mediaRows(organizationId(req), clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset)) }));
+  app.patch(`${currentPlaylistPrefix}/media/:assetId/schedule`, playlistManager, async (req, res) => saveMediaAssetSchedule(req, res, organizationId(req), req.params.assetId));
+  app.delete(`${currentPlaylistPrefix}/media/:assetId/schedule`, playlistManager, async (req, res) => saveMediaAssetSchedule(req, res, organizationId(req), req.params.assetId));
   app.post(`${currentPlaylistPrefix}/media`, playlistManager, (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), mediaUploadCleanup, async (req, res) => saveMediaUploads(req, res, organizationId(req), `${currentPlaylistPrefix}/media`));
   app.delete(`${currentPlaylistPrefix}/media/empty`, playlistManager, async (req, res) => emptyMediaLibrary(req, res, organizationId(req)));
   app.patch(`${currentPlaylistPrefix}/media/:assetId`, playlistManager, async (req, res) => updateMediaAsset(req, res, organizationId(req), req.params.assetId));
@@ -3745,6 +3767,8 @@ async function createApp(options = {}) {
   app.patch('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => updateMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.delete('/api/organizations/:orgId/media/folders/:folderId', organizationPathMiddleware(), async (req, res) => deleteMediaFolder(req, res, req.params.orgId, req.params.folderId));
   app.get('/api/organizations/:orgId/media', organizationPathMiddleware(), async (req, res) => ok(res, { assets: (await mediaRows(req.params.orgId, clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`)) }));
+  app.patch('/api/organizations/:orgId/media/:assetId/schedule', organizationPathMiddleware(), async (req, res) => saveMediaAssetSchedule(req, res, req.params.orgId, req.params.assetId));
+  app.delete('/api/organizations/:orgId/media/:assetId/schedule', organizationPathMiddleware(), async (req, res) => saveMediaAssetSchedule(req, res, req.params.orgId, req.params.assetId));
   app.post('/api/organizations/:orgId/media', organizationPathMiddleware(), (req, res, next) => mediaUpload.array('files', 30)(req, res, (error) => error ? failMediaUpload(res, error) : next()), mediaUploadCleanup, async (req, res) => saveMediaUploads(req, res, req.params.orgId, `/api/organizations/${encodeURIComponent(req.params.orgId)}/media`));
   app.delete('/api/organizations/:orgId/media/empty', organizationPathMiddleware(), async (req, res) => emptyMediaLibrary(req, res, req.params.orgId));
   app.patch('/api/organizations/:orgId/media/:assetId', organizationPathMiddleware(), async (req, res) => updateMediaAsset(req, res, req.params.orgId, req.params.assetId));

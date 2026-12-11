@@ -259,8 +259,13 @@ test('agendamento do arquivo e da ocorrência de agrupamento limita e preserva r
     const day = ({ Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' })[local.weekday];
     const date = `${local.year}-${local.month}-${local.day}`;
     const schedule = { days: [day], startDate: date, endDate: date, startTime: '00:00', endTime: '23:59', terminalIds: [activated.body.activation.terminalId], maxPerHour: 1, maxPerDay: 10, maxPerMonth: 300 };
-    const saved = await env.api(jar, `/api/org/playlists/${playlist.id}/entries/item/${item.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
+    const saved = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
     assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.asset.schedule.days, [day]);
+    const libraryAssets = await env.api(jar, '/api/org/media');
+    assert.deepEqual(libraryAssets.body.assets.find((entry) => entry.id === asset.id).schedule.days, [day]);
+    const savedPlaylistItem = await env.api(jar, `/api/org/playlists/${playlist.id}/entries/item/${item.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
+    assert.equal(savedPlaylistItem.status, 200);
     const anotherPlaylist = await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Same file', items: [{ mediaAssetId: asset.id, durationSeconds: 8 }] }) });
     assert.deepEqual(anotherPlaylist.body.playlist.items[0].schedule.days, [day]);
     const duplicateAsset = await env.api(jar, `/api/org/media/${asset.id}/duplicate`, { method: 'POST', body: JSON.stringify({}) });
@@ -309,6 +314,12 @@ test('agendamento do arquivo e da ocorrência de agrupamento limita e preserva r
     assert.equal(clockSchedule.status, 200);
     const scheduledClockDetail = await env.api(jar, `/api/org/playlists/${playlist.id}`);
     assert.equal(scheduledClockDetail.body.playlist.module_resources.find((entry) => entry.id === clockEntry.id).schedule.maxPerDay, 10);
+    const cleared = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'DELETE' });
+    assert.equal(cleared.status, 200);
+    const libraryAfterClear = await env.api(jar, '/api/org/media');
+    assert.equal(libraryAfterClear.body.assets.find((entry) => entry.id === asset.id).schedule, null);
+    const playlistAfterClear = await env.api(jar, `/api/org/playlists/${playlist.id}`);
+    assert.equal(playlistAfterClear.body.playlist.items.find((entry) => entry.id === item.id).schedule, null);
   } finally {
     await env.close();
   }

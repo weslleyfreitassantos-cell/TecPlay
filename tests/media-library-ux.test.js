@@ -65,3 +65,12 @@ test('itens e agrupamentos da playlist são reordenados por arraste sem botões 
   assert.match(app, /class="playlist-item" draggable="true"/);
   assert.match(app, /class="playlist-folder-item[^\"]*" draggable="true"/);
 });
+
+test('agendamento da biblioteca usa a mesma mídia compartilhada com as playlists', () => {
+  assert.match(app, /data-action="media-asset-schedule"/);
+  assert.match(app, /asset\.schedule\?\.enabled/);
+  assert.match(app, /Este agendamento pertence ao arquivo da biblioteca e será refletido em todas as playlists e telas que usam esta mídia/);
+  assert.match(app, /action === 'media-asset-schedule'\) \{ await openMediaAssetSchedule\(target\)/);
+  assert.match(app, /\/media\/\$\{encodeURIComponent\(assetId\)\}\/schedule/);
+  assert.match(app, /media-schedule-status/);
+});
