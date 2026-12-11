@@ -1011,21 +1011,25 @@ async function createApp(options = {}) {
       FROM playlists p WHERE p.id=? AND p.organization_id=?`, [playlistId, orgId]);
     if (!playlist) return null;
     playlist.items = await all(db, `SELECT pi.*, ma.media_type, ma.original_filename, ma.mime_type, ma.size_bytes, ma.sha256, ma.width, ma.height, ma.duration AS natural_duration,
+      COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS effective_schedule_json,
       ma.source_type, ma.remote_source_id, ma.remote_file_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
-    playlist.items.forEach((item) => { try { item.schedule = item.schedule_json ? JSON.parse(item.schedule_json) : null; } catch (_) { item.schedule = null; } });
+    playlist.items.forEach((item) => { try { item.schedule = (item.effective_schedule_json || item.schedule_json) ? JSON.parse(item.effective_schedule_json || item.schedule_json) : null; } catch (_) { item.schedule = null; } delete item.effective_schedule_json; });
     playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
-    playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at
+    playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at
       FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY sort_order,created_at`, [playlistId, orgId]);
-    playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
+    playlist.google_drive_instances.forEach((entry) => { try { entry.schedule = entry.schedule_json ? JSON.parse(entry.schedule_json) : null; } catch (_) { entry.schedule = null; } });
+    playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds, pmr.schedule_json,
       pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
       FROM playlist_techplay_module_resources pmr
       JOIN techplay_module_resources r ON r.id=pmr.resource_id
       WHERE pmr.playlist_id=? AND pmr.organization_id=?
       ORDER BY pmr.sort_order, pmr.created_at`, [playlistId, orgId]);
     for (const resource of playlist.module_resources) {
+      try { resource.schedule = resource.schedule_json ? JSON.parse(resource.schedule_json) : null; } catch (_) { resource.schedule = null; }
       try { resource.config = JSON.parse(resource.config_json || '{}'); } catch (_) { resource.config = {}; }
       if (resource.module_key === 'weather') {
         try { await refreshWeatherResource(resource); } catch (error) { resource.weather_error = error.message; }
@@ -1035,14 +1039,28 @@ async function createApp(options = {}) {
     playlist.frame = playlist.module_resources.find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE') || null;
     return playlist;
   }
-  async function savePlaylistItemSchedule(req, res, orgId, playlistId, itemId) {
+  async function savePlaylistEntrySchedule(req, res, orgId, playlistId, entryType, itemId) {
     const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
     if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
-    const item = await get(db, 'SELECT id FROM playlist_items WHERE id=? AND playlist_id=?', [itemId, playlistId]);
-    if (!item) return fail(res, 404, 'PLAYLIST_ITEM_NOT_FOUND', 'Item não encontrado nesta playlist.');
+    const target = entryType === 'item'
+      ? await get(db, 'SELECT id,media_asset_id FROM playlist_items WHERE id=? AND playlist_id=?', [itemId, playlistId])
+      : entryType === 'folder'
+        ? await get(db, 'SELECT id FROM playlist_google_drive_instances WHERE id=? AND playlist_id=? AND organization_id=?', [itemId, playlistId, orgId])
+        : entryType === 'module'
+          ? await get(db, 'SELECT id FROM playlist_techplay_module_resources WHERE id=? AND playlist_id=? AND organization_id=?', [itemId, playlistId, orgId])
+          : null;
+    const table = entryType === 'item' ? 'playlist_items' : entryType === 'folder' ? 'playlist_google_drive_instances' : 'playlist_techplay_module_resources';
+    const scopedWhere = entryType === 'item' ? 'id=? AND playlist_id=?' : 'id=? AND playlist_id=? AND organization_id=?';
+    const scopedParams = entryType === 'item' ? [itemId, playlistId] : [itemId, playlistId, orgId];
+    const entityLabel = entryType === 'folder' ? 'Agrupamento' : entryType === 'module' ? 'Conteúdo' : 'Item';
+    if (!['item', 'folder', 'module'].includes(entryType)) return fail(res, 400, 'PLAYLIST_ENTRY_TYPE_INVALID', 'Tipo de conteúdo inválido.');
+    if (!target) return fail(res, 404, 'PLAYLIST_ITEM_NOT_FOUND', `${entityLabel} não encontrado nesta playlist.`);
     if (req.method === 'DELETE') {
-      await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE id=? AND playlist_id=?', [nowIso(), itemId, playlistId]);
-      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_DELETED', null, { organizationId: orgId, playlistId });
+      if (entryType === 'item') {
+        await run(db, 'UPDATE media_assets SET schedule_json=NULL,updated_at=? WHERE id=? AND organization_id=?', [nowIso(), target.media_asset_id, orgId]);
+        await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE media_asset_id=?', [nowIso(), target.media_asset_id]);
+      } else await run(db, `UPDATE ${table} SET schedule_json=NULL,updated_at=? WHERE ${scopedWhere}`, [nowIso(), ...scopedParams]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_DELETED', null, { organizationId: orgId, playlistId, entryType });
       return ok(res, { deleted: true });
     }
     const body = req.body || {};
@@ -1051,21 +1069,25 @@ async function createApp(options = {}) {
     const startDate = clean(body.startDate, 10), endDate = clean(body.endDate, 10);
     const startTime = clean(body.startTime, 5), endTime = clean(body.endTime, 5);
     const terminalIds = [...new Set(Array.isArray(body.terminalIds) ? body.terminalIds.map((idValue) => clean(idValue, 100)).filter(Boolean) : [])];
-    const maxPerHour = Number(body.maxPerHour), maxPerDay = Number(body.maxPerDay);
+    const maxPerHour = Number(body.maxPerHour), maxPerDay = Number(body.maxPerDay), maxPerMonth = Number(body.maxPerMonth);
     const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
     const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     if (!days.length || days.some((day) => !allowedDays.has(day))) return fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione ao menos um dia válido da semana.');
     if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) return fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe um período válido, com término igual ou posterior ao início.');
     if (!validTime(startTime) || !validTime(endTime) || startTime >= endTime) return fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; o término deve ser posterior ao início no mesmo dia.');
-    if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60 || !Number.isInteger(maxPerDay) || maxPerDay < maxPerHour || maxPerDay > 1000) return fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Defina limites válidos: de 1 a 60 exibições por hora e um limite diário igual ou maior, até 1.000.');
+    if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60 || !Number.isInteger(maxPerDay) || maxPerDay < 1 || maxPerDay > 1000 || !Number.isInteger(maxPerMonth) || maxPerMonth < 1 || maxPerMonth > 30000) return fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Defina limites de exibição válidos por hora, dia e mês.');
     if (!terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_REQUIRED', 'Selecione ao menos uma tela.');
     const terminals = await all(db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
     if (terminals.length !== terminalIds.length) return fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.');
-    const schedule = { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay };
-    await run(db, 'UPDATE playlist_items SET schedule_json=?,updated_at=? WHERE id=? AND playlist_id=?', [JSON.stringify(schedule), nowIso(), itemId, playlistId]);
-    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_UPDATED', null, { organizationId: orgId, playlistId, schedule });
+    const schedule = { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
+    if (entryType === 'item') {
+      await run(db, 'UPDATE media_assets SET schedule_json=?,updated_at=? WHERE id=? AND organization_id=?', [JSON.stringify(schedule), nowIso(), target.media_asset_id, orgId]);
+      await run(db, 'UPDATE playlist_items SET schedule_json=NULL,updated_at=? WHERE media_asset_id=?', [nowIso(), target.media_asset_id]);
+    } else await run(db, `UPDATE ${table} SET schedule_json=?,updated_at=? WHERE ${scopedWhere}`, [JSON.stringify(schedule), nowIso(), ...scopedParams]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_ITEM', itemId, 'PLAYLIST_ITEM_SCHEDULE_UPDATED', null, { organizationId: orgId, playlistId, entryType, schedule });
     return ok(res, { schedule });
   }
+  async function savePlaylistItemSchedule(req, res, orgId, playlistId, itemId) { return savePlaylistEntrySchedule(req, res, orgId, playlistId, 'item', itemId); }
   async function playlistGroupingRows(orgId) {
     const groups = await all(db, `SELECT g.*, COUNT(gi.media_asset_id) AS asset_count
       FROM playlist_groupings g LEFT JOIN playlist_grouping_items gi ON gi.grouping_id=g.id
@@ -1549,6 +1571,8 @@ async function createApp(options = {}) {
   function mediaPublic(asset, prefix = '/api/org/media') {
     if (!asset) return null;
     const { remote_public_token: _remoteToken, remote_source_id: _remoteSourceId, remote_file_id: _remoteFileId, ...safeAsset } = asset;
+    try { safeAsset.schedule = asset.schedule_json ? JSON.parse(asset.schedule_json) : null; } catch (_) { safeAsset.schedule = null; }
+    delete safeAsset.schedule_json;
     const version = encodeURIComponent(String(asset.updated_at || asset.created_at || ''));
     return { ...safeAsset, url: `${prefix}/${encodeURIComponent(asset.id)}/file`, thumbnail_url: asset.media_type === 'IMAGE' ? `${prefix}/${encodeURIComponent(asset.id)}/thumbnail?width=320&v=${version}` : null, storage_key: undefined };
   }
@@ -1723,10 +1747,11 @@ async function createApp(options = {}) {
       for (const folder of (source.google_drive_instances || [])) {
         const newFolderId = id();
         folderInstanceIds.set(folder.id, newFolderId);
-        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), folder.schedule_json || null, stamp, stamp]);
       }
       for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
-      if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, stamp, stamp]);
+      for (const resource of source.module_resources || []) if (resource.module_key !== 'frame') await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, resource.resource_id, resource.sort_order, resource.duration_seconds, resource.schedule_json || null, stamp, stamp]);
+      if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, source.frame.schedule_json || null, stamp, stamp]);
       const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
       for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), normalizeDriveItemsPerTurn(driveSource.items_per_turn), normalizeBooleanFlag(driveSource.muted) ? 1 : 0, stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', newId, 'PLAYLIST_CREATED', null, { organizationId: orgId, duplicatedFrom: source.id });
@@ -1945,7 +1970,7 @@ async function createApp(options = {}) {
         await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
         await fs.promises.copyFile(sourcePath, targetPath);
       }
-      await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [duplicateId, orgId, source.folder_id || null, source.source_type, source.media_type, duplicateName, storageKey, source.mime_type, source.size_bytes, source.sha256, source.width, source.height, source.duration, source.remote_source_id || null, source.remote_file_id || null, source.remote_public_token || null, stamp, stamp]);
+      await run(db, `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,remote_source_id,remote_file_id,remote_public_token,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [duplicateId, orgId, source.folder_id || null, source.source_type, source.media_type, duplicateName, storageKey, source.mime_type, source.size_bytes, source.sha256, source.width, source.height, source.duration, source.remote_source_id || null, source.remote_file_id || null, source.remote_public_token || null, source.schedule_json || null, stamp, stamp]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', duplicateId, 'MEDIA_ASSET_DUPLICATED', source.original_filename, { organizationId: orgId, sourceAssetId: source.id });
       return res.status(201).json({ success: true, asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [duplicateId])) });
     } catch (error) {
@@ -2945,7 +2970,7 @@ async function createApp(options = {}) {
     if (moduleKey === 'frame') {
       return normalizeFrameConfig(value) || {};
     }
-    if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => clean(assetId, 100)).filter(Boolean))].slice(0, 100) };
+    if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => clean(assetId, 100)).filter(Boolean))].slice(0, 100), ...(typeof value.orientation === 'string' && ['landscape', 'portrait', 'horizontal', 'vertical'].includes(value.orientation.toLowerCase()) ? { orientation: value.orientation.toLowerCase() } : {}) };
     const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel', 'orientation', 'leagueCode', 'sourceId', 'sourceName', 'refreshPolicy'];
     const output = {};
     for (const key of allowed) {
@@ -3508,7 +3533,7 @@ async function createApp(options = {}) {
     const stamp = nowIso(), newInstanceId = id();
     try {
       await withTransaction(db, async () => {
-        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [newInstanceId, playlistId, orgId, sourceInstance.source_id, sourceInstance.source_name, sourceInstance.playback_mode, sourceInstance.items_per_turn, sourceInstance.muted, Number.MAX_SAFE_INTEGER, Number(sourceInstance.duration_seconds || 0), stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [newInstanceId, playlistId, orgId, sourceInstance.source_id, sourceInstance.source_name, sourceInstance.playback_mode, sourceInstance.items_per_turn, sourceInstance.muted, Number.MAX_SAFE_INTEGER, Number(sourceInstance.duration_seconds || 0), sourceInstance.schedule_json || null, stamp, stamp]);
         const sourceItems = await all(db, `SELECT pi.*,ma.media_type FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=? AND pi.drive_folder_instance_id=? ORDER BY pi.sort_order,pi.created_at`, [playlistId, instanceId]);
         const maxOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1) + 1;
         for (const item of sourceItems) await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)', [id(), playlistId, item.media_asset_id, newInstanceId, maxOrder + sourceItems.indexOf(item), item.duration_seconds, item.muted, stamp, stamp]);
@@ -3669,6 +3694,8 @@ async function createApp(options = {}) {
   app.put(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => updatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.patch(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => savePlaylistItemSchedule(req, res, organizationId(req), req.params.playlistId, req.params.itemId));
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => savePlaylistItemSchedule(req, res, organizationId(req), req.params.playlistId, req.params.itemId));
+  app.patch(`${currentPlaylistPrefix}/playlists/:playlistId/entries/:entryType/:entryId/schedule`, playlistManager, async (req, res) => savePlaylistEntrySchedule(req, res, organizationId(req), req.params.playlistId, req.params.entryType, req.params.entryId));
+  app.delete(`${currentPlaylistPrefix}/playlists/:playlistId/entries/:entryType/:entryId/schedule`, playlistManager, async (req, res) => savePlaylistEntrySchedule(req, res, organizationId(req), req.params.playlistId, req.params.entryType, req.params.entryId));
   app.post(`${currentPlaylistPrefix}/playlists/:playlistId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => deletePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.get(`${currentPlaylistPrefix}/media/folders`, playlistViewer, async (req, res) => ok(res, { folders: await mediaFolders(organizationId(req)) }));
@@ -3709,6 +3736,8 @@ async function createApp(options = {}) {
   app.put('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => updatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.patch('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistItemSchedule(req, res, req.params.orgId, req.params.playlistId, req.params.itemId));
   app.delete('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistItemSchedule(req, res, req.params.orgId, req.params.playlistId, req.params.itemId));
+  app.patch('/api/organizations/:orgId/playlists/:playlistId/entries/:entryType/:entryId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistEntrySchedule(req, res, req.params.orgId, req.params.playlistId, req.params.entryType, req.params.entryId));
+  app.delete('/api/organizations/:orgId/playlists/:playlistId/entries/:entryType/:entryId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistEntrySchedule(req, res, req.params.orgId, req.params.playlistId, req.params.entryType, req.params.entryId));
   app.post('/api/organizations/:orgId/playlists/:playlistId/duplicate', organizationPathMiddleware(), async (req, res) => duplicatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.delete('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => deletePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.get('/api/organizations/:orgId/media/folders', organizationPathMiddleware(), async (req, res) => ok(res, { folders: await mediaFolders(req.params.orgId) }));
@@ -3780,9 +3809,39 @@ async function createApp(options = {}) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
     if (!row) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
-    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted
+    const items = row.playlist_id ? await all(db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted,COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS schedule_json
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
-    let manifestItems = items.filter((item) => String(item.zone_id || '').toLowerCase() !== 'footer').map((item) => ({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` }));
+    const clock = new Date();
+    const localParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(clock).map((part) => [part.type, part.value]));
+    const localDate = `${localParts.year}-${localParts.month}-${localParts.day}`;
+    const localTime = `${localParts.hour}:${localParts.minute}`;
+    const weekdayCode = ({ Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat', Sun: 'sun' })[localParts.weekday];
+    const localMidnightUtc = new Date(`${localDate}T00:00:00-03:00`).toISOString();
+    const localHourUtc = new Date(`${localDate}T${localParts.hour}:00:00-03:00`).toISOString();
+    const localMonthUtc = new Date(`${localDate.slice(0, 7)}-01T00:00:00-03:00`).toISOString();
+    const scheduleAllowed = async (item) => {
+      let schedule = null;
+      try { schedule = item.schedule_json ? JSON.parse(item.schedule_json) : null; } catch (_) { schedule = null; }
+      item.schedule = schedule;
+      delete item.schedule_json;
+      if (!schedule?.enabled) return true;
+      if (localDate < schedule.startDate || localDate > schedule.endDate || !schedule.days?.includes(weekdayCode)) return false;
+      if (localTime < schedule.startTime || localTime >= schedule.endTime) return false;
+      if (schedule.terminalIds?.length && !schedule.terminalIds.includes(row.terminal_id)) return false;
+      const counts = await all(db, `SELECT
+        SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS day_count,
+        SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS hour_count,
+        SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS month_count
+        FROM playback_events WHERE media_asset_id=? AND terminal_id=?`, [localMidnightUtc, localHourUtc, localMonthUtc, item.media_id, row.terminal_id]);
+      return Number(counts[0]?.day_count || 0) < Number(schedule.maxPerDay || 1)
+        && Number(counts[0]?.hour_count || 0) < Number(schedule.maxPerHour || 1)
+        && Number(counts[0]?.month_count || 0) < Number(schedule.maxPerMonth || 30000);
+    };
+    let manifestItems = [];
+    for (const item of items) {
+      if (String(item.zone_id || '').toLowerCase() === 'footer' || !await scheduleAllowed(item)) continue;
+      manifestItems.push({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
+    }
     const frameResource = row.playlist_id ? await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
     let frame = null;
     if (frameResource) {

@@ -255,6 +255,12 @@ test('Troca de logo analisa automaticamente, aplica transparência confiável e 
   assert.match(appSource, /window\.scrollTo\(\{ top: scrollY/);
 });
 
+test('pré-visualização das duas logos preserva a resolução nativa sem ampliar a imagem à força', () => {
+  assert.match(stylesSource, /\.studio-branding-preview img \{[^}]*width: auto[^}]*height: auto[^}]*max-width: min\(100%, 720px\)[^}]*max-height: 145px[^}]*object-fit: contain/);
+  assert.match(appSource, /data-studio-branding-preview src=/);
+  assert.match(serverSource, /await fs\.promises\.readFile\(filePath\)/);
+});
+
 test('configurações da empresa incluem opção de herdar identidade visual por conta', () => {
   assert.match(appSource, /\['custom-app', 'Aplicativo Personalizado'\]/);
   assert.match(appSource, /\['tenant-personalization', 'Personalização'\]/);
