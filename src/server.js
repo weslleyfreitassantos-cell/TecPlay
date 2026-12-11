@@ -1024,7 +1024,8 @@ async function createApp(options = {}) {
     playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at
       FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=? ORDER BY sort_order,created_at`, [playlistId, orgId]);
     playlist.google_drive_instances.forEach((entry) => { try { entry.schedule = entry.schedule_json ? JSON.parse(entry.schedule_json) : null; } catch (_) { entry.schedule = null; } });
-    playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds, pmr.schedule_json,
+    playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
+      COALESCE(r.schedule_json,pmr.schedule_json) AS schedule_json,
       pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
       FROM playlist_techplay_module_resources pmr
       JOIN techplay_module_resources r ON r.id=pmr.resource_id
@@ -3115,6 +3116,7 @@ async function createApp(options = {}) {
         : null,
       identifier: resource.identifier || null,
       config,
+      schedule: (() => { try { return resource.schedule_json ? JSON.parse(resource.schedule_json) : null; } catch (_) { return null; } })(),
       status: resource.status,
       attached: Boolean(Number(resource.attached || 0)),
       playlist_count: Number(resource.playlist_count || 0),
@@ -3164,6 +3166,32 @@ async function createApp(options = {}) {
       if (playlistId && !(await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE']))) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
       const resources = await moduleResourceRows(orgId, module.key, playlistId);
       return ok(res, { module: techPlayModulePublic(module), playlistId: playlistId || null, resources: resources.map(moduleResourcePublic), ...(module.key === 'frame' ? { layouts: Object.values(FRAME_LAYOUTS) } : {}) });
+    });
+    app.patch(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/schedule`, ...managerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, module.key, 'ACTIVE']);
+      if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Conteúdo não encontrado nesta empresa.');
+      const schedule = await validateContentSchedule(req, res, orgId);
+      if (!schedule) return undefined;
+      const stamp = nowIso();
+      await withTransaction(db, async () => {
+        await run(db, 'UPDATE techplay_module_resources SET schedule_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [JSON.stringify(schedule), stamp, resourceId, orgId, module.key]);
+        await run(db, 'UPDATE playlist_techplay_module_resources SET schedule_json=NULL,updated_at=? WHERE resource_id=? AND organization_id=?', [stamp, resourceId, orgId]);
+        await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_SCHEDULE_UPDATED', null, { organizationId: orgId, moduleKey: module.key, schedule });
+      });
+      return ok(res, { schedule });
+    });
+    app.delete(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/schedule`, ...managerMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req), resourceId = clean(req.params.resourceId, 100);
+      const resource = await get(db, 'SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [resourceId, orgId, module.key, 'ACTIVE']);
+      if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Conteúdo não encontrado nesta empresa.');
+      await run(db, 'UPDATE techplay_module_resources SET schedule_json=NULL,updated_at=? WHERE id=? AND organization_id=? AND module_key=?', [nowIso(), resourceId, orgId, module.key]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_SCHEDULE_DELETED', null, { organizationId: orgId, moduleKey: module.key });
+      return ok(res, { deleted: true });
     });
     app.get(`${prefix}/techplay/modules/music/radios/search`, ...viewerMiddleware, async (req, res) => {
       const name = clean(req.query.name, 100);
@@ -3504,7 +3532,8 @@ async function createApp(options = {}) {
       const orgId = moduleRouteOrganizationId(req);
       const resourceId = clean(req.params.resourceId, 100);
       const playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
-      const source = await get(db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,pmr.schedule_json,
+      const source = await get(db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,
+        COALESCE(r.schedule_json,pmr.schedule_json) AS effective_schedule_json,
         r.id AS resource_id,r.organization_id,r.module_key,r.resource_type,r.name,r.url,r.identifier,r.config_json,r.status
         FROM playlist_techplay_module_resources pmr
         JOIN techplay_module_resources r ON r.id=pmr.resource_id
@@ -3519,11 +3548,11 @@ async function createApp(options = {}) {
       try {
         await withTransaction(db, async () => {
           await run(db, `INSERT INTO techplay_module_resources
-            (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [newResourceId, orgId, source.module_key, source.resource_type, copyName, source.url, source.identifier, source.config_json || '{}', 'ACTIVE', stamp, stamp]);
+            (id,organization_id,module_key,resource_type,name,url,identifier,config_json,schedule_json,status,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [newResourceId, orgId, source.module_key, source.resource_type, copyName, source.url, source.identifier, source.config_json || '{}', source.effective_schedule_json || null, 'ACTIVE', stamp, stamp]);
           await run(db, `INSERT INTO playlist_techplay_module_resources
             (id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?,?,?)`, [associationId, playlistId, orgId, newResourceId, Number(source.sort_order || 0) + 1, source.duration_seconds, source.schedule_json || null, stamp, stamp]);
+            VALUES(?,?,?,?,?,?,?,?,?)`, [associationId, playlistId, orgId, newResourceId, Number(source.sort_order || 0) + 1, source.duration_seconds, null, stamp, stamp]);
           if (module.key === 'music') {
             const sourceItems = await all(db, `SELECT pi.media_asset_id,pi.sort_order,pi.duration_seconds,pi.muted,pi.zone_id
               FROM playlist_music_resource_items pmri JOIN playlist_items pi ON pi.id=pmri.playlist_item_id

@@ -421,6 +421,7 @@ CREATE TABLE IF NOT EXISTS techplay_module_resources (
   url TEXT,
   identifier TEXT,
   config_json TEXT,
+  schedule_json TEXT,
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -759,10 +760,12 @@ async function migrateLegacy(db) {
     url TEXT,
     identifier TEXT,
     config_json TEXT,
+    schedule_json TEXT,
     status TEXT NOT NULL DEFAULT 'ACTIVE',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`);
+  await addColumn('techplay_module_resources', 'schedule_json', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_techplay_module_resources (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
