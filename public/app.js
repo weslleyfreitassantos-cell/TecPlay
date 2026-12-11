@@ -9214,6 +9214,16 @@ document.getElementById('content').addEventListener('dragend', (event) => {
   clearPlaylistDropIndicator();
 }, true);
 
+// O listener genérico pode marcar o soltamento como cópia. Reafirma o modo
+// mover depois dos demais handlers para permitir reordenar campeonatos e módulos.
+document.getElementById('content').addEventListener('dragover', (event) => {
+  const draggedModule = document.querySelector('[data-playlist-module-resource].is-dragging');
+  const zone = event.target.closest?.('[data-playlist-dropzone]');
+  if (!draggedModule || !zone) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+}, false);
+
 
 
 
