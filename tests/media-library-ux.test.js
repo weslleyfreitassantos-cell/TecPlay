@@ -35,3 +35,33 @@ test('busca, filtros e ordenação da biblioteca de playlist reaplicam os result
   assert.match(app, /action === 'playlist-library-type-filter'.{0,180}\.toUpperCase\(\)/);
   assert.match(app, /event\.target\.closest\('\[data-playlist-library-sort\]'\)/);
 });
+
+test('filtro de orientação classifica notícias, previsão, módulos e campeonatos pela orientação configurada', () => {
+  assert.match(app, /contentOrientationForModuleResource\(resource, moduleKey\)/);
+  assert.match(app, /\['vertical', 'portrait'\]\.includes\(explicit\)/);
+  assert.match(app, /\['horizontal', 'landscape'\]\.includes\(explicit\)/);
+  assert.match(app, /data-content-orientation="\$\{contentOrientationForModuleResource\(resource, moduleKey\)\}"/);
+  assert.match(app, /data-content-orientation="\$\{contentOrientationForGrouping\(group\)\}"/);
+  assert.match(app, /label>Orientação do conteúdo<\/label><select name="orientation">/);
+  assert.match(app, /body\.config = \{ \.\.\.savedConfig, orientation: body\.orientation === 'portrait' \? 'portrait' : 'landscape' \}/);
+  assert.match(app, /newsCardMarkupWithOrientation[\s\S]*?portrait\/i\.test\(key\)/);
+  assert.match(app, /class="news-template-card" data-content-orientation="' \+ orientation \+ '"/);
+  assert.match(app, /news: '\.news-card, \.news-template-card'/);
+  assert.match(app, /weatherResourceCardWithOrientation[\s\S]*?portrait\/i\.test\(key\)/);
+  assert.match(app, /const matches = filter === 'ALL' \|\| !visualType \|\| orientation === filter/);
+  assert.match(css, /\.techplay-module-resource\[hidden\].*display: none !important/);
+  assert.match(css, /\.news-card\[hidden\].*display: none !important/);
+  assert.match(css, /\.news-template-card\[hidden\].*display: none !important/);
+});
+
+test('copiar item da playlist cria um arquivo de biblioteca independente e nova ocorrência', () => {
+  assert.match(app, /action === 'playlist-copy-item'[\s\S]*?\/media\/\$\{encodeURIComponent\(sourceAssetId\)\}\/duplicate/);
+  assert.match(app, /media_asset_id: duplicate\.asset\.id/);
+  assert.match(app, /id: ''[\s\S]*?item\.parentElement\.insertBefore\(copy, item\.nextSibling\)/);
+});
+
+test('itens e agrupamentos da playlist são reordenados por arraste sem botões de subir e descer', () => {
+  assert.doesNotMatch(app, /<button[^>]+data-action="playlist-move-(?:item|folder)"/);
+  assert.match(app, /class="playlist-item" draggable="true"/);
+  assert.match(app, /class="playlist-folder-item[^\"]*" draggable="true"/);
+});

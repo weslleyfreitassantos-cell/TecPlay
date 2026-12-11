@@ -231,3 +231,85 @@ test('playlist updates retain item ids and accept queued playback for retained m
     await env.close();
   }
 });
+
+test('agendamento do arquivo e da ocorrência de agrupamento limita e preserva regras', async () => {
+  const env = await fixture();
+  try {
+    const jar = {};
+    const login = await env.api(jar, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
+    assert.equal(login.status, 200);
+    const asset = (await env.upload(jar, 'scheduled.png')).body.assets[0];
+    const created = await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Scheduled', items: [{ mediaAssetId: asset.id, durationSeconds: 10 }] }) });
+    const playlist = created.body.playlist;
+    const item = playlist.items[0];
+    const license = await get(env.runtime.db, "SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
+    const deviceUuid = 'scheduled-item-device';
+    const registered = await env.api({}, '/api/player/register', { method: 'POST', body: JSON.stringify({ deviceUuid, manufacturer: 'Test', model: 'TV', androidVersion: '14' }) });
+    const activated = await env.api(jar, '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: registered.body.state.activationCode, terminalName: 'Scheduled TV', licenseId: license.id }) });
+    assert.equal(activated.status, 200);
+    await env.api(jar, `/api/org/terminals/${activated.body.activation.terminalId}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: playlist.id }) });
+    const excludedLicense = await get(env.runtime.db, "SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
+    const excludedDeviceUuid = 'scheduled-excluded-device';
+    const excludedRegistered = await env.api({}, '/api/player/register', { method: 'POST', body: JSON.stringify({ deviceUuid: excludedDeviceUuid, manufacturer: 'Test', model: 'TV', androidVersion: '14' }) });
+    const excludedActivated = await env.api(jar, '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: excludedRegistered.body.state.activationCode, terminalName: 'Excluded TV', licenseId: excludedLicense.id }) });
+    assert.equal(excludedActivated.status, 200);
+    await env.api(jar, `/api/org/terminals/${excludedActivated.body.activation.terminalId}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: playlist.id }) });
+    const now = new Date();
+    const local = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(now).map((part) => [part.type, part.value]));
+    const day = ({ Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' })[local.weekday];
+    const date = `${local.year}-${local.month}-${local.day}`;
+    const schedule = { days: [day], startDate: date, endDate: date, startTime: '00:00', endTime: '23:59', terminalIds: [activated.body.activation.terminalId], maxPerHour: 1, maxPerDay: 10, maxPerMonth: 300 };
+    const saved = await env.api(jar, `/api/org/playlists/${playlist.id}/entries/item/${item.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
+    assert.equal(saved.status, 200);
+    const anotherPlaylist = await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Same file', items: [{ mediaAssetId: asset.id, durationSeconds: 8 }] }) });
+    assert.deepEqual(anotherPlaylist.body.playlist.items[0].schedule.days, [day]);
+    const duplicateAsset = await env.api(jar, `/api/org/media/${asset.id}/duplicate`, { method: 'POST', body: JSON.stringify({}) });
+    assert.equal(duplicateAsset.status, 201);
+    assert.notEqual(duplicateAsset.body.asset.id, asset.id);
+    assert.deepEqual(duplicateAsset.body.asset.schedule.days, [day]);
+    const duplicatePlaylist = await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Independent copy', items: [{ mediaAssetId: duplicateAsset.body.asset.id, durationSeconds: 6 }] }) });
+    assert.equal(duplicatePlaylist.body.playlist.items[0].duration_seconds, 6);
+    assert.equal(playlist.items[0].duration_seconds, 10);
+    const beforePlay = await env.api({}, `/api/player/manifest/${deviceUuid}`);
+    assert.equal(beforePlay.body.manifest.items.length, 1);
+    const excludedScreenManifest = await env.api({}, `/api/player/manifest/${excludedDeviceUuid}`);
+    assert.equal(excludedScreenManifest.body.manifest.items.length, 0, 'a tela fora da seleção não deve receber o arquivo');
+    await env.api({}, '/api/player/playback', { method: 'POST', body: JSON.stringify({ deviceUuid, playlistItemId: item.id, mediaAssetId: asset.id, durationSeconds: 10, playedAt: new Date().toISOString(), eventId: 'scheduled-first-play' }) });
+    const afterLimit = await env.api({}, `/api/player/manifest/${deviceUuid}`);
+    assert.equal(afterLimit.body.manifest.items.length, 0, 'o limite por hora deve retirar o arquivo do manifesto');
+    const monthlySchedule = { ...schedule, terminalIds: [excludedActivated.body.activation.terminalId], maxPerHour: 5, maxPerDay: 10, maxPerMonth: 1 };
+    const monthlyCopyItem = duplicatePlaylist.body.playlist.items[0];
+    const monthlyScheduleSaved = await env.api(jar, `/api/org/playlists/${duplicatePlaylist.body.playlist.id}/entries/item/${monthlyCopyItem.id}/schedule`, { method: 'PATCH', body: JSON.stringify(monthlySchedule) });
+    assert.equal(monthlyScheduleSaved.status, 200);
+    await env.api(jar, `/api/org/terminals/${excludedActivated.body.activation.terminalId}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: duplicatePlaylist.body.playlist.id }) });
+    const monthlyManifest = await env.api({}, `/api/player/manifest/${excludedDeviceUuid}`);
+    assert.equal(monthlyManifest.body.manifest.items.length, 1);
+    await env.api({}, '/api/player/playback', { method: 'POST', body: JSON.stringify({ deviceUuid: excludedDeviceUuid, playlistItemId: monthlyCopyItem.id, mediaAssetId: duplicateAsset.body.asset.id, durationSeconds: 6, playedAt: new Date().toISOString(), eventId: 'scheduled-month-first-play' }) });
+    const monthlyLimitManifest = await env.api({}, `/api/player/manifest/${excludedDeviceUuid}`);
+    assert.equal(monthlyLimitManifest.body.manifest.items.length, 0, 'o limite mensal deve retirar o arquivo mesmo quando hora e dia ainda permitem');
+    const grouping = await env.api(jar, '/api/org/playlist-groupings', { method: 'POST', body: JSON.stringify({ name: 'Agendado', items: [{ mediaAssetId: asset.id }] }) });
+    assert.equal(grouping.status, 200);
+    const attachedGrouping = await env.api(jar, `/api/org/playlists/${playlist.id}/groupings`, { method: 'POST', body: JSON.stringify({ groupingId: grouping.body.grouping.id }) });
+    assert.equal(attachedGrouping.status, 200);
+    const detail = await env.api(jar, `/api/org/playlists/${playlist.id}`);
+    const folder = detail.body.playlist.google_drive_instances.find((entry) => entry.source_id === `LOCAL_GROUPING:${grouping.body.grouping.id}`);
+    const groupSchedule = await env.api(jar, `/api/org/playlists/${playlist.id}/entries/folder/${folder.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
+    assert.equal(groupSchedule.status, 200);
+    const groupDetail = await env.api(jar, `/api/org/playlists/${playlist.id}`);
+    assert.equal(groupDetail.body.playlist.google_drive_instances.find((entry) => entry.id === folder.id).schedule.maxPerHour, 1);
+    assert.equal(groupDetail.body.playlist.google_drive_instances.find((entry) => entry.id === folder.id).schedule.maxPerMonth, 300);
+
+    const clock = await env.api(jar, '/api/org/techplay/modules/clock/resources', { method: 'POST', body: JSON.stringify({ name: 'Hora de Brasília', resourceType: 'timezone', identifier: 'America/Sao_Paulo', config: { timezone: 'America/Sao_Paulo' } }) });
+    assert.equal(clock.status, 200);
+    const attachedClock = await env.api(jar, `/api/org/techplay/modules/clock/resources/${clock.body.resource.id}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: playlist.id }) });
+    assert.equal(attachedClock.status, 200);
+    const clockDetail = await env.api(jar, `/api/org/playlists/${playlist.id}`);
+    const clockEntry = clockDetail.body.playlist.module_resources.find((entry) => entry.resource_id === clock.body.resource.id);
+    const clockSchedule = await env.api(jar, `/api/org/playlists/${playlist.id}/entries/module/${clockEntry.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });
+    assert.equal(clockSchedule.status, 200);
+    const scheduledClockDetail = await env.api(jar, `/api/org/playlists/${playlist.id}`);
+    assert.equal(scheduledClockDetail.body.playlist.module_resources.find((entry) => entry.id === clockEntry.id).schedule.maxPerDay, 10);
+  } finally {
+    await env.close();
+  }
+});
