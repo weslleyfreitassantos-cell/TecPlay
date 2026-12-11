@@ -1056,10 +1056,19 @@ async function createApp(options = {}) {
     const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     if (days.some((day) => !allowedDays.has(day))) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione dias válidos da semana.'); return null; }
     for (const [day, value] of Object.entries(rawDaySchedules)) {
-      if (!allowedDays.has(day) || !days.includes(day) || !value || typeof value !== 'object' || Array.isArray(value)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Configure horários somente para os dias selecionados.'); return null; }
-      const dayStartTime = clean(value.startTime, 5) || null, dayEndTime = clean(value.endTime, 5) || null;
-      if ((dayStartTime && !validTime(dayStartTime)) || (dayEndTime && !validTime(dayEndTime)) || (dayStartTime && dayEndTime && dayStartTime >= dayEndTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Informe horários válidos para cada dia; o final deve ser posterior ao início.'); return null; }
-      daySchedules[day] = { startTime: dayStartTime, endTime: dayEndTime };
+      if (!allowedDays.has(day) || !value || typeof value !== 'object') { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Configure faixas de horário para dias válidos.'); return null; }
+      const windows = Array.isArray(value) ? value : [value];
+      const normalized = windows.map((window) => {
+        if (!window || typeof window !== 'object' || Array.isArray(window)) return null;
+        const dayStartTime = clean(window.startTime, 5) || null, dayEndTime = clean(window.endTime, 5) || null;
+        if ((!dayStartTime && !dayEndTime) || (dayStartTime && !validTime(dayStartTime)) || (dayEndTime && !validTime(dayEndTime)) || (dayStartTime && dayEndTime && dayStartTime >= dayEndTime)) return null;
+        return { startTime: dayStartTime, endTime: dayEndTime };
+      });
+      if (!normalized.length || normalized.some((window) => !window)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Informe faixas válidas; o horário final deve ser posterior ao início.'); return null; }
+      normalized.sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+      if (normalized.length > 1 && normalized.some((window) => !window.startTime || !window.endTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Preencha início e fim em todas as faixas quando houver mais de uma.'); return null; }
+      if (normalized.some((window, index) => index > 0 && normalized[index - 1].endTime && window.startTime && normalized[index - 1].endTime > window.startTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'As faixas de horário não podem se sobrepor.'); return null; }
+      daySchedules[day] = normalized;
     }
     if ((startDate && !validDate(startDate)) || (endDate && !validDate(endDate)) || (startDate && endDate && endDate < startDate)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe datas válidas; o término deve ser igual ou posterior ao início.'); return null; }
     if ((startTime && !validTime(startTime)) || (endTime && !validTime(endTime)) || (startTime && endTime && startTime >= endTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; quando os dois forem preenchidos, o término deve ser posterior ao início.'); return null; }
@@ -3927,10 +3936,10 @@ async function createApp(options = {}) {
       delete item.schedule_json;
       if (!schedule?.enabled) return true;
       if ((schedule.startDate && localDate < schedule.startDate) || (schedule.endDate && localDate > schedule.endDate) || (schedule.days?.length && !schedule.days.includes(weekdayCode))) return false;
-      const dayWindow = schedule.daySchedules?.[weekdayCode];
-      const startTime = dayWindow ? dayWindow.startTime : schedule.startTime;
-      const endTime = dayWindow ? dayWindow.endTime : schedule.endTime;
-      if ((startTime && localTime < startTime) || (endTime && localTime >= endTime)) return false;
+      const dayWindow = schedule.days?.includes(weekdayCode) ? schedule.daySchedules?.[weekdayCode] : null;
+      const dayWindows = dayWindow ? (Array.isArray(dayWindow) ? dayWindow : [dayWindow]) : null;
+      const inWindow = (window) => (!window.startTime || localTime >= window.startTime) && (!window.endTime || localTime < window.endTime);
+      if (dayWindows?.length ? !dayWindows.some(inWindow) : !inWindow({ startTime: schedule.startTime, endTime: schedule.endTime })) return false;
       if (schedule.terminalIds?.length && !schedule.terminalIds.includes(row.terminal_id)) return false;
       if (schedule.maxPerHour == null && schedule.maxPerDay == null && schedule.maxPerMonth == null) return true;
       const counts = await all(db, `SELECT
