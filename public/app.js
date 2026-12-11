@@ -2486,7 +2486,7 @@ function syncPlaylistEditorHeaderActions(scope = document) {
   }
   if (back) headerActions.append(back);
   headerActions.append(save);
-  if (sourceTabs.parentElement !== editor) editor.insertBefore(sourceTabs, editor.firstElementChild);
+  if (sourceTabs.parentElement !== editor && !sourceTabs.contains(editor)) editor.insertBefore(sourceTabs, editor.firstElementChild);
 
   const nameField = editor.querySelector('.playlist-name-field');
   if (!nameField) return;
@@ -2495,7 +2495,7 @@ function syncPlaylistEditorHeaderActions(scope = document) {
     toolbar = document.createElement('div');
     toolbar.className = 'playlist-toolbar-row';
     nameField.insertAdjacentElement('afterend', toolbar);
-  } else if (nameField.nextElementSibling !== toolbar) {
+  } else if (nameField.nextElementSibling !== toolbar && !toolbar.contains(nameField)) {
     nameField.insertAdjacentElement('afterend', toolbar);
   }
 }
@@ -4677,7 +4677,7 @@ function movePlaylistFolderBlock(folder, target, before = false, list = folder?.
   const block = playlistFolderBlockNodes(folder);
   const targetBlock = playlistEntryBlockNodes(target);
   if (!block.length || targetBlock.some((node) => block.includes(node))) return false;
-  const reference = targetBlock.length ? (before ? targetBlock[0] : targetBlock[targetBlock.length - 1].nextSibling) : list.querySelector('[data-playlist-module-resource], .playlist-items-empty');
+  const reference = targetBlock.length ? (before ? targetBlock[0] : targetBlock[targetBlock.length - 1].nextSibling) : list.querySelector('.playlist-items-empty');
   block.forEach((node) => list.insertBefore(node, reference || null));
   return true;
 }
@@ -4969,7 +4969,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
       block.forEach((entry) => entry.remove());
       return;
     }
-    const requestedZoneId = node.matches('[data-playlist-item]') ? node.dataset.zoneId : defaultZone.id;
+    const requestedZoneId = node.matches('[data-playlist-item], [data-playlist-module-resource], [data-playlist-folder-item]') ? node.dataset.zoneId : defaultZone.id;
     const zone = zones.find((candidate) => candidate.id === requestedZoneId) || defaultZone;
     block.forEach((entry) => {
       if (entry.matches('[data-playlist-item]')) {
@@ -5106,6 +5106,7 @@ renumberPlaylistItems = function renumberPlaylistItemsByRegion() {
     entries.forEach((row, index) => {
       const order = row.querySelector('.playlist-order');
       if (order) order.textContent = String(index + 1);
+      row.dataset.playlistOrder = String(index);
       row.querySelector('[data-direction="up"]')?.toggleAttribute('disabled', index === 0);
       row.querySelector('[data-direction="down"]')?.toggleAttribute('disabled', index === entries.length - 1);
     });
