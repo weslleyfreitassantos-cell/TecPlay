@@ -3486,10 +3486,12 @@ button:has(svg.trash-icon):hover > svg.trash-icon { color: #ff6577; }
 .media-library-row-actions { gap: 5px; }
 .media-library-row-actions .media-library-row-edit,
 .media-library-row-actions .media-library-row-duplicate,
-.media-library-row-actions .media-library-row-delete { width: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
+.media-library-row-actions .media-library-row-delete,
+.media-library-row-actions .playlist-schedule-trigger { width: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
 .media-library-row-actions .media-library-row-edit .icon,
 .media-library-row-actions .media-library-row-duplicate .icon,
-.media-library-row-actions .media-library-row-delete .icon { width: 14px; height: 14px; }
+.media-library-row-actions .media-library-row-delete .icon,
+.media-library-row-actions .playlist-schedule-trigger .icon { width: 14px; height: 14px; }
 @media (max-width: 700px) {
   .playlist-items-panel { grid-template-columns: minmax(0, 1fr); }
   .playlist-items-panel > .playlist-name-field, .playlist-toolbar-row { grid-column: 1; }
