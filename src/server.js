@@ -1011,9 +1011,11 @@ async function createApp(options = {}) {
       FROM playlists p WHERE p.id=? AND p.organization_id=?`, [playlistId, orgId]);
     if (!playlist) return null;
     playlist.items = await all(db, `SELECT pi.*, ma.media_type, ma.original_filename, ma.mime_type, ma.size_bytes, ma.sha256, ma.width, ma.height, ma.duration AS natural_duration,
+      ni.id AS news_item_id,
       COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS effective_schedule_json,
       ma.source_type, ma.remote_source_id, ma.remote_file_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
+      LEFT JOIN news_items ni ON ni.rendered_asset_id=ma.id AND ni.organization_id=ma.organization_id
       LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
     playlist.items.forEach((item) => { try { item.schedule = (item.effective_schedule_json || item.schedule_json) ? JSON.parse(item.effective_schedule_json || item.schedule_json) : null; } catch (_) { item.schedule = null; } delete item.effective_schedule_json; });
