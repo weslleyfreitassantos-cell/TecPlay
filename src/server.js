@@ -1701,6 +1701,22 @@ async function createApp(options = {}) {
     const name = clean(req.body.name ?? current.name, 160); if (!name) return fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
     try {
       const items = await assertPlaylistItems(orgId, req.body.items ?? current.items, playlistId);
+      let moduleItems = null;
+      if (req.body.moduleResources !== undefined) {
+        if (!Array.isArray(req.body.moduleResources)) throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
+        moduleItems = req.body.moduleResources.map((entry) => ({
+          id: clean(entry?.id, 120),
+          sortOrder: Number(entry?.sortOrder ?? entry?.sort_order)
+        }));
+        if (moduleItems.some((entry) => !entry.id || !Number.isSafeInteger(entry.sortOrder) || entry.sortOrder < 0 || entry.sortOrder > 2000000000)
+          || new Set(moduleItems.map((entry) => entry.id)).size !== moduleItems.length) {
+          throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
+        }
+        const requestedIds = moduleItems.map((entry) => entry.id);
+        const existingModuleItems = requestedIds.length ? await all(db, `SELECT id FROM playlist_techplay_module_resources
+          WHERE playlist_id=? AND organization_id=? AND id IN (${requestedIds.map(() => '?').join(',')})`, [playlistId, orgId, ...requestedIds]) : [];
+        if (existingModuleItems.length !== requestedIds.length) throw Object.assign(new Error('Um conteúdo associado não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEM_SCOPE_INVALID' });
+      }
       const matchedCurrentItemIds = new Set();
       const playlistItems = items.map((item) => {
         const existing = current.items.find((candidate) => !matchedCurrentItemIds.has(candidate.id)
@@ -1765,6 +1781,9 @@ async function createApp(options = {}) {
                 AND ma.source_type='GOOGLE_DRIVE'
                 AND ma.remote_source_id=playlist_google_drive_sources.source_id
             )`, [playlistId, orgId]);
+        }
+        if (moduleItems) {
+          for (const entry of moduleItems) await run(db, 'UPDATE playlist_techplay_module_resources SET sort_order=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [entry.sortOrder, stamp, entry.id, playlistId, orgId]);
         }
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_UPDATED', null, { organizationId: orgId, itemCount: items.length });
       });
@@ -3469,6 +3488,51 @@ async function createApp(options = {}) {
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'TECHPLAY_MODULE_RESOURCE_ATTACHED', null, { organizationId: orgId, resourceId, moduleKey: module.key });
       });
       return ok(res, { attached: true, alreadyAttached: false, playlistId, resourceId });
+    });
+    app.post(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/duplicate-to-playlist`, ...managerMiddleware, ...attachExtraMiddleware, async (req, res) => {
+      const module = techPlayModule(req.params.moduleKey);
+      if (!module) return fail(res, 404, 'TECHPLAY_MODULE_NOT_FOUND', 'Módulo não encontrado.');
+      const orgId = moduleRouteOrganizationId(req);
+      const resourceId = clean(req.params.resourceId, 100);
+      const playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
+      const source = await get(db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,pmr.schedule_json,
+        r.id AS resource_id,r.organization_id,r.module_key,r.resource_type,r.name,r.url,r.identifier,r.config_json,r.status
+        FROM playlist_techplay_module_resources pmr
+        JOIN techplay_module_resources r ON r.id=pmr.resource_id
+        WHERE pmr.playlist_id=? AND pmr.organization_id=? AND pmr.resource_id=? AND r.module_key=? AND r.status='ACTIVE'`, [playlistId, orgId, resourceId, module.key]);
+      if (!source) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_ATTACHED', 'Este conteúdo não está associado à playlist.');
+      const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE']);
+      if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+      const newResourceId = id();
+      const associationId = id();
+      const stamp = nowIso();
+      const copyName = clean(`${source.name} (cópia)`, 160);
+      try {
+        await withTransaction(db, async () => {
+          await run(db, `INSERT INTO techplay_module_resources
+            (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [newResourceId, orgId, source.module_key, source.resource_type, copyName, source.url, source.identifier, source.config_json || '{}', 'ACTIVE', stamp, stamp]);
+          await run(db, `INSERT INTO playlist_techplay_module_resources
+            (id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)`, [associationId, playlistId, orgId, newResourceId, Number(source.sort_order || 0) + 1, source.duration_seconds, source.schedule_json || null, stamp, stamp]);
+          if (module.key === 'music') {
+            const sourceItems = await all(db, `SELECT pi.media_asset_id,pi.sort_order,pi.duration_seconds,pi.muted,pi.zone_id
+              FROM playlist_music_resource_items pmri JOIN playlist_items pi ON pi.id=pmri.playlist_item_id
+              WHERE pmri.playlist_id=? AND pmri.resource_id=? ORDER BY pi.sort_order,pi.created_at`, [playlistId, resourceId]);
+            for (const item of sourceItems) {
+              const playlistItemId = id();
+              await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at)
+                VALUES(?,?,?,NULL,?,?,?,?,?,?)`, [playlistItemId, playlistId, item.media_asset_id, Number(item.sort_order || 0), item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
+              await run(db, 'INSERT INTO playlist_music_resource_items(id,playlist_id,resource_id,playlist_item_id) VALUES(?,?,?,?)', [id(), playlistId, newResourceId, playlistItemId]);
+            }
+          }
+          await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+          await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'TECHPLAY_MODULE_RESOURCE_DUPLICATED', null, { organizationId: orgId, sourceResourceId: resourceId, resourceId: newResourceId, moduleKey: module.key });
+        });
+      } catch (error) {
+        return fail(res, error.statusCode || 500, error.code || 'TECHPLAY_MODULE_RESOURCE_DUPLICATE_FAILED', error.message || 'Não foi possível duplicar o conteúdo.');
+      }
+      return ok(res, { resourceId: newResourceId, associationId, playlistId });
     });
     app.delete(`${prefix}/techplay/modules/:moduleKey/resources/:resourceId/from-playlist`, ...managerMiddleware, ...attachExtraMiddleware, async (req, res) => {
       const module = techPlayModule(req.params.moduleKey);
