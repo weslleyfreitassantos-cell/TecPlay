@@ -1104,6 +1104,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .studio-background-fields.is-visible { display: block; }
 .studio-background-fields[hidden] { display: none !important; }
 .studio-background-upload { width: fit-content; }
+.studio-background-image-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .studio-branding-actions { justify-content: flex-end; gap: var(--space-2) var(--space-3); margin-top: var(--space-5); padding: var(--space-4) 0 var(--space-2); border-top: 1px solid rgba(135,164,198,.14); }
 .studio-branding-actions .btn { min-width: 132px; }
 .studio-branding-state { min-height: 20px; margin-top: 10px; }
