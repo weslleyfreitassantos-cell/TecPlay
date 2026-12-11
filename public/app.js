@@ -25,6 +25,25 @@ function readNavGroupExpanded() {
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaLibrarySort: 'recent', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
 const contentOrientationFilters = { files: 'ALL', drive: 'ALL', news: 'ALL', weather: 'ALL', youtube: 'ALL', instagram: 'ALL', music: 'ALL', tiktok: 'ALL', flights: 'ALL', championships: 'ALL', clock: 'ALL', rss: 'ALL', external: 'ALL', grouping: 'ALL', frame: 'ALL' };
+const CONTENT_ORIENTATION_FILTER_STORAGE_KEY = 'tecplay-content-orientation-filters';
+let contentOrientationPreferenceUserId = '';
+function restoreContentOrientationFilterPreferences(user = state.user) {
+  const userId = String(user?.id || '');
+  if (!userId || contentOrientationPreferenceUserId === userId) return;
+  contentOrientationPreferenceUserId = userId;
+  for (const key of Object.keys(contentOrientationFilters)) contentOrientationFilters[key] = 'ALL';
+  try {
+    const saved = JSON.parse(localStorage.getItem(`${CONTENT_ORIENTATION_FILTER_STORAGE_KEY}:${userId}`) || '{}');
+    for (const key of Object.keys(contentOrientationFilters)) {
+      if (['ALL', 'HORIZONTAL', 'VERTICAL'].includes(saved[key])) contentOrientationFilters[key] = saved[key];
+    }
+  } catch (_) { /* preferências locais podem estar indisponíveis ou inválidas */ }
+}
+function persistContentOrientationFilterPreferences() {
+  const userId = String(state.user?.id || '');
+  if (!userId) return;
+  try { localStorage.setItem(`${CONTENT_ORIENTATION_FILTER_STORAGE_KEY}:${userId}`, JSON.stringify(contentOrientationFilters)); } catch (_) {}
+}
 let currentPlaylistFrameZones = [];
 let currentPlaylistFrameResource = null;
 let currentPlaylistSequenceSelection = { playlistId: '', zoneId: '' };
@@ -9982,6 +10001,7 @@ function applyContentOrientation(key, scope = document) {
   }
 }
 function syncContentOrientationFilters(scope = document) {
+  restoreContentOrientationFilterPreferences();
   const mount = (target, key) => {
     if (!target || target.querySelector(':scope > [data-orientation-filter-group]')) return;
     target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key));
@@ -10002,6 +10022,11 @@ function syncContentOrientationFilters(scope = document) {
   applyContentOrientation('weather', scope);
   Object.keys(contentOrientationFilters).filter((key) => !['files', 'drive', 'news', 'weather'].includes(key)).forEach((key) => applyContentOrientation(key, scope));
 }
+const showAppBeforeOrientationFilterPreferences = showApp;
+showApp = async function showAppWithOrientationFilterPreferences() {
+  restoreContentOrientationFilterPreferences();
+  return await showAppBeforeOrientationFilterPreferences();
+};
 const baseApplyPlaylistLibrarySearchWithOrientation = applyPlaylistLibrarySearch;
 applyPlaylistLibrarySearch = function applyPlaylistLibrarySearchWithOrientation(scope = document) { baseApplyPlaylistLibrarySearchWithOrientation(scope); applyContentOrientation('files', scope); };
 const baseApplyMediaLibraryFiltersWithOrientation = applyMediaLibraryFilters;
@@ -10031,6 +10056,7 @@ document.getElementById('content').addEventListener('click', (event) => {
   const key = button.dataset.orientationKey;
   if (!Object.prototype.hasOwnProperty.call(contentOrientationFilters, key)) return;
   contentOrientationFilters[key] = ['ALL','HORIZONTAL','VERTICAL'].includes(button.dataset.orientationValue) ? button.dataset.orientationValue : 'ALL';
+  persistContentOrientationFilterPreferences();
   if (key === 'files') { applyPlaylistLibrarySearch(document); applyMediaLibraryFilters(document); }
   else if (key === 'drive') applyGoogleDriveSearch(document);
   else applyContentOrientation(key, document);
