@@ -1043,6 +1043,8 @@ async function createApp(options = {}) {
     const body = req.body || {};
     const days = [...new Set(Array.isArray(body.days) ? body.days.map((day) => clean(day, 3).toLowerCase()) : [])];
     const allowedDays = new Set(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    const rawDaySchedules = body.daySchedules && typeof body.daySchedules === 'object' && !Array.isArray(body.daySchedules) ? body.daySchedules : {};
+    const daySchedules = {};
     const startDate = clean(body.startDate, 10) || null, endDate = clean(body.endDate, 10) || null;
     const startTime = clean(body.startTime, 5) || null, endTime = clean(body.endTime, 5) || null;
     const terminalIds = [...new Set(Array.isArray(body.terminalIds) ? body.terminalIds.map((idValue) => clean(idValue, 100)).filter(Boolean) : [])];
@@ -1051,6 +1053,12 @@ async function createApp(options = {}) {
     const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
     const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     if (days.some((day) => !allowedDays.has(day))) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAYS_INVALID', 'Selecione dias válidos da semana.'); return null; }
+    for (const [day, value] of Object.entries(rawDaySchedules)) {
+      if (!allowedDays.has(day) || !days.includes(day) || !value || typeof value !== 'object' || Array.isArray(value)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Configure horários somente para os dias selecionados.'); return null; }
+      const dayStartTime = clean(value.startTime, 5) || null, dayEndTime = clean(value.endTime, 5) || null;
+      if ((dayStartTime && !validTime(dayStartTime)) || (dayEndTime && !validTime(dayEndTime)) || (dayStartTime && dayEndTime && dayStartTime >= dayEndTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'Informe horários válidos para cada dia; o final deve ser posterior ao início.'); return null; }
+      daySchedules[day] = { startTime: dayStartTime, endTime: dayEndTime };
+    }
     if ((startDate && !validDate(startDate)) || (endDate && !validDate(endDate)) || (startDate && endDate && endDate < startDate)) { fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe datas válidas; o término deve ser igual ou posterior ao início.'); return null; }
     if ((startTime && !validTime(startTime)) || (endTime && !validTime(endTime)) || (startTime && endTime && startTime >= endTime)) { fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; quando os dois forem preenchidos, o término deve ser posterior ao início.'); return null; }
     if (![ [maxPerHour, 60], [maxPerDay, 1000], [maxPerMonth, 30000] ].every(([value, maximum]) => value === null || (Number.isInteger(value) && value >= 1 && value <= maximum))) { fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Deixe o limite vazio ou informe uma quantidade válida.'); return null; }
@@ -1058,8 +1066,8 @@ async function createApp(options = {}) {
       const terminals = await all(db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
       if (terminals.length !== terminalIds.length) { fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.'); return null; }
     }
-    if (!days.length && !startDate && !endDate && !startTime && !endTime && !terminalIds.length && maxPerHour === null && maxPerDay === null && maxPerMonth === null) { fail(res, 400, 'PLAYLIST_SCHEDULE_RULE_REQUIRED', 'Defina ao menos uma regra, como dia, data ou horário.'); return null; }
-    return { enabled: true, days, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
+    if (!days.length && !Object.keys(daySchedules).length && !startDate && !endDate && !startTime && !endTime && !terminalIds.length && maxPerHour === null && maxPerDay === null && maxPerMonth === null) { fail(res, 400, 'PLAYLIST_SCHEDULE_RULE_REQUIRED', 'Defina ao menos uma regra, como dia, data ou horário.'); return null; }
+    return { enabled: true, days, daySchedules, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
   }
   async function savePlaylistEntrySchedule(req, res, orgId, playlistId, entryType, itemId) {
     const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
@@ -3853,7 +3861,10 @@ async function createApp(options = {}) {
       delete item.schedule_json;
       if (!schedule?.enabled) return true;
       if ((schedule.startDate && localDate < schedule.startDate) || (schedule.endDate && localDate > schedule.endDate) || (schedule.days?.length && !schedule.days.includes(weekdayCode))) return false;
-      if ((schedule.startTime && localTime < schedule.startTime) || (schedule.endTime && localTime >= schedule.endTime)) return false;
+      const dayWindow = schedule.daySchedules?.[weekdayCode];
+      const startTime = dayWindow ? dayWindow.startTime : schedule.startTime;
+      const endTime = dayWindow ? dayWindow.endTime : schedule.endTime;
+      if ((startTime && localTime < startTime) || (endTime && localTime >= endTime)) return false;
       if (schedule.terminalIds?.length && !schedule.terminalIds.includes(row.terminal_id)) return false;
       if (schedule.maxPerHour == null && schedule.maxPerDay == null && schedule.maxPerMonth == null) return true;
       const counts = await all(db, `SELECT

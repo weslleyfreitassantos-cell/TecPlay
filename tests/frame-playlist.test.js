@@ -259,9 +259,11 @@ test('agendamento do arquivo e da ocorrência de agrupamento limita e preserva r
     const day = ({ Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' })[local.weekday];
     const date = `${local.year}-${local.month}-${local.day}`;
     const schedule = { days: [day], startDate: date, endDate: date, startTime: '00:00', endTime: '23:59', terminalIds: [activated.body.activation.terminalId], maxPerHour: 1, maxPerDay: 10, maxPerMonth: 300 };
-    const weekdayOnly = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify({ days: ['fri'], startDate: '', endDate: '', startTime: '', endTime: '', terminalIds: [], maxPerHour: '', maxPerDay: '', maxPerMonth: '' }) });
+    const weekdayOnly = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify({ days: ['fri'], daySchedules: { fri: { startTime: '08:00', endTime: '10:00' } }, startDate: '', endDate: '', startTime: '', endTime: '', terminalIds: [], maxPerHour: '', maxPerDay: '', maxPerMonth: '' }) });
     assert.equal(weekdayOnly.status, 200);
-    assert.deepEqual(weekdayOnly.body.schedule, { enabled: true, days: ['fri'], startDate: null, endDate: null, startTime: null, endTime: null, terminalIds: [], maxPerHour: null, maxPerDay: null, maxPerMonth: null });
+    assert.deepEqual(weekdayOnly.body.schedule, { enabled: true, days: ['fri'], daySchedules: { fri: { startTime: '08:00', endTime: '10:00' } }, startDate: null, endDate: null, startTime: null, endTime: null, terminalIds: [], maxPerHour: null, maxPerDay: null, maxPerMonth: null });
+    const invalidDayHours = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify({ days: ['fri'], daySchedules: { fri: { startTime: '13:00', endTime: '12:00' } } }) });
+    assert.equal(invalidDayHours.status, 400);
     const emptyRule = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify({ days: [], startDate: '', endDate: '', startTime: '', endTime: '', terminalIds: [], maxPerHour: '', maxPerDay: '', maxPerMonth: '' }) });
     assert.equal(emptyRule.status, 400, 'o agendamento vazio deve pedir ao menos uma regra');
     const saved = await env.api(jar, `/api/org/media/${asset.id}/schedule`, { method: 'PATCH', body: JSON.stringify(schedule) });

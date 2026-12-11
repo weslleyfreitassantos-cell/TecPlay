@@ -74,3 +74,14 @@ test('agendamento da biblioteca usa a mesma mídia compartilhada com as playlist
   assert.match(app, /\/media\/\$\{encodeURIComponent\(assetId\)\}\/schedule/);
   assert.match(app, /media-schedule-status/);
 });
+
+test('agendamento permite configurar uma janela de horário independente para cada dia', () => {
+  assert.match(app, /data-schedule-day-trigger/);
+  assert.match(app, /function openScheduleDayDialog\(form, day, label\)/);
+  assert.match(app, /data-schedule-day-start/);
+  assert.match(app, /data-schedule-day-end/);
+  assert.match(app, /currentSchedules\[selectedDay\] = \{ startTime: startTime \|\| null, endTime: endTime \|\| null \}/);
+  assert.match(app, /data\.daySchedules = parseScheduleJson\(form.get\('daySchedulesJson'\)\)/);
+  assert.match(css, /\.schedule-day-dialog-backdrop/);
+  assert.match(css, /\.schedule-day-button\.is-selected/);
+});

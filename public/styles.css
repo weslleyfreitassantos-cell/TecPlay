@@ -2483,6 +2483,18 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-schedule-day span { display: inline-flex; min-width: 76px; min-height: 38px; align-items: center; justify-content: center; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface-2); font-size: 12px; font-weight: 650; }
 .playlist-schedule-day input:checked + span { border-color: var(--brand-primary); color: var(--brand-contrast); background: var(--brand-primary); }
 .playlist-schedule-day input:focus-visible + span, .playlist-schedule-screen input:focus-visible + span { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.schedule-day-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.schedule-day-button { display: grid; min-width: 0; min-height: 54px; align-content: center; justify-items: center; gap: 3px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--surface-2); font: inherit; cursor: pointer; }
+.schedule-day-button:hover { border-color: color-mix(in srgb, var(--brand-primary) 55%, var(--line)); color: var(--text); }
+.schedule-day-button.is-selected { border-color: var(--brand-primary); color: var(--brand-contrast); background: var(--brand-primary); }
+.schedule-day-button span { font-size: 12px; font-weight: 700; }
+.schedule-day-button small { max-width: 100%; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-day-dialog-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 16px; background: rgba(2,7,14,.72); }
+.schedule-day-dialog { width: min(440px, 100%); padding: 20px; border: 1px solid color-mix(in srgb, var(--brand-primary) 35%, var(--line)); border-radius: 14px; color: var(--text); background: var(--surface); box-shadow: 0 24px 72px rgba(0,0,0,.48); }
+.schedule-day-dialog h3 { margin: 0 0 15px; }
+.schedule-day-enable { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; color: var(--text); font-size: 13px; font-weight: 650; }
+.schedule-day-enable input { width: 17px; height: 17px; accent-color: var(--brand-primary); }
+.schedule-day-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .playlist-schedule-screen-list { display: grid; max-height: 220px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow: auto; }
 .playlist-schedule-screen { position: relative; display: flex; min-width: 0; min-height: 54px; align-items: center; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
 .playlist-schedule-screen > span { display: grid; min-width: 0; gap: 3px; }
@@ -2493,7 +2505,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-schedule-screen:has(input:checked)::after { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--brand-primary); content: ''; }
 .playlist-schedule-empty { padding: 12px; }
 .playlist-schedule-clear { margin-top: 6px; }
-@media (max-width: 560px) { .playlist-schedule-screen-list { grid-template-columns: 1fr; } .playlist-schedule-day span { min-width: 68px; } }
+@media (max-width: 560px) { .playlist-schedule-screen-list { grid-template-columns: 1fr; } .playlist-schedule-day span { min-width: 68px; } .schedule-day-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .content-orientation-filter { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); }
 .content-orientation-option { min-height: 30px; padding: 5px 9px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; white-space: nowrap; }
