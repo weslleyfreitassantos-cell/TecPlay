@@ -1134,7 +1134,11 @@ function navItems() {
   return items;
 }
 const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock'], ['rss', 'RSS', 'rss'], ['grouping', 'Agrupamento', 'folderTree']];
-const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Informações externas', 'rss']];
+const contentNavigationSections = playlistContentSourceSections
+  .filter(([section]) => section !== 'frame')
+  .map(([section, label, iconName]) => section === 'rss'
+    ? ['external', 'Informações externas', iconName]
+    : [section, label, iconName]);
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Dispositivos Ativos', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
@@ -1151,11 +1155,12 @@ function contentsSubnavMarkup() {
 }
 
 function contentsSourceTabsMarkup() {
-  const tabs = contentNavigationSections.map(([section, label, iconName]) => {
+  const tabs = contentNavigationSections.map(([section, sourceLabel, iconName]) => {
+    const label = section === 'files' ? 'Biblioteca' : sourceLabel;
     const active = state.contentSection === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
   }).join('');
-  return `<nav class="content-source-tabs" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}</nav>`;
+  return `<nav class="content-source-tabs library-source-tabs" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}</nav>`;
 }
 
 function programmingSourceTabsMarkup() {
@@ -1688,6 +1693,12 @@ document.getElementById('content')?.addEventListener('click', (event) => {
   }
   void navigateAppView(button);
 });
+document.getElementById('content')?.addEventListener('wheel', (event) => {
+  const nav = event.target.closest?.('.content-source-tabs');
+  if (!nav || nav.scrollWidth <= nav.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  nav.scrollLeft += event.deltaY;
+  event.preventDefault();
+}, { passive: false });
 document.addEventListener('click', (event) => {
   if (!sidebarFlyoutOpenKey || document.getElementById('appShell')?.classList.contains('sidebar-collapsed') !== true) return;
   const group = [...document.querySelectorAll('#mainNav .nav-group[data-nav-group]')].find(item => item.dataset.navGroup === sidebarFlyoutOpenKey);
