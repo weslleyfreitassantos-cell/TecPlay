@@ -4886,6 +4886,15 @@ async function createApp(options = {}) {
   }
   app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
   app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
+  app.delete('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => {
+    const current = await get(db, 'SELECT login_background_image_original_path,login_background_image_path FROM studio_branding_settings WHERE id=1');
+    await run(db, 'UPDATE studio_branding_settings SET login_background_mode=?,login_background_image_original_path=NULL,login_background_image_path=NULL,updated_at=?,updated_by_user_id=? WHERE id=1', ['SOLID', nowIso(), req.session.user.id]);
+    for (const stored of [current?.login_background_image_original_path, current?.login_background_image_path]) {
+      const safePath = studioBrandingAssetPath(stored);
+      if (safePath) await fs.promises.rm(safePath, { force: true }).catch(() => {});
+    }
+    return ok(res, { branding: adminStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1')) });
+  });
   app.get('/api/studio/domain', requireTenantOrganizationAdmin, async (req, res) => {
     const domain = await refreshPlatformManagedOrganizationDomain(
       await get(db, 'SELECT * FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]),
@@ -5286,6 +5295,17 @@ async function createApp(options = {}) {
   });
   app.post('/api/studio/branding/login-background', requireTenantOrganizationAdmin, (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
   app.put('/api/studio/branding/login-background', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
+  app.delete('/api/studio/branding/login-background', requireTenantOrganizationAdmin, async (req, res) => {
+    const org = req.whiteLabelOrganization;
+    if (!await requireOwnOrganizationBranding(req, res, org)) return;
+    const current = await ensureOrganizationBranding(org);
+    await run(db, 'UPDATE organization_branding_settings SET login_background_mode=?,login_background_image_original_path=NULL,login_background_image_path=NULL,updated_at=?,updated_by_user_id=? WHERE organization_id=?', ['SOLID', nowIso(), req.session.user.id, org.id]);
+    for (const stored of [current?.login_background_image_original_path, current?.login_background_image_path]) {
+      const safePath = organizationBrandingAssetPath(stored, org.id);
+      if (safePath) await fs.promises.rm(safePath, { force: true }).catch(() => {});
+    }
+    return ok(res, { branding: adminOrganizationBranding(await get(db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
+  });
   async function composeDerivedIcon(source, backgroundColor) {
     const fill = backgroundColor || '#101114';
     const logo = await sharp(source).resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
