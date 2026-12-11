@@ -2247,6 +2247,73 @@ function syncLicenseDistributionButton(root = document) {
 }
 document.getElementById('content').addEventListener('change', (event) => { if (event.target.closest('[data-license-distribution-company], [data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
 document.getElementById('content').addEventListener('input', (event) => { if (event.target.closest('[data-license-distribution-quantity]')) syncLicenseDistributionButton(document.getElementById('content')); });
+const SCHEDULE_WEEKDAYS = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
+function parseScheduleJson(input) { try { const parsed = JSON.parse(input || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch (_) { return {}; } }
+function scheduleDaySummary(value) {
+  if (!value) return '';
+  const start = value.startTime || '', end = value.endTime || '';
+  if (start && end) return `${start}–${end}`;
+  if (start) return `A partir de ${start}`;
+  if (end) return `Até ${end}`;
+  return 'Dia todo';
+}
+function scheduleWeekdayPickerMarkup(selectedDays, daySchedules) {
+  const selected = new Set(Array.isArray(selectedDays) ? selectedDays : []);
+  const buttons = SCHEDULE_WEEKDAYS.map(([day, label]) => `<button type="button" class="schedule-day-button${selected.has(day) ? ' is-selected' : ''}" data-schedule-day-trigger="${day}" data-schedule-day-label="${label}" aria-pressed="${selected.has(day)}"><span>${label}</span><small>${escapeHtml(scheduleDaySummary(daySchedules?.[day]) || (selected.has(day) ? 'Dia todo' : ''))}</small></button>`).join('');
+  return `<div class="schedule-day-picker" data-schedule-day-picker>${buttons}</div><input type="hidden" name="daysJson" value="${escapeHtml(JSON.stringify([...selected]))}"><input type="hidden" name="daySchedulesJson" value="${escapeHtml(JSON.stringify(daySchedules || {}))}">`;
+}
+function refreshScheduleDayButtons(form) {
+  const days = new Set(JSON.parse(form.elements.daysJson.value || '[]'));
+  const daySchedules = parseScheduleJson(form.elements.daySchedulesJson.value);
+  form.querySelectorAll('[data-schedule-day-trigger]').forEach((button) => {
+    const day = button.dataset.scheduleDayTrigger, active = days.has(day);
+    button.classList.toggle('is-selected', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.querySelector('small').textContent = scheduleDaySummary(daySchedules[day]) || (active ? 'Dia todo' : '');
+  });
+}
+function openScheduleDayDialog(form, day, label) {
+  document.querySelector('[data-schedule-day-dialog]')?.remove();
+  const days = new Set(JSON.parse(form.elements.daysJson.value || '[]'));
+  const daySchedules = parseScheduleJson(form.elements.daySchedulesJson.value);
+  const saved = daySchedules[day] || {};
+  const dialog = document.createElement('div');
+  dialog.className = 'schedule-day-dialog-backdrop';
+  dialog.dataset.scheduleDayDialog = '';
+  dialog.dataset.scheduleDay = day;
+  dialog.innerHTML = `<section class="schedule-day-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-day-dialog-title"><h3 id="schedule-day-dialog-title">Horário de ${escapeHtml(label)}</h3><label class="schedule-day-enable"><input type="checkbox" data-schedule-day-enabled checked><span>Aplicar agendamento neste dia</span></label><p class="muted-copy">Deixe os horários vazios para exibir o conteúdo durante todo o dia.</p><div class="split-grid"><div class="field"><label for="schedule-day-start">Começa às</label><input id="schedule-day-start" type="time" data-schedule-day-start value="${escapeHtml(saved.startTime || '')}"></div><div class="field"><label for="schedule-day-end">Termina às</label><input id="schedule-day-end" type="time" data-schedule-day-end value="${escapeHtml(saved.endTime || '')}"></div></div><div class="schedule-day-dialog-actions"><button type="button" class="btn btn-ghost" data-schedule-day-cancel>Cancelar</button><button type="button" class="btn btn-primary" data-schedule-day-save>Aplicar dia</button></div></section>`;
+  document.body.append(dialog);
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog || event.target.closest('[data-schedule-day-cancel]')) { dialog.remove(); return; }
+    if (!event.target.closest('[data-schedule-day-save]')) return;
+    const startTime = dialog.querySelector('[data-schedule-day-start]').value;
+    const endTime = dialog.querySelector('[data-schedule-day-end]').value;
+    if (startTime && endTime && startTime >= endTime) { toast('O horário final deve ser posterior ao horário inicial.', true); return; }
+    const selectedDay = dialog.dataset.scheduleDay;
+    const currentDays = new Set(JSON.parse(form.elements.daysJson.value || '[]'));
+    const currentSchedules = parseScheduleJson(form.elements.daySchedulesJson.value);
+    if (dialog.querySelector('[data-schedule-day-enabled]').checked) {
+      currentDays.add(selectedDay);
+      currentSchedules[selectedDay] = { startTime: startTime || null, endTime: endTime || null };
+    } else {
+      currentDays.delete(selectedDay);
+      delete currentSchedules[selectedDay];
+    }
+    form.elements.daysJson.value = JSON.stringify([...currentDays]);
+    form.elements.daySchedulesJson.value = JSON.stringify(currentSchedules);
+    dialog.remove();
+    refreshScheduleDayButtons(form);
+  });
+  dialog.querySelector('[data-schedule-day-enabled]').focus();
+}
+function bindScheduleDayPicker(form) {
+  if (!form || form.dataset.scheduleDayPickerBound) return;
+  form.dataset.scheduleDayPickerBound = 'true';
+  form.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-schedule-day-trigger]');
+    if (trigger) { openScheduleDayDialog(form, trigger.dataset.scheduleDayTrigger, trigger.dataset.scheduleDayLabel); return; }
+  });
+}
 async function openPlaylistItemSchedule(button) {
   const editor = document.querySelector('[data-playlist-editor]');
   if (!editor || !button.dataset.itemId) return;
@@ -2267,23 +2334,25 @@ async function openPlaylistItemSchedule(button) {
   if (!item) throw new Error('Não encontrei este conteúdo na playlist. Atualize a tela e tente novamente.');
   const schedule = item.schedule || {};
   const terminals = (terminalResult.terminals || []).filter((terminal) => terminal.status === 'ACTIVE');
-  const days = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
-  const selectedDays = Array.isArray(schedule.days) ? schedule.days : [];
+  const daySchedules = schedule.daySchedules || {};
+  const selectedDays = Array.isArray(schedule.days) ? schedule.days : Object.keys(daySchedules);
   const selectedTerminals = Array.isArray(schedule.terminalIds) ? schedule.terminalIds : [];
-  const dayOptions = days.map(([value, label]) => `<label class="playlist-schedule-day"><input type="checkbox" name="days" value="${value}" ${selectedDays.includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('');
   const screenOptions = terminals.map((terminal) => `<label class="playlist-schedule-screen"><input type="checkbox" name="terminalIds" value="${escapeHtml(terminal.id)}" ${selectedTerminals.includes(terminal.id) ? 'checked' : ''}><span><strong>${escapeHtml(terminal.name || 'Tela')}</strong><small>${escapeHtml(terminal.location_label || terminal.license_number || 'Tela cadastrada')}</small></span></label>`).join('');
   const modulePlaybackNote = entryType === 'module' ? 'Este módulo ainda não é reproduzido pelo player; o agendamento fica salvo na playlist até a reprodução do módulo ser implementada.' : '';
   const body = `<p class="muted-copy">Defina as regras que quiser usar. Datas, horários, limites e telas podem ficar vazios; sem limite de telas, vale para todas.${modulePlaybackNote ? ` ${escapeHtml(modulePlaybackNote)}` : ''}</p>
-    <fieldset class="playlist-schedule-fieldset"><legend>Dias da semana</legend><div class="playlist-schedule-days">${dayOptions}</div></fieldset>
+    <fieldset class="playlist-schedule-fieldset"><legend>Dias e horários</legend><p class="muted-copy">Clique em cada dia para definir seus próprios horários.</p>${scheduleWeekdayPickerMarkup(selectedDays, daySchedules)}</fieldset>
     <div class="split-grid"><div class="field"><label for="playlist-schedule-start-date">Data de início <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}"></div><div class="field"><label for="playlist-schedule-end-date">Data de término <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}"></div></div>
-    <div class="split-grid"><div class="field"><label for="playlist-schedule-start-time">Horário inicial <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="playlist-schedule-end-time">Horário final <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
+    <p class="muted-copy">O horário geral vale para os dias sem uma janela própria configurada.</p><div class="split-grid"><div class="field"><label for="playlist-schedule-start-time">Horário geral inicial <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="playlist-schedule-end-time">Horário geral final <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
     <div class="split-grid"><div class="field"><label for="playlist-schedule-hour-limit">Exibições por hora <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerHour ?? '')}"></div><div class="field"><label for="playlist-schedule-day-limit">Exibições por dia <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerDay ?? '')}"></div></div>
     <div class="field"><label for="playlist-schedule-month-limit">Exibições por mês <span class="muted-copy">(opcional)</span></label><input id="playlist-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerMonth ?? '')}"></div>
     <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas <span class="muted-copy">(opcional; vazio = todas)</span></legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
     ${schedule.enabled ? '<button type="button" class="btn btn-ghost playlist-schedule-clear" data-playlist-schedule-clear>Remover agendamento</button>' : ''}`;
   openModal('Agendamento do conteúdo', body, 'Salvar agendamento', async (form) => {
     const data = Object.fromEntries(form.entries());
-    data.days = form.getAll('days');
+    data.days = JSON.parse(form.get('daysJson') || '[]');
+    data.daySchedules = parseScheduleJson(form.get('daySchedulesJson'));
+    delete data.daysJson;
+    delete data.daySchedulesJson;
     data.terminalIds = form.getAll('terminalIds');
     data.maxPerHour = data.maxPerHour === '' ? null : Number(data.maxPerHour);
     data.maxPerDay = data.maxPerDay === '' ? null : Number(data.maxPerDay);
@@ -2295,6 +2364,7 @@ async function openPlaylistItemSchedule(button) {
     toast('Agendamento salvo.');
   }, 'btn-primary', 'playlist-item-schedule-modal');
   const modal = document.getElementById('activeModal');
+  bindScheduleDayPicker(modal);
   modal?.addEventListener('click', async (event) => {
     if (!event.target.closest('[data-playlist-schedule-clear]')) return;
     try {
@@ -2468,15 +2538,14 @@ async function openMediaAssetSchedule(button) {
   let schedule = {};
   try { schedule = JSON.parse(button.dataset.assetSchedule || '{}'); } catch (_) { schedule = {}; }
   const terminals = (terminalResult.terminals || []).filter((terminal) => terminal.status === 'ACTIVE');
-  const days = [['mon','Segunda'],['tue','Terça'],['wed','Quarta'],['thu','Quinta'],['fri','Sexta'],['sat','Sábado'],['sun','Domingo']];
-  const selectedDays = Array.isArray(schedule.days) ? schedule.days : [];
+  const daySchedules = schedule.daySchedules || {};
+  const selectedDays = Array.isArray(schedule.days) ? schedule.days : Object.keys(daySchedules);
   const selectedTerminals = Array.isArray(schedule.terminalIds) ? schedule.terminalIds : [];
-  const dayOptions = days.map(([value, label]) => `<label class="playlist-schedule-day"><input type="checkbox" name="days" value="${value}" ${selectedDays.includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('');
   const screenOptions = terminals.map((terminal) => `<label class="playlist-schedule-screen"><input type="checkbox" name="terminalIds" value="${escapeHtml(terminal.id)}" ${selectedTerminals.includes(terminal.id) ? 'checked' : ''}><span><strong>${escapeHtml(terminal.name || 'Tela')}</strong><small>${escapeHtml(terminal.location_label || terminal.license_number || 'Tela cadastrada')}</small></span></label>`).join('');
   const body = `<p class="muted-copy">Este agendamento pertence ao arquivo da biblioteca e será refletido em todas as playlists e telas que usam esta mídia. Datas, horários e limites podem ficar vazios.</p>
-    <fieldset class="playlist-schedule-fieldset"><legend>Dias da semana</legend><div class="playlist-schedule-days">${dayOptions}</div></fieldset>
+    <fieldset class="playlist-schedule-fieldset"><legend>Dias e horários</legend><p class="muted-copy">Clique em cada dia para definir seus próprios horários.</p>${scheduleWeekdayPickerMarkup(selectedDays, daySchedules)}</fieldset>
     <div class="split-grid"><div class="field"><label for="media-schedule-start-date">Data de início <span class="muted-copy">(opcional)</span></label><input id="media-schedule-start-date" type="date" name="startDate" value="${escapeHtml(schedule.startDate || '')}"></div><div class="field"><label for="media-schedule-end-date">Data de término <span class="muted-copy">(opcional)</span></label><input id="media-schedule-end-date" type="date" name="endDate" value="${escapeHtml(schedule.endDate || '')}"></div></div>
-    <div class="split-grid"><div class="field"><label for="media-schedule-start-time">Horário inicial <span class="muted-copy">(opcional)</span></label><input id="media-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="media-schedule-end-time">Horário final <span class="muted-copy">(opcional)</span></label><input id="media-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
+    <p class="muted-copy">O horário geral vale para os dias sem uma janela própria configurada.</p><div class="split-grid"><div class="field"><label for="media-schedule-start-time">Horário geral inicial <span class="muted-copy">(opcional)</span></label><input id="media-schedule-start-time" type="time" name="startTime" value="${escapeHtml(schedule.startTime || '')}"></div><div class="field"><label for="media-schedule-end-time">Horário geral final <span class="muted-copy">(opcional)</span></label><input id="media-schedule-end-time" type="time" name="endTime" value="${escapeHtml(schedule.endTime || '')}"></div></div>
     <div class="split-grid"><div class="field"><label for="media-schedule-hour-limit">Exibições por hora <span class="muted-copy">(opcional)</span></label><input id="media-schedule-hour-limit" type="number" name="maxPerHour" min="1" max="60" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerHour ?? '')}"></div><div class="field"><label for="media-schedule-day-limit">Exibições por dia <span class="muted-copy">(opcional)</span></label><input id="media-schedule-day-limit" type="number" name="maxPerDay" min="1" max="1000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerDay ?? '')}"></div></div>
     <div class="field"><label for="media-schedule-month-limit">Exibições por mês <span class="muted-copy">(opcional)</span></label><input id="media-schedule-month-limit" type="number" name="maxPerMonth" min="1" max="30000" step="1" placeholder="Sem limite" value="${escapeHtml(schedule.maxPerMonth ?? '')}"></div>
     <fieldset class="playlist-schedule-fieldset"><legend>Telas autorizadas <span class="muted-copy">(opcional; vazio = todas)</span></legend>${terminals.length ? `<div class="playlist-schedule-screen-list">${screenOptions}</div>` : '<div class="empty playlist-schedule-empty">Não há telas ativas cadastradas nesta empresa.</div>'}</fieldset>
@@ -2484,7 +2553,10 @@ async function openMediaAssetSchedule(button) {
   const endpoint = `${base}/media/${encodeURIComponent(assetId)}/schedule`;
   openModal('Agendamento do arquivo', body, 'Salvar agendamento', async (form) => {
     const data = Object.fromEntries(form.entries());
-    data.days = form.getAll('days');
+    data.days = JSON.parse(form.get('daysJson') || '[]');
+    data.daySchedules = parseScheduleJson(form.get('daySchedulesJson'));
+    delete data.daysJson;
+    delete data.daySchedulesJson;
     data.terminalIds = form.getAll('terminalIds');
     data.maxPerHour = data.maxPerHour === '' ? null : Number(data.maxPerHour);
     data.maxPerDay = data.maxPerDay === '' ? null : Number(data.maxPerDay);
@@ -2495,6 +2567,7 @@ async function openMediaAssetSchedule(button) {
     await request(endpoint, { method: 'PATCH', body: JSON.stringify(data) });
     toast('Agendamento do arquivo salvo e refletido nas playlists.');
   }, 'btn-primary', 'media-asset-schedule-modal');
+  bindScheduleDayPicker(document.getElementById('activeModal'));
   document.getElementById('activeModal')?.addEventListener('click', async (event) => {
     if (!event.target.closest('[data-media-schedule-clear]')) return;
     try {
