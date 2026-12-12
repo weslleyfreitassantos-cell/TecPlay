@@ -1773,6 +1773,8 @@ function dashboardStoragePanel(summary) {
 
 let studioBrandingData = null;
 let publicBrandingLoadGeneration = 0;
+let hostTabBrandingData = null;
+let hostTabBrandingPromise = null;
 const organizationBrandingCache = new Map();
 const organizationBrandingPrefetches = new Map();
 let studioBackgroundDirty = false;
@@ -1827,7 +1829,7 @@ async function preloadOrganizationBranding(organizationId) {
         objectUrls.push(objectUrl);
         branding[key] = objectUrl;
       };
-      await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url'), loadAsset('favicon_url', 32)]);
+      await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url')]);
       if (previous?.objectUrls?.length) {
         const releasePreviousUrls = () => previous.objectUrls.forEach(url => URL.revokeObjectURL(url));
         if (studioBrandingData === previous) window.setTimeout(() => { if (studioBrandingData !== previous) releasePreviousUrls(); }, 30000);
@@ -1861,9 +1863,9 @@ function applyFavicon(branding = {}) {
   });
   document.title = branding.site_title || 'Tec Player';
 }
-function applyPublicLoginBranding(branding) {
+function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
   studioBrandingData = branding || {};
-  applyFavicon(studioBrandingData);
+  if (updateTabIdentity) applyFavicon(studioBrandingData);
   const studioPrimary = studioBrandingData.studio_primary_color || '#2BD576';
   loginCustomizationState.systemColor = studioPrimary;
   document.documentElement.style.setProperty('--studio-primary', studioPrimary);
@@ -1909,29 +1911,38 @@ function applyPublicLoginBranding(branding) {
     loginScreen.dataset.loginCardMode = studioBrandingData.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
   }
 }
+function applyCompanyStudioBranding(branding) { applyPublicLoginBranding(branding, { updateTabIdentity: false }); }
+async function loadHostTabBranding() {
+  if (hostTabBrandingData) return hostTabBrandingData;
+  if (!hostTabBrandingPromise) {
+    hostTabBrandingPromise = request('/api/public/branding').then(data => {
+      hostTabBrandingData = data.branding || {};
+      applyFavicon(hostTabBrandingData);
+      return hostTabBrandingData;
+    }).finally(() => { hostTabBrandingPromise = null; });
+  }
+  return hostTabBrandingPromise;
+}
 async function loadPublicBranding() {
   const generation = ++publicBrandingLoadGeneration;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   try {
-    let branding;
-    if (state.user?.role === 'SUPER_ADMIN' && state.organizationId) {
-      const organization = await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`, { signal: controller.signal });
-      branding = organization.branding || {};
-    } else if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN') {
-      const organization = await request('/api/studio/branding', { signal: controller.signal });
-      branding = organization.branding || {};
-    } else {
-      const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
-      const body = await response.json();
-      branding = body.branding || {};
-    }
+    const companyBrandingPromise = state.user?.role === 'SUPER_ADMIN' && state.organizationId
+      ? request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`, { signal: controller.signal }).then(data => data.branding || null)
+      : state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN'
+        ? request('/api/studio/branding', { signal: controller.signal }).then(data => data.branding || null)
+        : Promise.resolve(null);
+    const [hostResult, companyResult] = await Promise.allSettled([loadHostTabBranding(), companyBrandingPromise]);
     if (generation !== publicBrandingLoadGeneration) return studioBrandingData || {};
-    applyPublicLoginBranding(branding);
+    const hostBranding = hostResult.status === 'fulfilled' ? hostResult.value : hostTabBrandingData;
+    const companyBranding = companyResult.status === 'fulfilled' ? companyResult.value : null;
+    if (companyBranding) applyCompanyStudioBranding(companyBranding);
+    else if (hostBranding) applyCompanyStudioBranding(hostBranding);
   } catch (_) {
     if (generation === publicBrandingLoadGeneration) {
-      applyFavicon();
-      document.documentElement.style.setProperty('--studio-primary', '#2BD576');
+      if (!hostTabBrandingData) applyFavicon();
+      document.documentElement.style.setProperty('--studio-primary', hostTabBrandingData?.studio_primary_color || '#2BD576');
       /* fallback Tec Play remains visible */
     }
   } finally {
@@ -4125,7 +4136,7 @@ async function showLogin() {
       if (reset.valid) {
         sessionStorage.setItem('tecplay-password-reset-token', resetToken);
         const url = new URL(location.href); url.searchParams.delete('reset_password'); history.replaceState(null, '', url.pathname + url.search + url.hash);
-        if (reset.branding) applyPublicLoginBranding(reset.branding);
+        if (reset.branding) applyCompanyStudioBranding(reset.branding);
         document.getElementById('loginEmail').value = reset.email || '';
         setAuthMode('reset');
       } else {
@@ -5971,7 +5982,7 @@ function tenantBrandingInheritanceMarkup(inheritance) {
 async function loadTenantPersonalizationView() {
   const data = await request('/api/studio/branding');
   tenantBrandingData = data.branding || {};
-  applyPublicLoginBranding(tenantBrandingData);
+  applyCompanyStudioBranding(tenantBrandingData);
   tenantBrandingInheritanceData = data.inheritance || {};
   tenantBackgroundDirty = false;
   tenantBackgroundPendingFile = null;
@@ -9926,12 +9937,12 @@ document.addEventListener('click', async (event) => {
       return;
     }
     const cachedBranding = organizationBrandingCache.get(id);
-    if (cachedBranding) applyPublicLoginBranding(cachedBranding);
+    if (cachedBranding) applyCompanyStudioBranding(cachedBranding);
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
     const activeBranding = cachedBranding?.version && cachedBranding.version === switched.branding?.version ? cachedBranding : switched.branding;
     if (activeBranding) {
-      applyPublicLoginBranding(activeBranding);
+      applyCompanyStudioBranding(activeBranding);
       if (activeBranding === switched.branding) void preloadOrganizationBranding(id);
     } else await loadPublicBranding();
     await loadAndApplySystemPalette();
