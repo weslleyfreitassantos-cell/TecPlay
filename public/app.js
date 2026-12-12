@@ -1805,23 +1805,21 @@ function brandingAssetRequestUrl(url) {
   return value;
 }
 function applyFavicon(branding = {}) {
-  const link = document.getElementById('siteFavicon');
-  const faviconUrl = brandingAssetRequestUrl(branding.favicon_url) || '/techplay-favicon.png?v=20261121-favicon-large';
-  if (link) {
-    link.href = faviconUrl;
-  link.type = 'image/png';
-  link.sizes = '512x512';
-  }
-  document.querySelectorAll('[data-company-favicon-size]').forEach(node => node.remove());
-  if (branding.favicon_url?.startsWith('/api/')) {
-    [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
-      const sizedLink = document.createElement('link');
-      sizedLink.rel = 'icon'; sizedLink.type = 'image/png'; sizedLink.sizes = `${size}x${size}`;
-      sizedLink.href = `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
-      sizedLink.dataset.companyFaviconSize = String(size);
-      document.head.appendChild(sizedLink);
-    });
-  }
+  const fallbackUrl = '/techplay-favicon.png?v=20261211-brand-default';
+  let faviconUrl = brandingAssetRequestUrl(branding.favicon_url) || fallbackUrl;
+  const brandVersion = String(branding.version || branding.site_title || 'tecplay');
+  faviconUrl += `${faviconUrl.includes('?') ? '&' : '?'}brand=${encodeURIComponent(brandVersion)}`;
+  document.querySelectorAll('link[rel~="icon"]').forEach(node => node.remove());
+  [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
+    const sizedLink = document.createElement('link');
+    sizedLink.rel = 'icon';
+    sizedLink.type = 'image/png';
+    sizedLink.sizes = `${size}x${size}`;
+    sizedLink.href = `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
+    sizedLink.dataset.companyFaviconSize = String(size);
+    if (size === 32) sizedLink.id = 'siteFavicon';
+    document.head.appendChild(sizedLink);
+  });
   document.title = branding.site_title || 'Tec Player';
 }
 function applyPublicLoginBranding(branding) {
