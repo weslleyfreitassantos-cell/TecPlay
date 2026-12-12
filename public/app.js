@@ -2461,7 +2461,20 @@ function applyPlaylistItemSearch(scope = document) { const root = scope.querySel
 function syncPlaylistItemSearch(scope = document) { const editor = scope.querySelector?.('[data-playlist-editor]'); const input = editor?.querySelector('[data-playlist-item-search]'); if (!editor || !input) return; if (input.value !== state.playlistItemSearch) input.value = state.playlistItemSearch; applyPlaylistItemSearch(editor); }
 function applyGoogleDriveSearch(scope = document) { const root = scope.querySelector?.('[data-google-drive-view], [data-google-drive-context-body]') || scope; const input = root.querySelector?.('[data-google-drive-search]'); const list = root.querySelector?.('.google-drive-source-list'); if (!input || !list) return; const query = normalizeSearch(input.value); const rows = [...list.querySelectorAll('[data-google-drive-source]')]; let visible = 0; rows.forEach((row) => { const text = normalizeSearch(row.dataset.googleDriveSearchText || row.querySelector('.google-drive-source-summary-main strong')?.textContent || ''); const matches = !query || text.includes(query); row.hidden = !matches; if (matches) visible += 1; }); const count = root.querySelector('[data-google-drive-source-count]'); if (count) count.textContent = query ? `${visible} de ${rows.length} pastas` : `${rows.length} pasta${rows.length === 1 ? '' : 's'}`; const empty = root.querySelector('[data-google-drive-search-empty]'); if (empty) empty.classList.toggle('hidden', !query || visible !== 0 || rows.length === 0); }
 function isAudioMediaCard(card) { const mime = String(card.dataset.assetMime || '').toLowerCase(); const name = String(card.dataset.assetName || ''); return mime.startsWith('audio/') || /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|wma|aiff?)$/i.test(name); }
-function applyMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; const query = normalizeSearch(input.value); const type = ['IMAGE', 'VIDEO', 'AUDIO'].includes(state.mediaTypeFilter) ? state.mediaTypeFilter : 'ALL'; const cards = [...panel.querySelectorAll('[data-media-library-asset]')]; let visible = 0; cards.forEach((card) => { const assetType = String(card.dataset.assetType || '').toUpperCase(); const matchesType = type === 'ALL' || assetType === type || (type === 'AUDIO' && isAudioMediaCard(card)); const matches = (!query || normalizeSearch(card.dataset.assetName || '').includes(query)) && matchesType; card.hidden = !matches; if (matches) visible += 1; }); panel.querySelectorAll('[data-media-type-filter]').forEach((button) => { const active = button.dataset.mediaTypeFilter === type; button.classList.toggle('active', active); button.setAttribute('aria-pressed', active ? 'true' : 'false'); }); const count = panel.querySelector('[data-media-library-count]'); if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`; const empty = panel.querySelector('[data-media-library-filter-empty]'); if (empty) empty.hidden = visible !== 0 || cards.length === 0; }
+function mediaLibraryAssetType(card) {
+  const mime = String(card.dataset.assetMime || '').toLowerCase().split(';', 1)[0].trim();
+  const name = String(card.dataset.assetName || '').toLowerCase();
+  const extension = name.match(/\.([a-z0-9]+)$/)?.[1] || '';
+  const videoExtensions = new Set(['mp4', 'm4v', 'mov', 'webm', 'avi', 'mkv', 'mpeg', 'mpg', '3gp', 'ts', 'ogv']);
+  const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'tif', 'tiff', 'heic']);
+  const audioExtensions = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'wma', 'aiff', 'aif']);
+  if (mime.startsWith('video/') || videoExtensions.has(extension)) return 'VIDEO';
+  if (mime.startsWith('image/') || imageExtensions.has(extension)) return 'IMAGE';
+  if (mime.startsWith('audio/') || audioExtensions.has(extension)) return 'AUDIO';
+  const declared = String(card.dataset.assetType || '').toUpperCase();
+  return ['IMAGE', 'VIDEO', 'AUDIO'].includes(declared) ? declared : 'FILE';
+}
+function applyMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; const query = normalizeSearch(input.value); const type = ['IMAGE', 'VIDEO', 'AUDIO'].includes(state.mediaTypeFilter) ? state.mediaTypeFilter : 'ALL'; const cards = [...panel.querySelectorAll('[data-media-library-asset]')]; let visible = 0; cards.forEach((card) => { const matchesType = type === 'ALL' || mediaLibraryAssetType(card) === type; const matches = (!query || normalizeSearch(card.dataset.assetName || '').includes(query)) && matchesType; card.hidden = !matches; if (matches) visible += 1; }); panel.querySelectorAll('[data-media-type-filter]').forEach((button) => { const active = button.dataset.mediaTypeFilter === type; button.classList.toggle('active', active); button.setAttribute('aria-pressed', active ? 'true' : 'false'); }); const count = panel.querySelector('[data-media-library-count]'); if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`; const empty = panel.querySelector('[data-media-library-filter-empty]'); if (empty) empty.hidden = visible !== 0 || cards.length === 0; }
 function syncMediaLibraryFilters(scope = document) { const panel = scope.querySelector?.('[data-media-library-panel]') || scope; const input = panel.querySelector?.('[data-media-library-search]'); if (!input) return; if (input.value !== state.mediaSearch) input.value = state.mediaSearch; applyMediaLibraryFilters(panel); }
 const applyMediaLibraryFiltersBeforeVisibleCount = applyMediaLibraryFilters;
 applyMediaLibraryFilters = function applyMediaLibraryFiltersWithVisibleCount(scope = document) {
@@ -10089,10 +10102,20 @@ function applyContentOrientation(key, scope = document) {
   };
   const cards = [...scope.querySelectorAll(selectors[key] || '')];
   cards.forEach((card) => {
-    const type = String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
+    const type = key === 'files' && card.matches('[data-media-library-asset]')
+      ? mediaLibraryAssetType(card)
+      : String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
     const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
     const orientation = orientationForContentCard(card);
-    const matches = filter === 'ALL' || !visualType || orientation === filter;
+    let matches = filter === 'ALL' || !visualType || orientation === filter;
+    if (key === 'files' && card.matches('[data-media-library-asset]')) {
+      const mediaType = ['IMAGE', 'VIDEO', 'AUDIO'].includes(state.mediaTypeFilter) ? state.mediaTypeFilter : 'ALL';
+      const mediaPanel = card.closest('[data-media-library-panel]');
+      const query = normalizeSearch(mediaPanel?.querySelector('[data-media-library-search]')?.value || '');
+      const typeMatches = mediaType === 'ALL' || mediaLibraryAssetType(card) === mediaType;
+      const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
+      matches = matches && typeMatches && searchMatches;
+    }
     card.hidden = !matches;
   });
   if (key === 'drive') {
@@ -10162,7 +10185,17 @@ function syncContentOrientationFilters(scope = document) {
     if (!target || target.querySelector(':scope > [data-orientation-filter-group]')) return;
     target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key));
   };
-  scope.querySelectorAll('.media-library-filter-bar').forEach((bar) => mount(bar, 'files'));
+  scope.querySelectorAll('.media-library-panel').forEach((panel) => {
+    const tools = panel.querySelector('.media-library-panel-tools');
+    if (!tools) return;
+    let filters = tools.querySelector('.media-library-inline-filters');
+    if (!filters) { filters = document.createElement('div'); filters.className = 'media-library-inline-filters'; tools.prepend(filters); }
+    const typeFilters = panel.querySelector('.media-library-type-filters');
+    if (typeFilters && typeFilters.parentElement !== filters) filters.append(typeFilters);
+    const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
+    if (orientationFilter && orientationFilter.parentElement !== filters) filters.append(orientationFilter);
+    mount(filters, 'files');
+  });
   scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => mount(bar, 'files'));
   scope.querySelectorAll('.google-drive-panel .panel-header').forEach((bar) => mount(bar, 'drive'));
   scope.querySelectorAll('.news-view-actions, .news-context-actions').forEach((bar) => mount(bar, 'news'));
