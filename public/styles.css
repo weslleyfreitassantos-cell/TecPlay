@@ -3866,9 +3866,35 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .playlist-context-source > .playlist-source-heading.techplay-reference-heading {
   align-items: center;
 }
+.techplay-module-page > .view-header.techplay-reference-heading,
+.playlist-context-source > .playlist-source-heading.techplay-reference-heading {
+  min-height: 40px;
+}
+.techplay-module-page > .view-header .techplay-reference-quick-actions,
+.playlist-context-source > .playlist-source-heading .techplay-reference-quick-actions,
+.techplay-module-page > .view-header .techplay-tiktok-quick-actions,
+.playlist-context-source > .playlist-source-heading .techplay-tiktok-quick-actions {
+  align-items: center;
+}
+.techplay-module-page > .view-header .techplay-reference-action,
+.playlist-context-source > .playlist-source-heading .techplay-reference-action,
+.techplay-module-page > .view-header .techplay-tiktok-quick-button,
+.playlist-context-source > .playlist-source-heading .techplay-tiktok-quick-button,
+.techplay-module-page > .view-header .techplay-youtube-mode-button,
+.playlist-context-source > .playlist-source-heading .techplay-youtube-mode-button {
+  box-sizing: border-box;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .content-orientation-filter {
   box-sizing: border-box;
   height: 40px;
+  min-height: 40px;
   align-items: stretch;
   padding-block: 3px;
 }
