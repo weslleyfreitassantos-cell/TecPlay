@@ -3844,6 +3844,22 @@ button, a, input, select, textarea { touch-action: manipulation; }
   max-width: 100%;
   margin-left: 0;
 }
+
+/* Biblioteca: tipo e orientação são um único grupo de filtros combináveis. */
+.media-library-inline-filters > .media-library-combined-filters,
+.playlist-library-column > .playlist-section-heading > .media-library-combined-filters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+  margin-left: 0;
+}
+.media-library-combined-filters > .content-orientation-option { padding-inline: 9px; }
+@media (max-width: 650px) {
+  .media-library-inline-filters > .media-library-combined-filters { justify-content: flex-start; }
+}
 @media (max-width: 520px) {
   .playlist-library-column > .playlist-section-heading { gap: 7px; }
   .playlist-library-column > .playlist-section-heading > div:first-child { flex-basis: 100%; }

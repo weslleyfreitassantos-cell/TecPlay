@@ -10165,8 +10165,14 @@ syncPlaylistLibrarySearch = function syncPlaylistLibrarySearchInlinePlacement(sc
 };
 syncPlaylistLibrarySearch(document);
 
-function contentOrientationFilterMarkup(key) {
+function contentOrientationFilterMarkup(key, target = document) {
   const selected = contentOrientationFilters[key] || 'ALL';
+  if (key === 'files') {
+    const editor = target.closest?.('[data-playlist-editor]') || target.querySelector?.('[data-playlist-editor]');
+    const type = editor ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+    const active = (filterType, orientation) => filterType === type && orientation === selected;
+    return `<div class="content-orientation-filter media-library-combined-filters" data-orientation-filter-group="files" role="group" aria-label="Filtrar arquivos por tipo e orientação"><button type="button" class="content-orientation-option${active('ALL','ALL') ? ' is-active' : ''}" data-library-media-reset="files" aria-pressed="${active('ALL','ALL')}">Todos</button>${[['IMAGE','Imagens'],['VIDEO','Vídeos']].map(([value,label]) => `<button type="button" class="content-orientation-option${type === value ? ' is-active' : ''}" data-library-media-type="${value}" data-library-media-key="files" aria-pressed="${type === value}">${label}</button>`).join('')}${[['HORIZONTAL','Horizontal'],['VERTICAL','Vertical']].map(([value,label]) => `<button type="button" class="content-orientation-option${selected === value ? ' is-active' : ''}" data-orientation-filter data-orientation-key="files" data-orientation-value="${value}" aria-pressed="${selected === value}">${label}</button>`).join('')}</div>`;
+  }
   return `<div class="content-orientation-filter" data-orientation-filter-group="${key}" role="group" aria-label="Filtrar por orientação">${[['ALL','Todos'],['HORIZONTAL','Horizontal'],['VERTICAL','Vertical']].map(([value,label]) => `<button type="button" class="content-orientation-option${selected === value ? ' is-active' : ''}" data-orientation-filter data-orientation-key="${key}" data-orientation-value="${value}" aria-pressed="${selected === value}">${label}</button>`).join('')}</div>`;
 }
 function orientationForContentCard(card) {
@@ -10203,8 +10209,12 @@ function contentOrientationForGrouping(group) {
 }
 function applyContentOrientation(key, scope = document) {
   const filter = contentOrientationFilters[key] || 'ALL';
-  scope.querySelectorAll(`[data-orientation-filter-group="${key}"] [data-orientation-filter]`).forEach((button) => {
-    const active = button.dataset.orientationValue === filter;
+  scope.querySelectorAll(`[data-orientation-filter-group="${key}"] .content-orientation-option`).forEach((button) => {
+    const type = button.dataset.libraryMediaType;
+    const reset = button.hasAttribute('data-library-media-reset');
+    const editor = button.closest('[data-playlist-editor]');
+    const selectedType = editor ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+    const active = type ? selectedType === type : reset ? selectedType === 'ALL' && filter === 'ALL' : button.dataset.orientationValue === filter;
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
   });
@@ -10232,16 +10242,19 @@ function applyContentOrientation(key, scope = document) {
       : String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
     const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
     const orientation = orientationForContentCard(card);
-    let matches = filter === 'ALL' || !visualType || orientation === filter;
-    if (key === 'files' && card.matches('[data-media-library-asset]')) {
-      const mediaType = ['IMAGE', 'VIDEO', 'AUDIO'].includes(state.mediaTypeFilter) ? state.mediaTypeFilter : 'ALL';
+    const matches = filter === 'ALL' || !visualType || orientation === filter;
+    let matchesWithType = matches;
+    if (key === 'files') {
+      const isPlaylistAsset = card.matches('[data-playlist-library-asset]');
+      const mediaType = isPlaylistAsset ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+      const normalizedMediaType = ['IMAGE', 'VIDEO', 'AUDIO'].includes(mediaType) ? mediaType : 'ALL';
       const mediaPanel = card.closest('[data-media-library-panel]');
       const query = normalizeSearch(mediaPanel?.querySelector('[data-media-library-search]')?.value || '');
-      const typeMatches = mediaType === 'ALL' || mediaLibraryAssetType(card) === mediaType;
+      const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
       const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
-      matches = matches && typeMatches && searchMatches;
+      matchesWithType = matches && typeMatches && searchMatches;
     }
-    card.hidden = !matches;
+    card.hidden = !matchesWithType;
   });
   if (key === 'drive') {
     scope.querySelectorAll('[data-google-drive-source]').forEach((source) => {
@@ -10307,22 +10320,26 @@ function applyContentOrientation(key, scope = document) {
 function syncContentOrientationFilters(scope = document) {
   restoreContentOrientationFilterPreferences();
   const mount = (target, key) => {
-    if (!target || target.querySelector(':scope > [data-orientation-filter-group]')) return;
-    target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key));
+    if (!target) return;
+    const existing = target.querySelector(':scope > [data-orientation-filter-group="' + key + '"]');
+    if (existing && (key !== 'files' || existing.classList.contains('media-library-combined-filters'))) return;
+    existing?.remove();
+    if (key === 'files') target.querySelectorAll(':scope > .playlist-library-type-filters, :scope > .media-library-type-filters').forEach((filters) => filters.remove());
+    target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key, target));
   };
   scope.querySelectorAll('.media-library-panel').forEach((panel) => {
     const tools = panel.querySelector('.media-library-panel-tools');
     if (!tools) return;
     let filters = tools.querySelector('.media-library-inline-filters');
     if (!filters) { filters = document.createElement('div'); filters.className = 'media-library-inline-filters'; tools.prepend(filters); }
-    const typeFilters = panel.querySelector('.media-library-type-filters');
-    if (typeFilters && typeFilters.parentElement !== filters) filters.append(typeFilters);
+    panel.querySelectorAll('.media-library-type-filters').forEach((typeFilters) => typeFilters.remove());
     const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
-    if (orientationFilter && orientationFilter.parentElement !== filters) filters.append(orientationFilter);
+    orientationFilter?.remove();
     mount(filters, 'files');
   });
   scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => {
     const heading = bar.closest('.playlist-library-column')?.querySelector('.playlist-section-heading');
+    heading?.querySelectorAll('.playlist-library-type-filters').forEach((typeFilters) => typeFilters.remove());
     mount(heading || bar, 'files');
   });
   scope.querySelectorAll('.google-drive-panel .panel-header').forEach((bar) => mount(bar, 'drive'));
@@ -10368,6 +10385,23 @@ tecRedesDriveFileMarkup = function tecRedesDriveFileMarkupWithOrientation(source
     .replace(' data-google-drive-file', ` data-file-width="${Number(file.width || 0)}" data-file-height="${Number(file.height || 0)}" data-google-drive-file`);
 };
 document.getElementById('content').addEventListener('click', (event) => {
+  const mediaTypeButton = event.target.closest('[data-library-media-type]');
+  const resetMediaFilters = event.target.closest('[data-library-media-reset="files"]');
+  if (mediaTypeButton || resetMediaFilters) {
+    const editor = event.target.closest('[data-playlist-editor]');
+    const nextType = resetMediaFilters ? 'ALL' : mediaTypeButton.dataset.libraryMediaType;
+    if (editor) {
+      state.playlistLibraryTypeFilter = nextType;
+      if (resetMediaFilters) contentOrientationFilters.files = 'ALL';
+      applyPlaylistLibrarySearch(editor);
+    } else {
+      state.mediaTypeFilter = nextType;
+      if (resetMediaFilters) contentOrientationFilters.files = 'ALL';
+      applyMediaLibraryFilters(document);
+    }
+    if (resetMediaFilters) persistContentOrientationFilterPreferences();
+    return;
+  }
   const button = event.target.closest('[data-orientation-filter]');
   if (!button) return;
   const key = button.dataset.orientationKey;
