@@ -1616,7 +1616,10 @@ const prefetchedNavigationButtons = new WeakSet();
 function warmNavigationData(button) {
   if (!button || prefetchedNavigationButtons.has(button)) return;
   prefetchedNavigationButtons.add(button);
-  const view = button.dataset.view || (button.dataset.reportSection ? 'reports' : '');
+  const view = button.dataset.view
+    || (button.dataset.reportSection !== undefined ? 'reports' : '')
+    || (button.dataset.playlistSection !== undefined ? 'playlists' : '')
+    || (button.dataset.contentSection !== undefined ? 'contents' : '');
   if (!view || !state.user) return;
   const admin = state.user.role === 'SUPER_ADMIN';
   const scopedQuery = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : '';
@@ -1646,6 +1649,8 @@ function warmNavigationData(button) {
     const reportPath = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback';
     warm(reportPath);
     if (admin) warm('/api/admin/customers');
+  } else if (view === 'install-app') {
+    warm('/api/studio/android-builds');
   } else if (view === 'licenses') {
     warm(admin ? '/api/admin/licenses' : canAccessTecPlayStore() ? '/api/org/children' : '/api/studio/licenses/summary');
   }
@@ -1657,6 +1662,12 @@ document.getElementById('mainNav')?.addEventListener('pointerover', (event) => {
 document.getElementById('mainNav')?.addEventListener('focusin', (event) => {
   warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
 });
+document.getElementById('mainNav')?.addEventListener('pointerdown', (event) => {
+  warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
+}, { passive: true });
+document.getElementById('mainNav')?.addEventListener('touchstart', (event) => {
+  warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
+}, { passive: true });
 const playlistSourceTransitionTimers = new WeakMap();
 function playPlaylistSourceTransition() {
   const editor = document.querySelector('#content [data-playlist-editor]');
@@ -2137,7 +2148,6 @@ function preloadLoginMap() {
   void preloadDashboardMap();
   void requestDashboardUserLocation().then((location) => location ? preloadDashboardMap([], location) : null);
 }
-window.setTimeout(() => { void preloadDashboardMap(); }, 0);
 function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
 function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
@@ -2170,7 +2180,58 @@ function renderDashboard(data, analytics, map, admin) {
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
-async function loadOverview() { const admin = state.user.role === 'SUPER_ADMIN'; const query = admin && state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''; const [data, analytics, map] = await Promise.all([requestCached(admin ? `/api/admin/summary${query}` : '/api/studio/summary'), requestCached(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'), loadDashboardMap(admin).catch((error) => { console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error); return { terminals: [] }; })]); const preferredCenter = map?.terminals?.length ? null : dashboardUserLocation; void preloadDashboardMap(map?.terminals || [], preferredCenter); dashboardWidgetData.analytics = analytics; return admin ? renderAdminOverview(data) : renderTenantOverview({ ...data, customer: data.customer }); }
+async function loadOverview() {
+  const admin = state.user.role === 'SUPER_ADMIN';
+  const organizationId = state.organizationId || '';
+  const query = admin && organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  const [data, analytics] = await Promise.all([
+    requestCached(admin ? `/api/admin/summary${query}` : '/api/studio/summary'),
+    requestCached(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'),
+  ]);
+  dashboardWidgetData.analytics = analytics;
+  const tenantData = admin ? data : { ...data, customer: data.customer };
+  const html = admin ? renderAdminOverview(tenantData) : renderTenantOverview(tenantData);
+  void loadDashboardMap(admin).then((map) => {
+    if (state.view !== 'overview' || (admin && (state.organizationId || '') !== organizationId)) return;
+    const previousRoot = document.getElementById('terminalMap');
+    const previousPanel = previousRoot?.closest('.dashboard-map-card');
+    if (!previousPanel) return;
+    disposeDashboardMap();
+    const total = Number(analytics?.summary?.terminals ?? analytics?.summary?.total_terminals ?? data.summary?.total_terminals ?? 0);
+    previousPanel.outerHTML = dashboardMapPanel(map, total);
+    void preloadDashboardMap(map?.terminals || [], map?.terminals?.length ? null : dashboardUserLocation);
+    window.requestAnimationFrame(initDashboardWidgets);
+  }).catch((error) => console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error));
+  return html;
+}
+let dashboardChartLibraryPromise = null;
+let dashboardMapLibraryPromise = null;
+function loadDashboardScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`Não foi possível carregar ${src}`));
+    document.head.append(script);
+  });
+}
+function ensureDashboardChartLibrary() {
+  if (window.Chart) return Promise.resolve();
+  if (!dashboardChartLibraryPromise) dashboardChartLibraryPromise = loadDashboardScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js');
+  return dashboardChartLibraryPromise;
+}
+function ensureDashboardMapLibrary() {
+  if (window.maplibregl) return Promise.resolve();
+  if (!dashboardMapLibraryPromise) {
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+    document.head.append(stylesheet);
+    dashboardMapLibraryPromise = loadDashboardScript('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js');
+  }
+  return dashboardMapLibraryPromise;
+}
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
@@ -2184,6 +2245,9 @@ function initDashboardWidgets() {
     const chartMutedColor = chartStyles.getPropertyValue('--muted').trim() || '#587487';
     window.__tecPlayDashboardChart = new Chart(chart, { type: 'line', data: { labels: organizations.map((item) => item.name), datasets: [lineDataset(translateText('Contratadas'), organizations.map((item) => Number(item.licenses || 0)), '#58b9ff', areaGradient('rgba(88,185,255,.24)', 'rgba(88,185,255,0)')), lineDataset(translateText('Utilizadas'), organizations.map((item) => Number(item.used_licenses || 0)), '#2bd576', areaGradient('rgba(43,213,118,.2)', 'rgba(43,213,118,0)')), lineDataset(translateText('Disponíveis'), organizations.map((item) => Math.max(0, Number(item.licenses || 0) - Number(item.used_licenses || 0))), '#f6bd4f', areaGradient('rgba(246,189,79,.18)', 'rgba(246,189,79,0)'))] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1400, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { color: chartMutedColor, padding: 8 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: chartMutedColor, precision: 0, padding: 8 }, title: { display: false, text: translateText('Licenças'), color: chartMutedColor }, grid: { color: 'rgba(135,164,198,.12)' } } }, plugins: { legend: { labels: { color: chartTextColor, font: { size: 14, weight: '700' }, usePointStyle: true, pointStyle: 'line', padding: 22 } }, tooltip: { mode: 'index', intersect: false } } } });
   }
+  if (chart && !window.Chart && organizations.length) {
+    void ensureDashboardChartLibrary().then(() => { if (state.view === 'overview') initDashboardWidgets(); }).catch((error) => console.warn('[TechPlay] Gráfico indisponível.', error));
+  }
   const root = document.getElementById('terminalMap'); if (!root) return;
   if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
     if (root !== dashboardMapRoot) root.replaceWith(dashboardMapRoot);
@@ -2194,7 +2258,11 @@ function initDashboardWidgets() {
   dashboardMapRoot = root;
   const points = (dashboardWidgetData.map?.terminals || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const fallback = () => { root.innerHTML = points.length ? `<div class="map-pin-list">${points.map((point) => `<div class="map-pin-row"><span class="map-pin-dot"></span><div><strong>${escapeHtml(point.name)}</strong><small>${escapeHtml(point.organization_name || '')} · ${escapeHtml(point.location_label || `${point.latitude}, ${point.longitude}`)}</small></div>${badge(point.connection_status || (point.last_seen_at ? 'ONLINE' : 'OFFLINE'))}</div>`).join('')}</div>` : ''; };
-  if (!window.maplibregl) return fallback();
+  if (!window.maplibregl) {
+    fallback();
+    void ensureDashboardMapLibrary().then(() => { if (state.view === 'overview' && document.getElementById('terminalMap')) initDashboardWidgets(); }).catch((error) => console.warn('[TechPlay] Mapa indisponível.', error));
+    return;
+  }
   try {
     const savedView = dashboardMapViewState.center && !dashboardMapShouldFit && points.length ? dashboardMapViewState : null;
     const center = savedView?.center || (points.length ? [Number(points[0].longitude), Number(points[0].latitude)] : dashboardMapDefaultCenter);
