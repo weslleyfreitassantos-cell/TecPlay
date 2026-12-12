@@ -1051,7 +1051,7 @@ async function createApp(options = {}) {
     playlist.google_drive_instances.forEach((entry) => { try { entry.schedule = entry.schedule_json ? JSON.parse(entry.schedule_json) : null; } catch (_) { entry.schedule = null; } });
     playlist.module_resources = await all(db, `SELECT pmr.id, pmr.playlist_id, pmr.resource_id, pmr.sort_order, pmr.duration_seconds,
       COALESCE(r.schedule_json,pmr.schedule_json) AS schedule_json,
-      pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
+      pmr.zone_id, pmr.created_at, pmr.updated_at, r.organization_id, r.module_key, r.resource_type, r.name, r.url, r.identifier, r.status, r.config_json
       FROM playlist_techplay_module_resources pmr
       JOIN techplay_module_resources r ON r.id=pmr.resource_id
       WHERE pmr.playlist_id=? AND pmr.organization_id=?
@@ -1260,7 +1260,7 @@ async function createApp(options = {}) {
       FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id
       WHERE gi.grouping_id=? ORDER BY gi.sort_order,ma.created_at`, [groupingId]);
     if (!items.length) return fail(res, 400, 'EMPTY_PLAYLIST_GROUPING', 'Adicione imagens ou vídeos ao agrupamento antes de colocá-lo na playlist.');
-    const zoneId = clean(req.body.zoneId || req.body.zone_id, 100) || 'main';
+    const zoneId = await playlistTargetZoneId(orgId, playlistId, req.body.zoneId || req.body.zone_id);
     const sourceId = `LOCAL_GROUPING:${groupingId}`, instanceId = id(), stamp = nowIso();
     const sortOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1000) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1000) + 1000;
     const defaultDuration = Number(grouping.default_duration_seconds || 0);
@@ -1275,6 +1275,15 @@ async function createApp(options = {}) {
     });
     await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_GROUPING_ATTACHED', null, { organizationId: orgId, groupingId, instanceId, itemCount: items.length });
     return ok(res, { instanceId, playlistId, groupingId });
+  }
+  async function playlistTargetZoneId(orgId, playlistId, requestedZoneId = '') {
+    const frame = await get(db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId]);
+    let zones = [];
+    if (frame) { try { zones = JSON.parse(frame.config_json || '{}').zones || []; } catch (_) {} }
+    const playable = Array.isArray(zones) ? zones.filter((zone) => zone?.id && String(zone.id).toLowerCase() !== 'footer') : [];
+    const requested = clean(requestedZoneId, 100);
+    if (!playable.length) return 'main';
+    return playable.some((zone) => zone.id === requested) ? requested : playable[0].id;
   }
   async function mediaRows(orgId, folderId = null, includeFolders = false) {
     const params = [];
@@ -1404,10 +1413,11 @@ async function createApp(options = {}) {
     if (actorUserId) await audit(db, actorUserId, customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_IMPORTED', null, { organizationId: orgId, sourceType: 'GOOGLE_DRIVE', sourceId: remoteSourceId, fileId: remoteFileId });
     return get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId]);
   }
-  async function attachTecRedesDriveSourceToPlaylist(orgId, source, playlistId, playbackMode = 'ALL', actorUserId = null, customerId = null, requestedInsertAt = null) {
+  async function attachTecRedesDriveSourceToPlaylist(orgId, source, playlistId, playbackMode = 'ALL', actorUserId = null, customerId = null, requestedInsertAt = null, requestedZoneId = '') {
     const playlist = await get(db, 'SELECT id,name FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
     if (!playlist) throw Object.assign(new Error('Playlist não encontrada.'), { statusCode: 404, code: 'PLAYLIST_NOT_FOUND' });
     const sourceId = String(source.id);
+    const zoneId = await playlistTargetZoneId(orgId, playlistId, requestedZoneId);
     playbackMode = normalizeDrivePlaylistPlaybackMode(playbackMode);
     const hasRequestedInsertAt = requestedInsertAt !== null && requestedInsertAt !== undefined && requestedInsertAt !== '' && Number.isFinite(Number(requestedInsertAt));
     const supportedFiles = (source.files || []).map((file) => ({ file, publicFile: driveFilePublic(source, file) })).filter((entry) => entry.publicFile);
@@ -1430,7 +1440,7 @@ async function createApp(options = {}) {
       for (const entry of supportedFiles) {
         const asset = await importTecRedesDriveFile(orgId, source, entry.file, actorUserId, customerId);
         const duration = asset.media_type === 'IMAGE' ? 10 : -1;
-        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)', [id(), playlistId, asset.id, instanceId, nextOrder, duration, muted ? 1 : 0, stamp, stamp]);
+        await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), playlistId, asset.id, instanceId, nextOrder, duration, muted ? 1 : 0, zoneId, stamp, stamp]);
         nextOrder += 1;
         added += 1;
       }
@@ -1739,10 +1749,12 @@ async function createApp(options = {}) {
       let moduleItems = null;
       if (req.body.moduleResources !== undefined) {
         if (!Array.isArray(req.body.moduleResources)) throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
-        moduleItems = req.body.moduleResources.map((entry) => ({
-          id: clean(entry?.id, 120),
-          sortOrder: Number(entry?.sortOrder ?? entry?.sort_order)
-        }));
+        const moduleZones = (current.frame?.config?.zones || []).filter((zone) => zone?.id && String(zone.id).toLowerCase() !== 'footer');
+        moduleItems = req.body.moduleResources.map((entry) => {
+          const requestedZone = clean(entry?.zoneId ?? entry?.zone_id, 100);
+          const zoneId = moduleZones.length ? (moduleZones.some((zone) => zone.id === requestedZone) ? requestedZone : moduleZones[0].id) : requestedZone || 'main';
+          return { id: clean(entry?.id, 120), sortOrder: Number(entry?.sortOrder ?? entry?.sort_order), zoneId };
+        });
         if (moduleItems.some((entry) => !entry.id || !Number.isSafeInteger(entry.sortOrder) || entry.sortOrder < 0 || entry.sortOrder > 2000000000)
           || new Set(moduleItems.map((entry) => entry.id)).size !== moduleItems.length) {
           throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
@@ -1818,7 +1830,7 @@ async function createApp(options = {}) {
             )`, [playlistId, orgId]);
         }
         if (moduleItems) {
-          for (const entry of moduleItems) await run(db, 'UPDATE playlist_techplay_module_resources SET sort_order=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [entry.sortOrder, stamp, entry.id, playlistId, orgId]);
+          for (const entry of moduleItems) await run(db, 'UPDATE playlist_techplay_module_resources SET sort_order=?,zone_id=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [entry.sortOrder, entry.zoneId, stamp, entry.id, playlistId, orgId]);
         }
         await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_UPDATED', null, { organizationId: orgId, itemCount: items.length });
       });
@@ -1837,7 +1849,7 @@ async function createApp(options = {}) {
         await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), folder.schedule_json || null, stamp, stamp]);
       }
       for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
-      for (const resource of source.module_resources || []) if (resource.module_key !== 'frame') await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, resource.resource_id, resource.sort_order, resource.duration_seconds, resource.schedule_json || null, stamp, stamp]);
+      for (const resource of source.module_resources || []) if (resource.module_key !== 'frame') await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, resource.resource_id, resource.sort_order, resource.duration_seconds, resource.zone_id || 'main', resource.schedule_json || null, stamp, stamp]);
       if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, source.frame.schedule_json || null, stamp, stamp]);
       const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
       for (const driveSource of driveSources) await run(db, 'INSERT INTO playlist_google_drive_sources(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id(), newId, orgId, driveSource.source_id, driveSource.source_name, normalizeDrivePlaylistPlaybackMode(driveSource.playback_mode), normalizeDriveItemsPerTurn(driveSource.items_per_turn), normalizeBooleanFlag(driveSource.muted) ? 1 : 0, stamp, stamp]);
@@ -2096,14 +2108,23 @@ async function createApp(options = {}) {
       try { asset = await importMediaAssetToOrganization(asset, orgId, req.session.user); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'MEDIA_IMPORT_FAILED', error.message || 'Não foi possível importar a mídia.'); }
     }
     const playlistId = clean(req.body.playlistId, 100); const playlist = await get(db, 'SELECT id, name FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
-    if (await get(db, 'SELECT id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id])) return fail(res, 409, 'MEDIA_ALREADY_IN_PLAYLIST', 'Este arquivo já está nesta playlist.');
+    const existingItem = await get(db, 'SELECT id,zone_id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id]);
+    const zoneId = await playlistTargetZoneId(orgId, playlistId, req.body.zoneId || req.body.zone_id);
+    if (existingItem) {
+      if (existingItem.zone_id !== zoneId) {
+        const stamp = nowIso();
+        await run(db, 'UPDATE playlist_items SET zone_id=?,updated_at=? WHERE id=? AND playlist_id=?', [zoneId, stamp, existingItem.id, playlistId]);
+        await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      }
+      return ok(res, { attached: false, alreadyAttached: true, playlistId, assetId: asset.id, zoneId });
+    }
     const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
     let duration;
     try { duration = normalizePlaylistDuration(asset.media_type, requestedDuration, ['VIDEO', 'AUDIO'].includes(asset.media_type) ? -1 : 10); } catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_DURATION', error.message || 'Duração inválida.'); }
     const stamp = nowIso();
     await withTransaction(db, async () => {
       await run(db, 'UPDATE playlist_items SET sort_order=sort_order+1,updated_at=? WHERE playlist_id=?', [stamp, playlistId]);
-      await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [id(), playlistId, asset.id, 0, duration, stamp, stamp]);
+      await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)', [id(), playlistId, asset.id, 0, duration, zoneId, stamp, stamp]);
       await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=?', [stamp, playlistId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'MEDIA_ASSET_ADDED_TO_PLAYLIST', null, { organizationId: orgId, mediaAssetId: asset.id, sourceMediaAssetId: asset.id === assetId ? null : assetId });
     });
@@ -3518,8 +3539,16 @@ async function createApp(options = {}) {
       if (!resource) return fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
       if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
       const stamp = nowIso();
+      const zoneId = await playlistTargetZoneId(orgId, playlistId, req.body.zoneId || req.body.zone_id);
       const existing = await get(db, 'SELECT id FROM playlist_techplay_module_resources WHERE playlist_id=? AND resource_id=?', [playlistId, resourceId]);
-      if (existing) return ok(res, { attached: false, alreadyAttached: true, playlistId, resourceId });
+      if (existing) {
+        await withTransaction(db, async () => {
+          await run(db, 'UPDATE playlist_techplay_module_resources SET zone_id=?,updated_at=? WHERE id=?', [zoneId, stamp, existing.id]);
+          await run(db, 'UPDATE playlist_items SET zone_id=?,updated_at=? WHERE id IN (SELECT playlist_item_id FROM playlist_music_resource_items WHERE playlist_id=? AND resource_id=?)', [zoneId, stamp, playlistId, resourceId]);
+          await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+        });
+        return ok(res, { attached: false, alreadyAttached: true, playlistId, resourceId, zoneId });
+      }
       if (module.key === 'frame') {
         const audioItem = await get(db, `SELECT pi.id FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id WHERE pi.playlist_id=? AND ma.media_type='AUDIO' LIMIT 1`, [playlistId]);
         if (audioItem) return fail(res, 409, 'PLAYLIST_AUDIO_FRAME_UNSUPPORTED', 'Remova os áudios da playlist antes de configurar uma diagramação por regiões.');
@@ -3537,12 +3566,12 @@ async function createApp(options = {}) {
       }
       const order = await get(db, 'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [playlistId]);
       await withTransaction(db, async () => {
-        await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, [id(), playlistId, orgId, resourceId, Number(order?.next_order || 0), Number(req.body.durationSeconds || 10), stamp, stamp]);
+        await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), playlistId, orgId, resourceId, Number(order?.next_order || 0), Number(req.body.durationSeconds || 10), zoneId, stamp, stamp]);
         if (musicAssets.length) {
           let nextOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_items WHERE playlist_id=?', [playlistId]))?.next_order || 0);
           for (const asset of musicAssets) {
             const playlistItemId = id();
-            await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,0,\'main\',?,?)', [playlistItemId, playlistId, asset.id, nextOrder++, -1, stamp, stamp]);
+            await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,0,?,?,?)', [playlistItemId, playlistId, asset.id, nextOrder++, -1, zoneId, stamp, stamp]);
             await run(db, 'INSERT INTO playlist_music_resource_items(id,playlist_id,resource_id,playlist_item_id) VALUES(?,?,?,?)', [id(), playlistId, resourceId, playlistItemId]);
           }
         }
@@ -3557,7 +3586,7 @@ async function createApp(options = {}) {
       const orgId = moduleRouteOrganizationId(req);
       const resourceId = clean(req.params.resourceId, 100);
       const playlistId = clean(req.body.playlistId || req.body.playlist_id, 100);
-      const source = await get(db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,
+      const source = await get(db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,pmr.zone_id,
         COALESCE(r.schedule_json,pmr.schedule_json) AS effective_schedule_json,
         r.id AS resource_id,r.organization_id,r.module_key,r.resource_type,r.name,r.url,r.identifier,r.config_json,r.status
         FROM playlist_techplay_module_resources pmr
@@ -3576,8 +3605,8 @@ async function createApp(options = {}) {
             (id,organization_id,module_key,resource_type,name,url,identifier,config_json,schedule_json,status,created_at,updated_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [newResourceId, orgId, source.module_key, source.resource_type, copyName, source.url, source.identifier, source.config_json || '{}', source.effective_schedule_json || null, 'ACTIVE', stamp, stamp]);
           await run(db, `INSERT INTO playlist_techplay_module_resources
-            (id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?,?,?)`, [associationId, playlistId, orgId, newResourceId, Number(source.sort_order || 0) + 1, source.duration_seconds, null, stamp, stamp]);
+            (id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,schedule_json,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`, [associationId, playlistId, orgId, newResourceId, Number(source.sort_order || 0) + 1, source.duration_seconds, source.zone_id || 'main', null, stamp, stamp]);
           if (module.key === 'music') {
             const sourceItems = await all(db, `SELECT pi.media_asset_id,pi.sort_order,pi.duration_seconds,pi.muted,pi.zone_id
               FROM playlist_music_resource_items pmri JOIN playlist_items pi ON pi.id=pmri.playlist_item_id
@@ -3676,7 +3705,7 @@ async function createApp(options = {}) {
     try {
       const source = (await loadTecRedesDriveSources()).find((entry) => String(entry.id) === sourceId);
       if (!source) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_FOUND', 'Pasta pública não encontrada no servidor do Tec Redes.');
-      const result = await attachTecRedesDriveSourceToPlaylist(organizationId(req), source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId, requestedInsertAt);
+      const result = await attachTecRedesDriveSourceToPlaylist(organizationId(req), source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId, requestedInsertAt, req.body.zoneId || req.body.zone_id);
       return ok(res, { source: driveSourcePublic(source, '/api/org/google-drive/media', { playlistAttached: true, playlistPlaybackMode: result.playbackMode }), playlistId, added: result.added, linked: result.linked, moved: result.moved, playbackMode: result.playbackMode });
     } catch (error) { return driveError(res, error, 'Não foi possível associar essa pasta à playlist.'); }
   });
@@ -3901,7 +3930,7 @@ async function createApp(options = {}) {
     try {
       const source = (await loadTecRedesDriveSources()).find((entry) => String(entry.id) === sourceId);
       if (!source) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_FOUND', 'Pasta pública não encontrada no servidor do Tec Redes.');
-      const result = await attachTecRedesDriveSourceToPlaylist(req.params.orgId, source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId, requestedInsertAt);
+      const result = await attachTecRedesDriveSourceToPlaylist(req.params.orgId, source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId, requestedInsertAt, req.body.zoneId || req.body.zone_id);
       return ok(res, { source: driveSourcePublic(source, `/api/organizations/${encodeURIComponent(req.params.orgId)}/google-drive/media`, { playlistAttached: true, playlistPlaybackMode: result.playbackMode }), playlistId, added: result.added, linked: result.linked, moved: result.moved, playbackMode: result.playbackMode });
     } catch (error) { return driveError(res, error, 'Não foi possível associar essa pasta à playlist.'); }
   });
