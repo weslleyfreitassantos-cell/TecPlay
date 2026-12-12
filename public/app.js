@@ -1773,6 +1773,8 @@ function dashboardStoragePanel(summary) {
 
 let studioBrandingData = null;
 let publicBrandingLoadGeneration = 0;
+const organizationBrandingCache = new Map();
+const organizationBrandingPrefetches = new Map();
 let studioBackgroundDirty = false;
 let studioBackgroundPendingFile = null;
 let studioBackgroundPendingPreviewUrl = '';
@@ -1801,21 +1803,58 @@ function resetStudioBackgroundDraft() {
 }
 function brandingAssetRequestUrl(url) {
   const value = String(url || '');
-  if (/^\/api\/(?:studio\/branding\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
+  if (/^\/api\/(?:studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
   return value;
+}
+async function preloadOrganizationBranding(organizationId) {
+  const id = String(organizationId || '');
+  if (!id || organizationBrandingPrefetches.has(id)) return organizationBrandingPrefetches.get(id);
+  const pending = (async () => {
+    try {
+      const data = await request(`/api/org/branding/${encodeURIComponent(id)}`);
+      const branding = data.branding || {};
+      const previous = organizationBrandingCache.get(id);
+      if (previous?.version && previous.version === branding.version) return previous;
+      const objectUrls = [];
+      const loadAsset = async (key, size = null) => {
+        const source = brandingAssetRequestUrl(branding[key]);
+        if (!source) return;
+        const url = new URL(source, window.location.href);
+        if (size) url.searchParams.set('size', String(size));
+        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
+        if (!response.ok) return;
+        const objectUrl = URL.createObjectURL(await response.blob());
+        objectUrls.push(objectUrl);
+        branding[key] = objectUrl;
+      };
+      await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url'), loadAsset('favicon_url', 32)]);
+      if (previous?.objectUrls?.length) {
+        const releasePreviousUrls = () => previous.objectUrls.forEach(url => URL.revokeObjectURL(url));
+        if (studioBrandingData === previous) window.setTimeout(() => { if (studioBrandingData !== previous) releasePreviousUrls(); }, 30000);
+        else releasePreviousUrls();
+      }
+      const entry = { ...branding, objectUrls };
+      organizationBrandingCache.set(id, entry);
+      return entry;
+    } catch (_) { return null; }
+    finally { organizationBrandingPrefetches.delete(id); }
+  })();
+  organizationBrandingPrefetches.set(id, pending);
+  return pending;
 }
 function applyFavicon(branding = {}) {
   const fallbackUrl = '/techplay-favicon.png?v=20261211-brand-default';
   let faviconUrl = brandingAssetRequestUrl(branding.favicon_url) || fallbackUrl;
   const brandVersion = String(branding.version || branding.site_title || 'tecplay');
-  faviconUrl += `${faviconUrl.includes('?') ? '&' : '?'}brand=${encodeURIComponent(brandVersion)}`;
+  const isPreloaded = /^(?:blob:|data:)/.test(faviconUrl);
+  if (!isPreloaded) faviconUrl += `${faviconUrl.includes('?') ? '&' : '?'}brand=${encodeURIComponent(brandVersion)}`;
   document.querySelectorAll('link[rel~="icon"]').forEach(node => node.remove());
   [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
     const sizedLink = document.createElement('link');
     sizedLink.rel = 'icon';
     sizedLink.type = 'image/png';
     sizedLink.sizes = `${size}x${size}`;
-    sizedLink.href = `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
+    sizedLink.href = isPreloaded ? faviconUrl : `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
     sizedLink.dataset.companyFaviconSize = String(size);
     if (size === 32) sizedLink.id = 'siteFavicon';
     document.head.appendChild(sizedLink);
@@ -1875,19 +1914,17 @@ async function loadPublicBranding() {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   try {
-    const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
-    const body = await response.json();
-    let branding = body.branding || {};
+    let branding;
     if (state.user?.role === 'SUPER_ADMIN' && state.organizationId) {
-      try {
-        const organization = await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`);
-        if (organization.branding) branding = { ...branding, ...organization.branding };
-      } catch (_) { /* keep the platform mark when the selected organization has no available branding */ }
+      const organization = await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`, { signal: controller.signal });
+      branding = organization.branding || {};
     } else if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN') {
-      try {
-        const organization = await request('/api/studio/branding');
-        if (organization.branding) branding = { ...branding, ...organization.branding };
-      } catch (_) { /* the platform identity remains active for users without tenant branding access */ }
+      const organization = await request('/api/studio/branding', { signal: controller.signal });
+      branding = organization.branding || {};
+    } else {
+      const response = await fetch('/api/public/branding', { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders(), signal: controller.signal });
+      const body = await response.json();
+      branding = body.branding || {};
     }
     if (generation !== publicBrandingLoadGeneration) return studioBrandingData || {};
     applyPublicLoginBranding(branding);
@@ -9783,6 +9820,7 @@ async function loadSamCompanySwitcherOptions() {
       .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
     const current = unique.find(organization => organization.current);
     const others = unique.filter(organization => !organization.current).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN') unique.forEach(organization => { void preloadOrganizationBranding(organization.id); });
     list.innerHTML = [...(current ? [current] : []), ...others].map(organization => `<button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(organization.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`).join('');
     filterCompanySwitcherOptions();
   } catch (_) {
@@ -9887,9 +9925,16 @@ document.addEventListener('click', async (event) => {
       await renderView();
       return;
     }
+    const cachedBranding = organizationBrandingCache.get(id);
+    if (cachedBranding) applyPublicLoginBranding(cachedBranding);
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
-    await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
+    const activeBranding = cachedBranding?.version && cachedBranding.version === switched.branding?.version ? cachedBranding : switched.branding;
+    if (activeBranding) {
+      applyPublicLoginBranding(activeBranding);
+      if (activeBranding === switched.branding) void preloadOrganizationBranding(id);
+    } else await loadPublicBranding();
+    await loadAndApplySystemPalette();
     saveTenantOrganizationPreference(state.user);
     state.organizationId = null;
     state.organizationName = '';
@@ -9899,6 +9944,7 @@ document.addEventListener('click', async (event) => {
     state.playlistOrganizationId = null;
     await renderView();
   } catch (error) {
+    if (state.user?.role === 'TENANT_ADMIN') void loadPublicBranding();
     toast(error.message || 'Não foi possível trocar de empresa.', true);
   }
 }, true);
