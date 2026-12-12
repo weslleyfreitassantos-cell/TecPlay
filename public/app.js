@@ -8368,6 +8368,37 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     const modal = document.getElementById('activeModal');
     let customZones = [...(resource?.config?.layoutKey === 'custom' ? resource.config.zones : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []))].map((zone) => ({ ...zone }));
     let baseLayoutKey = resource?.config?.baseLayoutKey || resource?.config?.layoutKey || 'footer';
+    let drag = null;
+    let hoveredZoneIndex = -1;
+    let focusedZoneIndex = -1;
+    let hoveredStageZoneIndex = -1;
+    const syncZoneHighlight = () => {
+      const index = drag?.index ?? (focusedZoneIndex >= 0 ? focusedZoneIndex : hoveredZoneIndex >= 0 ? hoveredZoneIndex : hoveredStageZoneIndex);
+      modal?.querySelectorAll('[data-frame-zone]').forEach((card, cardIndex) => card.classList.toggle('is-active', cardIndex === index));
+      modal?.querySelectorAll('[data-frame-zone-index]').forEach((zone) => zone.classList.toggle('is-active', Number(zone.dataset.frameZoneIndex) === index));
+    };
+    modal?.addEventListener('pointerover', (event) => {
+      const card = event.target.closest('[data-frame-zone]');
+      const preview = event.target.closest('[data-frame-zone-index]');
+      if (card && !card.contains(event.relatedTarget)) { hoveredZoneIndex = [...modal.querySelectorAll('[data-frame-zone]')].indexOf(card); syncZoneHighlight(); }
+      if (preview && !preview.contains(event.relatedTarget)) { hoveredStageZoneIndex = Number(preview.dataset.frameZoneIndex); syncZoneHighlight(); }
+    });
+    modal?.addEventListener('pointerout', (event) => {
+      const card = event.target.closest('[data-frame-zone]');
+      const preview = event.target.closest('[data-frame-zone-index]');
+      if (card && !card.contains(event.relatedTarget)) { hoveredZoneIndex = -1; syncZoneHighlight(); }
+      if (preview && !preview.contains(event.relatedTarget)) { hoveredStageZoneIndex = -1; syncZoneHighlight(); }
+    });
+    modal?.addEventListener('focusin', (event) => {
+      const card = event.target.closest('[data-frame-zone]');
+      if (card) { focusedZoneIndex = [...modal.querySelectorAll('[data-frame-zone]')].indexOf(card); syncZoneHighlight(); }
+    });
+    modal?.addEventListener('focusout', (event) => {
+      const card = event.target.closest('[data-frame-zone]');
+      if (!card || card.contains(event.relatedTarget)) return;
+      focusedZoneIndex = -1;
+      syncZoneHighlight();
+    });
     const selectedKey = () => modal?.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
     const collectZones = () => [...modal.querySelectorAll('[data-frame-zone]')].map((card, index) => ({ id: card.querySelector('[data-zone-type]')?.value === 'footer' ? 'footer' : card.dataset.zoneId || `region-${index + 1}`, label: card.querySelector('[data-zone-label]')?.value || `Região ${index + 1}`, x: Number(card.querySelector('[data-zone-x]')?.value) || 0, y: Number(card.querySelector('[data-zone-y]')?.value) || 0, width: Number(card.querySelector('[data-zone-width]')?.value) || 4, height: Number(card.querySelector('[data-zone-height]')?.value) || 4 }));
     const renderCustomZones = () => {
@@ -8378,6 +8409,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       list.innerHTML = frameCustomZonesMarkup(customZones);
       stage.innerHTML = customZones.map((zone, index) => `<span class="frame-layout-canvas-zone" data-frame-zone-index="${index}" style="left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%">${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i></span>`).join('');
       stage.classList.toggle('is-portrait', modal.querySelector('[name="frameOrientation"]')?.value === 'portrait');
+      syncZoneHighlight();
       list.querySelectorAll('[data-action="frame-zone-remove"]').forEach((button) => button.addEventListener('click', () => {
         const card = button.closest('[data-frame-zone]');
         customZones = collectZones().filter((_, index) => index !== [...list.children].indexOf(card));
@@ -8412,6 +8444,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           el.style.left = `${zone.x}%`; el.style.top = `${zone.y}%`; el.style.width = `${zone.width}%`; el.style.height = `${zone.height}%`; el.firstChild.textContent = zone.label;
         });
       }
+      syncZoneHighlight();
       const preview = modal.querySelector('[data-frame-footer-preview]');
       if (preview) {
         const colors = [modal.querySelector('[name="footerBackground"]')?.value, modal.querySelector('[name="footerText"]')?.value, modal.querySelector('[name="footerAccent"]')?.value];
@@ -8555,13 +8588,13 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       renderCustomZones(); updateFramePreview();
     });
     const stage = modal?.querySelector('[data-frame-custom-stage]');
-    let drag = null;
     stage?.addEventListener('pointerdown', (event) => {
       const zone = event.target.closest('[data-frame-zone-index]');
       if (!zone) return;
       event.preventDefault();
       const zones = collectZones(); const rect = stage.getBoundingClientRect(); const index = Number(zone.dataset.frameZoneIndex);
       drag = { index, resize: event.target.classList.contains('frame-zone-resize-handle'), startX: event.clientX, startY: event.clientY, rect, zone: zones[index] };
+      syncZoneHighlight();
       stage.setPointerCapture(event.pointerId);
     });
     const snapToNearest = (value, candidates, threshold) => {
@@ -8621,6 +8654,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       drag = null;
       stage?.classList.remove('is-snapping');
       stage?.querySelectorAll('.is-snapping').forEach((zone) => zone.classList.remove('is-snapping'));
+      syncZoneHighlight();
     };
     stage?.addEventListener('pointerup', finishFrameDrag);
     stage?.addEventListener('pointercancel', finishFrameDrag);
