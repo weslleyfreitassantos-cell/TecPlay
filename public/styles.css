@@ -2251,7 +2251,11 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .frame-custom-editor select, .frame-custom-editor input, .frame-footer-editor select, .frame-footer-editor input:not([type="checkbox"]):not([type="color"]) { width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--surface); font: inherit; font-size: 11px; }
 .frame-custom-workspace { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(300px, 1.2fr); align-items: center; gap: 14px; }
 .frame-custom-zone-list { display: grid; align-content: start; gap: 8px; max-height: 310px; overflow: auto; padding-right: 4px; }
-.frame-custom-zone { padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.frame-custom-zone { position: relative; z-index: 0; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.frame-custom-zone.is-active { z-index: 2; transform: translateY(-2px) scale(1.015); border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 8%, var(--surface)); box-shadow: 0 8px 20px rgba(0,0,0,.28), 0 0 0 2px color-mix(in srgb, var(--brand-primary) 28%, transparent); animation: frame-zone-lift .2s ease-out; }
+.frame-custom-stage .frame-layout-canvas-zone.is-active { z-index: 8; filter: brightness(1.2); outline: 2px solid #fff; box-shadow: 0 0 0 3px var(--brand-primary), 0 0 20px color-mix(in srgb, var(--brand-primary) 70%, transparent); }
+@keyframes frame-zone-lift { from { transform: translateY(0) scale(.985); } to { transform: translateY(-2px) scale(1.015); } }
+@media (prefers-reduced-motion: reduce) { .frame-custom-zone, .frame-custom-stage .frame-layout-canvas-zone { transition: none; animation: none !important; } }
 .frame-custom-zone-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; color: var(--text); font-size: 11px; }
 .frame-custom-zone-heading .btn { width: 26px; height: 26px; min-width: 26px; padding: 4px; }
 .frame-custom-zone-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
