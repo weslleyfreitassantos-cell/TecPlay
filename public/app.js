@@ -3139,7 +3139,7 @@ function playlistEditorMarkup(playlist, assets, orgId) {
   const totalEntries = entries.length + moduleResources.length;
   const playbackMode = playlist.playback_mode === 'RANDOM' ? 'RANDOM' : 'LOOP';
   const playbackLabel = playbackMode === 'RANDOM' ? 'Aleatório' : 'Loop';
-  const moduleRows = moduleResources.map((resource) => `<div class="playlist-module-item" draggable="true" data-playlist-module-resource data-playlist-module-item-id="${escapeHtml(resource.id)}" data-playlist-search="${escapeHtml(normalizeSearch([resource.name, techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type), 'Conteúdo associado'].join(' ')))}" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}"><span class="drag-handle" aria-label="Arraste para reordenar">⋮⋮</span><span class="playlist-order"></span><span class="playlist-module-item-icon">${icon(techPlayModuleUi(resource.module_key)?.icon || 'folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(resource.name)}</strong><small class="playlist-item-meta">${escapeHtml(techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type))} · Conteúdo associado</small></span><span class="playlist-duration"><span>${escapeHtml(String(Number(resource.duration_seconds || 10)))} s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn playlist-schedule-trigger${resource.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${resource.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${resource.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="media-asset-schedule" data-schedule-kind="module-resource" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}" data-org-id="${escapeHtml(resource.organization_id || orgId)}" data-asset-schedule="${escapeHtml(JSON.stringify(resource.schedule || {}))}">${icon('schedule')}</button><button class="btn btn-secondary icon-btn" type="button" title="Editar conteúdo" aria-label="Editar conteúdo" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('edit')}</button><button class="btn btn-secondary icon-btn" type="button" title="Duplicar conteúdo na playlist" aria-label="Duplicar conteúdo na playlist" data-action="techplay-module-copy" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}" data-playlist-module-item-id="${escapeHtml(resource.id)}">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Remover conteúdo da playlist" aria-label="Remover conteúdo da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('trash')}</button></div></div>`);
+  const moduleRows = moduleResources.map((resource) => `<div class="playlist-module-item" draggable="true" data-playlist-module-resource data-playlist-module-item-id="${escapeHtml(resource.id)}" data-zone-id="${escapeHtml(resource.zone_id || 'main')}" data-playlist-search="${escapeHtml(normalizeSearch([resource.name, techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type), 'Conteúdo associado'].join(' ')))}" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}"><span class="drag-handle" aria-label="Arraste para reordenar">⋮⋮</span><span class="playlist-order"></span><span class="playlist-module-item-icon">${icon(techPlayModuleUi(resource.module_key)?.icon || 'folder')}</span><span class="playlist-item-main"><strong>${escapeHtml(resource.name)}</strong><small class="playlist-item-meta">${escapeHtml(techPlayModuleTypeLabel(techPlayModuleUi(resource.module_key), resource.resource_type))} · Conteúdo associado</small></span><span class="playlist-duration"><span>${escapeHtml(String(Number(resource.duration_seconds || 10)))} s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn playlist-schedule-trigger${resource.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${resource.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${resource.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="media-asset-schedule" data-schedule-kind="module-resource" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}" data-org-id="${escapeHtml(resource.organization_id || orgId)}" data-asset-schedule="${escapeHtml(JSON.stringify(resource.schedule || {}))}">${icon('schedule')}</button><button class="btn btn-secondary icon-btn" type="button" title="Editar conteúdo" aria-label="Editar conteúdo" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('edit')}</button><button class="btn btn-secondary icon-btn" type="button" title="Duplicar conteúdo na playlist" aria-label="Duplicar conteúdo na playlist" data-action="techplay-module-copy" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}" data-playlist-module-item-id="${escapeHtml(resource.id)}">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Remover conteúdo da playlist" aria-label="Remover conteúdo da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.resource_id)}">${icon('trash')}</button></div></div>`);
   const legacyModuleOrder = moduleResources.length && moduleResources.every((resource) => Number(resource.sort_order || 0) < 1000) && entries.every((entry) => Number(entry.order || 0) < 1000);
   const orderedRows = [
     ...entries.map((entry, index) => ({ kind: 'entry', entry, index, order: Number(entry.order ?? index), tie: index })),
@@ -3379,7 +3379,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
     return { playlistItemId: row.dataset.playlistItemId || null, mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', durationSeconds: Number(row.dataset.playlistFolderDuration || 0), sortOrder: (currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0) * 1000 }));
-  const moduleResources = [...editor.querySelectorAll('[data-playlist-module-resource]')].map((row) => ({ id: row.dataset.playlistModuleItemId, sortOrder: (rowPositions.get(row) ?? 0) * 1000 }));
+  const moduleResources = [...editor.querySelectorAll('[data-playlist-module-resource]')].map((row) => ({ id: row.dataset.playlistModuleItemId, sortOrder: (rowPositions.get(row) ?? 0) * 1000, zoneId: row.dataset.zoneId || 'main' }));
   const base = playlistBase(editor.dataset.orgId);
   await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items, folderInstances, moduleResources }) });
   if (options.refresh !== false) await refreshPlaylistEditor();
@@ -4488,8 +4488,9 @@ async function openLibraryAssociationModal(target) {
     ? `<div class="field"><label>Empresa</label><select name="targetOrganizationId" data-library-association-organization required>${available.map((organization) => `<option value="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId ? 'selected' : ''}>${escapeHtml(organization.name)}</option>`).join('')}</select></div>`
     : '';
   const playlistOptions = available.flatMap((organization) => organization.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-organization-id="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId && playlist.id === organization.playlists[0].id ? 'selected' : ''}>${catalogs.length > 1 ? `${escapeHtml(organization.name)} · ` : ''}${escapeHtml(playlist.name)}</option>`)).join('');
+  const zoneField = `<div class="field"><label>Bloco de destino</label><select name="zoneId" data-library-association-zone required><option value="main">Bloco 1 (padrão)</option></select><small>O conteúdo será colocado no primeiro bloco por padrão; escolha outro se quiser.</small></div>`;
   const durationField = kind === 'asset' ? `<div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>` : '';
-  openModal('Associar à playlist', `${orgField}<div class="field"><label>Playlist</label><select name="playlistId" data-library-association-playlist required>${playlistOptions}</select></div>${durationField}`, 'Associar', async (form) => {
+  openModal('Associar à playlist', `${orgField}<div class="field"><label>Playlist</label><select name="playlistId" data-library-association-playlist required>${playlistOptions}</select></div>${zoneField}${durationField}`, 'Associar', async (form) => {
     const organizationId = form.get('targetOrganizationId') || defaultOrgId;
     const organization = catalogs.find((entry) => entry.id === organizationId);
     const base = organization?.base || `/api/organizations/${encodeURIComponent(organizationId)}`;
@@ -4498,30 +4499,56 @@ async function openLibraryAssociationModal(target) {
     let body;
     if (kind === 'module') {
       endpoint = `${base}/techplay/modules/${encodeURIComponent(target.dataset.moduleKey)}/resources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
-      body = { playlistId };
+      body = { playlistId, zoneId: form.get('zoneId') || 'main' };
     } else if (kind === 'grouping') {
       endpoint = `${base}/playlists/${encodeURIComponent(playlistId)}/groupings`;
-      body = { groupingId: resourceId };
+      body = { groupingId: resourceId, zoneId: form.get('zoneId') || 'main' };
     } else if (kind === 'drive') {
       endpoint = `${base}/google-drive/public-sources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
-      body = { playlistId, playbackMode: 'ALL' };
+      body = { playlistId, playbackMode: 'ALL', zoneId: form.get('zoneId') || 'main' };
     } else {
       endpoint = `${base}/media/${encodeURIComponent(resourceId)}/add-to-playlist`;
-      body = { playlistId, durationSeconds: Number(form.get('durationSeconds') || 10) };
+      body = { playlistId, durationSeconds: Number(form.get('durationSeconds') || 10), zoneId: form.get('zoneId') || 'main' };
     }
     const result = await request(endpoint, { method: 'POST', body: JSON.stringify(body) });
-    toast(result.alreadyAttached ? 'Este conteúdo já está nesta playlist.' : 'Conteúdo associado à playlist.');
+    toast(result.alreadyAttached ? 'O conteúdo já estava na playlist; o bloco de destino foi atualizado.' : 'Conteúdo associado à playlist.');
   });
   const organizationSelect = document.querySelector('[data-library-association-organization]');
   const playlistSelect = document.querySelector('[data-library-association-playlist]');
+  const zoneSelect = document.querySelector('[data-library-association-zone]');
+  const loadPlaylistZones = async () => {
+    const playlistId = playlistSelect?.value;
+    if (!playlistId || !zoneSelect) return;
+    const option = [...playlistSelect.options].find((item) => item.value === playlistId && !item.hidden);
+    const organization = catalogs.find((entry) => entry.id === (option?.dataset.organizationId || defaultOrgId));
+    const base = organization?.base || `/api/organizations/${encodeURIComponent(organization?.id || defaultOrgId)}`;
+    zoneSelect.disabled = true;
+    try {
+      const { playlist } = await request(`${base}/playlists/${encodeURIComponent(playlistId)}`);
+      const frame = playlist?.frame || (playlist?.module_resources || []).find((resource) => resource.module_key === 'frame' && resource.status === 'ACTIVE');
+      const configured = Array.isArray(frame?.config?.zones) ? frame.config.zones.filter((zone) => zone?.id && String(zone.id).toLowerCase() !== 'footer') : [];
+      const zones = configured.length ? configured : [{ id: 'main', label: 'Bloco 1' }];
+      zoneSelect.innerHTML = zones.map((zone, index) => {
+        const label = String(zone.label || '').trim();
+        const text = /^bloco\s+\d+/i.test(label) ? label : `Bloco ${index + 1}${label ? ` · ${label}` : ''}`;
+        return `<option value="${escapeHtml(zone.id)}">${escapeHtml(text)}</option>`;
+      }).join('');
+      zoneSelect.value = zones[0].id;
+    } catch (error) {
+      zoneSelect.innerHTML = '<option value="main">Bloco 1 (padrão)</option>';
+      toast(`Não foi possível carregar os blocos da playlist: ${error.message}`, true);
+    } finally { zoneSelect.disabled = false; }
+  };
   const syncPlaylists = () => {
     const selectedOrgId = organizationSelect?.value;
     const options = [...(playlistSelect?.options || [])];
     options.forEach((option) => { option.hidden = Boolean(selectedOrgId && option.dataset.organizationId !== selectedOrgId); });
     const selected = options.find((option) => !option.hidden);
     if (selected) playlistSelect.value = selected.value;
+    void loadPlaylistZones();
   };
   organizationSelect?.addEventListener('change', syncPlaylists);
+  playlistSelect?.addEventListener('change', () => { void loadPlaylistZones(); });
   syncPlaylists();
 }
 document.getElementById('content').addEventListener('click', async (event) => {
@@ -8246,7 +8273,9 @@ function techPlayModuleResourceCard(resource, module, context = false) {
     ? (attached
       ? `<button class="btn btn-ghost icon-btn" title="Remover da playlist" aria-label="Remover da playlist" data-action="techplay-module-detach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('close')}</button>`
       : `<button class="btn btn-primary icon-btn" title="Adicionar à playlist" aria-label="Adicionar à playlist" data-action="techplay-module-attach" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('plus')}</button>`)
-    : '';
+    : ((canManage || state.user?.role === 'SUPER_ADMIN') && resource.module_key !== 'frame'
+      ? `<button class="btn btn-primary icon-btn" title="Associar a uma playlist" aria-label="Associar a uma playlist" data-action="library-associate" data-association-kind="module" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}" data-org-id="${escapeHtml(resource.organization_id || state.organizationId || '')}">${icon('plus')}</button>`
+      : '');
   const resourceLabel = resource.module_key === 'frame' ? 'diagramação' : 'recurso';
   const management = canManage ? `<button class="btn btn-ghost icon-btn" title="Editar ${resourceLabel}" aria-label="Editar ${resourceLabel}" data-action="techplay-module-edit" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir ${resourceLabel}" aria-label="Excluir ${resourceLabel}" data-action="techplay-module-delete" data-module-key="${escapeHtml(resource.module_key)}" data-resource-id="${escapeHtml(resource.id)}">${icon('trash')}</button>` : '';
   const link = resource.url ? `<a class="techplay-module-resource-link" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer">Abrir fonte</a>` : '';

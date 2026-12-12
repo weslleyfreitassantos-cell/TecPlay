@@ -434,6 +434,7 @@ CREATE TABLE IF NOT EXISTS playlist_techplay_module_resources (
   resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
   sort_order INTEGER NOT NULL DEFAULT 0,
   duration_seconds REAL,
+  zone_id TEXT NOT NULL DEFAULT 'main',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE (playlist_id, resource_id)
@@ -681,6 +682,7 @@ async function migrateLegacy(db) {
   await addColumn('playlist_items', 'schedule_json', 'TEXT');
   await addColumn('playlist_google_drive_instances', 'schedule_json', 'TEXT');
   await addColumn('playlist_techplay_module_resources', 'schedule_json', 'TEXT');
+  await addColumn('playlist_techplay_module_resources', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_google_drive_sources (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -773,6 +775,7 @@ async function migrateLegacy(db) {
     resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     duration_seconds REAL,
+    zone_id TEXT NOT NULL DEFAULT 'main',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (playlist_id, resource_id)
