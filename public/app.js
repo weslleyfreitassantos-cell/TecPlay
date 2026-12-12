@@ -8224,7 +8224,7 @@ async function refreshTechPlayTikTokModal() {
 function techPlayTikTokHeading(module, context = false) {
   const title = context ? `<h3>${icon(module.icon)}${escapeHtml(module.label)}</h3>` : `<h2>${escapeHtml(module.label)}</h2>`;
   const wrapper = context ? 'playlist-source-heading' : 'view-header';
-  return `<div class="${wrapper} techplay-tiktok-heading"><div><div class="techplay-tiktok-title">${title}</div><${context ? 'small' : 'p'}>${escapeHtml(module.description)}</${context ? 'small' : 'p'}></div>${context ? techPlayTikTokQuickActions() : ''}</div>`;
+  return `<div class="${wrapper} techplay-reference-heading techplay-tiktok-heading"><div><div class="techplay-tiktok-title">${title}</div><${context ? 'small' : 'p'}>${escapeHtml(module.description)}</${context ? 'small' : 'p'}></div>${context ? techPlayTikTokQuickActions() : ''}</div>`;
 }
 function techPlayTikTokMarkup(data, context = false) {
   const module = techPlayModuleUi(data?.module?.key || data?.moduleKey || 'tiktok');
