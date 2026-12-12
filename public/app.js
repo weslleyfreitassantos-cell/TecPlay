@@ -10321,7 +10321,10 @@ function syncContentOrientationFilters(scope = document) {
     if (orientationFilter && orientationFilter.parentElement !== filters) filters.append(orientationFilter);
     mount(filters, 'files');
   });
-  scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => mount(bar, 'files'));
+  scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => {
+    const heading = bar.closest('.playlist-library-column')?.querySelector('.playlist-section-heading');
+    mount(heading || bar, 'files');
+  });
   scope.querySelectorAll('.google-drive-panel .panel-header').forEach((bar) => mount(bar, 'drive'));
   scope.querySelectorAll('.news-view-actions, .news-context-actions').forEach((bar) => mount(bar, 'news'));
   scope.querySelectorAll('.weather-view-actions').forEach((bar) => mount(bar, 'weather'));
