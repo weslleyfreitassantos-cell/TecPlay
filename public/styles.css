@@ -3825,3 +3825,28 @@ button, a, input, select, textarea { touch-action: manipulation; }
     flex-basis: 48px;
   }
 }
+
+/* Mantém filtros de tipo e orientação no cabeçalho da biblioteca da playlist. */
+.playlist-library-column > .playlist-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.playlist-library-column > .playlist-section-heading > div:first-child {
+  flex: 1 1 120px;
+  min-width: 110px;
+}
+.playlist-library-column > .playlist-section-heading > .playlist-library-type-filters,
+.playlist-library-column > .playlist-section-heading > .content-orientation-filter {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: 0;
+}
+@media (max-width: 520px) {
+  .playlist-library-column > .playlist-section-heading { gap: 7px; }
+  .playlist-library-column > .playlist-section-heading > div:first-child { flex-basis: 100%; }
+  .playlist-library-column > .playlist-section-heading > .playlist-library-type-filters,
+  .playlist-library-column > .playlist-section-heading > .content-orientation-filter { flex: 0 1 auto; }
+}
