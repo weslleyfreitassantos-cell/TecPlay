@@ -636,6 +636,20 @@ async function createApp(options = {}) {
   app.use('/api/auth/password-reset/complete', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/validate', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/branding', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+  let publicIndexHtml = null;
+  app.get(['/', '/index.html'], async (req, res, next) => {
+    try {
+      if (publicIndexHtml === null) publicIndexHtml = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+      const host = req.get('x-techplay-host') || req.hostname;
+      const tenantBranding = await verifiedOrganizationBrandingForHostname(host);
+      const title = tenantBranding
+        ? brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title)
+        : 'Tec Player';
+      const safeTitle = String(title).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+      const html = publicIndexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+      return res.set('Cache-Control', 'no-store').type('html').send(html);
+    } catch (error) { return next(error); }
+  });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
   app.locals.db = db;
   let buildCreationLock = Promise.resolve();
