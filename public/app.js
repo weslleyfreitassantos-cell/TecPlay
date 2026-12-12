@@ -10242,7 +10242,8 @@ function applyContentOrientation(key, scope = document) {
       : String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
     const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
     const orientation = orientationForContentCard(card);
-    let matches = filter === 'ALL' || !visualType || orientation === filter;
+    const matches = filter === 'ALL' || !visualType || orientation === filter;
+    let matchesWithType = matches;
     if (key === 'files') {
       const isPlaylistAsset = card.matches('[data-playlist-library-asset]');
       const mediaType = isPlaylistAsset ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
@@ -10251,9 +10252,9 @@ function applyContentOrientation(key, scope = document) {
       const query = normalizeSearch(mediaPanel?.querySelector('[data-media-library-search]')?.value || '');
       const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
       const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
-      matches = matches && typeMatches && searchMatches;
+      matchesWithType = matches && typeMatches && searchMatches;
     }
-    card.hidden = !matches;
+    card.hidden = !matchesWithType;
   });
   if (key === 'drive') {
     scope.querySelectorAll('[data-google-drive-source]').forEach((source) => {
