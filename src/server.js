@@ -3869,6 +3869,17 @@ async function createApp(options = {}) {
   app.delete('/api/organizations/:orgId/playlist-groupings/:groupingId', organizationPathMiddleware(), async (req, res) => deletePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
   app.post('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => createPlaylistForOrganization(req, res, req.params.orgId));
   app.post('/api/organizations/:orgId/playlists/:playlistId/groupings', organizationPathMiddleware(), async (req, res) => attachPlaylistGrouping(req, res, req.params.orgId, req.params.playlistId));
+  app.post('/api/organizations/:orgId/google-drive/public-sources/:sourceId/attach-to-playlist', organizationPathMiddleware(), async (req, res) => {
+    const sourceId = clean(req.params.sourceId, 120), playlistId = clean(req.body.playlistId || req.body.playlist_id, 100), playbackMode = normalizeDrivePlaylistPlaybackMode(req.body.playbackMode || req.body.playback_mode);
+    const requestedInsertAt = req.body.insertAt ?? req.body.insert_at;
+    if (!playlistId) return fail(res, 400, 'PLAYLIST_REQUIRED', 'Selecione uma playlist.');
+    try {
+      const source = (await loadTecRedesDriveSources()).find((entry) => String(entry.id) === sourceId);
+      if (!source) return fail(res, 404, 'GOOGLE_DRIVE_SOURCE_NOT_FOUND', 'Pasta pública não encontrada no servidor do Tec Redes.');
+      const result = await attachTecRedesDriveSourceToPlaylist(req.params.orgId, source, playlistId, playbackMode, req.session.user.id, req.session.user.customerId, requestedInsertAt);
+      return ok(res, { source: driveSourcePublic(source, `/api/organizations/${encodeURIComponent(req.params.orgId)}/google-drive/media`, { playlistAttached: true, playlistPlaybackMode: result.playbackMode }), playlistId, added: result.added, linked: result.linked, moved: result.moved, playbackMode: result.playbackMode });
+    } catch (error) { return driveError(res, error, 'Não foi possível associar essa pasta à playlist.'); }
+  });
   app.get('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => { const playlist = await playlistDetail(req.params.orgId, req.params.playlistId); return playlist ? ok(res, { playlist }) : fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   app.put('/api/organizations/:orgId/playlists/:playlistId', organizationPathMiddleware(), async (req, res) => updatePlaylistForOrganization(req, res, req.params.orgId, req.params.playlistId));
   app.patch('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => savePlaylistItemSchedule(req, res, req.params.orgId, req.params.playlistId, req.params.itemId));
