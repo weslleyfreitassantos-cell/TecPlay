@@ -3861,26 +3861,18 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .media-library-inline-filters > .media-library-combined-filters { justify-content: flex-start; }
 }
 
-/* Mantém os filtros de Música/Rádio e Instagram na mesma altura dos atalhos. */
-.techplay-module-page[data-module-key="music"] > .view-header.techplay-reference-heading,
-.techplay-module-page[data-module-key="instagram"] > .view-header.techplay-reference-heading,
-.playlist-context-source[data-module-key="music"] > .playlist-source-heading.techplay-reference-heading,
-.playlist-context-source[data-module-key="instagram"] > .playlist-source-heading.techplay-reference-heading {
+/* Filtros e ações dos cabeçalhos de todos os módulos compartilham a mesma altura e alinhamento. */
+.techplay-module-page > .view-header.techplay-reference-heading,
+.playlist-context-source > .playlist-source-heading.techplay-reference-heading {
   align-items: center;
 }
-.techplay-module-page[data-module-key="music"] .content-orientation-filter,
-.techplay-module-page[data-module-key="instagram"] .content-orientation-filter,
-.playlist-context-source[data-module-key="music"] .content-orientation-filter,
-.playlist-context-source[data-module-key="instagram"] .content-orientation-filter {
+.content-orientation-filter {
   box-sizing: border-box;
   height: 40px;
   align-items: stretch;
   padding-block: 3px;
 }
-.techplay-module-page[data-module-key="music"] .content-orientation-option,
-.techplay-module-page[data-module-key="instagram"] .content-orientation-option,
-.playlist-context-source[data-module-key="music"] .content-orientation-option,
-.playlist-context-source[data-module-key="instagram"] .content-orientation-option {
+.content-orientation-option {
   display: inline-flex;
   min-height: 0;
   height: 100%;
