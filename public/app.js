@@ -632,6 +632,17 @@ function localizedText(portuguese, english, spanish) {
   ['RELATÓRIO DE EXIBIÇÃO DE CONTEÚDO', 'CONTENT VIEWS REPORT', 'INFORME DE VISUALIZACIONES DE CONTENIDO'],
   ['Nenhuma exibição no período e filtros escolhidos.', 'No views match the selected period and filters.', 'No hay visualizaciones para el período y los filtros seleccionados.'],
   ['Nenhuma exibição registrada no período.', 'No views recorded during this period.', 'No hay visualizaciones registradas durante este período.'],
+  ['Esqueci minha senha', 'Forgot password?', '¿Olvidaste tu contraseña?'],
+  ['Recuperar senha', 'Reset your password', 'Recuperar contraseña'],
+  ['Informe o e-mail da sua conta. Se estiver cadastrado, enviaremos um link para redefinir sua senha.', 'Enter your account email. If it is registered, we will send you a password reset link.', 'Escribe el correo de tu cuenta. Si está registrado, te enviaremos un enlace para restablecer la contraseña.'],
+  ['Redefina sua senha', 'Reset your password', 'Restablece tu contraseña'],
+  ['Escolha uma nova senha para acessar sua conta.', 'Choose a new password to access your account.', 'Elige una nueva contraseña para acceder a tu cuenta.'],
+  ['Nova senha', 'New password', 'Nueva contraseña'], ['Confirmar nova senha', 'Confirm new password', 'Confirmar nueva contraseña'],
+  ['Enviar link de recuperação', 'Send reset link', 'Enviar enlace de recuperación'], ['Salvar nova senha', 'Save new password', 'Guardar nueva contraseña'],
+  ['Se o e-mail estiver cadastrado, enviaremos um link de recuperação.', 'If the email is registered, we will send a password reset link.', 'Si el correo está registrado, te enviaremos un enlace para restablecer la contraseña.'],
+  ['Senha redefinida. Entre na plataforma com sua nova senha.', 'Password reset. Sign in with your new password.', 'Contraseña restablecida. Inicia sesión con tu nueva contraseña.'],
+  ['Este link de recuperação expirou ou já foi usado. Solicite um novo link.', 'This password reset link has expired or was already used. Request a new link.', 'Este enlace para restablecer la contraseña caducó o ya se usó. Solicita uno nuevo.'],
+  ['Não foi possível validar este link. Solicite um novo link de recuperação.', 'We could not verify this link. Request a new password reset link.', 'No se pudo verificar este enlace. Solicita uno nuevo para restablecer la contraseña.'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
