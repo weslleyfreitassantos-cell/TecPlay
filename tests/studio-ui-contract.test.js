@@ -282,6 +282,41 @@ test('RSS e metadados dinâmicos da playlist respeitam o idioma selecionado', ()
   assert.equal(sandbox.translate('0 arquivos · Todos os arquivos em sequência'), '0 arquivos · Todos os arquivos em sequência');
 });
 
+test('tela de domínio traduz os rótulos, estados e textos dinâmicos em inglês e espanhol', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  assert.equal(sandbox.translate('Registro para criar no seu provedor DNS'), 'DNS record to add with your DNS provider');
+  assert.equal(sandbox.translate('Validar apontamento'), 'Verify DNS record');
+  assert.equal(sandbox.translate('Editar domínio'), 'Edit domain');
+  assert.equal(sandbox.translate('Ativo e validado'), 'Active and verified');
+  assert.equal(sandbox.translate('Ainda não configurado'), 'Not configured yet');
+  assert.equal(sandbox.translate('4 organizações'), '4 organizations');
+  assert.equal(sandbox.translate('Registros de Emedia e das empresas vinculadas.'), 'Domain records for Emedia and linked companies.');
+  assert.equal(sandbox.translate('Escolha um nome · por exemplo, painel.grupotec.dev.br'), 'Choose a name · for example, app.grupotec.dev.br');
+  assert.equal(sandbox.translate('PASSO 2/4'), 'STEP 2/4');
+  assert.equal(sandbox.translate('Copiar nome'), 'Copy name');
+  assert.equal(sandbox.translate(' em segundo plano. Você só escolhe o nome; não precisa ajustar DNS nem validar manualmente.'), ' in the background. Just choose a name; there is no need to configure DNS or verify it manually.');
+  assert.equal(sandbox.translate('DNS gerenciado pela plataforma'), 'DNS managed by the platform');
+  assert.equal(sandbox.translate('IDENTIDADE DA EMPRESA'), 'COMPANY BRANDING');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate('Validar apontamento'), 'Validar registro DNS');
+  assert.equal(sandbox.translate('4 organizações'), '4 organizaciones');
+});
+
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
   assert.doesNotMatch(appSource, /Player Simulator|Abrir Player Simulator|Abrir simulador|Regra de conectividade|href="\/player-simulator"/);
   assert.doesNotMatch(indexSource, /Ambiente local|Banco SQLite isolado/);
