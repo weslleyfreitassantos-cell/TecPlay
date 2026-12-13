@@ -371,5 +371,8 @@ test('Prévia da cor da logo agrupa atualizações e limita processamento para m
   assert.match(appSource, /const TENANT_LOGO_PREVIEW_MAX_SIZE = 256/);
   assert.match(appSource, /function scheduleTenantLogoPreviewTint\(enabled, color\)[\s\S]*requestAnimationFrame/);
   assert.match(appSource, /const update = tenantLogoTintPending;[\s\S]*TENANT_LOGO_PREVIEW_SELECTOR/);
+  assert.match(appSource, /img\[data-studio-logo="studio"\]/);
+  assert.match(appSource, /function syncSavedInternalLogoColor\(\)[\s\S]*scheduleTenantLogoPreviewTint/);
+  assert.match(appSource, /state\.view !== 'tenant-personalization'\) syncSavedInternalLogoColor\(\)/);
   assert.doesNotMatch(appSource, /1200 \/ Math\.max\(image\.naturalWidth, image\.naturalHeight\)/);
 });
