@@ -8,4 +8,6 @@ For every new visible label, title, placeholder, button, empty state, status mes
 
 For existing UI strings, add all three versions to the registration list immediately before `translateText` in `public/app.js`. Keep the Portuguese text as the key because the observer stores that source and uses it when the user switches languages without reloading.
 
+For text that includes runtime values (such as a company name or a count), translate the fixed phrase separately from the value or add a parameterized pattern to `translateText`. Do not concatenate a Portuguese sentence around the value and assume the exact-phrase catalog will match it. Keep user-provided names and emails unchanged.
+
 Do not set an already translated English or Spanish string as the source text in a rendered node: the observer would then lose the Portuguese source used to switch languages later. Keep UI text in the catalog and let `localizedText`/`translateRenderedUi` apply the selected language.
