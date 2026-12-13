@@ -4488,34 +4488,74 @@ async function openLibraryAssociationModal(target) {
     ? `<div class="field"><label>Empresa</label><select name="targetOrganizationId" data-library-association-organization required>${available.map((organization) => `<option value="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId ? 'selected' : ''}>${escapeHtml(organization.name)}</option>`).join('')}</select></div>`
     : '';
   const playlistOptions = available.flatMap((organization) => organization.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-organization-id="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId && playlist.id === organization.playlists[0].id ? 'selected' : ''}>${catalogs.length > 1 ? `${escapeHtml(organization.name)} · ` : ''}${escapeHtml(playlist.name)}</option>`)).join('');
+  const destinations = available.flatMap((organization) => organization.playlists.map((playlist) => ({ organization, playlist })));
+  const multiPlaylistOptions = destinations.map(({ organization, playlist }, index) => `<label class="library-association-playlist-option" data-library-association-option data-organization-id="${escapeHtml(organization.id)}"><input type="checkbox" name="playlistKeys" value="${index}" data-library-association-checkbox><span>${catalogs.length > 1 ? `<small>${escapeHtml(organization.name)}</small>` : ''}<strong>${escapeHtml(playlist.name)}</strong></span></label>`).join('');
   const zoneField = `<div class="field"><label>Bloco de destino</label><select name="zoneId" data-library-association-zone required><option value="main">Bloco 1 (padrão)</option></select><small>O conteúdo será colocado no primeiro bloco por padrão; escolha outro se quiser.</small></div>`;
   const durationField = kind === 'asset' ? `<div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>` : '';
-  openModal('Associar à playlist', `${orgField}<div class="field"><label>Playlist</label><select name="playlistId" data-library-association-playlist required>${playlistOptions}</select></div>${zoneField}${durationField}`, 'Associar', async (form) => {
-    const organizationId = form.get('targetOrganizationId') || defaultOrgId;
-    const organization = catalogs.find((entry) => entry.id === organizationId);
-    const base = organization?.base || `/api/organizations/${encodeURIComponent(organizationId)}`;
-    const playlistId = form.get('playlistId');
-    let endpoint;
-    let body;
-    if (kind === 'module') {
-      endpoint = `${base}/techplay/modules/${encodeURIComponent(target.dataset.moduleKey)}/resources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
-      body = { playlistId, zoneId: form.get('zoneId') || 'main' };
-    } else if (kind === 'grouping') {
-      endpoint = `${base}/playlists/${encodeURIComponent(playlistId)}/groupings`;
-      body = { groupingId: resourceId, zoneId: form.get('zoneId') || 'main' };
-    } else if (kind === 'drive') {
-      endpoint = `${base}/google-drive/public-sources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
-      body = { playlistId, playbackMode: 'ALL', zoneId: form.get('zoneId') || 'main' };
-    } else {
-      endpoint = `${base}/media/${encodeURIComponent(resourceId)}/add-to-playlist`;
-      body = { playlistId, durationSeconds: Number(form.get('durationSeconds') || 10), zoneId: form.get('zoneId') || 'main' };
+  const singlePlaylistField = `<div data-library-association-single><div class="field"><label>Playlist</label><select name="playlistId" data-library-association-playlist required>${playlistOptions}</select></div>${zoneField}</div>`;
+  const multiplePlaylistsField = `<div class="field library-association-multiple" data-library-association-multiple hidden><div class="library-association-select-all"><label><input type="checkbox" data-library-association-select-all aria-label="Selecionar todas as playlists da empresa selecionada"> <span>Selecionar todas as playlists</span></label><small>As playlists marcadas receberão o conteúdo no Bloco 1.</small></div><div class="library-association-playlist-list" data-library-association-list role="group" aria-label="Playlists para associação">${multiPlaylistOptions}</div></div>`;
+  const modeField = `<div class="field library-association-mode"><span>Destino</span><label><input type="checkbox" data-library-association-multiple-toggle> <span>Selecionar várias playlists</span></label></div>`;
+  openModal('Associar à playlist', `${orgField}${modeField}${singlePlaylistField}${multiplePlaylistsField}${durationField}`, 'Associar', async (form) => {
+    const multiple = document.querySelector('[data-library-association-multiple-toggle]')?.checked;
+    const selectedDestinations = multiple
+      ? form.getAll('playlistKeys').map((key) => destinations[Number(key)]).filter(Boolean)
+      : [destinations.find(({ playlist, organization }) => playlist.id === form.get('playlistId') && organization.id === (form.get('targetOrganizationId') || defaultOrgId))].filter(Boolean);
+    if (!selectedDestinations.length) { toast(multiple ? 'Selecione pelo menos uma playlist.' : 'Selecione uma playlist.', true); return false; }
+    const associate = ({ organization, playlist }) => {
+      const base = organization.base || `/api/organizations/${encodeURIComponent(organization.id)}`;
+      const zoneId = multiple ? 'main' : (form.get('zoneId') || 'main');
+      let endpoint;
+      let body;
+      if (kind === 'module') {
+        endpoint = `${base}/techplay/modules/${encodeURIComponent(target.dataset.moduleKey)}/resources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
+        body = { playlistId: playlist.id, zoneId };
+      } else if (kind === 'grouping') {
+        endpoint = `${base}/playlists/${encodeURIComponent(playlist.id)}/groupings`;
+        body = { groupingId: resourceId, zoneId };
+      } else if (kind === 'drive') {
+        endpoint = `${base}/google-drive/public-sources/${encodeURIComponent(resourceId)}/attach-to-playlist`;
+        body = { playlistId: playlist.id, playbackMode: 'ALL', zoneId };
+      } else {
+        endpoint = `${base}/media/${encodeURIComponent(resourceId)}/add-to-playlist`;
+        body = { playlistId: playlist.id, durationSeconds: Number(form.get('durationSeconds') || 10), zoneId };
+      }
+      return request(endpoint, { method: 'POST', body: JSON.stringify(body) });
+    };
+    if (!multiple) {
+      const result = await associate(selectedDestinations[0]);
+      toast(result.alreadyAttached ? 'O conteúdo já estava na playlist; o bloco de destino foi atualizado.' : 'Conteúdo associado à playlist.');
+      return;
     }
-    const result = await request(endpoint, { method: 'POST', body: JSON.stringify(body) });
-    toast(result.alreadyAttached ? 'O conteúdo já estava na playlist; o bloco de destino foi atualizado.' : 'Conteúdo associado à playlist.');
+    const results = await Promise.allSettled(selectedDestinations.map(associate));
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+    if (failed) {
+      toast(`${succeeded} de ${results.length} playlists atualizadas; ${failed} falharam. Confira as permissões e tente novamente.`, true);
+      return false;
+    }
+    toast(`Conteúdo associado a ${succeeded} playlist${succeeded === 1 ? '' : 's'}, no Bloco 1.`);
   });
   const organizationSelect = document.querySelector('[data-library-association-organization]');
   const playlistSelect = document.querySelector('[data-library-association-playlist]');
   const zoneSelect = document.querySelector('[data-library-association-zone]');
+  const multipleToggle = document.querySelector('[data-library-association-multiple-toggle]');
+  const multipleField = document.querySelector('[data-library-association-multiple]');
+  const singleField = document.querySelector('[data-library-association-single]');
+  const selectAll = document.querySelector('[data-library-association-select-all]');
+  const multiCheckboxes = [...(multipleField?.querySelectorAll('[data-library-association-checkbox]') || [])];
+  const syncAssociationMode = () => {
+    const multiple = Boolean(multipleToggle?.checked);
+    if (multipleField) multipleField.hidden = !multiple;
+    if (singleField) singleField.hidden = multiple;
+    if (playlistSelect) playlistSelect.required = !multiple;
+    if (zoneSelect) zoneSelect.required = !multiple;
+    syncPlaylists();
+  };
+  const syncSelectAll = () => {
+    const visible = multiCheckboxes.filter((checkbox) => !checkbox.closest('[data-library-association-option]')?.hidden);
+    const checked = visible.filter((checkbox) => checkbox.checked).length;
+    if (selectAll) { selectAll.checked = visible.length > 0 && checked === visible.length; selectAll.indeterminate = checked > 0 && checked < visible.length; }
+  };
   const loadPlaylistZones = async () => {
     const playlistId = playlistSelect?.value;
     if (!playlistId || !zoneSelect) return;
@@ -4543,13 +4583,22 @@ async function openLibraryAssociationModal(target) {
     const selectedOrgId = organizationSelect?.value;
     const options = [...(playlistSelect?.options || [])];
     options.forEach((option) => { option.hidden = Boolean(selectedOrgId && option.dataset.organizationId !== selectedOrgId); });
+    multiCheckboxes.forEach((checkbox) => {
+      const option = checkbox.closest('[data-library-association-option]');
+      option.hidden = Boolean(selectedOrgId && option.dataset.organizationId !== selectedOrgId);
+      if (option.hidden) checkbox.checked = false;
+    });
     const selected = options.find((option) => !option.hidden);
     if (selected) playlistSelect.value = selected.value;
-    void loadPlaylistZones();
+    if (!multipleToggle?.checked) void loadPlaylistZones();
+    syncSelectAll();
   };
   organizationSelect?.addEventListener('change', syncPlaylists);
   playlistSelect?.addEventListener('change', () => { void loadPlaylistZones(); });
-  syncPlaylists();
+  multipleToggle?.addEventListener('change', syncAssociationMode);
+  selectAll?.addEventListener('change', () => { multiCheckboxes.filter((checkbox) => !checkbox.closest('[data-library-association-option]')?.hidden).forEach((checkbox) => { checkbox.checked = selectAll.checked; }); syncSelectAll(); });
+  multiCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', syncSelectAll));
+  syncAssociationMode();
 }
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action]'); if (!target) return;
