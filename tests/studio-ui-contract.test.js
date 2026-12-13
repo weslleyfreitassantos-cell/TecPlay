@@ -349,6 +349,35 @@ test('página Instalar o app traduz os estados Android e Windows', () => {
   assert.equal(sandbox.translate('Copiar link do APK'), 'Copiar enlace del APK');
 });
 
+test('Biblioteca traduz busca, filtros, ordenação e estado vazio', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  assert.equal(sandbox.translate('Biblioteca de mídias'), 'Media library');
+  assert.equal(sandbox.translate('Pesquisar arquivo'), 'Search files');
+  assert.equal(sandbox.translate('Nome do arquivo'), 'File name');
+  assert.equal(sandbox.translate('Ordenar por envio'), 'Sort by upload date');
+  assert.equal(sandbox.translate('Mais recentes'), 'Newest first');
+  assert.equal(sandbox.translate('0 mídias'), '0 media items');
+  assert.equal(sandbox.translate('Envie imagens e vídeos ou arraste os arquivos para esta área.'), 'Upload images and videos or drag files into this area.');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate('Biblioteca de mídias'), 'Biblioteca multimedia');
+  assert.equal(sandbox.translate('0 mídias'), '0 elementos multimedia');
+});
+
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
   assert.doesNotMatch(appSource, /Player Simulator|Abrir Player Simulator|Abrir simulador|Regra de conectividade|href="\/player-simulator"/);
   assert.doesNotMatch(indexSource, /Ambiente local|Banco SQLite isolado/);

@@ -669,6 +669,16 @@ function localizedText(portuguese, english, spanish) {
   ['Operação', 'Operations', 'Operación'], ['Relatórios', 'Reports', 'Informes'], ['Administração', 'Administration', 'Administración'],
   ['Biblioteca', 'Library', 'Biblioteca'], ['Programação', 'Programming', 'Programación'], ['Auditoria', 'Audit log', 'Auditoría'],
   ['Imagens e vídeos', 'Images and videos', 'Imágenes y vídeos'], ['Imagens', 'Images', 'Imágenes'], ['Vídeos', 'Videos', 'Vídeos'],
+  ['Biblioteca de mídias', 'Media library', 'Biblioteca multimedia'], ['Pesquisar arquivo', 'Search files', 'Buscar archivos'],
+  ['Nome do arquivo', 'File name', 'Nombre del archivo'], ['Ordenar por envio', 'Sort by upload date', 'Ordenar por fecha de carga'],
+  ['Ordenar arquivos por data de envio', 'Sort files by upload date', 'Ordenar archivos por fecha de carga'],
+  ['Mais recentes', 'Newest first', 'Más recientes'], ['Mais antigos', 'Oldest first', 'Más antiguos'],
+  ['Filtrar arquivos', 'Filter files', 'Filtrar archivos'], ['Áudios', 'Audio', 'Audio'],
+  ['Arraste qualquer arquivo para esta biblioteca ou para uma pasta.', 'Drag any file into this library or a folder.', 'Arrastra cualquier archivo a esta biblioteca o a una carpeta.'],
+  ['Envie imagens e vídeos ou arraste os arquivos para esta área.', 'Upload images and videos or drag files into this area.', 'Sube imágenes y vídeos o arrastra los archivos a esta área.'],
+  ['Enviar arquivos', 'Upload files', 'Subir archivos'], ['Esvaziar arquivos', 'Clear files', 'Vaciar archivos'],
+  ['Selecione uma empresa para enviar arquivos.', 'Select a company to upload files.', 'Selecciona una empresa para subir archivos.'],
+  ['Nova pasta', 'New folder', 'Nueva carpeta'], ['Pesquisar por pasta', 'Search folders', 'Buscar carpetas'],
   ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
   ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
   ['Pesquisar item da playlist', 'Search playlist items', 'Buscar elementos de la playlist'], ['Pesquisar playlist', 'Search playlists', 'Buscar playlists'],
@@ -870,6 +880,8 @@ function translateText(value) {
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' items' : ' elementos'));
   match = trimmed.match(/^(\d+) arquivos$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' files' : ' archivos'));
+  match = trimmed.match(/^(\d+) mídias?$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} media item${match[1] === '1' ? '' : 's'}` : `${match[1]} elemento${match[1] === '1' ? '' : 's'} multimedia`);
   match = trimmed.match(/^(\d+) clientes$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' customers' : ' clientes'));
   match = trimmed.match(/^(\d+) licenças$/);
