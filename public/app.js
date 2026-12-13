@@ -533,6 +533,79 @@ function localizedText(portuguese, english, spanish) {
   ['Subdomínio já configurado para esta empresa', 'Subdomain already configured for this company', 'Subdominio ya configurado para esta empresa'],
   ['Subdomínio ativo. O endereço e a identidade da empresa são servidos automaticamente.', 'Subdomain active. The company address and identity are served automatically.', 'Subdominio activo. La dirección y la identidad de la empresa se sirven automáticamente.'],
   ['O domínio e a identidade da empresa são servidos automaticamente.', 'The company domain and identity are served automatically.', 'El dominio y la identidad de la empresa se sirven automáticamente.'],
+  ['Ativo e validado', 'Active and verified', 'Activo y verificado'], ['Erro no apontamento', 'DNS record error', 'Error en el registro DNS'],
+  ['Aguardando apontamento', 'Awaiting DNS configuration', 'Esperando la configuración DNS'], ['Não configurado', 'Not configured', 'Sin configurar'], ['Ainda não configurado', 'Not configured yet', 'Aún sin configurar'],
+  ['Apontamento não validado', 'DNS record not verified', 'Registro DNS sin validar'],
+  ['Registros de domínio e das empresas vinculadas.', 'Domain records for this company and linked companies.', 'Registros de dominio de esta empresa y las empresas vinculadas.'],
+  ['Endereço', 'Address', 'Dirección'], ['Empresa selecionada', 'Selected company', 'Empresa seleccionada'],
+  ['Nenhuma empresa encontrada.', 'No companies found.', 'No se encontraron empresas.'],
+  ['Nenhum domínio cadastrado', 'No domain registered', 'No hay ningún dominio registrado'],
+  ['Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.', 'Add a custom address to present your company branding to customers.', 'Añade una dirección propia para mostrar la marca de tu empresa a tus clientes.'],
+  ['Configure o endereço e valide o DNS da sua empresa.', 'Configure your company address and verify its DNS.', 'Configura la dirección de tu empresa y valida su DNS.'],
+  ['ENDEREÇO', 'ADDRESS', 'DIRECCIÓN'],
+  ['Configuração automática', 'Automatic setup', 'Configuración automática'],
+  ['DNS gerenciado pela plataforma', 'DNS managed by the platform', 'DNS gestionado por la plataforma'],
+  ['A plataforma configura o endereço', 'The platform configures the address', 'La plataforma configura la dirección'],
+  ['Você só escolhe o nome; não precisa ajustar DNS nem validar manualmente.', 'Just choose a name; there is no need to configure DNS or verify it manually.', 'Solo tienes que elegir un nombre; no necesitas configurar el DNS ni validarlo manualmente.'],
+  ['em segundo plano. Você só escolhe o nome; não precisa ajustar DNS nem validar manualmente.', 'in the background. Just choose a name; there is no need to configure DNS or verify it manually.', 'en segundo plano. Solo tienes que elegir un nombre; no necesitas configurar el DNS ni validarlo manualmente.'],
+  ['Registro para criar no seu provedor DNS', 'DNS record to add with your DNS provider', 'Registro DNS que debes crear en tu proveedor'],
+  ['O nome do tipo de registro pode variar conforme o provedor.', 'The record type name may vary by provider.', 'El nombre del tipo de registro puede variar según el proveedor.'],
+  ['Nome', 'Name', 'Nombre'], ['Destino', 'Target', 'Destino'], ['Copiar', 'Copy', 'Copiar'],
+  ['Escolha seu subdomínio', 'Choose your subdomain', 'Elige tu subdominio'],
+  ['Domínio próprio', 'Custom domain', 'Dominio propio'], ['Seu endereço principal · por exemplo, suaempresa.com.br', 'Your main address · for example, yourcompany.com', 'Tu dirección principal · por ejemplo, tuempresa.com'],
+  ['Prévia do endereço', 'Address preview', 'Vista previa de la dirección'],
+  ['Qual endereço seus clientes vão acessar?', 'What address will your customers use?', '¿Qué dirección usarán tus clientes?'],
+  ['Digite apenas o nome. O endereço completo usará o domínio da plataforma.', 'Enter only the name. The full address will use the platform domain.', 'Escribe solo el nombre. La dirección completa usará el dominio de la plataforma.'],
+  ['Digite apenas o domínio, sem caminhos ou portas. Você poderá trocar o endereço antes de concluir.', 'Enter the domain only, without paths or ports. You can change it before finishing.', 'Escribe solo el dominio, sin rutas ni puertos. Podrás cambiar la dirección antes de terminar.'],
+  ['Endereço que será usado pelos clientes', 'Address customers will use', 'Dirección que usarán los clientes'],
+  ['Ao salvar, o TecPlay ativa o endereço e o encaminha automaticamente para esta empresa.', 'When you save, TecPlay activates the address and routes it to this company automatically.', 'Al guardar, TecPlay activa la dirección y la dirige automáticamente a esta empresa.'],
+  ['No painel DNS onde seu domínio está registrado, crie este apontamento:', 'In the DNS control panel where your domain is registered, create this record:', 'En el panel DNS donde está registrado tu dominio, crea este registro:'],
+  ['Para domínio raiz, use ALIAS/ANAME ou CNAME flattening se o seu provedor oferecer. O TecPlay confere se os endereços A/AAAA resultantes correspondem ao destino.', 'For a root domain, use ALIAS/ANAME or CNAME flattening if your provider supports it. TecPlay checks that the resulting A/AAAA records match the target.', 'Para un dominio raíz, usa ALIAS/ANAME o aplanamiento CNAME si tu proveedor lo ofrece. TecPlay comprueba que los registros A/AAAA resultantes coincidan con el destino.'],
+  ['Para domínio raiz, use ALIAS/ANAME ou CNAME flattening se o seu provedor oferecer. O TecPlay confere se os endereços A/AAAA resultantes correspondem ao destino. Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.', 'For a root domain, use ALIAS/ANAME or CNAME flattening if your provider supports it. TecPlay checks that the resulting A/AAAA records match the target. After saving, wait for DNS propagation; it may take some time.', 'Para un dominio raíz, usa ALIAS/ANAME o aplanamiento CNAME si tu proveedor lo ofrece. TecPlay comprueba que los registros A/AAAA resultantes coincidan con el destino. Después de guardar, espera la propagación del DNS; puede tardar un tiempo.'],
+  ['Para este subdomínio, crie um CNAME com o nome mostrado acima. O destino deve ser exatamente o endereço indicado, sem adicionar https://. Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.', 'For this subdomain, create a CNAME record with the name shown above. The target must exactly match the address provided; do not add https://. After saving, wait for DNS propagation; it may take some time.', 'Para este subdominio, crea un registro CNAME con el nombre indicado arriba. El destino debe coincidir exactamente con la dirección indicada, sin añadir https://. Después de guardar, espera la propagación del DNS; puede tardar un tiempo.'],
+  ['Depois de salvar, aguarde a propagação do DNS; ela pode levar algum tempo.', 'After saving, wait for DNS propagation; it may take some time.', 'Después de guardar, espera la propagación del DNS; puede tardar un tiempo.'],
+  ['A marca configurada será aplicada quando o endereço for salvo.', 'The configured branding will be applied when the address is saved.', 'La marca configurada se aplicará al guardar la dirección.'],
+  ['A marca já configurada será aplicada automaticamente neste domínio após a validação.', 'The existing branding will be applied to this domain automatically after verification.', 'La marca actual se aplicará automáticamente a este dominio después de la validación.'],
+  ['IDENTIDADE DA EMPRESA', 'COMPANY BRANDING', 'IDENTIDAD DE LA EMPRESA'],
+  ['A logo, as cores e a aparência da tela de acesso ficam na Personalização. Você também pode enviar ou trocar a logo aqui; ela será salva na mesma identidade usada no login.', 'The logo, colors, and sign-in page appearance are managed in Personalization. You can also upload or change the logo here; it will use the same branding as the sign-in page.', 'El logo, los colores y la apariencia de la página de acceso se configuran en Personalización. También puedes subir o cambiar el logo aquí; se usará la misma identidad que en el acceso.'],
+  ['Ajustar identidade em Personalização', 'Adjust branding in Personalization', 'Ajustar la identidad en Personalización'],
+  ['Abrir Personalização', 'Open Personalization', 'Abrir Personalización'],
+  ['aplicada neste endereço ao salvar', 'applied to this address when saved', 'se aplicará a esta dirección al guardar'],
+  ['aplicada após validar o DNS', 'applied after DNS verification', 'se aplicará tras validar el DNS'],
+  ['O subdomínio será ativado automaticamente ao salvar.', 'The subdomain will be activated automatically when saved.', 'El subdominio se activará automáticamente al guardar.'],
+  ['O TecPlay salva o endereço como pendente. Depois que o DNS estiver configurado, valide o apontamento para ativá-lo.', 'TecPlay saves the address as pending. Once DNS is configured, verify the record to activate it.', 'TecPlay guarda la dirección como pendiente. Cuando el DNS esté configurado, valida el registro para activarlo.'],
+  ['Seu endereço com a identidade da empresa, em poucos passos', 'Your company-branded address in a few steps', 'Tu dirección con la identidad de tu empresa, en pocos pasos'],
+  ['Fechar assistente', 'Close wizard', 'Cerrar asistente'], ['Em andamento', 'In progress', 'En curso'],
+  ['Concluído', 'Complete', 'Completado'], ['Pendente', 'Pending', 'Pendiente'],
+  ['O domínio só será cadastrado ao concluir a revisão.', 'The domain will be registered after you finish the review.', 'El dominio se registrará al finalizar la revisión.'],
+  ['Qual endereço vai ter a sua marca?', 'What address will use your branding?', '¿Qué dirección tendrá tu marca?'],
+  ['Escolha como seus clientes vão acessar a experiência da empresa.', 'Choose how customers will access your company experience.', 'Elige cómo accederán tus clientes a la experiencia de tu empresa.'],
+  ['Endereço provisionado automaticamente', 'Address provisioned automatically', 'Dirección aprovisionada automáticamente'],
+  ['A plataforma configura DNS e encaminhamento em segundo plano.', 'The platform configures DNS and routing in the background.', 'La plataforma configura el DNS y el enrutamiento en segundo plano.'],
+  ['Configure o apontamento DNS', 'Configure the DNS record', 'Configura el registro DNS'],
+  ['Faça este ajuste no provedor onde o domínio está registrado.', 'Make this change with the provider where your domain is registered.', 'Haz este cambio en el proveedor donde está registrado tu dominio.'],
+  ['Confira a identidade da empresa', 'Review your company branding', 'Revisa la identidad de tu empresa'],
+  ['A personalização existente será usada automaticamente no novo endereço.', 'Your existing customization will be used automatically at the new address.', 'La personalización actual se usará automáticamente en la nueva dirección.'],
+  ['Revise antes de cadastrar', 'Review before registering', 'Revisa antes de registrar'],
+  ['Confira o endereço, o apontamento e a marca associados.', 'Review the address, DNS record, and associated branding.', 'Revisa la dirección, el registro DNS y la marca asociada.'],
+  ['Editar domínio', 'Edit domain', 'Editar dominio'], ['Novo domínio', 'New domain', 'Nuevo dominio'],
+  ['Cancelar', 'Cancel', 'Cancelar'], ['Anterior', 'Previous', 'Anterior'], ['Cadastrar domínio', 'Register domain', 'Registrar dominio'],
+  ['Próximo', 'Next', 'Siguiente'], ['Validar apontamento', 'Verify DNS record', 'Validar registro DNS'],
+  ['Abrir domínio', 'Open domain', 'Abrir dominio'], ['Adicionar domínio', 'Add domain', 'Añadir dominio'],
+  ['Domínio validado e ativado.', 'Domain verified and activated.', 'Dominio validado y activado.'],
+  ['O DNS ainda não corresponde ao destino indicado.', 'DNS does not point to the specified target yet.', 'El DNS todavía no apunta al destino indicado.'],
+  ['Configure o registro DNS abaixo e valide o apontamento para ativar o domínio.', 'Configure the DNS record below and verify it to activate the domain.', 'Configura el registro DNS y valídalo para activar el dominio.'],
+  ['O domínio está validado. A identidade da empresa é aplicada neste endereço.', 'The domain is verified. The company branding is applied at this address.', 'El dominio está validado. La identidad de la empresa se aplica en esta dirección.'],
+  ['Endereço e status da identidade pública.', 'Public address and branding status.', 'Dirección y estado de la identidad pública.'],
+  ['Editar domínio', 'Edit domain', 'Editar dominio'], ['Não foi possível verificar agora.', 'Could not verify right now.', 'No se pudo verificar ahora.'],
+  ['Este nome é reservado pela plataforma.', 'This name is reserved by the platform.', 'Este nombre está reservado por la plataforma.'],
+  ['Este subdomínio já está vinculado a outra empresa.', 'This subdomain is already linked to another company.', 'Este subdominio ya está vinculado a otra empresa.'],
+  ['Este subdomínio está disponível para esta empresa.', 'This subdomain is available for this company.', 'Este subdominio está disponible para esta empresa.'],
+  ['O apontamento CNAME ainda não foi encontrado.', 'The CNAME record has not been found yet.', 'Aún no se ha encontrado el registro CNAME.'],
+  ['Digite apenas o domínio, sem caminho, porta ou protocolo.', 'Enter only the domain, without a path, port, or protocol.', 'Escribe solo el dominio, sin ruta, puerto ni protocolo.'],
+  ['Digite apenas um nome de subdomínio, sem pontos ou espaços.', 'Enter a subdomain name only, without dots or spaces.', 'Escribe solo el nombre del subdominio, sin puntos ni espacios.'],
+  ['Informe um domínio raiz válido, como suaempresa.com.br.', 'Enter a valid root domain, such as yourcompany.com.', 'Escribe un dominio raíz válido, como tuempresa.com.'],
+  ['Informe um subdomínio válido, como painel.suaempresa.com.br.', 'Enter a valid subdomain, such as app.yourcompany.com.', 'Escribe un subdominio válido, como app.tuempresa.com.'],
   ['Exibição de conteúdo', 'Content display', 'Visualización de contenido'], ['Relatório de exibição de conteúdo', 'Content display report', 'Informe de visualización de contenido'],
   ['Aplicativo Personalizado', 'Custom App', 'Aplicación personalizada'], ['Telas', 'Screens', 'Pantallas'], ['Ver telas', 'View screens', 'Ver pantallas'],
   ['Conecte a tela ao TecPlay', 'Connect a screen to TecPlay', 'Conecta una pantalla a TecPlay'],
@@ -700,6 +773,24 @@ function translateText(value) {
   if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'registered' : 'registrados'}`);
   countMatch = trimmed.match(/^(\d+) suspensos?$/);
   if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'suspended' : `suspendido${countMatch[1] === '1' ? '' : 's'}`}`);
+  countMatch = trimmed.match(/^(\d+) organizações$/);
+  if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? `organization${countMatch[1] === '1' ? '' : 's'}` : `organizaci${countMatch[1] === '1' ? 'ón' : 'ones'}`}`);
+  let domainMatch = trimmed.match(/^Registros de (.+) e das empresas vinculadas\.$/);
+  if (domainMatch) return text.replace(trimmed, lang === 'en' ? `Domain records for ${domainMatch[1]} and linked companies.` : `Registros de dominio de ${domainMatch[1]} y las empresas vinculadas.`);
+  domainMatch = trimmed.match(/^Organização: (.+)$/);
+  if (domainMatch) return text.replace(trimmed, `${lang === 'en' ? 'Organization' : 'Organización'}: ${domainMatch[1]}`);
+  domainMatch = trimmed.match(/^Copiar (nome|destino)$/);
+  if (domainMatch) return text.replace(trimmed, `${lang === 'en' ? 'Copy' : 'Copiar'} ${domainMatch[1] === 'nome' ? (lang === 'en' ? 'name' : 'nombre') : (lang === 'en' ? 'target' : 'destino')}`);
+  domainMatch = trimmed.match(/^Escolha um nome · por exemplo, painel\.(.+)$/);
+  if (domainMatch) return text.replace(trimmed, lang === 'en' ? `Choose a name · for example, app.${domainMatch[1]}` : `Elige un nombre · por ejemplo, app.${domainMatch[1]}`);
+  domainMatch = trimmed.match(/^PASSO (\d+\/4)$/);
+  if (domainMatch) return text.replace(trimmed, `${lang === 'en' ? 'STEP' : 'PASO'} ${domainMatch[1]}`);
+  domainMatch = trimmed.match(/^Você está na etapa “(.+?)”\. Salve os ajustes de marca e volte ao cadastro para continuar\.$/);
+  if (domainMatch) return text.replace(trimmed, lang === 'en' ? `You are on the “${domainMatch[1]}” step. Save your branding changes and return to setup to continue.` : `Estás en el paso “${domainMatch[1]}”. Guarda los cambios de marca y vuelve al registro para continuar.`);
+  domainMatch = trimmed.match(/^(.+) · aplicada neste endereço ao salvar$/);
+  if (domainMatch) return text.replace(trimmed, lang === 'en' ? `${domainMatch[1]} · applied to this address when saved` : `${domainMatch[1]} · se aplicará a esta dirección al guardar`);
+  domainMatch = trimmed.match(/^(.+) · aplicada após validar o DNS$/);
+  if (domainMatch) return text.replace(trimmed, lang === 'en' ? `${domainMatch[1]} · applied after DNS verification` : `${domainMatch[1]} · se aplicará tras validar el DNS`);
   const direct = LANGUAGE_TRANSLATIONS[lang][trimmed];
   if (direct) return text.replace(trimmed, direct);
   let match = trimmed.match(/^(\d+) (arquivos? · )?(Todos os arquivos em sequência|\d+ arquivos? por rodada)( · \d+m \d+s)?( · Sem áudio)?$/);
