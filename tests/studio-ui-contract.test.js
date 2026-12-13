@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const indexSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
@@ -195,6 +196,12 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.ok(appSource.includes("['Vídeos', 'Videos', 'Vídeos']"));
   assert.match(appSource, /data-i18n-source="Imagens e vídeos"/);
   assert.match(appSource, /title\.dataset\.i18nSource = 'Imagens e vídeos';[\s\S]*?title\.textContent = translateText\(title\.dataset\.i18nSource\)/);
+  for (const phrase of ['Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.', 'RSS · referência externa', 'Fontes RSS cadastradas para esta empresa', 'RSS · external feed', 'Link da referência', 'Fonte RSS salva.']) {
+    assert.ok(appSource.includes(phrase), `Expected an i18n entry or source phrase for ${phrase}`);
+  }
+  assert.match(appSource, /Todos os arquivos em sequência\|\\d\+ arquivos\? por rodada/);
+  assert.match(appSource, /miniaturas encontradas\) no RSS/);
+  assert.match(appSource, /LANGUAGE_LOCALES = \{ pt: 'pt-BR', en: 'en-US', es: 'es-ES' \}/);
   for (const phrase of ['Domínio', 'Subdomínio', 'Domínio próprio', 'Subdomínio da plataforma', 'Domínios da organização']) {
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
   }
@@ -239,6 +246,40 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.match(stylesSource, /\.language-flag/);
   assert.match(stylesSource, /\.flag-pt/);
   assert.match(stylesSource, /\.login-language-tools > label \{ display: none; \}/);
+});
+
+test('RSS e metadados dinâmicos da playlist respeitam o idioma selecionado', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  assert.ok(start >= 0 && end > start, 'Expected the language catalog and text translator');
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  assert.equal(sandbox.translate('Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.'), 'Manage this company’s feeds; existing feeds are listed here.');
+  assert.equal(sandbox.translate('RSS · referência externa'), 'RSS · external feed');
+  assert.equal(sandbox.translate('Fontes RSS para alimentar as notícias'), 'RSS feeds for news content');
+  assert.equal(sandbox.translate('2 fontes'), '2 feeds');
+  assert.equal(sandbox.translate('0 arquivos · Todos os arquivos em sequência'), '0 files · All files in sequence');
+  assert.equal(sandbox.translate('2 arquivos · 1 arquivo por rodada'), '2 files · 1 file per cycle');
+  assert.equal(sandbox.translate('2 arquivos · Todos os arquivos em sequência · 1m 8s · Sem áudio'), '2 files · All files in sequence · 1m 8s · Muted');
+  assert.equal(sandbox.translate('3 miniaturas encontradas no RSS.'), '3 thumbnails found in the RSS feed.');
+  assert.equal(sandbox.translate('Atualizado em 12/12/2026 08:30'), 'Updated on 12/12/2026 08:30');
+  assert.equal(sandbox.translate('Publicação 2'), 'Post 2');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate('0 arquivos · Todos os arquivos em sequência'), '0 archivos · Todos los archivos en secuencia');
+  sandbox.setLanguage('pt');
+  assert.equal(sandbox.translate('0 arquivos · Todos os arquivos em sequência'), '0 arquivos · Todos os arquivos em sequência');
 });
 
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
