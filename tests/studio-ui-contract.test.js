@@ -193,6 +193,9 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.ok(appSource.includes("['Buscar no menu', 'Search the menu', 'Buscar en el menú']"));
   assert.match(indexSource, /data-sidebar-search placeholder="Buscar no menu" aria-label="Buscar no menu"/);
   assert.ok(appSource.includes("['Vídeos', 'Videos', 'Vídeos']"));
+  for (const phrase of ['Domínio', 'Subdomínio', 'Domínio próprio', 'Subdomínio da plataforma', 'Domínios da organização']) {
+    assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
+  }
   assert.match(appSource, /translateText\(label\)/);
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
   assert.match(appSource, /Exibindo \(\\d\+\) de \(\\d\+\) playlists/);
