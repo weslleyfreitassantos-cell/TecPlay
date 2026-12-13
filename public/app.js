@@ -532,6 +532,26 @@ function localizedText(portuguese, english, spanish) {
   ['Subdomínio já configurado para esta empresa', 'Subdomain already configured for this company', 'Subdominio ya configurado para esta empresa'],
   ['Subdomínio ativo. O endereço e a identidade da empresa são servidos automaticamente.', 'Subdomain active. The company address and identity are served automatically.', 'Subdominio activo. La dirección y la identidad de la empresa se sirven automáticamente.'],
   ['O domínio e a identidade da empresa são servidos automaticamente.', 'The company domain and identity are served automatically.', 'El dominio y la identidad de la empresa se sirven automáticamente.'],
+  ['Exibição de conteúdo', 'Content display', 'Visualización de contenido'], ['Relatório de exibição de conteúdo', 'Content display report', 'Informe de visualización de contenido'],
+  ['Aplicativo Personalizado', 'Custom App', 'Aplicación personalizada'], ['Telas', 'Screens', 'Pantallas'], ['Ver telas', 'View screens', 'Ver pantallas'],
+  ['Conecte a tela ao TecPlay', 'Connect a screen to TecPlay', 'Conecta una pantalla a TecPlay'],
+  ['Conecte a televisão Techplay', 'Connect your TV to Techplay', 'Conecta tu televisor a Techplay'],
+  ['Conecte sua televisão TechPlay', 'Connect your TV to TechPlay', 'Conecta tu televisor a TechPlay'],
+  ['Ver telas', 'View screens', 'Ver pantallas'], ['Armazenamento', 'Storage', 'Almacenamiento'],
+  ['Espaço usado pela mídia da organização', 'Storage used by organization media', 'Espacio usado por los archivos multimedia de la organización'],
+  ['Você está usando', 'You are using', 'Estás usando'], ['do armazenamento disponível.', 'of available storage.', 'del almacenamiento disponible.'],
+  ['Nenhum conteúdo parado ocupando espaço.', 'No unused content is taking up space.', 'No hay contenido sin usar ocupando espacio.'],
+  ['Prepare sua operação', 'Set up your operation', 'Prepara tu operación'], ['PRIMEIROS PASSOS', 'GETTING STARTED', 'PRIMEROS PASOS'],
+  ['Conclua estas etapas para começar a exibir conteúdo.', 'Complete these steps to start displaying content.', 'Completa estos pasos para empezar a mostrar contenido.'],
+  ['Crie sua primeira playlist', 'Create your first playlist', 'Crea tu primera playlist'], ['Adicione uma tela', 'Add a screen', 'Añade una pantalla'],
+  ['Saúde da frota', 'Fleet health', 'Estado de los dispositivos'], ['terminais cadastrados', 'registered terminals', 'terminales registrados'],
+  ['Ações rápidas', 'Quick actions', 'Acciones rápidas'], ['ATALHOS', 'SHORTCUTS', 'ACCESOS DIRECTOS'],
+  ['Organizar o conteúdo dos players', 'Organize player content', 'Organiza el contenido de los reproductores'],
+  ['Acompanhar conexão e localização', 'Monitor connection and location', 'Supervisa la conexión y ubicación'],
+  ['Consultar conexão dos players', 'Check player connections', 'Consulta las conexiones de los reproductores'],
+  ['Conectar', 'Connect', 'Conectar'], ['Dashboard', 'Dashboard', 'Panel'], ['Visão Geral', 'Overview', 'Resumen'],
+  ['Operação', 'Operations', 'Operación'], ['Relatórios', 'Reports', 'Informes'], ['Administração', 'Administration', 'Administración'],
+  ['Biblioteca', 'Library', 'Biblioteca'], ['Programação', 'Programming', 'Programación'], ['Auditoria', 'Audit log', 'Auditoría'],
   ['Imagens e vídeos', 'Images and videos', 'Imágenes y vídeos'], ['Imagens', 'Images', 'Imágenes'], ['Vídeos', 'Videos', 'Vídeos'],
   ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
   ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
@@ -618,6 +638,10 @@ function translateText(value) {
   if (match) return text.replace(trimmed, lang === 'en' ? `Showing ${match[1]} of ${match[2]} playlists` : `Mostrando ${match[1]} de ${match[2]} playlists`);
   match = trimmed.match(/^Conteúdo associado a (\d+) playlists?, no Bloco 1\.$/);
   if (match) return text.replace(trimmed, lang === 'en' ? `Content added to ${match[1]} playlist${match[1] === '1' ? '' : 's'}, in Block 1.` : `Contenido asociado a ${match[1]} playlist${match[1] === '1' ? '' : 's'}, en el Bloque 1.`);
+  match = trimmed.match(/^Você está usando (.+) do armazenamento disponível\.$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `You are using ${match[1]} of the available storage.` : `Estás usando ${match[1]} del almacenamiento disponible.`);
+  match = trimmed.match(/^(\d+) online, (\d+) offline e (\d+) suspensos$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} online, ${match[2]} offline and ${match[3]} suspended` : `${match[1]} en línea, ${match[2]} sin conexión y ${match[3]} suspendidos`);
   match = trimmed.match(/^(\d+) players$/);
   if (match) return text.replace(trimmed, match[1] + ' players');
   match = trimmed.match(/^(\d+) reproduções$/);
