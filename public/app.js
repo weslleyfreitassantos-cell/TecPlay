@@ -616,6 +616,22 @@ function localizedText(portuguese, english, spanish) {
   ['Nível de acesso nesta empresa', 'Access level for this company', 'Nivel de acceso en esta empresa'],
   ['Usuário vinculado à empresa.', 'User linked to the company.', 'Usuario vinculado a la empresa.'],
   ['Role', 'Role', 'Rol'], ['Criar', 'Create', 'Crear'],
+  ['RELATÓRIO', 'REPORT', 'INFORME'], ['Exibição de Conteúdo', 'Content views', 'Visualización de contenido'],
+  ['PERÍODO', 'DATE RANGE', 'PERÍODO'], ['FILTRAR POR', 'FILTER BY', 'FILTRAR POR'],
+  ['Hoje', 'Today', 'Hoy'], ['7 dias', '7 days', '7 días'], ['30 dias', '30 days', '30 días'], ['90 dias', '90 days', '90 días'],
+  ['Este mês', 'This month', 'Este mes'], ['Mês passado', 'Last month', 'Mes pasado'],
+  ['Canal', 'Channel', 'Canal'], ['Limpar filtros ↻', 'Clear filters ↻', 'Borrar filtros ↻'],
+  ['exibições no período', 'views during this period', 'visualizaciones en el período'],
+  ['conteúdos exibidos', 'content items displayed', 'contenidos mostrados'], ['média por dia com exibição', 'daily average with playback', 'promedio diario de reproducciones'],
+  ['dia de pico', 'peak day', 'día de mayor actividad'], ['Exibições por dia', 'Views per day', 'Reproducciones por día'],
+  ['BARRAS + MÉDIA MÓVEL DE 7 DIAS', 'BARS + 7-DAY MOVING AVERAGE', 'BARRAS + PROMEDIO MÓVIL DE 7 DÍAS'],
+  ['Por etiqueta', 'By tag', 'Por etiqueta'], ['10 MAIORES', 'TOP 10', '10 PRINCIPALES'],
+  ['Nenhuma etiqueta registrada no período.', 'No tags recorded during this period.', 'No hay etiquetas registradas en este período.'],
+  ['Ranking de conteúdos', 'Content ranking', 'Clasificación de contenido'], ['MAIS EXIBIDOS PRIMEIRO', 'MOST PLAYED FIRST', 'MÁS REPRODUCIDOS PRIMERO'],
+  ['Exibições', 'Views', 'Visualizaciones'], ['Tipo', 'Type', 'Tipo'], ['Players', 'Players', 'Reproductores'],
+  ['RELATÓRIO DE EXIBIÇÃO DE CONTEÚDO', 'CONTENT VIEWS REPORT', 'INFORME DE VISUALIZACIONES DE CONTENIDO'],
+  ['Nenhuma exibição no período e filtros escolhidos.', 'No views match the selected period and filters.', 'No hay visualizaciones para el período y los filtros seleccionados.'],
+  ['Nenhuma exibição registrada no período.', 'No views recorded during this period.', 'No hay visualizaciones registradas durante este período.'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
@@ -672,6 +688,10 @@ function translateText(value) {
     const noun = lang === 'en' ? (count === 1 ? 'item' : 'items') : (count === 1 ? 'elemento' : 'elementos');
     return text.replace(trimmed, `${match[1]} ${noun}${match[3] || ''}`);
   }
+  match = trimmed.match(/^(\d+) exibições · atualizado agora$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} views · updated just now` : `${match[1]} visualizaciones · actualizado ahora`);
+  match = trimmed.match(/^(\d+) exibições registradas no período\.$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} views recorded during this period.` : `${match[1]} visualizaciones registradas durante este período.`);
   match = trimmed.match(/^(\d+) players$/);
   if (match) return text.replace(trimmed, match[1] + ' players');
   match = trimmed.match(/^(\d+) reproduções$/);

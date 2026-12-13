@@ -210,6 +210,10 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized user settings label for ${phrase}`);
   }
   assert.match(appSource, /Usuários e níveis de acesso de\\s\*\$/);
+  for (const phrase of ['Exibição de Conteúdo', 'Hoje', 'Mês passado', 'FILTRAR POR', 'Canal', 'Exibições por dia', 'Ranking de conteúdos']) {
+    assert.ok(appSource.includes(`['${phrase}'`), `Expected localized content report label for ${phrase}`);
+  }
+  assert.match(appSource, /\(\\d\+\) exibições · atualizado agora/);
   assert.match(appSource, /Você está usando \(\.\+\) do armazenamento disponível/);
   assert.match(appSource, /translateText\(label\)/);
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
