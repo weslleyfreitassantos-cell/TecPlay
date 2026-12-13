@@ -2133,6 +2133,10 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
         fallback.hidden = false;
         return;
       }
+      image.dataset.tenantTintSource = source;
+      image.dataset.tenantTintReady = '';
+      image.dataset.tenantTinted = '';
+      image.dataset.tenantTintColor = '';
       image.hidden = false;
       fallback.hidden = true;
       image.src = source;
@@ -2144,6 +2148,8 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
     };
     showCandidate();
   });
+  const savedLogoColor = studioBrandingData.logo_color;
+  scheduleTenantLogoPreviewTint(/^#[0-9A-F]{6}$/i.test(savedLogoColor || ''), savedLogoColor || '#0B4A78');
   const loginScreen = document.getElementById('loginScreen');
   if (loginScreen) {
     const background = studioBrandingData.login_background || {};
@@ -3771,6 +3777,7 @@ async function renderView() {
     contentRoot.innerHTML = state.view === 'playlists' && state.playlistId
         ? `${programmingSourceTabsMarkup()}${html}`
         : state.view === 'contents' ? `${contentsSourceTabsMarkup()}${html}` : html;
+    if (state.view !== 'tenant-personalization') syncSavedInternalLogoColor();
     revealActiveContentSourceTab(contentRoot);
     bindImageThumbnails(contentRoot);
     bindVideoThumbnails(contentRoot);
@@ -6437,7 +6444,7 @@ function syncTenantBackgroundPreview() {
 let tenantLogoTintFrame = 0;
 let tenantLogoTintPending = null;
 const TENANT_LOGO_PREVIEW_MAX_SIZE = 256;
-const TENANT_LOGO_PREVIEW_SELECTOR = '#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content [data-tenant-branding-preview]';
+const TENANT_LOGO_PREVIEW_SELECTOR = '#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content [data-tenant-branding-preview], img[data-studio-logo="studio"]';
 function scheduleTenantLogoPreviewTint(enabled, color) {
   tenantLogoTintPending = { enabled, color };
   if (tenantLogoTintFrame) return;
@@ -6451,7 +6458,9 @@ function scheduleTenantLogoPreviewTint(enabled, color) {
       else if (image.dataset.tenantTintReady !== 'true') {
         image.dataset.tenantTintReady = 'true';
         image.addEventListener('load', () => {
-          const latest = tenantBackgroundFormValues();
+          const latest = state.view === 'tenant-personalization'
+            ? tenantBackgroundFormValues()
+            : { logo_color_enabled: /^#[0-9A-F]{6}$/i.test(studioBrandingData?.logo_color || ''), logo_color: studioBrandingData?.logo_color || '#0B4A78' };
           tintTenantPreviewImage(image, latest.logo_color_enabled, latest.logo_color);
         }, { once: true });
       }
@@ -6497,6 +6506,10 @@ function syncTenantBrandIdentityPreview(values = tenantBackgroundFormValues()) {
   if (colorInput && colorInput.value !== color) colorInput.value = color;
   if (hexInput && hexInput.value !== color) hexInput.value = color;
   scheduleTenantLogoPreviewTint(enabled, color);
+}
+function syncSavedInternalLogoColor() {
+  const color = studioBrandingData?.logo_color || '#0B4A78';
+  scheduleTenantLogoPreviewTint(/^#[0-9A-F]{6}$/i.test(color), color);
 }
 function bindTenantBackgroundControls() {
   const siteTitle = document.querySelector('[data-tenant-site-title]');
