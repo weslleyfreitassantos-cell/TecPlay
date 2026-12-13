@@ -406,6 +406,31 @@ test('Personalização traduz a origem e as opções de identidade visual', () =
   assert.equal(sandbox.translate('Identidade visual'), 'Identidad visual');
 });
 
+test('Identidade do aplicativo traduz a descrição nos três idiomas', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  const source = 'Envie uma logo e o Tec Play cuida do resto. O sistema gera automaticamente o ícone, o banner para Android TV e a tela de abertura.';
+  assert.equal(sandbox.translate(source), 'Upload a logo and Tec Play will take care of the rest. The system automatically generates the app icon, Android TV banner, and splash screen.');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate(source), 'Sube un logo y Tec Play se encarga del resto. El sistema genera automáticamente el icono, el banner para Android TV y la pantalla de inicio.');
+  sandbox.setLanguage('pt');
+  assert.equal(sandbox.translate(source), source);
+});
+
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
   assert.doesNotMatch(appSource, /Player Simulator|Abrir Player Simulator|Abrir simulador|Regra de conectividade|href="\/player-simulator"/);
   assert.doesNotMatch(indexSource, /Ambiente local|Banco SQLite isolado/);
