@@ -203,6 +203,9 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
   }
   assert.match(appSource, /\(item\|itens\)\( · \.\+\)\?/);
+  assert.ok(appSource.includes("['Horizontal', 'Landscape', 'Apaisado']"));
+  assert.ok(appSource.includes("['Vertical', 'Portrait', 'Vertical']"));
+  assert.ok(appSource.includes("['Adicionar pasta pública', 'Add public folder', 'Añadir carpeta pública']"));
   assert.match(appSource, /Você está usando \(\.\+\) do armazenamento disponível/);
   assert.match(appSource, /translateText\(label\)/);
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
