@@ -199,6 +199,10 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   for (const phrase of ['Exibição de conteúdo', 'Aplicativo Personalizado', 'Armazenamento', 'Conecte a tela ao TecPlay', 'Ver telas']) {
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
   }
+  for (const phrase of ['Buscar empresa', 'Empresa vinculada', 'Atual', 'Ir para todas as empresas', 'Adicionar tela']) {
+    assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
+  }
+  assert.match(appSource, /\(item\|itens\)\( · \.\+\)\?/);
   assert.match(appSource, /Você está usando \(\.\+\) do armazenamento disponível/);
   assert.match(appSource, /translateText\(label\)/);
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);

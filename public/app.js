@@ -594,6 +594,10 @@ function localizedText(portuguese, english, spanish) {
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
   ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
   ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
+  ['Empresas', 'Companies', 'Empresas'], ['Buscar empresa', 'Search companies', 'Buscar empresas'], ['Empresa principal', 'Primary company', 'Empresa principal'],
+  ['Empresa vinculada', 'Linked company', 'Empresa vinculada'], ['Atual', 'Current', 'Actual'], ['Empresa ativa', 'Active company', 'Empresa activa'],
+  ['Empresa atual', 'Current company', 'Empresa actual'], ['Ir para todas as empresas', 'View all companies', 'Ver todas las empresas'],
+  ['Adicionar tela', 'Add a screen', 'Añadir una pantalla'], ['Adicione uma tela', 'Add a screen', 'Añade una pantalla'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
@@ -642,6 +646,12 @@ function translateText(value) {
   if (match) return text.replace(trimmed, lang === 'en' ? `You are using ${match[1]} of the available storage.` : `Estás usando ${match[1]} del almacenamiento disponible.`);
   match = trimmed.match(/^(\d+) online, (\d+) offline e (\d+) suspensos$/);
   if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} online, ${match[2]} offline and ${match[3]} suspended` : `${match[1]} en línea, ${match[2]} sin conexión y ${match[3]} suspendidos`);
+  match = trimmed.match(/^(\d+) (item|itens)( · .+)?$/);
+  if (match) {
+    const count = Number(match[1]);
+    const noun = lang === 'en' ? (count === 1 ? 'item' : 'items') : (count === 1 ? 'elemento' : 'elementos');
+    return text.replace(trimmed, `${match[1]} ${noun}${match[3] || ''}`);
+  }
   match = trimmed.match(/^(\d+) players$/);
   if (match) return text.replace(trimmed, match[1] + ' players');
   match = trimmed.match(/^(\d+) reproduções$/);
