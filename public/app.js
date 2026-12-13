@@ -223,6 +223,7 @@ const LANGUAGE_STORAGE_KEY = 'tecplay-language';
 const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
 const LANGUAGE_FLAGS = { pt: '🇧🇷', en: '🇺🇸', es: '🇪🇸' };
 const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: 'Español' };
+const LANGUAGE_LOCALES = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
     'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
@@ -598,6 +599,46 @@ function localizedText(portuguese, english, spanish) {
   ['Nova playlist', 'New playlist', 'Nueva playlist'], ['Nome', 'Name', 'Nombre'], ['Itens', 'Items', 'Elementos'],
   ['Duração da imagem (segundos)', 'Image duration (seconds)', 'Duración de la imagen (segundos)'],
   ['Duração do vídeo em segundos (-1 = duração natural)', 'Video duration in seconds (-1 = natural duration)', 'Duración del vídeo en segundos (-1 = duración natural)'],
+  ['Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.', 'Manage this company’s feeds; existing feeds are listed here.', 'Administra las fuentes de esta empresa; aquí aparecen las fuentes existentes.'],
+  ['RSS · referência externa', 'RSS · external feed', 'RSS · fuente externa'], ['Fontes RSS cadastradas para esta empresa', 'RSS feeds registered for this company', 'Fuentes RSS registradas para esta empresa'],
+  ['Informações externas', 'External content', 'Información externa'], ['Fontes RSS para alimentar as notícias', 'RSS feeds for news content', 'Fuentes RSS para las noticias'],
+  ['Imagens, vídeos e conteúdos especiais da empresa', 'Company images, videos, and special content', 'Imágenes, vídeos y contenido especial de la empresa'],
+  ['Conteúdo e programação dos terminais', 'Screen content and scheduling', 'Contenido y programación de las pantallas'],
+  ['Pastas de mídia da empresa para usar nas playlists', 'Company media folders for playlists', 'Carpetas multimedia de la empresa para usar en playlists'],
+  ['Conteúdo informativo para os terminais', 'Informational content for screens', 'Contenido informativo para las pantallas'],
+  ['Informações meteorológicas para os terminais', 'Weather information for screens', 'Información meteorológica para las pantallas'],
+  ['Conteúdo do YouTube para os terminais', 'YouTube content for screens', 'Contenido de YouTube para las pantallas'],
+  ['Fotos, Reels e Stories para os terminais', 'Photos, Reels, and Stories for screens', 'Fotos, Reels y Stories para las pantallas'],
+  ['Arquivos do Google Drive para os terminais', 'Google Drive files for screens', 'Archivos de Google Drive para las pantallas'],
+  ['Conteúdo musical para os terminais', 'Music content for screens', 'Contenido musical para las pantallas'],
+  ['Conteúdo do TikTok para os terminais', 'TikTok content for screens', 'Contenido de TikTok para las pantallas'],
+  ['Configure as chegadas e partidas aéreas dos terminais.', 'Configure flight arrivals and departures for screens.', 'Configura las llegadas y salidas de vuelos para las pantallas.'],
+  ['Configure os campeonatos que serão exibidos nos terminais.', 'Configure the championships to display on screens.', 'Configura los campeonatos que se mostrarán en las pantallas.'],
+  ['Configure a hora certa que será exibida nos terminais.', 'Configure the clock shown on screens.', 'Configura el reloj que se mostrará en las pantallas.'],
+  ['Analytics e operação de digital signage', 'Digital signage analytics and operations', 'Análisis y operación de señalización digital'],
+  ['Empresas e administradores', 'Companies and administrators', 'Empresas y administradores'], ['Empresas e subempresas do seu escopo', 'Companies and subsidiaries in your scope', 'Empresas y filiales de tu ámbito'],
+  ['Telas, dispositivos e conectividade', 'Screens, devices, and connectivity', 'Pantallas, dispositivos y conectividad'], ['Solicitações temporárias', 'Temporary requests', 'Solicitudes temporales'],
+  ['Histórico de ações administrativas', 'Administrative activity history', 'Historial de acciones administrativas'], ['Personalize a identidade visual do Studio.', 'Customize the Studio’s visual identity.', 'Personaliza la identidad visual del Studio.'],
+  ['Cores internas do sistema', 'System interface colors', 'Colores internos del sistema'], ['Personalize as cores do Studio para os temas claro e escuro.', 'Customize Studio colors for light and dark themes.', 'Personaliza los colores del Studio para los temas claro y oscuro.'],
+  ['Exibições de conteúdo nos players', 'Content views on players', 'Visualizaciones de contenido en los reproductores'],
+  ['Fontes e referências', 'Feeds and references', 'Fuentes y referencias'], ['Canais RSS usados pelas notícias', 'RSS feeds used by news stories', 'Canales RSS utilizados por las noticias'],
+  ['fonte', 'feed', 'fuente'], ['fontes', 'feeds', 'fuentes'], ['Nenhuma fonte cadastrada', 'No feeds registered', 'No hay fuentes registradas'],
+  ['Nenhuma fonte RSS cadastrada', 'No RSS feeds registered', 'No hay fuentes RSS registradas'], ['Use “Adicionar fonte RSS” para cadastrar a primeira fonte desta empresa.', 'Use “Add RSS feed” to add this company’s first feed.', 'Usa “Añadir fuente RSS” para registrar la primera fuente de esta empresa.'],
+  ['Clique em “Adicionar fonte e referência” para começar.', 'Select “Add feed and reference” to get started.', 'Haz clic en “Añadir fuente y referencia” para comenzar.'],
+  ['Carregando fontes RSS…', 'Loading RSS feeds…', 'Cargando fuentes RSS…'],
+  ['Carregando informações externas…', 'Loading external information…', 'Cargando información externa…'], ['Cadastre os RSS que alimentarão os templates de notícias.', 'Add the RSS feeds that will supply news templates.', 'Registra los RSS que proporcionarán contenido a las plantillas de noticias.'],
+  ['Adicionar fonte e referência', 'Add feed and reference', 'Añadir fuente y referencia'], ['Link', 'Link', 'Enlace'], ['Nome da fonte', 'Feed name', 'Nombre de la fuente'], ['Link da referência', 'Feed URL', 'URL de la fuente'],
+  ['Fonte RSS salva.', 'RSS feed saved.', 'Fuente RSS guardada.'], ['Fonte RSS excluída.', 'RSS feed deleted.', 'Fuente RSS eliminada.'],
+  ['Nome da pasta', 'Folder name', 'Nombre de la carpeta'], ['Pasta do Google Drive', 'Google Drive folder', 'Carpeta de Google Drive'], ['Agrupamento', 'Grouping', 'Agrupación'],
+  ['Visualizar miniaturas do RSS', 'Preview RSS thumbnails', 'Ver miniaturas del RSS'], ['Editar fonte RSS', 'Edit RSS feed', 'Editar fuente RSS'], ['Excluir fonte RSS', 'Delete RSS feed', 'Eliminar fuente RSS'],
+  ['Miniaturas do RSS', 'RSS thumbnails', 'Miniaturas del RSS'], ['Consultando o RSS…', 'Checking the RSS feed…', 'Consultando el RSS…'],
+  ['Carregando as imagens das publicações.', 'Loading publication images.', 'Cargando las imágenes de las publicaciones.'], ['Nenhuma miniatura encontrada', 'No thumbnails found', 'No se encontraron miniaturas'],
+  ['O RSS foi consultado, mas não informou imagens nas publicações disponíveis.', 'The RSS feed was checked, but its available posts did not include images.', 'Se consultó el RSS, pero las publicaciones disponibles no incluyen imágenes.'],
+  ['miniatura encontrada', 'thumbnail found', 'miniatura encontrada'], ['miniaturas encontradas', 'thumbnails found', 'miniaturas encontradas'],
+  ['no RSS.', 'in the RSS feed.', 'en el RSS.'], ['Canal atualizado em', 'Feed updated on', 'Canal actualizado el'], ['Atualizado em', 'Updated on', 'Actualizado el'],
+  ['Data não informada', 'Date not provided', 'Fecha no indicada'], ['Data não informada no XML', 'Date not provided in XML', 'Fecha no indicada en el XML'],
+  ['Publicação', 'Post', 'Publicación'], ['Fonte RSS', 'RSS feed', 'Fuente RSS'], ['Não foi possível carregar o RSS', 'Could not load the RSS feed', 'No se pudo cargar el RSS'],
+  ['Verifique o link da fonte e tente novamente.', 'Check the feed URL and try again.', 'Comprueba la URL de la fuente e inténtalo de nuevo.'],
   ['Editar arquivo', 'Edit file', 'Editar archivo'], ['Copiar arquivo', 'Copy file', 'Copiar archivo'], ['Excluir da playlist', 'Remove from playlist', 'Quitar de la playlist'],
   ['Arrastar', 'Drag', 'Arrastrar'], ['Duração', 'Duration', 'Duración'], ['Bloco 1', 'Block 1', 'Bloque 1'],
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
@@ -661,7 +702,34 @@ function translateText(value) {
   if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? 'suspended' : `suspendido${countMatch[1] === '1' ? '' : 's'}`}`);
   const direct = LANGUAGE_TRANSLATIONS[lang][trimmed];
   if (direct) return text.replace(trimmed, direct);
-  let match = trimmed.match(/^(\d+) registros$/);
+  let match = trimmed.match(/^(\d+) (arquivos? · )?(Todos os arquivos em sequência|\d+ arquivos? por rodada)( · \d+m \d+s)?( · Sem áudio)?$/);
+  if (match) {
+    const count = Number(match[1]);
+    const fileLabel = `${count} ${lang === 'en' ? (count === 1 ? 'file' : 'files') : (count === 1 ? 'archivo' : 'archivos')}`;
+    const modeMatch = match[3].match(/^(\d+) arquivos? por rodada$/);
+    const mode = modeMatch
+      ? `${modeMatch[1]} ${lang === 'en' ? (modeMatch[1] === '1' ? 'file per cycle' : 'files per cycle') : (modeMatch[1] === '1' ? 'archivo por turno' : 'archivos por turno')}`
+      : (lang === 'en' ? 'All files in sequence' : 'Todos los archivos en secuencia');
+    const duration = match[4] || '';
+    const muted = match[5] ? (lang === 'en' ? ' · Muted' : ' · Sin audio') : '';
+    const prefix = match[2] ? `${fileLabel} · ` : '';
+    return text.replace(trimmed, `${prefix}${mode}${duration}${muted}`);
+  }
+  match = trimmed.match(/^(\d+) fontes?$/);
+  if (match) return text.replace(trimmed, `${match[1]} ${lang === 'en' ? 'feed' + (match[1] === '1' ? '' : 's') : 'fuente' + (match[1] === '1' ? '' : 's')}`);
+  match = trimmed.match(/^(\d+) (miniatura encontrada|miniaturas encontradas) no RSS\.$/);
+  if (match) return text.replace(trimmed, `${match[1]} ${lang === 'en' ? 'thumbnail' + (match[1] === '1' ? '' : 's') + ' found in the RSS feed.' : 'miniatura' + (match[1] === '1' ? '' : 's') + ' encontrada' + (match[1] === '1' ? '' : 's') + ' en el RSS.'}`);
+  match = trimmed.match(/^(Canal atualizado em|Atualizado em) (.+)$/);
+  if (match) return text.replace(trimmed, `${lang === 'en' ? (match[1] === 'Canal atualizado em' ? 'Feed updated on ' : 'Updated on ') : (match[1] === 'Canal atualizado em' ? 'Canal actualizado el ' : 'Actualizado el ')}${match[2]}`);
+  match = trimmed.match(/^Publicado em: (.+)$/);
+  if (match) return text.replace(trimmed, `${lang === 'en' ? 'Published: ' : 'Publicado: '}${match[1]}`);
+  match = trimmed.match(/^Publicação (\d+)$/);
+  if (match) return text.replace(trimmed, `${lang === 'en' ? 'Post ' : 'Publicación '}${match[1]}`);
+  match = trimmed.match(/^Fonte: (.+)$/);
+  if (match) return text.replace(trimmed, `${lang === 'en' ? 'Source: ' : 'Fuente: '}${match[1]}`);
+  match = trimmed.match(/^Miniaturas do RSS · (.+)$/);
+  if (match) return text.replace(trimmed, `${lang === 'en' ? 'RSS thumbnails · ' : 'Miniaturas del RSS · '}${match[1]}`);
+  match = trimmed.match(/^(\d+) registros$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' records' : ' registros'));
   match = trimmed.match(/^(\d+) itens$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' items' : ' elementos'));
@@ -7040,7 +7108,7 @@ function externalReferenceCardMarkup(source) {
 function externalRssPreviewMarkup(content, sourceName) {
   const items = (content?.items?.length ? content.items : [content]).filter((item) => item?.imageUrl);
   if (!items.length) return '<div class="external-rss-preview-empty"><div class="empty"><strong>Nenhuma miniatura encontrada</strong><span>O RSS foi consultado, mas não informou imagens nas publicações disponíveis.</span></div></div>';
-  const formatDate = (value) => { const dateValue = value ? new Date(value) : null; return dateValue && !Number.isNaN(dateValue.getTime()) ? dateValue.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Data não informada'; };
+  const formatDate = (value) => { const dateValue = value ? new Date(value) : null; return dateValue && !Number.isNaN(dateValue.getTime()) ? dateValue.toLocaleString(LANGUAGE_LOCALES[currentLanguage()] || 'pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : translateText('Data não informada'); };
   const channelUpdatedAt = content?.channelUpdatedAt || content?.updatedAt || content?.updated_at || '';
   return '<div class="external-rss-preview"><div class="external-rss-preview-intro"><strong>' + escapeHtml(sourceName || 'Fonte RSS') + '</strong><span>' + items.length + ' ' + (items.length === 1 ? 'miniatura encontrada' : 'miniaturas encontradas') + ' no RSS.</span>' + (channelUpdatedAt ? '<time class="external-rss-preview-channel-date" datetime="' + escapeHtml(channelUpdatedAt) + '">Canal atualizado em ' + escapeHtml(formatDate(channelUpdatedAt)) + '</time>' : '') + '</div><div class="external-rss-preview-grid">' + items.map((item, index) => { const title = item.title || ('Publicação ' + (index + 1)); const updatedAt = item.updatedAt || item.updated_at || item.publishedAt || item.published_at || channelUpdatedAt; const dateMarkup = updatedAt ? '<time class="external-rss-preview-date" datetime="' + escapeHtml(updatedAt) + '">Atualizado em ' + escapeHtml(formatDate(updatedAt)) + '</time>' : '<span class="external-rss-preview-date">Data não informada no XML</span>'; return '<figure class="external-rss-preview-card"><img src="' + escapeHtml(tabUrl(item.previewImageDataUrl || item.previewImageUrl || item.imageUrl)) + '" alt="Miniatura ' + escapeHtml(title) + '" loading="lazy"' + (index < 2 ? ' fetchpriority="high"' : '') + ' decoding="async"><figcaption><strong>' + escapeHtml(title) + '</strong>' + dateMarkup + '</figcaption></figure>'; }).join('') + '</div></div>';
 }
