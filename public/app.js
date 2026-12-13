@@ -737,7 +737,9 @@ function translateRenderedUi(root = document) {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node => {
     if (node.parentElement?.closest('script,style,#themeToggle')) return;
-    if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
+    const declaredSource = node.parentElement?.closest('[data-i18n-source]')?.getAttribute('data-i18n-source');
+    if (declaredSource) languageTextSources.set(node, declaredSource);
+    else if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
     const translated = translateText(languageTextSources.get(node));
     if (translated !== node.nodeValue) node.nodeValue = translated;
   });
@@ -1329,8 +1331,9 @@ function programmingSourceTabsMarkup() {
   const sections = playlistContentSourceSections;
   const sourceTabs = sections.map(([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Imagens e vídeos' : sourceLabel;
+    const displayLabel = section === 'files' ? translateText(label) : label;
     const active = state.playlistLibrarySource === section;
-    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
+    return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span${section === 'files' ? ' data-i18n-source="Imagens e vídeos"' : ''}>${escapeHtml(displayLabel)}</span></button>`;
   }).join('');
   return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${sourceTabs}</nav>`;
 }
@@ -5356,7 +5359,10 @@ playlistEditorMarkup = function playlistEditorMarkupWithSources(playlist, assets
     const heading = column.querySelector('.playlist-section-heading');
     const title = heading?.querySelector('h3');
     const details = heading?.querySelector('small');
-    if (title) title.textContent = 'Imagens e vídeos';
+    if (title) {
+      title.dataset.i18nSource = 'Imagens e vídeos';
+      title.textContent = translateText(title.dataset.i18nSource);
+    }
     if (details) {
       details.dataset.playlistLibraryCount = '';
       details.textContent = `${assets.length} ${assets.length === 1 ? 'mídia disponível' : 'mídias disponíveis'} nesta empresa`;

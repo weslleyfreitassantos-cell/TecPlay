@@ -193,6 +193,8 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.ok(appSource.includes("['Buscar no menu', 'Search the menu', 'Buscar en el menú']"));
   assert.match(indexSource, /data-sidebar-search placeholder="Buscar no menu" aria-label="Buscar no menu"/);
   assert.ok(appSource.includes("['Vídeos', 'Videos', 'Vídeos']"));
+  assert.match(appSource, /data-i18n-source="Imagens e vídeos"/);
+  assert.match(appSource, /title\.dataset\.i18nSource = 'Imagens e vídeos';[\s\S]*?title\.textContent = translateText\(title\.dataset\.i18nSource\)/);
   for (const phrase of ['Domínio', 'Subdomínio', 'Domínio próprio', 'Subdomínio da plataforma', 'Domínios da organização']) {
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
   }
