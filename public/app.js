@@ -503,6 +503,60 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'A imagem de fundo, a logo e a opção do cartão aparecem como no login.': 'La imagen de fondo, el logotipo y la tarjeta aparecen como en la pantalla de acceso.',
   'Desktop': 'Escritorio', 'Mobile': 'Móvil', 'Salvar personalização': 'Guardar personalización'
 });
+function localizedText(portuguese, english, spanish) {
+  const source = String(portuguese ?? '');
+  if (!source || !String(english ?? '').trim() || !String(spanish ?? '').trim()) {
+    throw new Error('Todo texto de interface precisa de versões em português, inglês e espanhol.');
+  }
+  LANGUAGE_TRANSLATIONS.en[source] = String(english);
+  LANGUAGE_TRANSLATIONS.es[source] = String(spanish);
+  return source;
+}
+[
+  ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
+  ['Imagens e vídeos', 'Images and videos', 'Imágenes y vídeos'], ['Imagens', 'Images', 'Imágenes'], ['Vídeos', 'Videos', 'Vídeos'],
+  ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
+  ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
+  ['Pesquisar item da playlist', 'Search playlist items', 'Buscar elementos de la playlist'], ['Pesquisar playlist', 'Search playlists', 'Buscar playlists'],
+  ['Todos', 'All', 'Todos'], ['Horizontal', 'Horizontal', 'Horizontal'], ['Vertical', 'Vertical', 'Vertical'],
+  ['Minhas contas TikTok', 'My TikTok accounts', 'Mis cuentas de TikTok'], ['Playlists públicas', 'Public playlists', 'Playlists públicas'],
+  ['Conecte uma ou mais contas TikTok.', 'Connect one or more TikTok accounts.', 'Conecta una o más cuentas de TikTok.'],
+  ['Contas e playlists públicas do TikTok para os players.', 'TikTok accounts and public playlists for players.', 'Cuentas y playlists públicas de TikTok para los players.'],
+  ['Conecte uma ou mais contas', 'Connect one or more accounts', 'Conecta una o más cuentas'],
+  ['Nenhuma conta TikTok cadastrada.', 'No TikTok accounts added.', 'No hay cuentas de TikTok registradas.'],
+  ['Nenhuma playlist criada.', 'No playlists created.', 'No hay playlists creadas.'],
+  ['Adicione uma conta para começar.', 'Add an account to get started.', 'Añade una cuenta para comenzar.'],
+  ['Crie uma playlist para começar.', 'Create a playlist to get started.', 'Crea una playlist para comenzar.'],
+  ['Adicionar conta TikTok', 'Add TikTok account', 'Añadir cuenta de TikTok'],
+  ['Adicionar nova conta TikTok', 'Add new TikTok account', 'Añadir nueva cuenta de TikTok'],
+  ['Criar playlist TikTok', 'Create TikTok playlist', 'Crear playlist de TikTok'], ['Criar nova playlist', 'Create new playlist', 'Crear nueva playlist'],
+  ['Contas TikTok', 'TikTok accounts', 'Cuentas de TikTok'], ['Playlists TikTok', 'TikTok playlists', 'Playlists de TikTok'],
+  ['Conta TikTok', 'TikTok account', 'Cuenta de TikTok'], ['Acessos rápidos do TikTok', 'TikTok quick actions', 'Accesos rápidos de TikTok'],
+  ['Nome do canal', 'Channel name', 'Nombre del canal'], ['Nome do vídeo', 'Video name', 'Nombre del vídeo'], ['Nome da live', 'Live name', 'Nombre de la transmisión'],
+  ['Nome do perfil ou fonte', 'Profile or source name', 'Nombre del perfil o fuente'], ['Playlist musical', 'Music playlist', 'Playlist musical'],
+  ['Rádio online', 'Online radio', 'Radio en línea'], ['Nenhuma mídia enviada ainda.', 'No media uploaded yet.', 'Aún no hay contenido subido.'],
+  ['Todos os arquivos em sequência', 'All files in sequence', 'Todos los archivos en secuencia'], ['Sequência em tela cheia', 'Full-screen sequence', 'Secuencia a pantalla completa'],
+  ['Itens da playlist', 'Playlist items', 'Elementos de la playlist'], ['Biblioteca', 'Library', 'Biblioteca'], ['Voltar à biblioteca', 'Back to library', 'Volver a la biblioteca'],
+  ['Destino', 'Destination', 'Destino'], ['Selecionar várias playlists', 'Select multiple playlists', 'Seleccionar varias playlists'],
+  ['Selecionar todas as playlists', 'Select all playlists', 'Seleccionar todas las playlists'],
+  ['As playlists marcadas receberão o conteúdo no Bloco 1.', 'Selected playlists will receive the content in Block 1.', 'Las playlists seleccionadas recibirán el contenido en el Bloque 1.'],
+  ['Playlist de destino', 'Destination playlist', 'Playlist de destino'], ['Bloco de destino', 'Destination block', 'Bloque de destino'],
+  ['O conteúdo será colocado no primeiro bloco por padrão; escolha outro se quiser.', 'Content is added to the first block by default; choose another if you prefer.', 'El contenido se añade al primer bloque de forma predeterminada; puedes elegir otro.'],
+  ['Conteúdo associado à playlist.', 'Content added to playlist.', 'Contenido asociado a la playlist.'],
+  ['O conteúdo já estava na playlist; o bloco de destino foi atualizado.', 'The content was already in the playlist; its destination block was updated.', 'El contenido ya estaba en la playlist; se actualizó el bloque de destino.'],
+  ['Selecione pelo menos uma playlist.', 'Select at least one playlist.', 'Selecciona al menos una playlist.'],
+  ['Selecione uma playlist.', 'Select a playlist.', 'Selecciona una playlist.'],
+  ['Confira as permissões e tente novamente.', 'Check permissions and try again.', 'Comprueba los permisos e inténtalo de nuevo.'],
+  ['Salvar playlist', 'Save playlist', 'Guardar playlist'], ['Playlist salva.', 'Playlist saved.', 'Playlist guardada.'],
+  ['Nova playlist', 'New playlist', 'Nueva playlist'], ['Nome', 'Name', 'Nombre'], ['Itens', 'Items', 'Elementos'],
+  ['Duração da imagem (segundos)', 'Image duration (seconds)', 'Duración de la imagen (segundos)'],
+  ['Duração do vídeo em segundos (-1 = duração natural)', 'Video duration in seconds (-1 = natural duration)', 'Duración del vídeo en segundos (-1 = duración natural)'],
+  ['Editar arquivo', 'Edit file', 'Editar archivo'], ['Copiar arquivo', 'Copy file', 'Copiar archivo'], ['Excluir da playlist', 'Remove from playlist', 'Quitar de la playlist'],
+  ['Arrastar', 'Drag', 'Arrastrar'], ['Duração', 'Duration', 'Duración'], ['Bloco 1', 'Block 1', 'Bloque 1'],
+  ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
+  ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
+  ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
+].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
   const lang = currentLanguage();
@@ -542,6 +596,10 @@ function translateText(value) {
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' companies' : ' empresas'));
   match = trimmed.match(/^(\d+) conteúdos$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' content items' : ' contenidos'));
+  match = trimmed.match(/^Exibindo (\d+) de (\d+) playlists$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `Showing ${match[1]} of ${match[2]} playlists` : `Mostrando ${match[1]} de ${match[2]} playlists`);
+  match = trimmed.match(/^Conteúdo associado a (\d+) playlists?, no Bloco 1\.$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? `Content added to ${match[1]} playlist${match[1] === '1' ? '' : 's'}, in Block 1.` : `Contenido asociado a ${match[1]} playlist${match[1] === '1' ? '' : 's'}, en el Bloque 1.`);
   match = trimmed.match(/^(\d+) players$/);
   if (match) return text.replace(trimmed, match[1] + ' players');
   match = trimmed.match(/^(\d+) reproduções$/);
