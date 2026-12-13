@@ -214,6 +214,9 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
     assert.ok(appSource.includes(`['${phrase}'`), `Expected localized content report label for ${phrase}`);
   }
   assert.match(appSource, /\(\\d\+\) exibições · atualizado agora/);
+  assert.ok(appSource.includes("['Esqueci minha senha', 'Forgot password?', '¿Olvidaste tu contraseña?']"));
+  assert.ok(appSource.includes("['Salvar nova senha', 'Save new password', 'Guardar nueva contraseña']"));
+  assert.ok(appSource.includes("['Senha redefinida. Entre na plataforma com sua nova senha.'"));
   assert.match(appSource, /Você está usando \(\.\+\) do armazenamento disponível/);
   assert.match(appSource, /translateText\(label\)/);
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
