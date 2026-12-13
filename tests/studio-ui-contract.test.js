@@ -379,6 +379,33 @@ test('Biblioteca traduz busca, filtros, ordenação e estado vazio', () => {
   assert.equal(sandbox.translate('0 mídias'), '0 elementos multimedia');
 });
 
+test('Personalização traduz a origem e as opções de identidade visual', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  assert.equal(sandbox.translate('Origem da identidade visual'), 'Branding source');
+  assert.equal(sandbox.translate('Identidade visual'), 'Branding');
+  assert.equal(sandbox.translate('Configuração própria desta empresa'), 'This company’s own settings');
+  assert.equal(sandbox.translate('Imagem exibida na tela de acesso pelo domínio personalizado.'), 'Image shown on the sign-in page for the custom domain.');
+  assert.equal(sandbox.translate('Imagem exibida dentro do Studio deste cliente.'), 'Image shown inside this company’s Studio.');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate('Origem da identidade visual'), 'Origen de la identidad visual');
+  assert.equal(sandbox.translate('Identidade visual'), 'Identidad visual');
+});
+
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
   assert.doesNotMatch(appSource, /Player Simulator|Abrir Player Simulator|Abrir simulador|Regra de conectividade|href="\/player-simulator"/);
   assert.doesNotMatch(indexSource, /Ambiente local|Banco SQLite isolado/);
