@@ -10063,16 +10063,17 @@ async function loadInstallAppView(platform = 'android') {
     : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o Tec Player</strong><span>A TV exibirá um código para vincular o dispositivo à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${currentBuild ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
   return html.replace(/<section class="panel install-app-card">[\s\S]*?<\/section>/, card);
 }
-renderView = async function renderViewWithInstallApp() { if (state.view === 'install-app') { setHeader(); renderNav(); document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform || 'android'); return; } return baseRenderViewWithInstallApp(); };
+async function renderInstallAppContent(platform = 'android') { const content = document.getElementById('content'); content.innerHTML = await loadInstallAppView(platform); translateRenderedUi(content); }
+renderView = async function renderViewWithInstallApp() { if (state.view === 'install-app') { setHeader(); renderNav(); await renderInstallAppContent(window.__tecPlayInstallPlatform || 'android'); return; } return baseRenderViewWithInstallApp(); };
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-install-platform], [data-action="install-app-refresh"], [data-action="install-app-copy-link"]');
   if (!target) return;
   if (target.matches('[data-install-platform]')) {
     if (target.disabled) return;
     window.__tecPlayInstallPlatform = target.dataset.installPlatform;
-    document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform);
+    await renderInstallAppContent(window.__tecPlayInstallPlatform);
   } else if (target.dataset.action === 'install-app-refresh') {
-    document.getElementById('content').innerHTML = await loadInstallAppView(window.__tecPlayInstallPlatform || 'android');
+    await renderInstallAppContent(window.__tecPlayInstallPlatform || 'android');
   } else {
     try { await navigator.clipboard.writeText(new URL(target.dataset.url, location.href).href); toast('Link do APK copiado.'); }
     catch { toast('Não foi possível copiar o link neste navegador.', true); }
