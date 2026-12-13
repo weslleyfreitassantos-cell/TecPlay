@@ -18,6 +18,15 @@ test('ação de adicionar à playlist permanece iconográfica com o mais em alto
   assert.match(app, /aria-label="Excluir arquivo da biblioteca"/);
 });
 
+test('associação da biblioteca permite escolher várias playlists ou todas, sempre no Bloco 1', () => {
+  assert.match(app, /data-library-association-multiple-toggle/);
+  assert.match(app, /data-library-association-select-all/);
+  assert.match(app, /form\.getAll\('playlistKeys'\)/);
+  assert.match(app, /const zoneId = multiple \? 'main' : \(form\.get\('zoneId'\) \|\| 'main'\)/);
+  assert.match(app, /Promise\.allSettled\(selectedDestinations\.map\(associate\)\)/);
+  assert.match(css, /\.library-association-playlist-list/);
+});
+
 test('filtros da biblioteca normalizam o tipo e escondem cards filtrados', () => {
   assert.match(app, /String\(card\.dataset\.assetType \|\| ''\)\.toUpperCase\(\)/);
   assert.match(app, /String\(row\.dataset\.assetType \|\| ''\)\.toUpperCase\(\)/);
