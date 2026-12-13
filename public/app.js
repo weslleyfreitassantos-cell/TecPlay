@@ -514,6 +514,7 @@ function localizedText(portuguese, english, spanish) {
 }
 [
   ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
+  ['Buscar no menu', 'Search the menu', 'Buscar en el menú'],
   ['Imagens e vídeos', 'Images and videos', 'Imágenes y vídeos'], ['Imagens', 'Images', 'Imágenes'], ['Vídeos', 'Videos', 'Vídeos'],
   ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
   ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
