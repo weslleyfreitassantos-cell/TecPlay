@@ -192,6 +192,9 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   }
   assert.ok(appSource.includes("['Buscar no menu', 'Search the menu', 'Buscar en el menú']"));
   assert.match(indexSource, /data-sidebar-search placeholder="Buscar no menu" aria-label="Buscar no menu"/);
+  assert.ok(appSource.includes("['Vídeos', 'Videos', 'Vídeos']"));
+  assert.match(appSource, /translateText\(label\)/);
+  assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
   assert.match(appSource, /Exibindo \(\\d\+\) de \(\\d\+\) playlists/);
   assert.match(appSource, /Conteúdo associado a \(\\d\+\) playlists\?/);
   assert.match(appSource, /'Clientes ativos': 'Active customers'/);
