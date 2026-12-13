@@ -607,6 +607,15 @@ function localizedText(portuguese, english, spanish) {
   ['Empresa vinculada', 'Linked company', 'Empresa vinculada'], ['Atual', 'Current', 'Actual'], ['Empresa ativa', 'Active company', 'Empresa activa'],
   ['Empresa atual', 'Current company', 'Empresa actual'], ['Ir para todas as empresas', 'View all companies', 'Ver todas las empresas'],
   ['Adicionar tela', 'Add a screen', 'Añadir una pantalla'], ['Adicione uma tela', 'Add a screen', 'Añade una pantalla'],
+  ['Usuários', 'Users', 'Usuarios'], ['Usuários da empresa', 'Company users', 'Usuarios de la empresa'],
+  ['Esses acessos pertencem somente à empresa selecionada.', 'These user accounts belong only to the selected company.', 'Estos accesos pertenecen únicamente a la empresa seleccionada.'],
+  ['Nível de acesso', 'Access level', 'Nivel de acceso'], ['Status', 'Status', 'Estado'], ['Ações', 'Actions', 'Acciones'],
+  ['Editor', 'Editor', 'Editor'], ['Nenhum usuário cadastrado para esta empresa.', 'No users are registered for this company.', 'No hay usuarios registrados para esta empresa.'],
+  ['Buscar por nome ou e-mail', 'Search by name or email', 'Buscar por nombre o correo electrónico'],
+  ['Digite para filtrar', 'Type to filter', 'Escribe para filtrar'], ['Usuário', 'User', 'Usuario'],
+  ['Nível de acesso nesta empresa', 'Access level for this company', 'Nivel de acceso en esta empresa'],
+  ['Usuário vinculado à empresa.', 'User linked to the company.', 'Usuario vinculado a la empresa.'],
+  ['Role', 'Role', 'Rol'], ['Criar', 'Create', 'Crear'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
@@ -653,6 +662,8 @@ function translateText(value) {
   if (match) return text.replace(trimmed, lang === 'en' ? `Content added to ${match[1]} playlist${match[1] === '1' ? '' : 's'}, in Block 1.` : `Contenido asociado a ${match[1]} playlist${match[1] === '1' ? '' : 's'}, en el Bloque 1.`);
   match = trimmed.match(/^Você está usando (.+) do armazenamento disponível\.$/);
   if (match) return text.replace(trimmed, lang === 'en' ? `You are using ${match[1]} of the available storage.` : `Estás usando ${match[1]} del almacenamiento disponible.`);
+  match = trimmed.match(/^Usuários e níveis de acesso de\s*$/);
+  if (match) return text.replace(trimmed, lang === 'en' ? 'Users and access levels for' : 'Usuarios y niveles de acceso de');
   match = trimmed.match(/^(\d+) online, (\d+) offline e (\d+) suspensos$/);
   if (match) return text.replace(trimmed, lang === 'en' ? `${match[1]} online, ${match[2]} offline and ${match[3]} suspended` : `${match[1]} en línea, ${match[2]} sin conexión y ${match[3]} suspendidos`);
   match = trimmed.match(/^(\d+) (item|itens)( · .+)?$/);
