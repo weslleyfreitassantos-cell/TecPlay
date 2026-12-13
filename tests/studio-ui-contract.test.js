@@ -186,6 +186,12 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.match(appSource, /LANGUAGE_FLAGS/);
   assert.match(appSource, /compactLanguageSelectors/);
   assert.match(appSource, /LANGUAGE_TRANSLATIONS/);
+  assert.match(appSource, /function localizedText\(portuguese, english, spanish\)/);
+  for (const phrase of ['Voltar', 'Imagens e vídeos', 'Nome da playlist', 'Minhas contas TikTok', 'Itens da playlist']) {
+    assert.ok(appSource.includes(`['${phrase}'`), `Expected localized catalog entry for ${phrase}`);
+  }
+  assert.match(appSource, /Exibindo \(\\d\+\) de \(\\d\+\) playlists/);
+  assert.match(appSource, /Conteúdo associado a \(\\d\+\) playlists\?/);
   assert.match(appSource, /'Clientes ativos': 'Active customers'/);
   assert.match(appSource, /'Licenças contratadas': 'Purchased licenses'/);
   assert.match(appSource, /'Licenças utilizadas': 'Used licenses'/);
