@@ -317,6 +317,38 @@ test('tela de domínio traduz os rótulos, estados e textos dinâmicos em inglê
   assert.equal(sandbox.translate('4 organizações'), '4 organizaciones');
 });
 
+test('página Instalar o app traduz os estados Android e Windows', () => {
+  const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
+  const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
+  const sandbox = { selectedLanguage: 'en' };
+  sandbox.localStorage = { getItem: () => sandbox.selectedLanguage };
+  const translationRuntime = `
+    const LANGUAGE_STORAGE_KEY = 'tecplay-language';
+    const LANGUAGE_NAMES = { pt: 'Português', en: 'English', es: 'Español' };
+    function localizedText(portuguese, english, spanish) {
+      LANGUAGE_TRANSLATIONS.en[portuguese] = english;
+      LANGUAGE_TRANSLATIONS.es[portuguese] = spanish;
+    }
+    ${appSource.slice(start, end)}
+    globalThis.translate = translateText;
+    globalThis.setLanguage = (value) => { globalThis.selectedLanguage = value; };
+  `;
+  vm.runInNewContext(translationRuntime, sandbox);
+  assert.equal(sandbox.translate('Instalar o app'), 'Install the app');
+  assert.equal(sandbox.translate('O app Tec Play roda nas suas telas e exibe os conteúdos dos seus canais.'), 'The Tec Play app runs on your screens and displays content from your channels.');
+  assert.equal(sandbox.translate('Em breve'), 'Coming soon');
+  assert.equal(sandbox.translate('Instalador Android gerado para o aplicativo da empresa.'), 'Android installer generated for the company app.');
+  assert.equal(sandbox.translate('APK não disponível'), 'APK unavailable');
+  assert.equal(sandbox.translate('Ainda não há um APK pronto para esta empresa.'), 'There is no APK ready for this company yet.');
+  assert.equal(sandbox.translate('Configure o Aplicativo Personalizado da empresa e gere uma versão Android para disponibilizar o download.'), 'Set up the company’s Custom App and generate an Android version to make it available for download.');
+  assert.equal(sandbox.translate('Instale o APK'), 'Install the APK');
+  assert.equal(sandbox.translate('Ative a tela'), 'Activate the screen');
+  assert.equal(sandbox.translate('Versão 2.4.1 pronta para instalar.'), 'Version 2.4.1 is ready to install.');
+  sandbox.setLanguage('es');
+  assert.equal(sandbox.translate('Em breve'), 'Próximamente');
+  assert.equal(sandbox.translate('Copiar link do APK'), 'Copiar enlace del APK');
+});
+
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
   assert.doesNotMatch(appSource, /Player Simulator|Abrir Player Simulator|Abrir simulador|Regra de conectividade|href="\/player-simulator"/);
   assert.doesNotMatch(indexSource, /Ambiente local|Banco SQLite isolado/);
