@@ -318,6 +318,7 @@ test('tela de domínio traduz os rótulos, estados e textos dinâmicos em inglê
 });
 
 test('página Instalar o app traduz os estados Android e Windows', () => {
+  assert.match(appSource, /async function renderInstallAppContent\(platform = 'android'\).*translateRenderedUi\(content\)/);
   const start = appSource.indexOf('const LANGUAGE_TRANSLATIONS = {');
   const end = appSource.indexOf('function translateRenderedUi(root = document)', start);
   const sandbox = { selectedLanguage: 'en' };
