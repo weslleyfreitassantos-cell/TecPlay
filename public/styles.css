@@ -4254,12 +4254,18 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .media-library-panel-tools .media-library-type-filters { display: flex; gap: 2px; padding: 2px; width: max-content; max-width: 100%; }
 .media-library-panel-tools > .btn > span { display: none; }
 .media-library-panel-tools > .btn { min-width: 40px; padding-inline: 10px; }
-/* Idioma dentro do menu da conta: abre a lista ali mesmo. */
-.topbar .user-profile-menu .header-language-picker { width: 100%; }
-.topbar .user-profile-menu .header-language-trigger { width: 100%; min-width: 0; min-height: 40px; border-color: transparent; background: transparent; color: var(--text); box-shadow: none; }
-.topbar .user-profile-menu .header-language-trigger:hover { background: color-mix(in srgb, var(--brand-primary) 8%, var(--surface)); }
-.topbar .user-profile-menu .header-language-name { display: block; text-align: left; color: var(--text); }
-.topbar .user-profile-menu .header-language-menu { position: static; width: 100%; box-shadow: none; }
+/* Idioma dentro do menu da conta: visual idêntico aos itens do menu e lista inline compacta. */
+:root #appShell .topbar .user-profile-menu .header-language-picker { width: 100%; }
+:root #appShell .topbar .user-profile-menu .header-language-trigger { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); box-shadow: none; font: inherit; font-size: calc(13px * var(--font-scale)); }
+:root #appShell .topbar .user-profile-menu .header-language-trigger:hover,
+:root #appShell .topbar .user-profile-menu .header-language-picker.is-open .header-language-trigger { background: var(--surface-3); color: var(--text); border-color: transparent; }
+:root #appShell .topbar .user-profile-menu .header-language-icon { width: 15px; height: 15px; flex: 0 0 15px; color: var(--muted); }
+:root #appShell .topbar .user-profile-menu .header-language-chevron { display: block; width: 14px; height: 14px; flex: 0 0 14px; margin-left: auto; color: var(--muted); }
+:root #appShell .topbar .user-profile-menu .header-language-trigger .language-flag { width: 18px; height: 13px; flex: 0 0 18px; border-radius: 3px; }
+:root #appShell .topbar .user-profile-menu .header-language-name { display: block; flex: 1; min-width: 0; text-align: left; color: var(--text); font-size: calc(13px * var(--font-scale)); }
+:root #appShell .topbar .user-profile-menu .header-language-menu { position: static; width: 100%; margin-top: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); box-shadow: none; }
+:root #appShell .topbar .user-profile-menu .header-language-option { min-height: 34px; padding: 6px 8px; gap: 8px; border-radius: 6px; font-size: calc(12px * var(--font-scale)); }
+:root #appShell .topbar .user-profile-menu .header-language-option .language-flag { width: 18px; height: 13px; flex: 0 0 18px; border-radius: 3px; }
 /* Miniatura da interface com as cores escolhidas. */
 .palette-mocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .palette-mock { display: grid; gap: 6px; }
