@@ -1,0 +1,716 @@
+const baseShowAppWithCompanyPicker = showApp;
+showApp = async function showAppWithCompanyPicker() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) {
+    try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {}
+  }
+  if (state.user && state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationRootId && state.organizationId === state.user.organizationRootId) {
+    try {
+      const linked = await requestCached('/api/org/children');
+      if ((linked.organizations || []).length > 0) { state.organizationId = null; state.organizationName = ''; state.view = 'organizations'; }
+    } catch (_) { /* a failed optional lookup must not block login */ }
+  }
+  document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
+  const result = await baseShowAppWithCompanyPicker();
+  refreshUserProfileHeader();
+  return result;
+};
+const refreshProfileHeaderBase = refreshUserProfileHeader;
+refreshUserProfileHeader = function refreshProfileMenuData() {
+  refreshProfileHeaderBase();
+  const storeLink = document.querySelector('[data-profile-view="store"]');
+  const storeSection = storeLink?.closest('[data-profile-menu-section="company"]');
+  const storeAllowed = canAccessTecPlayStore();
+  if (storeLink) storeLink.hidden = !storeAllowed;
+  if (storeSection) storeSection.classList.toggle('hidden', !storeAllowed);
+};
+document.getElementById('userProfileTrigger')?.addEventListener('click', (event) => { event.stopPropagation(); const menu = document.getElementById('userProfileMenu'); const open = menu?.classList.toggle('is-open'); if (open) applyTheme(document.documentElement.dataset.theme); event.currentTarget.setAttribute('aria-expanded', String(Boolean(open))); });
+document.getElementById('userProfileMenu')?.addEventListener('click', (event) => { const button = event.target.closest('[data-profile-view]'); if (!button) return; event.preventDefault(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); void navigateAppView(button); });
+document.getElementById('userProfileMenu')?.addEventListener('click', (event) => { const button = event.target.closest('[data-action="open-system-colors"]'); if (!button) return; event.preventDefault(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); state.view = 'system-colors'; void renderViewQueued(); });
+document.addEventListener('click', (event) => { if (!event.target.closest('.user-profile-wrap')) { document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); } const action = event.target.closest('[data-action]')?.dataset.action; if (action === 'profile-logout') document.getElementById('logoutBtn')?.click(); if (action === 'edit-profile') toast('A edição do perfil será disponibilizada nesta área.'); });
+document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
+const baseRenderViewWithPickerShell = renderView;
+renderView = async function renderViewWithPickerShell() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} }
+  document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
+  const renderGeneration = activeRenderGeneration;
+  const result = await baseRenderViewWithPickerShell();
+  if (renderGeneration === renderViewGeneration && typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader();
+  return result;
+};
+function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
+function readUserProfile() { const serverProfile = state.user ? { name: state.user.name || '', avatar: state.user.avatar || '' } : {}; try { const local = JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); return { ...local, ...serverProfile, avatar: serverProfile.avatar || local.avatar || '' }; } catch (_) { return serverProfile; } }
+function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || ''; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } if (state.user && profile.avatar && !state.user.avatar && !state.user._profileMigrated) { state.user._profileMigrated = true; void request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name || state.user.name || 'Usuário', avatar: profile.avatar }) }).then((result) => { if (result.user) state.user = result.user; }).catch(() => {}); } }
+function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Configurações do usuário', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar configurações', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const savedUser = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name, avatar }) }); state.user = savedUser.user || { ...state.user, name, avatar }; try { localStorage.setItem(profileStorageKey(), JSON.stringify({ name, avatar })); } catch (_) {} refreshUserProfileHeader(); toast('Configurações do usuário salvas.'); }); }
+document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); openProfileEditor(); }, true);
+document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
+refreshUserProfileHeader();
+document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; await loadAndApplySystemPalette(); } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); }, true);
+
+// Keep the selected company as the active scope while navigating the application.
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="go-overview"]');
+  if (!button || !state.organizationId) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.view = 'overview';
+  void renderView();
+}, true);
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="open-company-picker"]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.programmingExpanded = false; state.contentsExpanded = false;
+  state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations';
+  try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {}
+  void renderViewQueued();
+}, true);
+
+async function loadOrganizationChildrenPicker() {
+  const cachedOrganizations = organizationChildrenCache.get(state.organizationId);
+  const data = cachedOrganizations ? { organizations: cachedOrganizations } : await request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/children`);
+  const childOrganizations = data.organizations || [];
+  if (!cachedOrganizations) organizationChildrenCache.set(state.organizationId, childOrganizations);
+  const organizations = [{ id: state.organizationId, name: state.organizationName || 'Empresa', isParent: true }, ...childOrganizations];
+  return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta empresa.</p></div><div class="view-actions"><button type="button" class="btn btn-ghost" data-action="organization-picker-back">← Voltar</button></div></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); const action = organization.isParent ? 'organization-parent-select' : 'organization-child-select'; const label = organization.isParent ? 'Empresa' : 'Subempresa'; return `<article class="linked-company-card"><div class="linked-company-cover"><span class="linked-company-badge">${label}</span></div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}">Selecionar empresa</button></div></article>`; }).join('')}</div></div>`;
+}
+document.addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action="organization-detail"]');
+  if (!target || state.user?.role !== 'SUPER_ADMIN') return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const parentId = target.dataset.id; const parentName = target.dataset.name || '';
+  try {
+    const children = organizationChildrenCache.has(parentId) ? organizationChildrenCache.get(parentId) : (await request(`/api/admin/organizations/${encodeURIComponent(parentId)}/children`)).organizations || [];
+    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
+    state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
+  } catch (error) { toast(error.message, true); }
+}, true);
+
+function bindDirectSamCompanyTrigger() {
+  const button = document.getElementById('companySwitcherTrigger');
+  if (!button || button.dataset.samDirectBound) return;
+  button.dataset.samDirectBound = 'true';
+  button.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const root = document.querySelector('[data-company-switcher]');
+    const menu = document.getElementById('companySwitcherMenu');
+    const open = !root?.classList.contains('is-open');
+    root?.classList.toggle('is-open', open);
+    if (menu) menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) await loadSamCompanySwitcherOptions();
+  });
+}
+bindDirectSamCompanyTrigger();
+new MutationObserver(bindDirectSamCompanyTrigger).observe(document.body, { childList: true, subtree: true });
+
+// Add an individual logo field to the user modal without changing other profile forms.
+function enhanceOrganizationUserModal() {
+  const form = document.querySelector('form.modal');
+  if (!form || !/Novo usuário|Editar usuário/.test(document.querySelector('.modal h2,.modal h3')?.textContent || '') || form.querySelector('[name="avatar"]')) return;
+  const field = document.createElement('div');
+  field.className = 'field';
+  field.innerHTML = '<label>Logo do usuário</label><input type="file" accept="image/png,image/jpeg,image/webp"><input type="hidden" name="avatar"><small class="muted-copy">Logo individual exibida no perfil deste usuário.</small>';
+  const file = field.querySelector('input[type="file"]');
+  const hidden = field.querySelector('[name="avatar"]');
+  file.addEventListener('change', () => { const selected = file.files?.[0]; if (!selected) return; const reader = new FileReader(); reader.onload = () => { hidden.value = String(reader.result || ''); }; reader.readAsDataURL(selected); });
+  form.querySelector('[name="password"]')?.closest('.field')?.before(field);
+}
+new MutationObserver(enhanceOrganizationUserModal).observe(document.body, { childList: true, subtree: true });
+document.addEventListener('click', (event) => {
+  const back = event.target.closest('[data-action="organization-picker-back"]');
+  if (back) {
+    event.preventDefault(); event.stopImmediatePropagation(); state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); return;
+  }
+  const target = event.target.closest('[data-action="organization-child-select"], [data-action="organization-parent-select"]');
+  if (!target) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  state.organizationId = target.dataset.id; state.organizationName = target.dataset.name || ''; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = state.organizationId;
+  try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
+  void renderView();
+}, true);
+
+
+
+async function loadOrganizationSettingsScreen() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(`/api/organizations/${encodeURIComponent(orgId)}/users`); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost" data-action="user-access-link" data-id="${escapeHtml(user.id)}" data-org-id="${escapeHtml(orgId)}">Link de senha</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; }
+
+const renderViewBeforeOrganizationSettings = renderView;
+renderView = async function renderViewWithOrganizationSettings() {
+  if (state.view === 'organization-settings' && state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole !== 'ADMIN') {
+    state.view = 'overview';
+    toast('Somente o administrador da empresa pode acessar Administração.', true);
+    return renderViewBeforeOrganizationSettings();
+  }
+  if (state.view === 'organization-settings' && !(state.organizationId || state.platformAdminOrganizationId || state.user?.organizationId || state.user?.organizationRootId)) {
+    state.view = 'organizations';
+    return renderViewBeforeOrganizationSettings();
+  }
+  if (state.view === 'organization-settings') {
+    const renderGeneration = activeRenderGeneration;
+    setHeader(); renderNav(); setLoading();
+    try {
+      const html = await loadOrganizationSettingsScreen();
+      if (renderGeneration !== renderViewGeneration) return;
+      document.getElementById('content').innerHTML = html;
+    } catch (error) {
+      if (renderGeneration !== renderViewGeneration) return;
+      if (error.status === 401) return showLogin();
+      renderViewLoadError(error);
+    }
+    return;
+  }
+  return renderViewBeforeOrganizationSettings();
+};
+function organizationUsersPath(orgId) { return state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users` : '/api/org/users'; }
+function openLinkExistingOrganizationUser() { const orgId = state.organizationId || state.user?.organizationId; const admin = state.user?.role === 'SUPER_ADMIN'; const base = admin ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org/users'; const listPath = admin ? `${base}/available-users` : `${base}/available`; const linkPath = admin ? `${base}/users/link` : `${base}/link`; request(listPath).then(data => { const users = data.users || []; if (!users.length) { toast('Não há contas disponíveis para vincular a esta empresa.'); return; } const options = users.map(user => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name)} — ${escapeHtml(user.email)}</option>`).join(''); openModal('Vincular usuário existente', `<div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div><div class="field"><label for="existing-user-id">Usuário</label><select id="existing-user-id" name="userId" required>${options}</select></div><div class="field"><label>Nível de acesso nesta empresa</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>`, 'Vincular', async form => { await request(linkPath, {method:'POST', body:JSON.stringify(Object.fromEntries(form.entries()))}); toast('Usuário vinculado à empresa.'); }); const search=document.getElementById('existing-user-search'), select=document.getElementById('existing-user-id'); search?.addEventListener('input',()=>{ const query=search.value.trim().toLocaleLowerCase(); for(const option of select.options) option.hidden=!!query&&!option.textContent.toLocaleLowerCase().includes(query); const current=select.selectedOptions[0]; if(current?.hidden) select.selectedIndex=[...select.options].findIndex(option=>!option.hidden); }); }).catch(error=>toast(error.message||'Não foi possível carregar os usuários.')); }
+function openScopedOrganizationUserEdit(user) { const orgId = state.organizationId || state.user?.organizationId; openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>E-mail</label><input name="email" type="email" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' || user.role === 'VIEWER' ? 'selected' : ''}>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; await request(path, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Usuário atualizado.'); }); }
+async function removeScopedOrganizationUser(user) { const orgName = state.organizationName || state.user?.organizationName || 'esta empresa'; if (!window.confirm(`Remover ${user.name || 'este usuário'} de ${orgName}? A conta e os acessos a outras empresas serão preservados.`)) return; const orgId = state.organizationId || state.user?.organizationId; const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; try { await request(path, { method: 'DELETE' }); toast('Acesso removido desta empresa.'); await renderView(); } catch (error) { toast(error.message || 'Não foi possível remover o acesso.', true); } }
+document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target) return; if (/^target-/.test(target.dataset.action)) state.organizationId = state.organizationId || state.user?.organizationId || ''; if (!state.organizationId) return; if (target.dataset.action === 'target-link-existing-user') { event.preventDefault(); event.stopImmediatePropagation(); openLinkExistingOrganizationUser(); } else if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha (opcional)</label><input name="password" type="password" minlength="8"><small class="muted-copy">Em branco, você recebe um link para a pessoa criar a própria senha.</small></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>', 'Criar', async (form) => { const created = await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); showAccessLink(created.accessPath); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } else if (target.dataset.action === 'target-delete-user') { event.preventDefault(); event.stopImmediatePropagation(); void removeScopedOrganizationUser({ id: target.dataset.id, name: target.dataset.name }); } }, true);
+loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost" data-action="user-access-link" data-id="${escapeHtml(user.id)}" data-org-id="${escapeHtml(orgId)}">Link de senha</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions"><button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
+function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
+async function loadSamCompanySwitcherOptions() {
+  const list = document.querySelector('[data-company-switcher-list]');
+  if (!list || !state.user) return;
+  const search = document.querySelector('[data-company-switcher-search]');
+  if (search) search.value = '';
+  list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
+  try {
+    let organizations = [];
+    let action = '';
+    if (state.user.role === 'SUPER_ADMIN') {
+      const data = await requestCached('/api/admin/customers');
+      organizations = (data.organizations || data.customers || []).filter(x => !x.status || x.status === 'ACTIVE').map(x => ({ ...x, id: String(x.id).startsWith('customer-') ? String(x.id) : `customer-${x.id}` }));
+      action = 'company-switch-superadmin';
+    } else if (state.user.role === 'TENANT_ADMIN') {
+      const data = await requestCached('/api/org/children');
+      const root = { id: state.user.organizationRootId || state.user.organizationId, name: state.user.organizationRootName || state.user.organizationName, isParent: true };
+      organizations = root.id ? [root, ...(data.organizations || [])] : (data.organizations || []);
+      action = state.user.organizationRole === 'ADMIN' ? 'company-switch-tenant' : '';
+    } else {
+      organizations = [{ id: state.user.organizationId, name: state.user.organizationName, current: true }];
+    }
+    const activeId = String(state.organizationId || state.user.organizationId || '');
+    const unique = organizations
+      .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
+      .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
+    const current = unique.find(organization => organization.current);
+    const others = unique.filter(organization => !organization.current).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN') unique.forEach(organization => { void preloadOrganizationBranding(organization.id); });
+    list.innerHTML = [...(current ? [current] : []), ...others].map(organization => `<button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(organization.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`).join('');
+    filterCompanySwitcherOptions();
+  } catch (_) {
+    list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>';
+  }
+}
+function normalizeCompanySearch(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+}
+function filterCompanySwitcherOptions() {
+  const list = document.querySelector('[data-company-switcher-list]');
+  if (!list) return;
+  const query = normalizeCompanySearch(document.querySelector('[data-company-switcher-search]')?.value);
+  const options = [...list.querySelectorAll('.topbar-company-option')];
+  let visible = 0;
+  options.forEach(option => {
+    const matches = normalizeCompanySearch(option.dataset.name).includes(query);
+    option.hidden = !matches;
+    if (matches) visible += 1;
+  });
+  let empty = list.querySelector('[data-company-search-empty]');
+  if (!visible) {
+    if (!empty) {
+      empty = document.createElement('p');
+      empty.className = 'topbar-company-message';
+      empty.dataset.companySearchEmpty = '';
+      empty.textContent = options.length ? 'Nenhuma empresa encontrada.' : 'Nenhuma empresa disponível.';
+      list.append(empty);
+    }
+  } else empty?.remove();
+}
+document.querySelector('[data-company-switcher-search]')?.addEventListener('input', filterCompanySwitcherOptions);
+document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action]'); if (!target) return; const action = target.dataset.action; if (action === 'open-company-picker-dropdown') { event.preventDefault(); event.stopImmediatePropagation(); const root = document.querySelector('[data-company-switcher]'); const menu = document.getElementById('companySwitcherMenu'); const open = root?.classList.toggle('is-open'); if (menu) menu.hidden = !open; document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', String(Boolean(open))); if (open) { document.querySelector('[data-company-switcher-search]')?.focus({ preventScroll: true }); await loadSamCompanySwitcherOptions(); } } }, true);
+
+function closeHeaderCompanySwitcher() {
+  const root = document.querySelector('[data-company-switcher]');
+  const menu = document.getElementById('companySwitcherMenu');
+  root?.classList.remove('is-open');
+  if (menu) menu.hidden = true;
+  document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('pointerdown', (event) => {
+  const root = document.querySelector('[data-company-switcher]');
+  if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
+  closeHeaderCompanySwitcher();
+}, true);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.querySelector('[data-company-switcher]')?.classList.contains('is-open')) return;
+  closeHeaderCompanySwitcher();
+  document.getElementById('companySwitcherTrigger')?.focus({ preventScroll: true });
+});
+
+
+// Ensure session data is available before the compact selector loads its options.
+const loadSamCompanySwitcherOptionsOriginal = loadSamCompanySwitcherOptions;
+loadSamCompanySwitcherOptions = async function () {
+  if (!state.user) { try { state.user = (await request('/api/auth/me')).user || null; } catch (_) {} }
+  return loadSamCompanySwitcherOptionsOriginal();
+};
+
+// Keep the compact header selector functional after later navigation listeners.
+document.addEventListener('click', async (event) => {
+  const target = event.target.closest('[data-action]');
+  const action = target?.dataset.action;
+  if (!target || !['company-switch-superadmin', 'company-switch-tenant', 'all-companies'].includes(action)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const close = () => {
+    document.querySelector('[data-company-switcher]')?.classList.remove('is-open');
+    const menu = document.getElementById('companySwitcherMenu');
+    if (menu) menu.hidden = true;
+    document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
+  };
+  try {
+    close();
+    if (action === 'all-companies') {
+      state.organizationId = null;
+      state.organizationName = '';
+      state.organizationTab = 'summary';
+      state.view = 'organizations';
+      await renderViewQueued();
+      return;
+    }
+    const id = String(target.dataset.id || '');
+    const name = target.dataset.name || 'Empresa';
+    if (!id) return;
+    if (action === 'company-switch-superadmin') {
+      const children = organizationChildrenCache.has(id)
+        ? organizationChildrenCache.get(id)
+        : ((await request(`/api/admin/organizations/${encodeURIComponent(id)}/children`)).organizations || []);
+      organizationChildrenCache.set(id, children);
+      state.organizationId = id;
+      state.organizationName = name;
+      state.organizationTab = children.length ? 'children' : 'summary';
+      state.organizationReturnView = 'organizations';
+      state.view = children.length ? 'organizations' : 'overview';
+      state.playlistOrganizationId = children.length ? null : id;
+      if (!children.length) resetDashboardMapState();
+      await loadPublicBranding();
+      await renderView();
+      return;
+    }
+    const cachedBranding = organizationBrandingCache.get(id);
+    if (cachedBranding) applyCompanyStudioBranding(cachedBranding);
+    const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
+    state.user = switched.user;
+    const activeBranding = cachedBranding?.version && cachedBranding.version === switched.branding?.version ? cachedBranding : switched.branding;
+    if (activeBranding) {
+      applyCompanyStudioBranding(activeBranding);
+      if (activeBranding === switched.branding) void preloadOrganizationBranding(id);
+    } else await loadPublicBranding();
+    await loadAndApplySystemPalette();
+    saveTenantOrganizationPreference(state.user);
+    state.organizationId = null;
+    state.organizationName = '';
+    state.organizationTab = 'summary';
+    state.view = 'overview';
+    state.playlistId = null;
+    state.playlistOrganizationId = null;
+    await renderView();
+  } catch (error) {
+    if (state.user?.role === 'TENANT_ADMIN') void loadPublicBranding();
+    toast(error.message || 'Não foi possível trocar de empresa.', true);
+  }
+}, true);
+new MutationObserver(restoreSamCompanySwitcher).observe(document.body, { childList: true, subtree: true }); restoreSamCompanySwitcher();
+
+let tecPlayStoreCart = [];
+let tecPlayStoreCategory = 'all';
+let tecPlayStoreCatalog = null;
+function canAccessTecPlayStore() {
+  const user = state.user;
+  if (user?.role !== 'TENANT_ADMIN' || user?.organizationRole !== 'ADMIN') return false;
+  const rootId = String(user.organizationRootId || user.organizationId || '');
+  const activeId = String(state.organizationId || user.organizationId || '');
+  return Boolean(rootId && activeId === rootId);
+}
+const baseNavItemsWithStore = navItems;
+navItems = function navItemsWithoutAccountShortcuts() {
+  const items = baseNavItemsWithStore().filter(([id]) => id !== 'licenses' && id !== 'store');
+  if (!items.some(([id]) => id === 'contents')) {
+    const programmingIndex = items.findIndex(([id]) => id === 'playlists');
+    items.splice(programmingIndex >= 0 ? programmingIndex + 1 : items.length, 0, ['contents', 'Biblioteca']);
+  }
+  return items;
+};
+const baseSetHeaderWithStore = setHeader;
+setHeader = function setHeaderWithStore() {
+  baseSetHeaderWithStore();
+  if (state.view === 'store') {
+    document.getElementById('pageTitle').textContent = 'Loja';
+    document.getElementById('pageSubtitle').textContent = 'Módulos para as empresas da sua conta.';
+  }
+};
+function tecPlayStoreProducts() { return tecPlayStoreCatalog?.products || []; }
+function tecPlayStoreCartMarkup() {
+  const products = tecPlayStoreProducts();
+  const totalUnits = tecPlayStoreCart.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+  const items = tecPlayStoreCart.length ? tecPlayStoreCart.map((item, index) => {
+    const product = products.find((entry) => entry.id === item.productId);
+    if (!product) return '';
+    const detail = product.billingScope === 'ORGANIZATION' ? item.organizationName : 'Compartilhado com todas as empresas';
+    return `<div class="store-cart-item"><strong>${escapeHtml(product.name)}</strong><span>${escapeHtml(detail)} · Mensal</span><button type="button" class="btn btn-ghost icon-btn" data-action="store-remove-item" data-index="${index}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
+  }).join('') : '<p class="store-cart-empty">Adicione módulos para montar uma prévia do pedido.</p>';
+  return `<aside class="store-cart"><div class="store-cart-header"><h3>Prévia do pedido</h3><span class="store-cart-count">${totalUnits}</span></div><div class="store-cart-items">${items}</div><div class="store-cart-footer"><small>Preços e provedor de pagamento ainda não foram configurados. Esta prévia não cria um pedido nem inicia uma cobrança.</small><button class="btn btn-primary" type="button" disabled>Pagamento online em preparação</button>${tecPlayStoreCart.length ? '<button class="btn btn-ghost" type="button" data-action="store-clear-cart">Limpar prévia</button>' : ''}</div></aside>`;
+}
+function tecPlayStoreMarkup(data) {
+  const products = data.products || [];
+  const categories = [['all', 'Todos'], ['modules', 'Módulos']];
+  const cards = products.map((product) => {
+    const scope = product.billingScope === 'ACCOUNT' ? 'Uma assinatura para toda a conta' : 'Assinatura individual por empresa';
+    return `<article class="store-product-card" data-store-product-card data-category="${escapeHtml(product.category)}" data-name="${escapeHtml(product.name.toLowerCase())}"><div class="store-product-head"><span class="store-product-icon">${icon(product.icon || 'grid')}</span><span class="store-product-type">MÓDULO</span></div><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description)}</p><div class="store-product-meta"><span class="store-scope-badge">${escapeHtml(scope)}</span><span>Cobrança mensal · preço a configurar</span></div><button type="button" class="btn btn-secondary" data-action="store-add-product" data-product-id="${escapeHtml(product.id)}">Adicionar à prévia</button></article>`;
+  }).join('');
+  return `<div class="store-page"><div class="view-header"><div><h2>Loja</h2><p>Escolha módulos para as empresas da sua conta TecPlay.</p></div></div><div class="store-payment-notice">${icon('info')}<div><strong>Catálogo preparado para pagamento online</strong><span>O checkout só será habilitado depois de configurar preços e conectar o provedor de pagamento. A contratação de telas será iniciada diretamente na página Telas.</span></div></div><div class="store-layout"><section><div class="store-toolbar"><input class="store-search" type="search" placeholder="Buscar módulo" aria-label="Buscar na Loja" data-store-search></div><div class="store-categories" role="tablist" aria-label="Categorias da Loja">${categories.map(([key, label]) => `<button type="button" class="store-category ${tecPlayStoreCategory === key ? 'is-selected' : ''}" data-store-category="${key}" aria-pressed="${tecPlayStoreCategory === key}">${label}</button>`).join('')}</div><div class="store-product-grid">${cards || '<div class="empty">Nenhum produto disponível.</div>'}</div></section>${tecPlayStoreCartMarkup()}</div></div>`;
+}
+function filterTecPlayStore() {
+  const query = document.querySelector('[data-store-search]')?.value.trim().toLowerCase() || '';
+  document.querySelectorAll('[data-store-product-card]').forEach((card) => {
+    card.hidden = (tecPlayStoreCategory !== 'all' && card.dataset.category !== tecPlayStoreCategory) || (query && !card.dataset.name.includes(query));
+  });
+}
+function openTecPlayStoreProduct(productId) {
+  const product = tecPlayStoreProducts().find((entry) => entry.id === productId);
+  if (!product) return;
+  let fields = '';
+  if (product.billingScope === 'ORGANIZATION') {
+    const organizations = (tecPlayStoreCatalog?.organizations || []).filter((organization) => organization.isAccount || organization.status === 'ACTIVE');
+    fields = `<div class="field"><label>Empresa</label><select name="organizationId" required>${organizations.map((organization) => `<option value="${escapeHtml(organization.id)}">${escapeHtml(organization.name)}</option>`).join('')}</select></div><div class="store-scope-description">Este módulo teria uma cobrança mensal separada para cada empresa selecionada.</div>`;
+  } else {
+    fields = '<div class="store-scope-description">Uma assinatura mensal cobriria a empresa principal e todas as empresas vinculadas à conta.</div>';
+  }
+  openModal(`Adicionar ${product.name}`, `${fields}<p class="muted-copy">Esta é somente uma prévia. A compra online ainda não pode ser concluída.</p>`, 'Adicionar à prévia', async (form) => {
+    const organizationId = product.billingScope === 'ORGANIZATION' ? String(form.get('organizationId') || '') : '';
+    const organization = (tecPlayStoreCatalog?.organizations || []).find((entry) => String(entry.id) === organizationId);
+    if (product.billingScope === 'ORGANIZATION' && !organization) throw new Error('Selecione uma empresa válida.');
+    if (product.billingScope === 'ACCOUNT' && tecPlayStoreCart.some((item) => item.productId === product.id)) { toast('Este módulo já está na prévia do pedido.'); return false; }
+    if (organizationId && tecPlayStoreCart.some((item) => item.productId === product.id && item.organizationId === organizationId)) { toast('Este módulo já está na prévia para essa empresa.'); return false; }
+    tecPlayStoreCart.push({ productId: product.id, quantity, organizationId, organizationName: organization?.name || '' });
+    toast('Item adicionado à prévia. Nenhuma compra ou cobrança foi criada.');
+  });
+}
+document.getElementById('content')?.addEventListener('input', (event) => { if (event.target.closest('[data-store-search]')) filterTecPlayStore(); });
+document.getElementById('content')?.addEventListener('click', (event) => {
+  const category = event.target.closest('[data-store-category]');
+  if (category) { tecPlayStoreCategory = category.dataset.storeCategory || 'all'; document.querySelectorAll('[data-store-category]').forEach((button) => { const selected = button === category; button.classList.toggle('is-selected', selected); button.setAttribute('aria-pressed', String(selected)); }); return filterTecPlayStore(); }
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  if (target.dataset.action === 'store-add-product') { event.preventDefault(); openTecPlayStoreProduct(target.dataset.productId); }
+  else if (target.dataset.action === 'store-remove-item') { tecPlayStoreCart.splice(Number(target.dataset.index), 1); void renderViewQueued(); }
+  else if (target.dataset.action === 'store-clear-cart') { tecPlayStoreCart = []; void renderViewQueued(); }
+}, true);
+const baseRenderViewWithStore = renderView;
+renderView = async function renderViewWithStore() {
+  if (state.view !== 'store') return baseRenderViewWithStore();
+  if (!canAccessTecPlayStore()) { state.view = 'overview'; return baseRenderViewWithStore(); }
+  const renderGeneration = activeRenderGeneration;
+  setHeader(); renderNav();
+  const root = document.getElementById('content');
+  root.innerHTML = '<div class="store-page"><div class="empty">Carregando a Loja…</div></div>';
+  try {
+    tecPlayStoreCatalog = await request('/api/studio/store/catalog');
+    if (renderGeneration !== renderViewGeneration) return;
+    root.innerHTML = tecPlayStoreMarkup(tecPlayStoreCatalog);
+  } catch (error) {
+    if (renderGeneration !== renderViewGeneration) return;
+    if (error.status === 401) return showLogin();
+    renderViewLoadError(error);
+  }
+};
+const renderViewBeforeGenerationGuard = renderView;
+renderView = async function renderViewWithGenerationGuard(requestedGeneration, loadingMessage) {
+  const generation = Number.isSafeInteger(requestedGeneration) ? requestedGeneration : ++renderViewQueueVersion;
+  if (generation !== renderViewQueueVersion) return;
+  renderViewGeneration = generation;
+  activeRenderGeneration = generation;
+  currentViewLoadingMessage = typeof loadingMessage === 'string' && loadingMessage.trim() ? loadingMessage : 'Carregando...';
+  beginViewTransition(currentViewLoadingMessage);
+  try {
+    return await renderViewBeforeGenerationGuard();
+  } catch (error) {
+    if (generation !== renderViewGeneration) return;
+    if (error.status === 401) return showLogin();
+    console.warn('[TechPlay] Não foi possível carregar a tela.', error);
+    renderViewLoadError(error);
+  } finally {
+    if (generation === renderViewGeneration) finishViewTransition();
+  }
+};
+
+const syncPlaylistLibrarySearchBeforeInlinePlacement = syncPlaylistLibrarySearch;
+syncPlaylistLibrarySearch = function syncPlaylistLibrarySearchInlinePlacement(scope = document) {
+  syncPlaylistLibrarySearchBeforeInlinePlacement(scope);
+  const editor = scope.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
+  const filters = editor?.querySelector('[data-playlist-library-filters]');
+  const search = editor?.querySelector('[data-playlist-library-search-field]');
+  const heading = editor?.querySelector('.playlist-library-column > .playlist-section-heading');
+  const typeFilters = filters?.querySelector('.playlist-library-type-filters');
+  const sort = filters?.querySelector('.playlist-library-sort');
+  if (heading && typeFilters && typeFilters.parentElement !== heading) heading.append(typeFilters);
+  if (filters && search && sort && (search.parentElement !== filters || search.nextElementSibling !== sort)) filters.insertBefore(search, sort);
+};
+syncPlaylistLibrarySearch(document);
+
+function contentOrientationFilterMarkup(key, target = document) {
+  const selected = contentOrientationFilters[key] || 'ALL';
+  if (key === 'files') {
+    const editor = target.closest?.('[data-playlist-editor]') || target.querySelector?.('[data-playlist-editor]');
+    const type = editor ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+    const active = (filterType, orientation) => filterType === type && orientation === selected;
+    return `<div class="content-orientation-filter media-library-combined-filters" data-orientation-filter-group="files" role="group" aria-label="${escapeHtml(translateText('Filtrar arquivos por tipo e orientação'))}"><button type="button" class="content-orientation-option${active('ALL','ALL') ? ' is-active' : ''}" data-library-media-reset="files" aria-pressed="${active('ALL','ALL')}">${escapeHtml(translateText('Todos'))}</button>${[['IMAGE','Imagens'],['VIDEO','Vídeos']].map(([value,label]) => `<button type="button" class="content-orientation-option${type === value ? ' is-active' : ''}" data-library-media-type="${value}" data-library-media-key="files" aria-pressed="${type === value}">${escapeHtml(translateText(label))}</button>`).join('')}${[['HORIZONTAL','Horizontal'],['VERTICAL','Vertical']].map(([value,label]) => `<button type="button" class="content-orientation-option${selected === value ? ' is-active' : ''}" data-orientation-filter data-orientation-key="files" data-orientation-value="${value}" aria-pressed="${selected === value}">${escapeHtml(translateText(label))}</button>`).join('')}</div>`;
+  }
+  return `<div class="content-orientation-filter" data-orientation-filter-group="${key}" role="group" aria-label="${escapeHtml(translateText('Filtrar por orientação'))}">${[['ALL','Todos'],['HORIZONTAL','Horizontal'],['VERTICAL','Vertical']].map(([value,label]) => `<button type="button" class="content-orientation-option${selected === value ? ' is-active' : ''}" data-orientation-filter data-orientation-key="${key}" data-orientation-value="${value}" aria-pressed="${selected === value}">${escapeHtml(translateText(label))}</button>`).join('')}</div>`;
+}
+function orientationForContentCard(card) {
+  const explicit = String(card.dataset.contentOrientation || '').toUpperCase();
+  if (['HORIZONTAL', 'VERTICAL', 'MIXED'].includes(explicit)) return explicit;
+  const width = Number(card.dataset.assetWidth || card.dataset.fileWidth || card.dataset.width || 0);
+  const height = Number(card.dataset.assetHeight || card.dataset.fileHeight || card.dataset.height || 0);
+  if (!width || !height) return 'UNKNOWN';
+  return width >= height ? 'HORIZONTAL' : 'VERTICAL';
+}
+function contentOrientationForModuleResource(resource, moduleKey = resource?.module_key || '') {
+  let config = resource?.config || {};
+  if (typeof config === 'string') {
+    try { config = JSON.parse(config); } catch (_) { config = {}; }
+  }
+  const explicit = String(config.orientation || config.layoutOrientation || config.layout_orientation || '').trim().toLowerCase();
+  if (['vertical', 'portrait'].includes(explicit)) return 'VERTICAL';
+  if (['horizontal', 'landscape'].includes(explicit)) return 'HORIZONTAL';
+  const ratio = String(config.aspectRatio || config.aspect_ratio || '').replace(/\s/g, '');
+  if (ratio === '9:16' || ratio === '2:3') return 'VERTICAL';
+  if (ratio === '16:9' || ratio === '3:2') return 'HORIZONTAL';
+  const template = String(config.templateKey || config.layoutKey || '').toLowerCase();
+  if (/-vertical$|portrait/.test(template) || template === 'vertical') return 'VERTICAL';
+  if (/-horizontal$|landscape/.test(template) || template === 'horizontal') return 'HORIZONTAL';
+  const type = String(resource?.resource_type || '').toLowerCase();
+  const url = `${resource?.url || ''} ${resource?.identifier || ''}`.toLowerCase();
+  if (moduleKey === 'tiktok' || (moduleKey === 'instagram' && ['reels', 'stories'].includes(type)) || (moduleKey === 'youtube' && /shorts/.test(url))) return 'VERTICAL';
+  return 'HORIZONTAL';
+}
+function contentOrientationForGrouping(group) {
+  const items = Array.isArray(group?.items) ? group.items : [];
+  const orientations = new Set(items.map((item) => Number(item.height || 0) > Number(item.width || 0) ? 'VERTICAL' : 'HORIZONTAL'));
+  return orientations.size > 1 ? 'MIXED' : orientations.values().next().value || 'MIXED';
+}
+function applyContentOrientation(key, scope = document) {
+  const filter = contentOrientationFilters[key] || 'ALL';
+  scope.querySelectorAll(`[data-orientation-filter-group="${key}"] .content-orientation-option`).forEach((button) => {
+    const type = button.dataset.libraryMediaType;
+    const reset = button.hasAttribute('data-library-media-reset');
+    const editor = button.closest('[data-playlist-editor]');
+    const selectedType = editor ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+    const active = type ? selectedType === type : reset ? selectedType === 'ALL' && filter === 'ALL' : button.dataset.orientationValue === filter;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const selectors = {
+    files: '[data-playlist-library-asset], [data-media-library-asset]',
+    drive: '[data-google-drive-file]',
+    news: '.news-card, .news-template-card',
+    weather: '.weather-resource-card',
+    grouping: '[data-playlist-grouping-card]',
+    youtube: '[data-techplay-module-resource][data-module-key="youtube"]',
+    instagram: '[data-techplay-module-resource][data-module-key="instagram"]',
+    music: '[data-techplay-module-resource][data-module-key="music"]',
+    tiktok: '[data-techplay-module-resource][data-module-key="tiktok"]',
+    flights: '[data-techplay-module-resource][data-module-key="flights"]',
+    championships: '[data-techplay-module-resource][data-module-key="championships"]',
+    clock: '[data-techplay-module-resource][data-module-key="clock"]',
+    rss: '[data-techplay-module-resource][data-module-key="rss"]',
+    external: '[data-techplay-module-resource][data-module-key="external"]',
+    frame: '[data-techplay-module-resource][data-module-key="frame"]'
+  };
+  const cards = [...scope.querySelectorAll(selectors[key] || '')];
+  cards.forEach((card) => {
+    const type = key === 'files' && card.matches('[data-media-library-asset]')
+      ? mediaLibraryAssetType(card)
+      : String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
+    const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
+    const orientation = orientationForContentCard(card);
+    const matches = filter === 'ALL' || !visualType || orientation === filter;
+    let matchesWithType = matches;
+    if (key === 'files') {
+      const isPlaylistAsset = card.matches('[data-playlist-library-asset]');
+      const mediaType = isPlaylistAsset ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
+      const normalizedMediaType = ['IMAGE', 'VIDEO', 'AUDIO'].includes(mediaType) ? mediaType : 'ALL';
+      const mediaPanel = card.closest('[data-media-library-panel]');
+      const query = normalizeSearch(mediaPanel?.querySelector('[data-media-library-search]')?.value || '');
+      const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
+      const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
+      matchesWithType = matches && typeMatches && searchMatches;
+    }
+    card.hidden = !matchesWithType;
+  });
+  if (key === 'drive') {
+    scope.querySelectorAll('[data-google-drive-source]').forEach((source) => {
+      const files = [...source.querySelectorAll('[data-google-drive-file]')];
+      const hasVisibleFile = files.some((file) => !file.hidden);
+      const query = normalizeSearch(source.closest('[data-google-drive-view], [data-google-drive-context-body]')?.querySelector('[data-google-drive-search]')?.value || '');
+      const sourceText = normalizeSearch(source.dataset.googleDriveSearchText || source.textContent || '');
+      source.hidden = (Boolean(query) && !sourceText.includes(query)) || (filter !== 'ALL' && files.length > 0 && !hasVisibleFile);
+    });
+    const root = scope.querySelector('[data-google-drive-view], [data-google-drive-context-body]') || scope;
+    const sources = [...root.querySelectorAll('[data-google-drive-source]')];
+    const visible = sources.filter((source) => !source.hidden).length;
+    const count = root.querySelector('[data-google-drive-source-count]');
+    if (count) count.textContent = `${visible} ${visible === 1 ? 'pasta' : 'pastas'}`;
+    const empty = root.querySelector('[data-google-drive-search-empty]');
+    if (empty) empty.classList.toggle('hidden', visible !== 0 || sources.length === 0);
+  }
+  if (key === 'files') {
+    scope.querySelectorAll('[data-media-library-panel]').forEach((panel) => {
+      const visible = [...panel.querySelectorAll('[data-media-library-asset]')].filter((card) => !card.hidden).length;
+      const count = panel.querySelector('[data-media-library-count]');
+      if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
+      const empty = panel.querySelector('[data-media-library-filter-empty]');
+      if (empty) empty.hidden = visible !== 0;
+    });
+    scope.querySelectorAll('[data-playlist-editor]').forEach((editor) => {
+      const visible = [...editor.querySelectorAll('[data-playlist-library-asset]')].filter((card) => !card.hidden).length;
+      const count = editor.querySelector('[data-playlist-library-count]');
+      if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
+      const empty = editor.querySelector('[data-playlist-library-search-empty]');
+      if (empty) {
+        empty.classList.toggle('hidden', visible !== 0 || editor.querySelectorAll('[data-playlist-library-asset]').length === 0);
+        empty.textContent = filter === 'ALL' ? 'Nenhum arquivo encontrado.' : `Nenhum arquivo ${filter === 'VERTICAL' ? 'vertical' : 'horizontal'} encontrado.`;
+      }
+    });
+  }
+  if (key === 'news' || key === 'weather') {
+    const cardsSelector = selectors[key];
+    scope.querySelectorAll(key === 'news' ? '.news-items-panel, .news-templates-panel, [data-news-source-body]' : '.weather-module-panel').forEach((panel) => {
+      const cardsInPanel = [...panel.querySelectorAll(cardsSelector)];
+      const visible = cardsInPanel.filter((card) => !card.hidden).length;
+      const counter = panel.querySelector('.panel-header small:last-child, .panel-header [data-content-count]');
+      if (counter) counter.textContent = `${visible} ${key === 'news' ? (visible === 1 ? 'notícia' : 'notícias') : (visible === 1 ? 'previsão' : 'previsões')}`;
+      const empty = panel.querySelector('[data-orientation-empty]');
+      if (visible === 0 && cardsInPanel.length) {
+        if (!empty) panel.querySelector('.news-card-list, .news-template-grid, .weather-resource-list')?.insertAdjacentHTML('beforeend', `<div class="empty content-orientation-empty" data-orientation-empty>Nenhum conteúdo ${filter === 'VERTICAL' ? 'vertical' : 'horizontal'} nesta categoria.</div>`);
+      } else empty?.remove();
+    });
+  }
+  if (Object.hasOwn(selectors, key) && !['files', 'drive', 'news', 'weather'].includes(key)) {
+    scope.querySelectorAll(`[data-techplay-module-panel][data-module-key="${key}"]`).forEach((panel) => {
+      const cards = [...panel.querySelectorAll(selectors[key])];
+      const visible = cards.filter((card) => !card.hidden).length;
+      const counter = panel.querySelector('[data-content-count]');
+      if (counter) counter.textContent = `${visible} ${visible === 1 ? 'conteúdo' : 'conteúdos'}${key === 'frame' ? ' disponível(is)' : ' configurado(s)'}`;
+      const list = panel.querySelector('.techplay-module-resource-list');
+      const empty = list?.querySelector('[data-orientation-empty]');
+      if (cards.length > 0 && visible === 0 && !empty) list?.insertAdjacentHTML('beforeend', `<div class="empty content-orientation-empty" data-orientation-empty>Nenhum conteúdo ${filter === 'VERTICAL' ? 'vertical' : 'horizontal'} nesta categoria.</div>`);
+      else if (visible > 0) empty?.remove();
+    });
+  }
+}
+function syncContentOrientationFilters(scope = document) {
+  restoreContentOrientationFilterPreferences();
+  const mount = (target, key) => {
+    if (!target) return;
+    const existing = target.querySelector(':scope > [data-orientation-filter-group="' + key + '"]');
+    if (existing && (key !== 'files' || existing.classList.contains('media-library-combined-filters'))) return;
+    existing?.remove();
+    if (key === 'files') target.querySelectorAll(':scope > .playlist-library-type-filters, :scope > .media-library-type-filters').forEach((filters) => filters.remove());
+    target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key, target));
+  };
+  scope.querySelectorAll('.media-library-panel').forEach((panel) => {
+    const tools = panel.querySelector('.media-library-panel-tools');
+    if (!tools) return;
+    let filters = tools.querySelector('.media-library-inline-filters');
+    if (!filters) { filters = document.createElement('div'); filters.className = 'media-library-inline-filters'; tools.prepend(filters); }
+    panel.querySelectorAll('.media-library-type-filters').forEach((typeFilters) => typeFilters.remove());
+    const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
+    orientationFilter?.remove();
+    mount(filters, 'files');
+  });
+  scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => {
+    const heading = bar.closest('.playlist-library-column')?.querySelector('.playlist-section-heading');
+    heading?.querySelectorAll('.playlist-library-type-filters').forEach((typeFilters) => typeFilters.remove());
+    mount(heading || bar, 'files');
+  });
+  scope.querySelectorAll('.google-drive-panel .panel-header').forEach((bar) => mount(bar, 'drive'));
+  scope.querySelectorAll('.news-view-actions, .news-context-actions').forEach((bar) => mount(bar, 'news'));
+  scope.querySelectorAll('.weather-view-actions').forEach((bar) => mount(bar, 'weather'));
+  scope.querySelectorAll('.weather-module-view[data-module-context="true"] .weather-module-panel .panel-header').forEach((bar) => mount(bar, 'weather'));
+  scope.querySelectorAll('[data-techplay-module-view] > .view-header, [data-techplay-module-view] > .playlist-source-heading').forEach((bar) => {
+    const key = bar.closest('[data-techplay-module-view]')?.dataset.moduleKey;
+    if (key && !['weather'].includes(key) && Object.hasOwn(contentOrientationFilters, key)) mount(bar, key);
+  });
+  scope.querySelectorAll('.playlist-grouping-library .playlist-source-heading').forEach((bar) => mount(bar, 'grouping'));
+  applyContentOrientation('drive', scope);
+  applyContentOrientation('news', scope);
+  applyContentOrientation('weather', scope);
+  Object.keys(contentOrientationFilters).filter((key) => !['files', 'drive', 'news', 'weather'].includes(key)).forEach((key) => applyContentOrientation(key, scope));
+}
+const showAppBeforeOrientationFilterPreferences = showApp;
+showApp = async function showAppWithOrientationFilterPreferences() {
+  restoreContentOrientationFilterPreferences();
+  return await showAppBeforeOrientationFilterPreferences();
+};
+const baseApplyPlaylistLibrarySearchWithOrientation = applyPlaylistLibrarySearch;
+applyPlaylistLibrarySearch = function applyPlaylistLibrarySearchWithOrientation(scope = document) { baseApplyPlaylistLibrarySearchWithOrientation(scope); applyContentOrientation('files', scope); };
+const baseApplyMediaLibraryFiltersWithOrientation = applyMediaLibraryFilters;
+applyMediaLibraryFilters = function applyMediaLibraryFiltersWithOrientation(scope = document) { baseApplyMediaLibraryFiltersWithOrientation(scope); applyContentOrientation('files', scope); };
+const baseApplyGoogleDriveSearchWithOrientation = applyGoogleDriveSearch;
+applyGoogleDriveSearch = function applyGoogleDriveSearchWithOrientation(scope = document) { baseApplyGoogleDriveSearchWithOrientation(scope); applyContentOrientation('drive', scope); };
+const baseNewsCardMarkupWithOrientation = newsCardMarkup;
+newsCardMarkup = function newsCardMarkupWithOrientation(item, context = false) {
+  const key = newsTemplateKeyFromItem(item);
+  const orientation = /-vertical$|portrait/i.test(key) ? 'VERTICAL' : 'HORIZONTAL';
+  return baseNewsCardMarkupWithOrientation(item, context).replace('<article class="news-card"', `<article class="news-card" data-content-orientation="${orientation}"`);
+};
+const baseWeatherResourceCardWithOrientation = weatherResourceCard;
+weatherResourceCard = function weatherResourceCardWithOrientation(resource, context = false) {
+  const key = weatherTemplateKey(weatherConfig(resource));
+  const orientation = /-vertical$|portrait/i.test(key) ? 'VERTICAL' : 'HORIZONTAL';
+  return baseWeatherResourceCardWithOrientation(resource, context).replace('<article class="weather-resource-card ', `<article class="weather-resource-card `).replace(' data-techplay-module-resource', ` data-content-orientation="${orientation}" data-techplay-module-resource`);
+};
+const baseGoogleDriveFileMarkupWithOrientation = tecRedesDriveFileMarkup;
+tecRedesDriveFileMarkup = function tecRedesDriveFileMarkupWithOrientation(source, file) {
+  return baseGoogleDriveFileMarkupWithOrientation(source, file)
+    .replace(' data-google-drive-file', ` data-file-width="${Number(file.width || 0)}" data-file-height="${Number(file.height || 0)}" data-google-drive-file`);
+};
+document.getElementById('content').addEventListener('click', (event) => {
+  const mediaTypeButton = event.target.closest('[data-library-media-type]');
+  const resetMediaFilters = event.target.closest('[data-library-media-reset="files"]');
+  if (mediaTypeButton || resetMediaFilters) {
+    const editor = event.target.closest('[data-playlist-editor]');
+    const nextType = resetMediaFilters ? 'ALL' : mediaTypeButton.dataset.libraryMediaType;
+    if (editor) {
+      state.playlistLibraryTypeFilter = nextType;
+      if (resetMediaFilters) contentOrientationFilters.files = 'ALL';
+      applyPlaylistLibrarySearch(editor);
+    } else {
+      state.mediaTypeFilter = nextType;
+      if (resetMediaFilters) contentOrientationFilters.files = 'ALL';
+      applyMediaLibraryFilters(document);
+    }
+    if (resetMediaFilters) persistContentOrientationFilterPreferences();
+    return;
+  }
+  const button = event.target.closest('[data-orientation-filter]');
+  if (!button) return;
+  const key = button.dataset.orientationKey;
+  if (!Object.prototype.hasOwnProperty.call(contentOrientationFilters, key)) return;
+  contentOrientationFilters[key] = ['ALL','HORIZONTAL','VERTICAL'].includes(button.dataset.orientationValue) ? button.dataset.orientationValue : 'ALL';
+  persistContentOrientationFilterPreferences();
+  if (key === 'files') { applyPlaylistLibrarySearch(document); applyMediaLibraryFilters(document); }
+  else if (key === 'drive') applyGoogleDriveSearch(document);
+  else applyContentOrientation(key, document);
+});
+const contentOrientationObserver = new MutationObserver((records) => {
+  if (records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 || node.nodeType === 11))) syncContentOrientationFilters(document.getElementById('content'));
+});
+contentOrientationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
+syncContentOrientationFilters(document.getElementById('content'));

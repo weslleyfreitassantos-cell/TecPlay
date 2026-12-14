@@ -1,0 +1,100 @@
+// Rotas: telas e aparelhos (7 rotas). Registradas na mesma ordem de antes em createApp.
+// ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
+module.exports = function register(ctx) {
+  ctx.app.post('/api/studio/terminals/:id/replace-device', ctx.requireTenant, ctx.activationLimit, ctx.replaceDeviceHandler);
+  ctx.app.post('/api/admin/terminals/:id/replace-device', ctx.requireRole('SUPER_ADMIN'), ctx.replaceDeviceHandler);
+
+  ctx.app.post('/api/player/register', async (req, res) => {
+    const manufacturer = ctx.clean(req.body.manufacturer || 'Genérico', 80);
+    const model = ctx.clean(req.body.model || 'Dispositivo local', 100);
+    const androidVersion = ctx.clean(req.body.androidVersion || '14', 30);
+    const appVersion = ctx.clean(req.body.appVersion || '0.1.0-simulator', 40);
+    const requestedUuid = ctx.clean(req.body.deviceUuid, 80);
+    try {
+      const result = await ctx.withTransaction(ctx.db, async () => {
+        let device = requestedUuid ? await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [requestedUuid]) : null;
+        const credential = await ctx.deviceAuth.registrationCredential(req, device);
+        if (!credential.allowed) return { rejected: true };
+        if (!device) {
+          device = { id: ctx.id(), device_uuid: requestedUuid || ctx.crypto.randomUUID(), manufacturer, model, android_version: androidVersion, app_version: appVersion };
+          await ctx.run(ctx.db, `INSERT INTO devices (id, device_uuid, manufacturer, model, android_version, app_version, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`, [device.id, device.device_uuid, manufacturer, model, androidVersion, appVersion, ctx.nowIso(), ctx.nowIso()]);
+        } else {
+          await ctx.run(ctx.db, `UPDATE devices SET manufacturer = ?, model = ?, android_version = ?, app_version = ?, updated_at = ? WHERE id = ?`, [manufacturer, model, androidVersion, appVersion, ctx.nowIso(), device.id]);
+        }
+        const issued = credential.issue ? { deviceSecret: await ctx.deviceAuth.issueSecret(device.id) } : {};
+        if (device.status === 'AUTHORIZED') return { deviceUuid: device.device_uuid, activation: null, ...issued };
+        const activation = await ctx.createActivation(ctx.db, device);
+        await ctx.audit(ctx.db, null, device.customer_id, 'ACTIVATION_REQUEST', device.id, 'ACTIVATION_REQUEST_CREATED', null, { deviceUuid: device.device_uuid });
+        return { deviceUuid: device.device_uuid, activation, ...issued };
+      });
+      if (result.rejected) return ctx.fail(res, 401, 'DEVICE_AUTH_REQUIRED', 'Credencial do aparelho ausente ou inválida.');
+      return ctx.ok(res, { ...result, state: await ctx.playerState(ctx.db, result.deviceUuid) });
+    } catch (error) { return ctx.fail(res, 500, 'PLAYER_REGISTER_FAILED', 'Não foi possível registrar o aparelho.', { detail: error.message }); }
+  });
+  ctx.app.get('/api/player/activation/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const state = await ctx.playerState(ctx.db, ctx.clean(req.params.deviceUuid, 80));
+    if (!state) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    return ctx.ok(res, { state });
+  });
+  ctx.app.post('/api/player/heartbeat', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
+    const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
+    if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
+      [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
+    const state = await ctx.playerState(ctx.db, deviceUuid);
+    return ctx.ok(res, { authorization: state.status, reason: state.reason, state });
+  });
+
+  ctx.app.post('/api/admin/organizations/:orgId/android-builds', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    const profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
+    if (!profile) return ctx.fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
+    const versionCode = Number(profile.version_code);
+    if (!Number.isInteger(versionCode) || versionCode < 1) return ctx.fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
+    const applicationId = ctx.clean(profile.application_id, 160);
+    if (!ctx.validApplicationId(applicationId)) return ctx.fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
+    try {
+      const job = await ctx.serializeBuildCreation(() => ctx.withTransaction(ctx.db, async () => {
+        const regenerate = req.body?.regenerate === true;
+        const active = await ctx.get(ctx.db, "SELECT id FROM android_build_jobs WHERE application_id=? AND version_code=? AND status IN ('QUEUED','BUILDING')", [applicationId, versionCode]);
+        if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
+        const completed = await ctx.all(ctx.db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
+        if (!regenerate && completed.some(job => ctx.buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
+        const snapshot = ctx.whiteLabelBuildSnapshot(org, profile, req.session.user.id);
+        const jobId = ctx.id(), createdAt = ctx.nowIso();
+        await ctx.run(ctx.db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
+        await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });
+        return ctx.get(ctx.db, 'SELECT * FROM android_build_jobs WHERE id=?', [jobId]);
+      }));
+      if (ctx.app.locals.buildWorker) ctx.app.locals.buildWorker.pump();
+      return ctx.ok(res, { job });
+    } catch (error) {
+      if (error.statusCode) return ctx.fail(res, error.statusCode, error.code, error.message);
+      return ctx.fail(res, 500, 'BUILD_CREATE_FAILED', 'Não foi possível criar a versão do aplicativo.');
+    }
+  });
+  ctx.app.delete('/api/admin/organizations/:orgId/android-builds/:buildId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    const buildId = ctx.clean(req.params.buildId, 100);
+    const job = await ctx.get(ctx.db, 'SELECT * FROM android_build_jobs WHERE id=? AND organization_id=?', [buildId, org.id]);
+    if (!job) return ctx.fail(res, 404, 'BUILD_NOT_FOUND', 'Tentativa de build não encontrada.');
+    if (!['FAILED', 'SUCCESS'].includes(job.status)) return ctx.fail(res, 409, 'BUILD_DELETE_FORBIDDEN', 'Versões em andamento não podem ser excluídas.');
+    const artifactsRoot = ctx.path.resolve(ctx.path.join(ctx.__dirname, '..', 'artifacts', 'android'));
+    const logsRoot = ctx.path.join(artifactsRoot, 'logs');
+    const artifactPath = job.artifact_path ? ctx.path.resolve(job.artifact_path) : null;
+    const logPath = job.build_log_path ? ctx.path.resolve(job.build_log_path) : null;
+    const workPath = ctx.path.join(artifactsRoot, '.work', job.id);
+    const safeArtifactPath = artifactPath && artifactPath.startsWith(`${artifactsRoot}${ctx.path.sep}`) ? artifactPath : null;
+    const safeLogPath = logPath && logPath.startsWith(`${logsRoot}${ctx.path.sep}`) ? logPath : null;
+    await ctx.withTransaction(ctx.db, async () => {
+      await ctx.run(ctx.db, "DELETE FROM android_build_jobs WHERE id=? AND organization_id=? AND status IN ('FAILED','SUCCESS')", [job.id, org.id]);
+      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_DELETED', null, { jobId: job.id, status: job.status });
+    });
+    if (safeArtifactPath) await ctx.fs.promises.rm(safeArtifactPath, { force: true }).catch(() => {});
+    if (safeLogPath) await ctx.fs.promises.rm(safeLogPath, { force: true }).catch(() => {});
+    if (workPath.startsWith(`${artifactsRoot}${ctx.path.sep}`)) await ctx.fs.promises.rm(workPath, { recursive: true, force: true }).catch(() => {});
+    return ctx.ok(res, { deleted: true, jobId: job.id });
+  });
+};

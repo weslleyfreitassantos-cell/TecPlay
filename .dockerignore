@@ -8,7 +8,6 @@ artifacts
 docs
 tests
 *.md
-ChatGPT Image *.png
 server-local.*.log
 techplay-local*.log
 *.log

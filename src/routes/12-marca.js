@@ -1,0 +1,90 @@
+// Rotas: marca (9 rotas). Registradas na mesma ordem de antes em createApp.
+// ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
+module.exports = function register(ctx) {
+  ctx.app.get('/api/org/branding/:orgId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+    const organization = await ctx.switchableOrganizationForBranding(req, ctx.clean(req.params.orgId, 100));
+    if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const resolved = await ctx.resolveOrganizationBranding(organization.id);
+    const domain = await ctx.get(ctx.db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [organization.id]);
+    const branding = ctx.adminOrganizationBranding(resolved.branding, organization.id);
+    const assetUrl = kind => ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+      ? `/api/org/branding/${encodeURIComponent(organization.id)}/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}`
+      : null;
+    branding.login_logo_url = assetUrl('login');
+    branding.studio_logo_url = assetUrl('studio');
+    branding.favicon_url = assetUrl('favicon');
+    branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
+    branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
+    return ctx.ok(res, { branding });
+  });
+  ctx.app.get('/api/org/branding/:orgId/assets/:kind', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+    const organization = await ctx.switchableOrganizationForBranding(req, ctx.clean(req.params.orgId, 100));
+    if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const kind = ctx.clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const resolved = await ctx.resolveOrganizationBranding(organization.id);
+    const filePath = ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+    if (!filePath) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try {
+      const stat = await ctx.fs.promises.stat(filePath);
+      if (!stat.isFile()) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+      res.set('Cache-Control', 'private, max-age=300').set('Vary', 'Cookie');
+      return await ctx.sendOrganizationBrandingAsset(res, filePath, resolved.branding, kind, ctx.requestedFaviconSize(req));
+    } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+  ctx.app.get('/api/admin/organizations/:orgId/studio-branding', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const orgId = ctx.clean(req.params.orgId, 100);
+    const organization = await ctx.get(ctx.db, 'SELECT id,name,status FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
+    if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const resolved = await ctx.resolveOrganizationBranding(organization.id);
+    const domain = await ctx.get(ctx.db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [organization.id]);
+    const branding = ctx.adminOrganizationBranding(resolved.branding, resolved.organization.id);
+    const assetUrl = kind => ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+      ? `/api/admin/organizations/${encodeURIComponent(organization.id)}/studio-branding/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}`
+      : null;
+    branding.login_logo_url = assetUrl('login');
+    branding.studio_logo_url = assetUrl('studio');
+    branding.favicon_url = assetUrl('favicon');
+    branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
+    branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
+    return ctx.ok(res, { branding });
+  });
+  ctx.app.get('/api/admin/organizations/:orgId/studio-branding/assets/:kind', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const orgId = ctx.clean(req.params.orgId, 100);
+    const kind = ctx.clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const organization = await ctx.get(ctx.db, 'SELECT id FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
+    if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    const resolved = await ctx.resolveOrganizationBranding(organization.id);
+    const filePath = ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+    if (!filePath) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await ctx.sendOrganizationBrandingAsset(res, filePath, resolved.branding, kind, ctx.requestedFaviconSize(req)); }
+    catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+  ctx.app.get('/api/studio/system-palette', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+    const row = await ctx.ensureOrganizationBranding(req.whiteLabelOrganization);
+    return ctx.ok(res, { palette: ctx.studioSystemPalette(row.system_palette_json) });
+  });
+  ctx.app.put('/api/studio/system-palette', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+    const palette = ctx.requestedStudioSystemPalette(req.body?.palette);
+    if (!palette) return ctx.fail(res, 400, 'INVALID_SYSTEM_PALETTE', 'Informe cores HEX válidas para os temas claro e escuro.');
+    const row = await ctx.ensureOrganizationBranding(req.whiteLabelOrganization);
+    await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET system_palette_json=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [JSON.stringify(palette), ctx.nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
+    return ctx.ok(res, { palette: ctx.studioSystemPalette((await ctx.get(ctx.db, 'SELECT system_palette_json FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]))?.system_palette_json) });
+  });
+  ctx.app.put('/api/studio/branding/login-texts', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+    const org = req.whiteLabelOrganization;
+    if (!(await ctx.requireOwnOrganizationBranding(req, res, org))) return undefined;
+    await ctx.ensureOrganizationBranding(org);
+    return ctx.saveLoginTexts(req, res, 'organization_branding_settings', 'organization_id', org.id);
+  });
+  ctx.app.put('/api/studio/branding/inheritance', ctx.requireTenantOrganizationAdmin, async (req, res) => ctx.saveOrganizationBrandingInheritance(req, res));
+  ctx.app.get('/api/studio/branding/assets/:kind', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+    const kind = ctx.clean(req.params.kind, 20);
+    if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    const branding = await ctx.resolveOrganizationBranding(req.whiteLabelOrganization.id);
+    const resolved = ctx.organizationBrandingActivePath(branding.branding, kind, branding.organization.id);
+    if (!resolved) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
+    try { res.set('Cache-Control', 'private, no-cache'); return await ctx.sendOrganizationBrandingAsset(res, resolved, branding.branding, kind, ctx.requestedFaviconSize(req)); } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+  });
+};
