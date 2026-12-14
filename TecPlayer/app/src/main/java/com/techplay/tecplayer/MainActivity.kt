@@ -585,8 +585,8 @@ class MainActivity : Activity() {
 
     private fun imageScaleFor(zoneId: String) = when (frameZoneFit[zoneId]) {
         "contain" -> ImageView.ScaleType.FIT_CENTER
-        "stretch" -> ImageView.ScaleType.FIT_XY
-        else -> ImageView.ScaleType.CENTER_CROP
+        "crop" -> ImageView.ScaleType.CENTER_CROP
+        else -> ImageView.ScaleType.FIT_XY
     }
 
     private fun fitVideo(view: TextureView, player: MediaPlayer, zoneId: String) {

@@ -2704,17 +2704,23 @@ async function createApp(options = {}) {
     const dimensions = newsRenderDimensions(fields.templateKey), width = dimensions.width, height = dimensions.height, vertical = isVerticalNewsTemplate(fields.templateKey), family = newsTemplateFamily(fields.templateKey), backgroundColor = '#0B1320', composites = [];
     if (fields.rssImageBuffer) composites.push({ input: await sharp(fields.rssImageBuffer).resize(width, height, { fit: 'cover' }).toBuffer(), left: 0, top: 0 });
     const accent = newsHex(fields.accentColor, '#70B300'), textColor = newsHex(fields.textColor, '#FFFFFF'), titleColor = newsHex(fields.titleColor, textColor), sourceColor = newsHex(fields.sourceColor, textColor);
+    const svgFont = newsXml(fields.fontFamily === 'Georgia' ? "Georgia, 'DejaVu Serif', serif" : `${fields.fontFamily || 'Arial'}, 'DejaVu Sans', 'Liberation Sans', sans-serif`);
     const date = new Date(fields.newsDate || Date.now()), safeDate = Number.isNaN(date.getTime()) ? new Date() : date, month = NEWS_MONTHS[safeDate.getUTCMonth()] || 'JAN', day = String(safeDate.getUTCDate()).padStart(2, '0');
     const layout = normalizeNewsLayout(fields.layout) || {};
     const sourceScale = Number.isFinite(Number(layout.source?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.source.scale))) : 1;
     const proportionalScale = Math.max(.5, Math.min(2.5, (newsSourceFontSize(fields.sourceFontSize) / 15) * sourceScale));
     const titleScale = Number.isFinite(Number(layout.title?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.title.scale))) : 1;
-    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, vertical ? 28 : 36), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
     const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : vertical ? 150 : 300;
+    const titleMaxWidth = Math.max(200, width - titleX - 24);
+    const adjustedCharsBase = Math.max(18, Math.round((vertical ? 28 : 36) * (titleMaxWidth / (vertical ? 546 : 956))));
+    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, adjustedCharsBase), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
     const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : vertical ? height - 138 : 568;
-    const titleMarkup = layout.title?.hidden ? '' : titleLayout.lines.map((line, index) => '<text x="' + titleX + '" y="' + (titleBaseline + index * titleLineGap) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + titleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
+    const maxBottom = height - 20;
+    const titleBottom = titleBaseline + (titleLayout.lines.length - 1) * titleLineGap + Math.round(titleLayout.fontSize * .25);
+    const safeTitleBaseline = titleBottom > maxBottom ? Math.max(titleLayout.fontSize + 12, titleBaseline - (titleBottom - maxBottom)) : titleBaseline;
+    const titleMarkup = layout.title?.hidden ? '' : titleLayout.lines.map((line, index) => '<text x="' + titleX + '" y="' + (safeTitleBaseline + index * titleLineGap) + '" fill="' + titleColor + '" font-family="' + svgFont + '" font-size="' + titleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
     const subtitle = String(fields.subtitle || '').trim();
-    const subtitleMarkup = subtitle ? '<text x="' + (vertical ? 150 : 300) + '" y="' + (vertical ? height - 32 : 690) + '" fill="' + titleColor + '" opacity=".82" font-family="' + newsXml(fields.fontFamily) + '" font-size="20">' + newsXml(newsLines(subtitle, vertical ? 28 : 48, 1)[0]) + '</text>' : '';
+    const subtitleMarkup = subtitle ? '<text x="' + (vertical ? 150 : 300) + '" y="' + (vertical ? height - 32 : 690) + '" fill="' + titleColor + '" opacity=".82" font-family="' + svgFont + '" font-size="20">' + newsXml(newsLines(subtitle, vertical ? 28 : 48, 1)[0]) + '</text>' : '';
     const source = String(fields.sourceLabel || 'Fonte externa').trim();
     // O QR Code tem escala própria e mantém o tamanho solicitado mesmo quando
     // a fonte ou o título são ampliados.
@@ -2722,17 +2728,18 @@ async function createApp(options = {}) {
     const qrPosition = layout.qr ? { x: Math.round((layout.qr.x / 100) * width), y: Math.round((layout.qr.y / 100) * height), width: qrSize } : family !== 'standard' ? { x: width - qrSize - 28, y: vertical ? Math.round(height * .055) : 18, width: qrSize } : vertical ? { x: width - qrSize - 28, y: Math.round(height * .08), width: qrSize } : { x: 125, y: 530, width: qrSize };
     const qrScale = qrPosition.width / 138, qrImageSize = Math.max(40, Math.round(130 * qrScale));
     const qrVisible = Boolean(fields.rssQrCodeBuffer && !layout.qr?.hidden);
-    const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
+    const qrMarkup = qrVisible ? '<rect x="' + qrPosition.x + '" y="' + qrPosition.y + '" width="' + qrPosition.width + '" height="' + Math.round(24 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="' + accent + '" opacity=".94"/><text x="' + Math.round(qrPosition.x + qrPosition.width / 2) + '" y="' + Math.round(qrPosition.y + 17 * qrScale) + '" text-anchor="middle" textLength="' + Math.round(116 * qrScale) + '" lengthAdjust="spacingAndGlyphs" fill="#07100A" font-family="' + svgFont + '" font-size="' + Math.max(7, Math.round(12 * qrScale)) + '" font-weight="700">SAIBA MAIS</text><rect x="' + Math.round(qrPosition.x + 2 * qrScale) + '" y="' + Math.round(qrPosition.y + 28 * qrScale) + '" width="' + Math.round(134 * qrScale) + '" height="' + Math.round(145 * qrScale) + '" rx="' + Math.max(2, Math.round(5 * qrScale)) + '" fill="#FFFFFF" opacity=".98"/>' : '';
     const renderedSourceFontSize = Math.max(8, Math.min(56, Math.round(newsSourceFontSize(fields.sourceFontSize) * sourceScale)));
     const sourcePosition = layout.source ? { x: Math.round((layout.source.x / 100) * width), y: Math.round((layout.source.y / 100) * height) } : null;
     const sourceX = sourcePosition ? sourcePosition.x : vertical ? width - 28 : 1230;
     const sourceY = sourcePosition ? sourcePosition.y + renderedSourceFontSize : vertical ? height - 300 : 538;
     const sourceAnchor = sourcePosition ? 'start' : 'end';
-    const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="' + sourceAnchor + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
+    const sourceMarkup = layout.source?.hidden ? '' : '<text x="' + sourceX + '" y="' + sourceY + '" text-anchor="' + sourceAnchor + '" fill="' + sourceColor + '" font-family="' + svgFont + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + newsXml('Fonte: ' + source) + '</text>';
     const globePosition = layout.globe ? { x: Math.round((layout.globe.x / 100) * width), y: Math.round((layout.globe.y / 100) * height), width: Math.round(((layout.globe.width || 4.16) / 100) * width) } : vertical ? { x: 26, y: 26, width: 56 } : { x: 19, y: 12, width: 44 };
     const globeMarkup = layout.globe?.hidden ? '' : '<g transform="translate(' + globePosition.x + ' ' + globePosition.y + ') scale(' + (globePosition.width / 44).toFixed(4) + ')"><circle cx="22" cy="22" r="20" fill="none" stroke="#F6FFF7" stroke-width="4"/><path d="M0 22h44M22 0c-7 6-10 14-10 22s3 16 10 22M22 0c7 6 10 14 10 22s-3 16-10 22M5 10c10 4 24 4 34 0M5 34c10-4 24-4 34 0" fill="none" stroke="#F6FFF7" stroke-width="2" opacity=".96"/></g>';
     const datePosition = layout.date ? { x: Math.round((layout.date.x / 100) * width), y: Math.round((layout.date.y / 100) * height), width: Math.round(((layout.date.width || 6.4) / 100) * width) } : vertical ? { x: 0, y: height - 115, width: 96 } : { x: 0, y: 625, width: 82 };
-    const dateMarkup = layout.date?.hidden ? '' : '<g transform="translate(' + datePosition.x + ' ' + datePosition.y + ') scale(' + (datePosition.width / 82).toFixed(4) + ')"><text x="41" y="16" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="25" font-weight="800">' + newsXml(month) + '</text><text x="41" y="58" text-anchor="middle" fill="#F6FFF7" font-family="' + newsXml(fields.fontFamily) + '" font-size="34" font-weight="800">' + newsXml(day) + '</text></g>';
+    const safeDateY = Math.max(12, Math.min(height - Math.round(68 * (datePosition.width / 82)) - 10, datePosition.y));
+    const dateMarkup = layout.date?.hidden ? '' : '<g transform="translate(' + datePosition.x + ' ' + safeDateY + ') scale(' + (datePosition.width / 82).toFixed(4) + ')"><text x="41" y="16" text-anchor="middle" fill="#F6FFF7" font-family="' + svgFont + '" font-size="25" font-weight="800">' + newsXml(month) + '</text><text x="41" y="58" text-anchor="middle" fill="#F6FFF7" font-family="' + svgFont + '" font-size="34" font-weight="800">' + newsXml(day) + '</text></g>';
     const additionalElementMarkup = ['phone', 'sport'].map((key) => {
       if (!layout[key] || layout[key].hidden) return '';
       const position = layout[key] || { x: 12, y: key === 'phone' ? 24 : 36, width: 7 };
@@ -2745,16 +2752,16 @@ async function createApp(options = {}) {
       const value = binding === 'source' ? 'Fonte: ' + source : binding === 'title' ? fields.title : binding === 'subtitle' ? (subtitle || fields.title) : (box.text || 'Caixa de texto');
       const boxX = Math.round((box.x / 100) * width), boxY = Math.round((box.y / 100) * height), boxWidth = Math.max(120, Math.round(((box.width || 38) / 100) * width)), fontSize = Math.max(12, Math.min(72, Math.round(28 * (box.scale || 1))));
       const lines = newsLines(value, Math.max(12, Math.round(boxWidth / Math.max(8, fontSize * .55))), 4);
-      return lines.map((line, index) => '<text x="' + boxX + '" y="' + (boxY + fontSize + index * Math.round(fontSize * 1.12)) + '" fill="' + (binding === 'source' ? sourceColor : titleColor) + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
+      return lines.map((line, index) => '<text x="' + boxX + '" y="' + (boxY + fontSize + index * Math.round(fontSize * 1.12)) + '" fill="' + (binding === 'source' ? sourceColor : titleColor) + '" font-family="' + svgFont + '" font-size="' + fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
     }).join('');
     if (family !== 'standard') {
       const specialTitleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, vertical ? 25 : 50);
       const specialTitleX = layout.title ? Math.round((layout.title.x / 100) * width) : vertical ? 34 : 48;
       const specialTitleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + specialTitleLayout.fontSize * .95) : vertical ? height - 170 : height - 64;
-      const specialTitleMarkup = layout.title?.hidden ? '' : specialTitleLayout.lines.map((line, index) => '<text x="' + specialTitleX + '" y="' + (specialTitleBaseline + index * Math.round(specialTitleLayout.fontSize * 1.08)) + '" fill="' + titleColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + specialTitleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
+      const specialTitleMarkup = layout.title?.hidden ? '' : specialTitleLayout.lines.map((line, index) => '<text x="' + specialTitleX + '" y="' + (specialTitleBaseline + index * Math.round(specialTitleLayout.fontSize * 1.08)) + '" fill="' + titleColor + '" font-family="' + svgFont + '" font-size="' + specialTitleLayout.fontSize + '" font-weight="700">' + newsXml(line) + '</text>').join('');
       const specialCategory = newsXml(source.toUpperCase() || (family === 'auto-sport' ? 'AUTOS' : 'VEJA'));
       const categoryY = vertical ? Math.round(height * .69) + Math.round(renderedSourceFontSize * 1.2) : Math.round(height * .70) + Math.round(renderedSourceFontSize * 1.2);
-      const categoryMarkup = family === 'auto-sport' && !layout.source?.hidden ? '<text x="' + (layout.source ? Math.round((layout.source.x / 100) * width) : (vertical ? 34 : 48)) + '" y="' + (layout.source ? Math.round((layout.source.y / 100) * height + renderedSourceFontSize) : categoryY) + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + specialCategory + '</text>' : '';
+      const categoryMarkup = family === 'auto-sport' && !layout.source?.hidden ? '<text x="' + (layout.source ? Math.round((layout.source.x / 100) * width) : (vertical ? 34 : 48)) + '" y="' + (layout.source ? Math.round((layout.source.y / 100) * height + renderedSourceFontSize) : categoryY) + '" fill="' + sourceColor + '" font-family="' + svgFont + '" font-size="' + renderedSourceFontSize + '" font-weight="700">' + specialCategory + '</text>' : '';
       const publishedLabel = 'Publicado em: ' + safeDate.toLocaleString('pt-BR', { hour12: false }).replace(',', '');
       const brandX = vertical ? width - 146 : width - 142, brandY = vertical ? height - 142 : height - 112;
       const brandMarkup = family === 'auto-sport'
@@ -2771,7 +2778,7 @@ async function createApp(options = {}) {
         qrMarkup,
         categoryMarkup,
         specialTitleMarkup,
-        family === 'veja' && !layout.source?.hidden ? '<text x="' + (vertical ? 34 : 48) + '" y="' + (height - (vertical ? 48 : 26)) + '" fill="' + sourceColor + '" font-family="' + newsXml(fields.fontFamily) + '" font-size="' + Math.max(12, Math.round(renderedSourceFontSize * .78)) + '">' + newsXml(publishedLabel) + '</text>' : '',
+        family === 'veja' && !layout.source?.hidden ? '<text x="' + (vertical ? 34 : 48) + '" y="' + (height - (vertical ? 48 : 26)) + '" fill="' + sourceColor + '" font-family="' + svgFont + '" font-size="' + Math.max(12, Math.round(renderedSourceFontSize * .78)) + '">' + newsXml(publishedLabel) + '</text>' : '',
         !logoPath && !layout.logo?.hidden ? brandMarkup : '',
         '</svg>'
       ].join('');
