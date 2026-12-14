@@ -577,6 +577,7 @@ async function migrateLegacy(db) {
     await addColumn(table, 'login_layout', "TEXT NOT NULL DEFAULT 'CARD'");
     await addColumn(table, 'card_corner', "TEXT NOT NULL DEFAULT 'round'");
     await addColumn(table, 'logo_size', "TEXT NOT NULL DEFAULT 'medium'");
+    await addColumn(table, 'show_login_language_picker', 'INTEGER NOT NULL DEFAULT 1');
     for (const column of ['login_title', 'login_message', 'support_email', 'favicon_data']) await addColumn(table, column, 'TEXT');
   }
   await addColumn('organization_domains', 'domain_type', "TEXT NOT NULL DEFAULT 'SUBDOMAIN' CHECK (domain_type IN ('SUBDOMAIN','ROOT'))");

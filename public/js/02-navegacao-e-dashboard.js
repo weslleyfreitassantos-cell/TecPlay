@@ -144,27 +144,65 @@ function contentsSourceTabsMarkup() {
   return `<nav class="content-source-tabs content-source-tabs-grouped" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}${newsTabs}</nav>`;
 }
 
+let playlistSourceOverflowObserver = null;
+let observedPlaylistSourceNav = null;
+
 function programmingSourceTabsMarkup() {
   const playlistTab = `<button type="button" class="content-source-tab programming-back-tab" data-action="playlist-back" title="Voltar para playlists">${icon('arrowLeft')}<span>Voltar</span></button>`;
-  const primaryKeys = new Set(['files', 'grouping', 'news', 'weather']);
-  const primarySections = playlistContentSourceSections.filter(([section]) => primaryKeys.has(section));
-  const secondarySections = playlistContentSourceSections.filter(([section]) => !primaryKeys.has(section));
   const renderBtn = ([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Imagens e vídeos' : sourceLabel;
     const displayLabel = section === 'files' ? translateText(label) : label;
     const active = state.playlistLibrarySource === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span${section === 'files' ? ' data-i18n-source="Imagens e vídeos"' : ''}>${escapeHtml(displayLabel)}</span></button>`;
   };
-  const activeSecondary = secondarySections.find(([section]) => state.playlistLibrarySource === section);
-  const moreMenu = secondarySections.length
-    ? `<details class="playlist-more-sources" data-playlist-more-sources><summary class="content-source-tab playlist-more-sources-trigger${activeSecondary ? ' active' : ''}" title="Mais fontes"><span>Mais fontes</span>${activeSecondary ? `<em class="playlist-more-active-tag">${escapeHtml(activeSecondary[1])}</em>` : ''}<span class="playlist-more-caret" aria-hidden="true">▾</span></summary><div class="playlist-more-sources-menu">${secondarySections.map(renderBtn).join('')}</div></details>`
-    : '';
-  return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${primarySections.map(renderBtn).join('')}${moreMenu}</nav>`;
+  const primaryKeys = new Set(['files', 'grouping', 'news', 'weather']);
+  const orderedSections = [
+    ...playlistContentSourceSections.filter(([section]) => primaryKeys.has(section)),
+    ...playlistContentSourceSections.filter(([section]) => !primaryKeys.has(section)),
+  ];
+  const sourceTabs = orderedSections.map(renderBtn).join('');
+  return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}<div class="playlist-source-tab-list" data-playlist-source-list>${sourceTabs}</div><details class="playlist-more-sources" data-playlist-more-sources hidden><summary class="content-source-tab playlist-more-sources-trigger" title="Mais fontes"><span>Mais fontes</span><em class="playlist-more-active-tag" data-playlist-more-active hidden></em><span class="playlist-more-caret" aria-hidden="true">▾</span></summary><div class="playlist-more-sources-menu" data-playlist-more-menu></div></details></nav>`;
+}
+
+function syncPlaylistSourceOverflow(nav) {
+  const list = nav?.querySelector('[data-playlist-source-list]');
+  const more = nav?.querySelector('[data-playlist-more-sources]');
+  const menu = nav?.querySelector('[data-playlist-more-menu]');
+  if (!list || !more || !menu) return;
+
+  // Recompute from the full source order so widening the editor restores tabs in place.
+  while (menu.firstElementChild) list.append(menu.firstElementChild);
+  more.hidden = true;
+  more.removeAttribute('open');
+  if (list.scrollWidth > list.clientWidth + 1) {
+    more.hidden = false;
+    while (list.lastElementChild && list.scrollWidth > list.clientWidth + 1) {
+      menu.insertBefore(list.lastElementChild, menu.firstElementChild);
+    }
+  }
+
+  const activeMenuTab = menu.querySelector('.content-source-tab.active');
+  const activeTag = more.querySelector('[data-playlist-more-active]');
+  if (activeTag) {
+    activeTag.textContent = activeMenuTab?.querySelector('span')?.textContent?.trim() || '';
+    activeTag.hidden = !activeMenuTab;
+  }
+}
+
+function observePlaylistSourceOverflow(nav) {
+  if (!nav) return;
+  syncPlaylistSourceOverflow(nav);
+  if (!window.ResizeObserver || observedPlaylistSourceNav === nav) return;
+  playlistSourceOverflowObserver?.disconnect();
+  observedPlaylistSourceNav = nav;
+  playlistSourceOverflowObserver = new window.ResizeObserver(() => syncPlaylistSourceOverflow(nav));
+  playlistSourceOverflowObserver.observe(nav);
 }
 
 function revealActiveContentSourceTab(scope = document) {
   window.requestAnimationFrame(() => {
     const nav = scope.querySelector?.('.content-source-tabs');
+    if (nav?.classList.contains('programming-source-tabs')) observePlaylistSourceOverflow(nav);
     const active = nav?.querySelector('.content-source-tab.active');
     if (!nav || !active) return;
     const left = active.offsetLeft;
@@ -928,6 +966,8 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
   scheduleTenantLogoPreviewTint(/^#[0-9A-F]{6}$/i.test(savedLogoColor || ''), savedLogoColor || '#0B4A78');
   const loginScreen = document.getElementById('loginScreen');
   if (loginScreen) {
+    const languagePicker = loginScreen.querySelector('.login-language-tools');
+    if (languagePicker) languagePicker.hidden = studioBrandingData.show_login_language_picker === false;
     const background = studioBrandingData.login_background || {};
     loginScreen.dataset.studioBackgroundMode = background.mode || 'SOLID';
     loginScreen.style.cssText = studioBackgroundStyle(background);
@@ -1031,8 +1071,9 @@ function studioBackgroundCard(branding, previewExtra = '') {
   const imageStatus = branding.login_background_has_image ? 'Imagem salva; escolha outra para substituir.' : 'Nenhuma imagem selecionada.';
   const backgroundImageUrl = brandingPreviewUrl(background.image_url);
   const previewStyle = `${studioBackgroundStyle(background)}--studio-preview-card-color:${escapeHtml(cardColor)};--studio-preview-card-text:${studioContrastColor(cardColor)};`;
-  const previewCard = `<div class="studio-login-preview-card" data-studio-preview-card><div class="studio-login-preview-languages" aria-label="Idiomas disponíveis"><span class="language-flag flag-pt" title="Português"></span><span class="language-flag flag-en" title="English"></span><span class="language-flag flag-es" title="Español"></span></div><div class="studio-login-preview-brand">${logo}</div><h4>Entre na sua conta</h4><p>Acesse o TecPlay para gerenciar suas telas e conteúdos.</p><label>E-mail</label><span class="studio-login-preview-input">seuemail@empresa.com</span><label>Senha</label><span class="studio-login-preview-input"></span><b class="studio-login-preview-submit">↪&nbsp; Entrar</b><div class="studio-login-preview-divider"><span>ou</span></div><span class="studio-login-preview-google"><strong>G</strong> Continuar com Google</span><small class="studio-login-preview-social-note">Entre ou crie sua conta com Google.</small><a class="studio-login-preview-forgot">Esqueci minha senha</a><footer>Não tem uma conta? <strong>Criar conta</strong></footer></div>`;
-  const preview = device => `<div class="studio-login-device studio-login-device-${device}"><strong>${device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><div class="studio-login-preview-screen" data-studio-login-preview data-login-card-mode="${cardMode}" data-image-url="${escapeHtml(backgroundImageUrl)}" style="${previewStyle}">${previewCard}</div></div>`;
+  const previewLanguages = branding.show_login_language_picker === false ? '' : '<div class="studio-login-preview-languages" aria-label="Idiomas disponíveis"><span class="language-flag flag-pt" title="Português"></span><span class="language-flag flag-en" title="English"></span><span class="language-flag flag-es" title="Español"></span></div>';
+  const previewCard = `<div class="studio-login-preview-card" data-studio-preview-card>${previewLanguages}<div class="studio-login-preview-brand">${logo}</div><h4>Entre na sua conta</h4><p>Acesse o TecPlay para gerenciar suas telas e conteúdos.</p><label>E-mail</label><span class="studio-login-preview-input">seuemail@empresa.com</span><label>Senha</label><span class="studio-login-preview-input"></span><b class="studio-login-preview-submit">↪&nbsp; Entrar</b><div class="studio-login-preview-divider"><span>ou</span></div><span class="studio-login-preview-google"><strong>G</strong> Continuar com Google</span><small class="studio-login-preview-social-note">Entre ou crie sua conta com Google.</small><a class="studio-login-preview-forgot">Esqueci minha senha</a><footer>Não tem uma conta? <strong>Criar conta</strong></footer></div>`;
+  const preview = device => `<div class="studio-login-device studio-login-device-${device}"><strong>${device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><div class="studio-login-preview-screen" data-studio-login-preview data-studio-preview-zoom="${device}" role="button" tabindex="0" aria-label="${escapeHtml(translateText('Abrir prévia ampliada'))}" data-login-card-mode="${cardMode}" data-image-url="${escapeHtml(backgroundImageUrl)}" style="${previewStyle}">${previewCard}</div></div>`;
   return `<article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Personalização da tela de login</h3><small>Configure a aparência do cartão de acesso sem depender do tema interno do sistema.</small></div><span class="badge">${cardMode === 'TRANSPARENT' ? 'Transparente' : 'Cor personalizada'}</span></div><div class="studio-login-editor-layout"><div class="studio-login-editor-controls"><section class="studio-login-card-settings"><h4>Cartão de login</h4><label class="studio-login-transparent-toggle"><input type="checkbox" data-studio-login-card-transparent ${cardMode === 'TRANSPARENT' ? 'checked' : ''}><span><strong>Fundo transparente</strong><small>Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.</small></span></label><div class="field studio-login-card-color-field" data-studio-login-card-color-fields ${cardMode === 'TRANSPARENT' ? 'hidden' : ''}><label for="studio-login-card-color">Cor do cartão</label><div class="wl-color-control"><input id="studio-login-card-color" type="color" data-studio-login-card-color value="${escapeHtml(cardColor)}"><input class="wl-hex-input" type="text" data-studio-login-card-hex value="${escapeHtml(cardColor)}" maxlength="7" inputmode="text" aria-label="HEX da cor do cartão de login"></div></div></section><section class="studio-login-background-settings"><h4>Fundo da tela</h4><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-fields" data-studio-background-fields="SOLID"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX do fundo do login"></div></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE IMAGE_GRADIENT"><div class="field"><label>Imagem de fundo</label><div class="studio-background-image-actions"><label class="btn btn-secondary studio-background-upload"><span data-studio-background-upload-label>${branding.login_background_has_image ? 'Trocar imagem' : 'Selecionar imagem'}</span><input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label>${branding.login_background_has_image ? '<button class="btn btn-danger" type="button" data-action="studio-background-remove">Excluir imagem</button>' : ''}</div><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div></section></div><section class="studio-login-preview-column"><div class="studio-login-preview-heading"><div><h4>Pré-visualização</h4><p>A imagem de fundo, a logo e a opção do cartão aparecem como no login.</p></div></div><div class="studio-login-device-previews">${preview('desktop')}${preview('mobile')}</div>${previewExtra}</section></div><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar personalização</button></div></article>`;
 }
 async function loadPersonalizationView() {
@@ -1062,7 +1103,7 @@ async function loadSystemColorsView() {
   const scopeLabel = state.user?.role === 'TENANT_ADMIN'
     ? `Configuração da empresa ${escapeHtml(state.user.organizationName || 'ativa')}.`
     : 'Configuração global do TecPlay.';
-  return `<div class="view-header"><div><h2>Cores internas do sistema</h2><p>Escolha uma paleta pronta, personalize as quatro cores do painel e ajuste o tamanho da fonte.</p></div><button class="btn btn-ghost" type="button" data-action="system-colors-back">Voltar</button></div><section class="panel system-internal-color-card" data-system-colors-panel><div class="panel-header"><div><h3>Cores do sistema</h3><small>${scopeLabel} Botões, fundo, menu e tamanho da fonte. A tela de login não muda.</small></div></div><div class="system-internal-color-body"></div></section>`;
+  return `<div class="view-header"><div><h2>Cores internas do sistema</h2><p>${translateText('Escolha uma paleta pronta, personalize as cinco cores do painel e ajuste o tamanho da fonte.')}</p></div><button class="btn btn-ghost" type="button" data-action="system-colors-back">Voltar</button></div><section class="panel system-internal-color-card" data-system-colors-panel><div class="panel-header"><div><h3>Cores do sistema</h3><small>${scopeLabel} ${translateText('Botões, fundo, menu, empresa ativa e tamanho da fonte. A tela de login não muda.')}</small></div></div><div class="system-internal-color-body"></div></section>`;
 }
 
 let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };

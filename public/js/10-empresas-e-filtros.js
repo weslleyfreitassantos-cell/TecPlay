@@ -239,6 +239,15 @@ function closeHeaderCompanySwitcher() {
   document.getElementById('companySwitcherTrigger')?.setAttribute('aria-expanded', 'false');
 }
 
+function switchedCompanyBranding(freshBranding, cachedBranding) {
+  if (!freshBranding) return cachedBranding || null;
+  const cachedAssetsMatch = cachedBranding?.version && cachedBranding.version === freshBranding.version;
+  const branding = { ...(cachedAssetsMatch ? cachedBranding : {}), ...freshBranding };
+  if (cachedAssetsMatch && cachedBranding.login_logo_url?.startsWith('blob:')) branding.login_logo_url = cachedBranding.login_logo_url;
+  if (cachedAssetsMatch && cachedBranding.studio_logo_url?.startsWith('blob:')) branding.studio_logo_url = cachedBranding.studio_logo_url;
+  return branding;
+}
+
 document.addEventListener('pointerdown', (event) => {
   const root = document.querySelector('[data-company-switcher]');
   if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
@@ -302,13 +311,12 @@ document.addEventListener('click', async (event) => {
       return;
     }
     const cachedBranding = organizationBrandingCache.get(id);
-    if (cachedBranding) applyCompanyStudioBranding(cachedBranding);
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
-    const activeBranding = cachedBranding?.version && cachedBranding.version === switched.branding?.version ? cachedBranding : switched.branding;
+    const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
     if (activeBranding) {
       applyCompanyStudioBranding(activeBranding);
-      if (activeBranding === switched.branding) void preloadOrganizationBranding(id);
+      if (!cachedBranding?.version || cachedBranding.version !== switched.branding?.version) void preloadOrganizationBranding(id);
     } else await loadPublicBranding();
     await loadAndApplySystemPalette();
     saveTenantOrganizationPreference(state.user);

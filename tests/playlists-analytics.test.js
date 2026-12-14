@@ -369,6 +369,13 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /playlistSection: 'playlists'/);
   assert.match(app, /function programmingSourceTabsMarkup\(\)/);
   assert.match(app, /data-playlist-editor-source/);
+  assert.match(app, /data-playlist-source-list/);
+  assert.match(app, /function syncPlaylistSourceOverflow\(nav\)/);
+  assert.match(app, /menu\.insertBefore\(list\.lastElementChild, menu\.firstElementChild\)/);
+  assert.match(app, /new window\.ResizeObserver\(\(\) => syncPlaylistSourceOverflow\(nav\)\)/);
+  assert.match(styles, /\.playlist-source-tab-list \{ display: flex; flex: 1 1 auto/);
+  assert.match(styles, /\.programming-source-tabs \{ flex-wrap: nowrap/);
+  assert.match(styles, /#content \.playlist-editor \.programming-source-tabs \{ flex-wrap: nowrap; \}/);
   assert.doesNotMatch(app, /content: programmingSubnavMarkup\(\)/);
   assert.match(app, /Notícias/);
   assert.match(app, /Previsão do tempo/);

@@ -472,7 +472,47 @@ document.getElementById('content').addEventListener('click', async (event) => {
      else if (action === 'reports-export') downloadPlaybackReport();
   } catch (error) { toast(error.message, true); }
 });
-async function refreshPersonalizationView() { const scrollY = window.scrollY || document.documentElement.scrollTop || 0; await loadPublicBranding(); document.getElementById('content').innerHTML = await loadPersonalizationView(); ensureStudioPrimaryColorControl(); bindStudioBackgroundMode(); bindStudioBackgroundUpload(); syncStudioBackgroundFields(); syncStudioBackgroundPreview(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
+function restoreStudioBackgroundDraft(draft) {
+  if (!draft) return;
+  const values = draft.values;
+  const set = (selector, value) => { const input = document.querySelector(selector); if (input && value !== undefined && value !== null) input.value = String(value); };
+  set('select[data-studio-background-mode]', values.mode);
+  set('[data-studio-background-color]', values.color);
+  set('[data-studio-background-hex]', values.color);
+  set('[data-studio-background-color2]', values.color2);
+  set('[data-studio-background-hex2]', values.color2);
+  set('[data-studio-background-direction]', values.direction);
+  set('[data-studio-background-opacity]', values.overlay_opacity);
+  set('[data-studio-primary-color]', values.studio_primary_color);
+  set('[data-studio-primary-hex]', values.studio_primary_color);
+  set('[data-studio-login-card-color]', values.login_card_color);
+  set('[data-studio-login-card-hex]', values.login_card_color);
+  const transparent = document.querySelector('[data-studio-login-card-transparent]');
+  if (transparent) transparent.checked = values.login_card_mode === 'TRANSPARENT';
+  syncStudioBackgroundFields();
+  if (draft.pendingImageFile) stageStudioBackgroundFile(draft.pendingImageFile);
+  else {
+    studioBackgroundDirty = draft.dirty;
+    loginCustomizationState.pendingImageFile = null;
+    loginCustomizationState.pendingImageUrl = '';
+    loginCustomizationState.dirty = draft.dirty;
+    if (draft.dirty) markStudioBackgroundDirty();
+  }
+  syncStudioBackgroundPreview();
+}
+async function refreshPersonalizationView({ preserveBackgroundDraft = false } = {}) {
+  const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  const draft = preserveBackgroundDraft ? { values: studioBackgroundFormValues(), pendingImageFile: studioBackgroundPendingFile, dirty: studioBackgroundDirty } : null;
+  await loadPublicBranding();
+  document.getElementById('content').innerHTML = await loadPersonalizationView();
+  ensureStudioPrimaryColorControl();
+  bindStudioBackgroundMode();
+  bindStudioBackgroundUpload();
+  restoreStudioBackgroundDraft(draft);
+  syncStudioBackgroundFields();
+  syncStudioBackgroundPreview();
+  window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }));
+}
 document.getElementById('content').addEventListener('click', async event => {
   const target = event.target.closest('[data-action^="studio-branding-"]');
   if (!target || state.view !== 'personalization') return;
@@ -483,7 +523,7 @@ document.getElementById('content').addEventListener('click', async event => {
     else if (target.dataset.action === 'studio-branding-remove-background') await request(`/api/admin/studio-branding/${kind}/remove-background`, { method: 'POST' });
     else if (target.dataset.action === 'studio-branding-use-original') await request(`/api/admin/studio-branding/${kind}/use-original`, { method: 'POST' });
     else return;
-    await refreshPersonalizationView();
+    await refreshPersonalizationView({ preserveBackgroundDraft: true });
   } catch (error) { toast(error.message, true); }
 });
 document.getElementById('content').addEventListener('change', async event => {
@@ -502,7 +542,7 @@ document.getElementById('content').addEventListener('change', async event => {
     const response = await fetch(`/api/admin/studio-branding/${kind}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao preparar a imagem.');
-    await refreshPersonalizationView();
+    await refreshPersonalizationView({ preserveBackgroundDraft: true });
   } catch (error) { if (stateLine) stateLine.textContent = 'Não foi possível preparar esta imagem.'; toast(error.message, true); }
   finally { card?.classList.remove('studio-branding-processing'); }
 });

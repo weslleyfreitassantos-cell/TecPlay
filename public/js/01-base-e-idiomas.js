@@ -113,7 +113,7 @@ function renderViewQueued(message = 'Carregando...') {
   return Promise.resolve().then(() => generation === renderViewQueueVersion ? renderView(generation, message) : undefined);
 }
 const THEME_STORAGE_KEY = 'tecplay-theme';
-const DEFAULT_SYSTEM_PALETTE = { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
+const DEFAULT_SYSTEM_PALETTE = { sharedPrimary: '#2B6FD6', sharedMenu: null, sharedCompanyActive: '#294B67', enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
 let activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE);
 let systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE);
 let systemPaletteEditingTheme = 'dark';
@@ -131,7 +131,7 @@ function normalizedSystemPalette(saved) {
   const value = withoutOldDefaultGreen(saved);
   const validColor = color => /^#[0-9A-F]{6}$/i.test(String(color || ''));
   const legacySharedColor = !validColor(value?.sharedBackground) && value?.enabled?.dark === false && value?.enabled?.light === false && validColor(value?.sharedPrimary) && value.sharedPrimary.toUpperCase() !== DEFAULT_SYSTEM_PALETTE.sharedPrimary;
-  return { ...fontScaleField(value), sharedPrimary: legacySharedColor ? DEFAULT_SYSTEM_PALETTE.sharedPrimary : validColor(value?.sharedPrimary) ? value.sharedPrimary.toUpperCase() : DEFAULT_SYSTEM_PALETTE.sharedPrimary, sharedBackground: validColor(value?.sharedBackground) ? value.sharedBackground.toUpperCase() : legacySharedColor ? value.sharedPrimary.toUpperCase() : null, sharedMenu: validColor(value?.sharedMenu) ? value.sharedMenu.toUpperCase() : null, enabled: { dark: value?.enabled?.dark !== false, light: value?.enabled?.light !== false }, ...Object.fromEntries(['dark', 'light'].map(theme => [theme, Object.fromEntries(['primary', 'secondary'].map(key => [key, validColor(value?.[theme]?.[key]) ? value[theme][key].toUpperCase() : DEFAULT_SYSTEM_PALETTE[theme][key]]))])) };
+  return { ...fontScaleField(value), sharedPrimary: legacySharedColor ? DEFAULT_SYSTEM_PALETTE.sharedPrimary : validColor(value?.sharedPrimary) ? value.sharedPrimary.toUpperCase() : DEFAULT_SYSTEM_PALETTE.sharedPrimary, sharedBackground: validColor(value?.sharedBackground) ? value.sharedBackground.toUpperCase() : legacySharedColor ? value.sharedPrimary.toUpperCase() : null, sharedMenu: validColor(value?.sharedMenu) ? value.sharedMenu.toUpperCase() : null, sharedCompanyActive: validColor(value?.sharedCompanyActive) ? value.sharedCompanyActive.toUpperCase() : DEFAULT_SYSTEM_PALETTE.sharedCompanyActive, enabled: { dark: value?.enabled?.dark !== false, light: value?.enabled?.light !== false }, ...Object.fromEntries(['dark', 'light'].map(theme => [theme, Object.fromEntries(['primary', 'secondary'].map(key => [key, validColor(value?.[theme]?.[key]) ? value[theme][key].toUpperCase() : DEFAULT_SYSTEM_PALETTE[theme][key]]))])) };
 }
 function systemSurfaceColor(base, tint, ratio) {
   const [br, bg, bb] = studioHexToRgb(base);
@@ -168,6 +168,9 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
   shell.style.setProperty('--brand-primary', primary);
   shell.style.setProperty('--brand-primary-hover', `color-mix(in srgb, ${primary} 84%, white)`);
   shell.style.setProperty('--brand-contrast', studioContrastColor(primary));
+  const companyActive = activeSystemPalette?.sharedCompanyActive || DEFAULT_SYSTEM_PALETTE.sharedCompanyActive;
+  shell.style.setProperty('--company-active-bg', companyActive);
+  shell.style.setProperty('--company-active-text', studioContrastColor(companyActive));
   shell.style.setProperty('--studio-primary', primary);
   shell.style.setProperty('--focus-ring', `color-mix(in srgb, ${primary} 22%, transparent)`);
   shell.style.setProperty('--blue', secondary);
@@ -210,7 +213,7 @@ function updateDashboardChartTextColors() {
 }
 function clearSystemPaletteOverrides() {
   const shell = document.getElementById('appShell');
-  ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--green','--green-soft','--focus-ring','--blue','--blue-soft','--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell?.style.removeProperty(name));
+  ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--company-active-bg','--company-active-text','--green','--green-soft','--focus-ring','--blue','--blue-soft','--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell?.style.removeProperty(name));
   ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => shell?.querySelector('.topbar')?.style.removeProperty(name));
   ['--bg','--surface','--surface-2','--surface-3','--text','--muted','--line','--line-strong','--control-bg'].forEach(name => document.documentElement.style.removeProperty(name));
 }
@@ -487,6 +490,14 @@ function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_S
   ['Acompanhar uso e disponibilidade', 'Track usage and availability', 'Consultar uso y disponibilidad'],
   ['Consultar conexão dos players', 'Check player connections', 'Consultar conexión de los players'],
   ['Acompanhar conexão e localização', 'Track connection and location', 'Consultar conexión y ubicación'],
+  ['Mostrar seletor de idioma na tela de login', 'Show language selector on the login screen', 'Mostrar selector de idioma en la pantalla de inicio de sesión'],
+  ['Permitir que cada pessoa escolha português, inglês ou espanhol.', 'Allow each person to choose Portuguese, English, or Spanish.', 'Permitir que cada persona elija portugués, inglés o español.'],
+  ['Empresa ativa', 'Active company', 'Empresa activa'],
+  ['Cor do seletor da empresa ativa no topo e no menu lateral', 'Color of the active company selector in the header and sidebar', 'Color del selector de empresa activa en el encabezado y el menú lateral'],
+  ['Botões secundários, links e avisos; veja o efeito na prévia', 'Secondary buttons, links, and notices; see the effect in the preview', 'Botones secundarios, enlaces y avisos; mira el efecto en la vista previa'],
+  ['Ação secundária', 'Secondary action', 'Acción secundaria'],
+  ['Escolha uma paleta pronta, personalize as cinco cores do painel e ajuste o tamanho da fonte.', 'Choose a preset palette, customize the panel’s five colors, and adjust the font size.', 'Elige una paleta predeterminada, personaliza los cinco colores del panel y ajusta el tamaño de la fuente.'],
+  ['Botões, fundo, menu, empresa ativa e tamanho da fonte. A tela de login não muda.', 'Buttons, background, menu, active company, and font size. Login screen colors are unchanged.', 'Botones, fondo, menú, empresa activa y tamaño de fuente. Los colores de inicio de sesión no cambian.'],
   ['Organizar o conteúdo dos players', 'Organize player content', 'Organizar el contenido de los players'],
   ['Consultar as licenças da empresa', 'View organization licenses', 'Consultar las licencias de la organización'],
   ['Em telas ativas', 'On active terminals', 'En terminales activos'],
@@ -495,6 +506,9 @@ function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_S
   ['Licenças por empresa', 'Licenses by customer', 'Licencias por cliente'],
   ['Dados atuais da operação', 'Current operation data', 'Datos actuales de la operación'],
   ['Nenhuma empresa com licenças para exibir.', 'No customers with licenses to display.', 'No hay clientes con licencias para mostrar.'],
+  ['Abrir prévia ampliada', 'Open enlarged preview', 'Abrir vista previa ampliada'],
+  ['Prévia ampliada', 'Enlarged preview', 'Vista previa ampliada'],
+  ['Fechar pré-visualização', 'Close preview', 'Cerrar vista previa'],
 ].forEach(([source, english, spanish]) => {
   LANGUAGE_TRANSLATIONS.en[source] = english;
   LANGUAGE_TRANSLATIONS.es[source] = spanish;
@@ -1093,6 +1107,8 @@ function localizedText(portuguese, english, spanish) {
   ['Mesma cor do destaque', 'Same as accent color', 'Mismo color de acento'],
   ['Idioma do rodapé na TV', 'Footer language on TV', 'Idioma del pie en la TV'],
   ['Conteúdos criados para esta empresa', 'Content created for this company', 'Contenidos creados para esta empresa'],
+  ['Abrir página de acesso', 'Open sign-in page', 'Abrir página de acceso'],
+  ['DNS pendente', 'DNS pending', 'DNS pendiente'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');

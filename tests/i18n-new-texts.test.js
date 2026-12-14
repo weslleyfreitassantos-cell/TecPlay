@@ -7,7 +7,7 @@ const app = readAppSource();
 const triples = new Map([...app.matchAll(/\[\s*'((?:\\'|[^'])+)'\s*,\s*'((?:\\'|[^'])*)'\s*,\s*'((?:\\'|[^'])*)'\s*\]/g)].map((m) => [m[1], [m[2], m[3]]]));
 
 test('textos novos do rodapé, da biblioteca e das telas têm inglês e espanhol', () => {
-  for (const text of ['Tamanho dos textos', 'Tamanho da logo', 'Muito grande', 'Como a logo aparece na tela de entrada', 'Igual à faixa da TV. Arraste ou use as setas para reordenar', 'Nome do grupo', 'Playlist para telas selecionadas', 'Desativar tela', 'Link de senha', 'Domínios da empresa']) {
+  for (const text of ['Tamanho dos textos', 'Tamanho da logo', 'Muito grande', 'Como a logo aparece na tela de entrada', 'Igual à faixa da TV. Arraste ou use as setas para reordenar', 'Nome do grupo', 'Playlist para telas selecionadas', 'Desativar tela', 'Link de senha', 'Domínios da empresa', 'Abrir prévia ampliada', 'Prévia ampliada', 'Fechar pré-visualização', 'Abrir página de acesso', 'DNS pendente']) {
     const [english, spanish] = triples.get(text) || [];
     assert.ok(english && spanish, `sem tradução: ${text}`);
   }
