@@ -234,7 +234,7 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.match(appSource, /'Clientes ativos': 'Active customers'|'Empresas ativas': 'Active customers'/);
   assert.match(appSource, /'Licenças contratadas': 'Purchased licenses'/);
   assert.match(appSource, /'Licenças utilizadas': 'Used licenses'/);
-  assert.match(appSource, /barDataset\(translateText\('Contratadas'\)/);
+  assert.match(appSource, /lineDataset\(translateText\('Contratadas'\)/);
   assert.match(appSource, /toLocaleString\(currentLanguage\(\)/);
   assert.match(appSource, /function mediaDeleteConfirmation\(/);
   assert.match(appSource, /applyLanguage/);

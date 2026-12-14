@@ -11,9 +11,9 @@ test('elemento com o atributo hidden some mesmo quando é botão', () => {
   assert.match(css, /^\[hidden\] \{ display: none !important; \}$/m);
 });
 
-test('gráfico de licenças usa barras e só aparece com mais de uma empresa', () => {
-  assert.match(app, /type: 'bar'/);
-  assert.doesNotMatch(app, /type: 'line'/);
+test('gráfico de licenças usa linha e só aparece com mais de uma empresa', () => {
+  assert.match(app, /type: 'line'/);
+  assert.doesNotMatch(app, /type: 'bar'/);
   assert.match(app, /chartOrganizations\.length > 1 \?/);
 });
 

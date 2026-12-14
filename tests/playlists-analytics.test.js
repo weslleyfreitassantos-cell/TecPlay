@@ -576,10 +576,10 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /class="actions terminal-actions table-actions"/);
   assert.match(app, /title="Definir localização" aria-label="Definir localização"/);
   assert.match(app, /class="terminal-ip"/);
-  assert.match(app, /type: 'bar'/);
-  assert.match(app, /barDataset\(translateText\('Contratadas'\)/);
-  assert.match(app, /barDataset\(translateText\('Utilizadas'\)/);
-  assert.match(app, /barDataset\(translateText\('Disponíveis'\)/);
+  assert.match(app, /type: 'line'/);
+  assert.match(app, /lineDataset\(translateText\('Contratadas'\)/);
+  assert.match(app, /lineDataset\(translateText\('Utilizadas'\)/);
+  assert.match(app, /lineDataset\(translateText\('Disponíveis'\)/);
   assert.match(app, /-38\.5016, -12\.9777/);
   assert.match(app, /navigator\.geolocation/);
   assert.match(app, /enableHighAccuracy: true/);
