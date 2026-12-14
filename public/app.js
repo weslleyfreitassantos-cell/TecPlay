@@ -899,6 +899,10 @@ function localizedText(portuguese, english, spanish) {
   ['Previsão cadastrada', 'Registered weather', 'Pronóstico registrado'],
   ['Selecione uma previsão', 'Select a weather forecast', 'Selecciona un pronóstico'],
   ['Fuso horário', 'Timezone', 'Zona horaria'], ['Cotações monetárias', 'Currency rates', 'Cotizaciones de divisas'],
+  ['Personalização do rodapé', 'Footer customization', 'Personalización del pie'],
+  ['Encaixar sem sobrepor', 'Auto-fit without overlap', 'Ajustar sin superposición'],
+  ['Arraste os blocos ou puxe qualquer borda/canto para redimensionar.', 'Drag blocks or pull any edge/corner to resize.', 'Arrastra los bloques o tira de cualquier borde/esquina para redimensionar.'],
+  ['Sobreposição detectada entre regiões', 'Overlap detected between areas', 'Se detectó superposición entre áreas'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
@@ -9231,7 +9235,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const ac = footer.accentColor || '#2B6FD6';
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
-    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Rodapé interativo</h4><p>Exiba hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}> Ativar rodapé</label></div>
+    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
       <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Arraste ou use as setas para reordenar</small></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
       <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
@@ -9279,16 +9283,16 @@ function techPlayModuleForm(module, resource = null, preferredType = '', frameLa
     const savedConfig = resource?.config || {};
     const selectedLayout = savedConfig.layoutKey || 'fullscreen';
     const layouts = Array.isArray(frameLayouts) ? frameLayouts : [];
-    const customLayout = { key: 'custom', label: 'Diagramação personalizada', description: 'Defina suas próprias regiões e escolha a posição de cada uma.', orientation: savedConfig.orientation || 'landscape', zones: savedConfig.layoutKey === 'custom' ? savedConfig.zones : (layouts.find((item) => item.key === selectedLayout)?.zones || layouts.find((item) => item.key === 'footer')?.zones || []) };
+    const customLayout = { key: 'custom', label: 'Personalizada', description: 'Sua divisão de tela, ajustada por você.', orientation: savedConfig.orientation || 'landscape', zones: savedConfig.layoutKey === 'custom' ? savedConfig.zones : (layouts.find((item) => item.key === selectedLayout)?.zones || layouts.find((item) => item.key === 'footer')?.zones || []) };
     const activeLayout = selectedLayout === 'custom' ? customLayout : layouts.find((layout) => layout.key === selectedLayout) || layouts[0];
-    const activeZones = customLayout.zones.length ? customLayout.zones : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 82 }, { id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 }];
+    const initialOrientation = savedConfig.orientation || activeLayout?.orientation || 'landscape';
+    const activeZones = (activeLayout?.zones?.length ? activeLayout.zones : customLayout.zones).length ? (activeLayout?.zones?.length ? activeLayout.zones : customLayout.zones) : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 82 }, { id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 }];
     const assignmentCopy = state.view === 'playlists' && state.playlistId
       ? 'Esta diagramação será associada à playlist atual. Você também poderá reutilizá-la em outras playlists.'
       : 'Associe a diagramação a uma playlist e escolha a região de cada mídia.';
-    const footerActive = Boolean(savedConfig.footer?.enabled);
     const layoutOrientation = (item) => (String(item?.orientation || '').toLowerCase() === 'portrait' || item?.aspectRatio === '9:16' || /portrait/.test(String(item?.key || '')) ? 'portrait' : 'landscape');
     const layoutHasFooter = (item) => (Array.isArray(item?.zones) ? item.zones : []).some((zone) => zone.id === 'footer');
-    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Escolha um modelo, ajuste as regiões da tela ou personalize o rodapé interativo.</small></div><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><nav class="frame-editor-tabs" role="tablist" aria-label="Etapas da diagramação"><button type="button" role="tab" class="frame-editor-tab" data-frame-tab="layout" aria-selected="true">Modelo e áreas</button><button type="button" role="tab" class="frame-editor-tab" data-frame-tab="footer" aria-selected="false">Rodapé interativo <span class="frame-editor-tab-badge" data-frame-footer-tab-badge>${footerActive ? 'Ativo' : 'Desligado'}</span></button></nav><div class="frame-editor-tab-panel" data-frame-tab-panel="layout"><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos de diagramação</h4><p>Comece por um modelo pronto ou monte a sua própria divisão.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-layout-detail" aria-live="polite"><div class="frame-layout-detail-copy"><div><h4 data-frame-layout-label>${escapeHtml(activeLayout?.label || 'Modelo de tela')}</h4><p data-frame-layout-description>${escapeHtml(activeLayout?.description || 'Prévia da distribuição das regiões.')}</p></div><ul class="frame-layout-zone-list" data-frame-layout-zones>${frameLayoutZoneListMarkup(activeLayout)}</ul><button class="btn btn-secondary frame-customize-button" type="button" data-action="frame-customize-current" ${selectedLayout === 'custom' ? 'hidden' : ''}>Ajustar medidas deste modelo</button></div><div data-frame-live-preview>${frameLayoutCanvasMarkup(activeLayout, 'large')}</div></section><section class="frame-custom-editor" data-frame-custom-editor ${selectedLayout === 'custom' ? '' : 'hidden'}><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste uma região para posicioná-la; use a alça para redimensionar. Os campos permitem ajustes precisos.</p></div><label>Orientação<select name="frameOrientation"><option value="landscape" ${(savedConfig.orientation || 'landscape') === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${savedConfig.orientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap"><div class="frame-layout-canvas frame-layout-canvas--large${savedConfig.orientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage>${activeZones.map((zone, index) => `<span class="frame-layout-canvas-zone" data-frame-zone-index="${index}" style="left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%">${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i></span>`).join('')}</div><small>Posições e tamanhos em porcentagem da tela.</small></div></div><button class="btn btn-secondary" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button></section></div><div class="frame-editor-tab-panel" data-frame-tab-panel="footer" hidden>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources)}</div><p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
+    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button><button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button></div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources)}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
   }
   return `<p class="muted-copy">Este cadastro pertence somente ao TecPlay e começa sem contas, referências ou arquivos importados.</p><div class="field"><label>Nome</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Nome para exibir no módulo"></div><div class="field"><label>Tipo</label><select name="resourceType" required>${typeOptions}</select></div><div class="field"><label>URL pública (opcional)</label><input name="url" type="url" maxlength="600" value="${escapeHtml(resource?.url || '')}" placeholder="https://..."></div><div class="field"><label>${escapeHtml(identifierLabel)}</label><input name="identifier" maxlength="180" value="${escapeHtml(resource?.identifier || '')}" placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>Orientação do conteúdo</label><select name="orientation"><option value="landscape" ${!['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Horizontal · paisagem</option><option value="portrait" ${['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Vertical · retrato</option></select><small class="muted-copy">O filtro da biblioteca usa este formato para separar os conteúdos.</small></div>`;
 }
@@ -9441,25 +9445,79 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   }
   if (moduleKey === 'frame') {
     const modal = document.getElementById('activeModal');
-    let customZones = [...(resource?.config?.layoutKey === 'custom' ? resource.config.zones : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []))].map((zone) => ({ ...zone }));
+    const initialZonesSource = resource?.config?.layoutKey === 'custom'
+      ? resource.config.zones
+      : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []);
+    let customZones = (Array.isArray(initialZonesSource) && initialZonesSource.length ? initialZonesSource : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 100 }]).map((zone) => ({ ...zone }));
     let baseLayoutKey = resource?.config?.baseLayoutKey || resource?.config?.layoutKey || 'footer';
-    let activeZoneIndex = -1;
+    let activeZoneIndex = 0;
     let drag = null;
     let hoveredZoneIndex = -1;
     let focusedZoneIndex = -1;
     let hoveredStageZoneIndex = -1;
+    const RESIZE_DIRS = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
+    const roundHalf = (value) => Number((Math.round(value * 2) / 2).toFixed(1));
+    const clampZone = (zone) => {
+      const width = Math.max(6, Math.min(100, roundHalf(Number(zone.width) || 40)));
+      const height = Math.max(6, Math.min(100, roundHalf(Number(zone.height) || 40)));
+      const x = Math.max(0, Math.min(100 - width, roundHalf(Number(zone.x) || 0)));
+      const y = Math.max(0, Math.min(100 - height, roundHalf(Number(zone.y) || 0)));
+      return { ...zone, x, y, width, height };
+    };
+    const promoteToCustomLayout = () => {
+      const currentKey = modal?.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
+      if (currentKey !== 'custom') {
+        baseLayoutKey = currentKey;
+        const baseInput = modal?.querySelector('[data-frame-base-layout]');
+        if (baseInput) baseInput.value = currentKey;
+        const customRadio = modal?.querySelector('[name="frameLayout"][value="custom"]');
+        if (customRadio) customRadio.checked = true;
+      }
+    };
+    const findOverlappingIndexes = (zones) => {
+      const hit = new Set();
+      for (let i = 0; i < zones.length; i += 1) {
+        for (let j = i + 1; j < zones.length; j += 1) {
+          const a = zones[i], b = zones[j];
+          const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+          const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+          if (overlapX > 0.3 && overlapY > 0.3) { hit.add(i); hit.add(j); }
+        }
+      }
+      return hit;
+    };
+    const updateHudAndOverlaps = (zones = customZones) => {
+      if (!modal) return;
+      const stage = modal.querySelector('[data-frame-custom-stage]');
+      const hud = modal.querySelector('[data-frame-stage-hud]');
+      const overlapping = findOverlappingIndexes(zones);
+      stage?.querySelectorAll('[data-frame-zone-index]').forEach((el) => {
+        el.classList.toggle('is-overlapping', overlapping.has(Number(el.dataset.frameZoneIndex)));
+      });
+      modal.querySelectorAll('[data-frame-zone]').forEach((card, index) => {
+        card.classList.toggle('is-overlapping', overlapping.has(index));
+      });
+      if (!hud) return;
+      const currentIdx = drag?.index ?? (activeZoneIndex >= 0 && activeZoneIndex < zones.length ? activeZoneIndex : 0);
+      const current = zones[currentIdx];
+      const coords = current ? `<strong>${escapeHtml(current.label)}</strong> · X ${roundHalf(current.x)}% · Y ${roundHalf(current.y)}% · ${roundHalf(current.width)}% × ${roundHalf(current.height)}%` : '';
+      const overlapAlert = overlapping.size ? `<span class="frame-hud-warning">Sobreposição detectada entre regiões · <button type="button" class="frame-hud-fix" data-action="frame-zones-tidy">Encaixar sem sobrepor</button></span>` : '';
+      hud.innerHTML = overlapAlert ? `${coords} ${overlapAlert}` : `${coords} <span class="frame-hud-hint">Shift: grade 5% · Alt: livre · Setas: mover</span>`;
+    };
     const syncZoneHighlight = () => {
       const index = drag?.index ?? (focusedZoneIndex >= 0 ? focusedZoneIndex : hoveredZoneIndex >= 0 ? hoveredZoneIndex : hoveredStageZoneIndex >= 0 ? hoveredStageZoneIndex : activeZoneIndex);
       modal?.querySelectorAll('[data-frame-zone]').forEach((card, cardIndex) => card.classList.toggle('is-active', cardIndex === index));
       modal?.querySelectorAll('[data-frame-zone-index]').forEach((zone) => zone.classList.toggle('is-active', Number(zone.dataset.frameZoneIndex) === index));
     };
     modal?.addEventListener('pointerover', (event) => {
+      if (drag) return;
       const card = event.target.closest('[data-frame-zone]');
       const preview = event.target.closest('[data-frame-zone-index]');
       if (card && !card.contains(event.relatedTarget)) { hoveredZoneIndex = [...modal.querySelectorAll('[data-frame-zone]')].indexOf(card); syncZoneHighlight(); }
       if (preview && !preview.contains(event.relatedTarget)) { hoveredStageZoneIndex = Number(preview.dataset.frameZoneIndex); syncZoneHighlight(); }
     });
     modal?.addEventListener('pointerout', (event) => {
+      if (drag) return;
       const card = event.target.closest('[data-frame-zone]');
       const preview = event.target.closest('[data-frame-zone-index]');
       if (card && !card.contains(event.relatedTarget)) { hoveredZoneIndex = -1; syncZoneHighlight(); }
@@ -9467,7 +9525,9 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     });
     modal?.addEventListener('focusin', (event) => {
       const card = event.target.closest('[data-frame-zone]');
-      if (card) { focusedZoneIndex = [...modal.querySelectorAll('[data-frame-zone]')].indexOf(card); syncZoneHighlight(); }
+      if (card) { focusedZoneIndex = [...modal.querySelectorAll('[data-frame-zone]')].indexOf(card); activeZoneIndex = focusedZoneIndex; syncZoneHighlight(); updateHudAndOverlaps(); return; }
+      const stageZone = event.target.closest('[data-frame-zone-index]');
+      if (stageZone) { activeZoneIndex = Number(stageZone.dataset.frameZoneIndex); syncZoneHighlight(); updateHudAndOverlaps(); }
     });
     modal?.addEventListener('focusout', (event) => {
       const card = event.target.closest('[data-frame-zone]');
@@ -9476,30 +9536,72 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       syncZoneHighlight();
     });
     const selectedKey = () => modal?.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
-    const collectZones = () => [...modal.querySelectorAll('[data-frame-zone]')].map((card, index) => ({ id: card.querySelector('[data-zone-type]')?.value === 'footer' ? 'footer' : card.dataset.zoneId || `region-${index + 1}`, label: card.querySelector('[data-zone-label]')?.value || `Região ${index + 1}`, x: Number(card.querySelector('[data-zone-x]')?.value) || 0, y: Number(card.querySelector('[data-zone-y]')?.value) || 0, width: Number(card.querySelector('[data-zone-width]')?.value) || 4, height: Number(card.querySelector('[data-zone-height]')?.value) || 4 }));
+    const collectZones = () => [...modal.querySelectorAll('[data-frame-zone]')].map((card, index) => ({
+      id: card.querySelector('[data-zone-type]')?.value === 'footer' ? 'footer' : card.dataset.zoneId || `region-${index + 1}`,
+      label: card.querySelector('[data-zone-label]')?.value || `Região ${index + 1}`,
+      x: Number(card.querySelector('[data-zone-x]')?.value) || 0,
+      y: Number(card.querySelector('[data-zone-y]')?.value) || 0,
+      width: Number(card.querySelector('[data-zone-width]')?.value) || 4,
+      height: Number(card.querySelector('[data-zone-height]')?.value) || 4
+    }));
+    const footerPreviewState = () => {
+      const footerEnabled = modal?.querySelector('[name="footerEnabled"]')?.checked === true;
+      const checkedWidgets = [...(modal?.querySelectorAll('[name="footerWidget"]:checked') || [])].map((input) => input.value);
+      const widgetLabelsShort = { logo: 'Sua logo', clock: '12:45', weather: '26°C', quotes: currencyPreviewLabel(modal) || 'USD 5,40' };
+      return {
+        enabled: footerEnabled,
+        backgroundColor: (modal?.querySelector('[name="footerBackground"]')?.value || '#0F172A').toUpperCase(),
+        textColor: (modal?.querySelector('[name="footerText"]')?.value || '#FFFFFF').toUpperCase(),
+        accentColor: (modal?.querySelector('[name="footerAccent"]')?.value || '#2B6FD6').toUpperCase(),
+        summary: checkedWidgets.map((w) => widgetLabelsShort[w] || w).join(' · ') || 'Rodapé'
+      };
+    };
+    const stageZoneInnerMarkup = (zone, footerState) => {
+      const handles = RESIZE_DIRS.map((dir) => `<i class="frame-zone-handle frame-zone-handle--${dir}${dir === 'se' ? ' frame-zone-resize-handle' : ''}" data-resize-dir="${dir}" aria-hidden="true"></i>`).join('');
+      const dims = `<span class="frame-zone-dims">${Math.round(zone.width)}% × ${Math.round(zone.height)}%</span>`;
+      if (zone.id === 'footer' && footerState.enabled) {
+        return `<span class="frame-footer-canvas-strip">${escapeHtml(footerState.summary)}</span>${dims}${handles}`;
+      }
+      return `<strong class="frame-zone-title">${escapeHtml(zone.label)}</strong>${dims}${handles}`;
+    };
+    const stageZoneMarkup = (zone, index, footerState) => {
+      const isFooter = zone.id === 'footer' && footerState.enabled;
+      const baseStyle = `left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%`;
+      const style = isFooter ? `${baseStyle};background:${escapeHtml(footerState.backgroundColor)};color:${escapeHtml(footerState.textColor)};border-top:2px solid ${escapeHtml(footerState.accentColor)}` : baseStyle;
+      return `<div class="frame-layout-canvas-zone${isFooter ? ' is-footer-preview' : ''}" data-frame-zone-index="${index}" tabindex="0" role="group" aria-label="${escapeHtml(zone.label)}" style="${style}">${stageZoneInnerMarkup(zone, footerState)}</div>`;
+    };
+    const ensureSnapGuides = (stage) => {
+      if (!stage.querySelector('[data-snap-guide-x]')) stage.insertAdjacentHTML('beforeend', '<span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span>');
+      if (!stage.querySelector('[data-snap-guide-y]')) stage.insertAdjacentHTML('beforeend', '<span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span>');
+    };
+    const setSnapGuides = (stage, snapX, snapY) => {
+      if (!stage) return;
+      ensureSnapGuides(stage);
+      const gx = stage.querySelector('[data-snap-guide-x]');
+      const gy = stage.querySelector('[data-snap-guide-y]');
+      if (gx) { gx.hidden = snapX === null; if (snapX !== null) gx.style.left = `${snapX}%`; }
+      if (gy) { gy.hidden = snapY === null; if (snapY !== null) gy.style.top = `${snapY}%`; }
+    };
     const renderCustomZones = () => {
       if (!modal) return;
       const list = modal.querySelector('[data-frame-custom-zones]');
       const stage = modal.querySelector('[data-frame-custom-stage]');
       if (!list || !stage) return;
+      const footerState = footerPreviewState();
       list.innerHTML = frameCustomZonesMarkup(customZones);
-      stage.innerHTML = customZones.map((zone, index) => `<span class="frame-layout-canvas-zone" data-frame-zone-index="${index}" style="left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%">${escapeHtml(zone.label)}<i class="frame-zone-resize-handle" aria-hidden="true"></i></span>`).join('');
+      stage.innerHTML = `${customZones.map((zone, index) => stageZoneMarkup(zone, index, footerState)).join('')}<span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span>`;
       stage.classList.toggle('is-portrait', modal.querySelector('[name="frameOrientation"]')?.value === 'portrait');
       syncZoneHighlight();
+      updateHudAndOverlaps(customZones);
       list.querySelectorAll('[data-action="frame-zone-remove"]').forEach((button) => button.addEventListener('click', () => {
+        promoteToCustomLayout();
         const card = button.closest('[data-frame-zone]');
         customZones = collectZones().filter((_, index) => index !== [...list.children].indexOf(card));
         if (!customZones.length) customZones = [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 100 }];
-        activeZoneIndex = -1;
+        activeZoneIndex = Math.min(activeZoneIndex, customZones.length - 1);
         renderCustomZones(); updateFramePreview();
       }));
     };
-    const switchFrameTab = (tabName) => {
-      if (!modal) return;
-      modal.querySelectorAll('[data-frame-tab]').forEach((btn) => btn.setAttribute('aria-selected', String(btn.dataset.frameTab === tabName)));
-      modal.querySelectorAll('[data-frame-tab-panel]').forEach((panel) => { panel.hidden = panel.dataset.frameTabPanel !== tabName; });
-    };
-    modal?.querySelectorAll('[data-frame-tab]').forEach((btn) => btn.addEventListener('click', () => switchFrameTab(btn.dataset.frameTab)));
     modal?.querySelectorAll('[data-frame-layout-filter]').forEach((btn) => btn.addEventListener('click', () => {
       const filter = btn.dataset.frameLayoutFilter || 'all';
       modal.querySelectorAll('[data-frame-layout-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
@@ -9513,12 +9615,9 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     }));
     const applyFooterHeightPreset = (heightPct) => {
       const h = Math.max(10, Math.min(35, Number(heightPct) || 18));
-      const key = selectedKey();
-      let zones = key === 'custom' ? collectZones() : (frameLayouts.find((item) => item.key === key)?.zones || []).map((z) => ({ ...z }));
-      if (!zones.some((z) => z.id === 'footer')) {
-        if (key !== 'custom') { baseLayoutKey = key; modal.querySelector('[data-frame-base-layout]').value = key; }
-        zones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 100 - h, width: 100, height: h });
-      }
+      promoteToCustomLayout();
+      let zones = collectZones();
+      if (!zones.some((z) => z.id === 'footer')) zones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 100 - h, width: 100, height: h });
       const oldFooter = zones.find((z) => z.id === 'footer');
       const oldLimit = oldFooter && oldFooter.y > 0 ? oldFooter.y : 100;
       const newLimit = 100 - h;
@@ -9527,80 +9626,70 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         const bottom = zone.y + zone.height;
         const scaledY = oldLimit > 0 ? (zone.y / oldLimit) * newLimit : zone.y;
         const scaledBottom = oldLimit > 0 ? (bottom / oldLimit) * newLimit : Math.min(newLimit, bottom);
-        return { ...zone, y: Number(scaledY.toFixed(1)), height: Number(Math.max(4, scaledBottom - scaledY).toFixed(1)) };
+        return { ...zone, y: Number(scaledY.toFixed(1)), height: Number(Math.max(6, scaledBottom - scaledY).toFixed(1)) };
       });
       customZones = zones;
-      const customRadio = modal.querySelector('[name="frameLayout"][value="custom"]');
-      if (customRadio) customRadio.checked = true;
       renderCustomZones();
     };
     const updateFramePreview = (preferredFooterOrder = []) => {
       if (!modal) return;
-      const key = selectedKey();
-      const layout = key === 'custom' ? { key, label: 'Diagramação personalizada', description: 'Sua divisão de tela, ajustada por você.', orientation: modal.querySelector('[name="frameOrientation"]')?.value || 'landscape', zones: collectZones() } : frameLayouts.find((item) => item.key === key) || frameLayouts[0];
       const footerEnabled = modal.querySelector('[name="footerEnabled"]')?.checked === true;
       const checkedWidgets = [...modal.querySelectorAll('[name="footerWidget"]:checked')].map((input) => input.value);
-      const bg = (modal.querySelector('[name="footerBackground"]')?.value || '#0F172A').toUpperCase();
-      const tx = (modal.querySelector('[name="footerText"]')?.value || '#FFFFFF').toUpperCase();
-      const ac = (modal.querySelector('[name="footerAccent"]')?.value || '#2B6FD6').toUpperCase();
-      const widgetLabelsShort = { logo: 'Logo', clock: '12:45', weather: '26°C', quotes: 'USD 5,40' };
-      const footerCanvasPreview = {
-        enabled: footerEnabled,
-        backgroundColor: bg,
-        textColor: tx,
-        accentColor: ac,
-        summary: checkedWidgets.map((w) => widgetLabelsShort[w] || w).join(' · ') || 'Rodapé'
-      };
-      if (layout) {
-        const label = modal.querySelector('[data-frame-layout-label]');
-        const description = modal.querySelector('[data-frame-layout-description]');
-        const zoneList = modal.querySelector('[data-frame-layout-zones]');
-        const livePreview = modal.querySelector('[data-frame-live-preview]');
-        if (label) label.textContent = layout.label;
-        if (description) description.textContent = layout.description;
-        if (zoneList) zoneList.innerHTML = frameLayoutZoneListMarkup(layout);
-        if (livePreview) livePreview.innerHTML = frameLayoutCanvasMarkup(layout, 'large', footerCanvasPreview);
-      }
-      const customizeBtn = modal.querySelector('[data-action="frame-customize-current"]');
-      if (customizeBtn) customizeBtn.hidden = key === 'custom';
-      modal.querySelector('[data-frame-custom-editor]').hidden = key !== 'custom';
-      const currentZones = key === 'custom' ? collectZones() : (layout?.zones || []);
+      const footerState = footerPreviewState();
+      const currentZones = collectZones();
       const footerZone = currentZones.find((zone) => zone.id === 'footer');
       const footerWarning = modal.querySelector('[data-frame-footer-warning]');
       const footerFields = modal.querySelector('[data-frame-footer-fields]');
       if (footerWarning) footerWarning.hidden = Boolean(footerZone) || !footerEnabled;
       if (footerFields) footerFields.hidden = !footerEnabled;
-      const tabBadge = modal.querySelector('[data-frame-footer-tab-badge]');
-      if (tabBadge) {
-        tabBadge.textContent = footerEnabled ? 'Ativo' : 'Desligado';
-        tabBadge.classList.toggle('is-active', footerEnabled);
-      }
       const stage = modal.querySelector('[data-frame-custom-stage]');
-      if (stage && key === 'custom') {
-        stage.querySelectorAll('[data-frame-zone-index]').forEach((el, index) => {
-          const zone = collectZones()[index]; if (!zone) return;
-          el.style.left = `${zone.x}%`; el.style.top = `${zone.y}%`; el.style.width = `${zone.width}%`; el.style.height = `${zone.height}%`; el.firstChild.textContent = zone.label;
+      if (stage) {
+        stage.classList.toggle('is-portrait', modal.querySelector('[name="frameOrientation"]')?.value === 'portrait');
+        stage.querySelectorAll('[data-frame-zone-index]').forEach((el) => {
+          const index = Number(el.dataset.frameZoneIndex);
+          const zone = currentZones[index]; if (!zone) return;
+          el.style.left = `${zone.x}%`; el.style.top = `${zone.y}%`; el.style.width = `${zone.width}%`; el.style.height = `${zone.height}%`;
+          const isFooter = zone.id === 'footer' && footerState.enabled;
+          el.classList.toggle('is-footer-preview', isFooter);
+          if (isFooter) {
+            el.style.background = footerState.backgroundColor;
+            el.style.color = footerState.textColor;
+            el.style.borderTop = `2px solid ${footerState.accentColor}`;
+          } else {
+            el.style.background = ''; el.style.color = ''; el.style.borderTop = '';
+          }
+          const strip = el.querySelector('.frame-footer-canvas-strip');
+          const title = el.querySelector('.frame-zone-title');
+          const dims = el.querySelector('.frame-zone-dims');
+          if (isFooter && !strip) el.innerHTML = stageZoneInnerMarkup(zone, footerState);
+          else if (!isFooter && !title) el.innerHTML = stageZoneInnerMarkup(zone, footerState);
+          else {
+            if (strip) strip.textContent = footerState.summary;
+            if (title) title.textContent = zone.label;
+            if (dims) dims.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
+          }
         });
       }
       syncZoneHighlight();
+      updateHudAndOverlaps(currentZones);
       modal.querySelectorAll('[data-footer-option-for]').forEach((el) => { el.hidden = !checkedWidgets.includes(el.dataset.footerOptionFor); });
       modal.querySelectorAll('[data-footer-height-preset]').forEach((btn) => {
         btn.setAttribute('aria-pressed', String(Boolean(footerZone && Math.round(footerZone.height) === Number(btn.dataset.footerHeightPreset))));
       });
-      for (const [k, hexVal] of [['background', bg], ['text', tx], ['accent', ac]]) {
+      for (const [k, hexVal] of [['background', footerState.backgroundColor], ['text', footerState.textColor], ['accent', footerState.accentColor]]) {
         const out = modal.querySelector(`[data-footer-color-hex="${k}"]`);
         if (out) out.textContent = hexVal;
       }
       const contrastWarn = modal.querySelector('[data-frame-footer-contrast-warning]');
       if (contrastWarn && typeof hexLuminance === 'function') {
-        const l1 = hexLuminance(bg), l2 = hexLuminance(tx);
+        const l1 = hexLuminance(footerState.backgroundColor), l2 = hexLuminance(footerState.textColor);
         const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
         contrastWarn.textContent = ratio < 4.5 ? `Contraste baixo entre fundo e texto (${ratio.toFixed(1)}:1). Considere ajustar as cores para leitura na TV.` : '';
         contrastWarn.hidden = ratio >= 4.5;
       }
       const preview = modal.querySelector('[data-frame-footer-preview]');
       if (preview) {
-        preview.style.backgroundColor = bg; preview.style.color = tx; preview.style.setProperty('--frame-footer-accent', ac);
+        preview.style.backgroundColor = footerState.backgroundColor; preview.style.color = footerState.textColor; preview.style.setProperty('--frame-footer-accent', footerState.accentColor);
         const chipList = preview.querySelector('[data-footer-preview-widgets]');
         const currentOrder = [...chipList.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip);
         const preferred = [...preferredFooterOrder, ...currentOrder, ...checkedWidgets];
@@ -9634,22 +9723,39 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       }
     };
     const ensureFooterRegion = () => {
-      const key = selectedKey();
-      const template = frameLayouts.find((item) => item.key === key);
-      if (key !== 'custom' && !(template?.zones || []).some((zone) => zone.id === 'footer')) {
-        baseLayoutKey = key;
-        modal.querySelector('[data-frame-base-layout]').value = key;
-        const source = template?.zones || [];
-        customZones = source.filter((zone) => zone.id !== 'footer').map((zone) => ({ ...zone, height: Math.max(4, Math.min(zone.height, 82 - zone.y)) }));
-        customZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 });
-        modal.querySelector('[name="frameLayout"][value="custom"]').checked = true;
-        renderCustomZones();
-      } else if (key === 'custom' && !collectZones().some((zone) => zone.id === 'footer')) {
-        customZones = collectZones().map((zone) => ({ ...zone, height: Math.max(4, Math.min(zone.height, 82 - zone.y)) }));
+      promoteToCustomLayout();
+      if (!collectZones().some((zone) => zone.id === 'footer')) {
+        customZones = collectZones().map((zone) => ({ ...zone, height: Math.max(6, Math.min(zone.height, 82 - zone.y)) }));
         customZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 });
         renderCustomZones();
       }
       updateFramePreview();
+    };
+    const tidyZonesWithoutOverlap = () => {
+      promoteToCustomLayout();
+      const zones = collectZones();
+      const footerIndex = zones.findIndex((zone) => zone.id === 'footer');
+      const footerHeight = footerIndex >= 0 ? Math.max(10, Math.min(35, zones[footerIndex].height)) : 0;
+      const availHeight = footerIndex >= 0 ? 100 - footerHeight : 100;
+      const mediaIndexes = zones.map((_, i) => i).filter((i) => i !== footerIndex);
+      if (mediaIndexes.length) {
+        const cols = mediaIndexes.length <= 3 ? mediaIndexes.length : Math.ceil(Math.sqrt(mediaIndexes.length));
+        const rows = Math.ceil(mediaIndexes.length / cols);
+        const cellW = roundHalf(100 / cols);
+        const cellH = roundHalf(availHeight / rows);
+        mediaIndexes.forEach((zoneIdx, slot) => {
+          const row = Math.floor(slot / cols);
+          const col = slot % cols;
+          const x = roundHalf(col * cellW);
+          const y = roundHalf(row * cellH);
+          const width = col === cols - 1 ? roundHalf(100 - x) : cellW;
+          const height = row === rows - 1 ? roundHalf(availHeight - y) : cellH;
+          zones[zoneIdx] = { ...zones[zoneIdx], x, y, width, height };
+        });
+      }
+      if (footerIndex >= 0) zones[footerIndex] = { ...zones[footerIndex], x: 0, y: availHeight, width: 100, height: footerHeight };
+      customZones = zones;
+      renderCustomZones(); updateFramePreview();
     };
     const footerPreviewWidgets = modal?.querySelector('[data-footer-preview-widgets]');
     let draggedFooterWidgetKey = '';
@@ -9723,22 +9829,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       updateFramePreview([...footerWidgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].map((item) => item.dataset.frameFooterWidgetItem));
     });
     modal?.addEventListener('click', (event) => {
-      const customizeBtn = event.target.closest('[data-action="frame-customize-current"]');
-      if (customizeBtn) {
-        const key = selectedKey();
-        const template = frameLayouts.find((item) => item.key === key);
-        if (template) {
-          baseLayoutKey = key;
-          modal.querySelector('[data-frame-base-layout]').value = key;
-          customZones = (template.zones || []).map((zone) => ({ ...zone }));
-          const customRadio = modal.querySelector('[name="frameLayout"][value="custom"]');
-          if (customRadio) customRadio.checked = true;
-          renderCustomZones();
-          updateFramePreview();
-          modal.querySelector('[data-frame-custom-editor]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-        return;
-      }
+      if (event.target.closest('[data-action="frame-zones-tidy"]')) { event.preventDefault(); tidyZonesWithoutOverlap(); return; }
       const colorPreset = event.target.closest('[data-footer-color-preset]');
       if (colorPreset) {
         modal.querySelector('[name="footerBackground"]').value = colorPreset.dataset.bg;
@@ -9753,24 +9844,34 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         updateFramePreview();
       }
     });
-    modal?.addEventListener('focusin', (event) => {
-      const card = event.target.closest('[data-frame-zone]');
-      if (!card) return;
-      activeZoneIndex = [...card.parentElement.children].indexOf(card);
-      syncZoneHighlight();
-    });
-    modal?.addEventListener('focusout', (event) => {
-      if (drag || event.relatedTarget?.closest?.('[data-frame-zone]')) return;
-      if (event.target.closest('[data-frame-zone]')) { activeZoneIndex = -1; syncZoneHighlight(); }
-    });
     modal?.addEventListener('change', (event) => {
       const target = event.target;
       if (target.matches('[name="frameLayout"]')) {
         const key = target.value;
-        if (key !== 'custom') { baseLayoutKey = key; customZones = (frameLayouts.find((item) => item.key === key)?.zones || []).map((zone) => ({ ...zone })); modal.querySelector('[data-frame-base-layout]').value = key; }
-        else renderCustomZones();
+        if (key !== 'custom') {
+          const preset = frameLayouts.find((item) => item.key === key);
+          baseLayoutKey = key;
+          customZones = (preset?.zones || []).map((zone) => ({ ...zone }));
+          const baseInput = modal.querySelector('[data-frame-base-layout]');
+          if (baseInput) baseInput.value = key;
+          const orientSelect = modal.querySelector('[name="frameOrientation"]');
+          if (orientSelect && preset?.orientation) orientSelect.value = preset.orientation;
+        }
+        renderCustomZones(); updateFramePreview();
+      } else if (target.matches('[name="frameOrientation"]')) {
+        promoteToCustomLayout();
+        modal.querySelector('[data-frame-custom-stage]')?.classList.toggle('is-portrait', target.value === 'portrait');
         updateFramePreview();
-      } else if (target.matches('[name="footerEnabled"]')) {
+      } else if (target.matches('[data-zone-type]')) {
+        promoteToCustomLayout();
+        const card = target.closest('[data-frame-zone]');
+        if (target.value === 'footer') {
+          if (modal.querySelector('[data-frame-zone][data-zone-id="footer"]') && card.dataset.zoneId !== 'footer') { target.value = 'media'; toast('Só pode haver uma região de rodapé.', true); }
+          else { card.dataset.zoneId = 'footer'; card.querySelector('[data-zone-label]').value ||= 'Rodapé'; }
+        } else if (card.dataset.zoneId === 'footer') card.dataset.zoneId = `region-${[...card.parentElement.children].indexOf(card) + 1}`;
+        updateFramePreview();
+      } else if (target.matches('[data-zone-label]')) { promoteToCustomLayout(); updateFramePreview(); }
+      else if (target.matches('[name="footerEnabled"]')) {
         if (target.checked) ensureFooterRegion(); else updateFramePreview();
       } else if (target.matches('[name="footerTemplate"]')) {
         const widgets = frameFooterPresetWidgets[target.value] || [];
@@ -9778,44 +9879,57 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         const colors = { 'company-info': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
         if (colors) ['footerBackground', 'footerText', 'footerAccent'].forEach((name, index) => { modal.querySelector(`[name="${name}"]`).value = colors[index]; });
         updateFramePreview(widgets);
-      } else if (target.matches('[name="frameOrientation"]')) {
-        modal.querySelector('[data-frame-custom-stage]')?.classList.toggle('is-portrait', target.value === 'portrait');
+      } else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) {
         updateFramePreview();
-      } else if (target.matches('[data-zone-type]')) {
-        const card = target.closest('[data-frame-zone]');
-        if (target.value === 'footer') { if (modal.querySelector('[data-frame-zone][data-zone-id="footer"]') && card.dataset.zoneId !== 'footer') { target.value = 'media'; toast('Só pode haver uma região de rodapé.', true); } else { card.dataset.zoneId = 'footer'; card.querySelector('[data-zone-label]').value ||= 'Rodapé'; } }
-        else if (card.dataset.zoneId === 'footer') card.dataset.zoneId = `region-${[...card.parentElement.children].indexOf(card) + 1}`;
-        updateFramePreview();
-      } else if (target.matches('[data-zone-label]')) updateFramePreview();
-      else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) updateFramePreview();
+      }
     });
     modal?.addEventListener('input', (event) => {
       if (event.target.matches('[name="footerBackground"], [name="footerText"], [name="footerAccent"]')) { updateFramePreview(); return; }
       const card = event.target.closest('[data-frame-zone]');
       if (!card) return;
+      promoteToCustomLayout();
       const index = [...card.parentElement.children].indexOf(card);
       activeZoneIndex = index;
       customZones[index] = collectZones()[index];
       updateFramePreview();
     });
     modal?.querySelector('[data-action="frame-zone-add"]')?.addEventListener('click', () => {
+      promoteToCustomLayout();
       customZones = collectZones();
       if (customZones.length >= 12) { toast('A diagramação aceita até 12 regiões.', true); return; }
-      customZones.push({ id: `region-${customZones.length + 1}`, label: `Região ${customZones.length + 1}`, x: 5, y: 5, width: 40, height: 40 });
+      const bigMainIndex = customZones.findIndex((z) => z.id !== 'footer' && z.width >= 80 && z.x <= 5);
+      let newZone;
+      if (bigMainIndex >= 0 && customZones.filter((z) => z.id !== 'footer').length === 1) {
+        const mainZone = customZones[bigMainIndex];
+        customZones[bigMainIndex] = { ...mainZone, width: 68 };
+        newZone = { id: `region-${customZones.length + 1}`, label: 'Lateral', x: 68, y: mainZone.y, width: 32, height: mainZone.height };
+      } else {
+        const step = (customZones.length % 4) * 5;
+        newZone = { id: `region-${customZones.length + 1}`, label: `Região ${customZones.length + 1}`, x: 5 + step, y: 5 + step, width: 40, height: 40 };
+      }
+      customZones.push(newZone);
       activeZoneIndex = customZones.length - 1;
       renderCustomZones(); updateFramePreview();
     });
     const stage = modal?.querySelector('[data-frame-custom-stage]');
-    stage?.addEventListener('pointerdown', (event) => {
-      const zone = event.target.closest('[data-frame-zone-index]');
-      if (!zone) return;
-      event.preventDefault();
-      const zones = collectZones(); const rect = stage.getBoundingClientRect(); const index = Number(zone.dataset.frameZoneIndex);
-      activeZoneIndex = index;
-      drag = { index, resize: event.target.classList.contains('frame-zone-resize-handle'), startX: event.clientX, startY: event.clientY, rect, zone: zones[index] };
-      syncZoneHighlight();
-      stage.setPointerCapture(event.pointerId);
-    });
+    const applyZoneToDom = (index, zone) => {
+      customZones[index] = zone;
+      const card = modal.querySelectorAll('[data-frame-zone]')[index];
+      if (card) {
+        for (const [selector, value] of [['[data-zone-x]', zone.x], ['[data-zone-y]', zone.y], ['[data-zone-width]', zone.width], ['[data-zone-height]', zone.height]]) {
+          const input = card.querySelector(selector);
+          if (input) input.value = roundHalf(value);
+        }
+      }
+      const stageZone = stage?.querySelector(`[data-frame-zone-index="${index}"]`);
+      if (stageZone) {
+        stageZone.style.left = `${zone.x}%`; stageZone.style.top = `${zone.y}%`;
+        stageZone.style.width = `${zone.width}%`; stageZone.style.height = `${zone.height}%`;
+        const dims = stageZone.querySelector('.frame-zone-dims');
+        if (dims) dims.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
+      }
+      updateHudAndOverlaps(customZones);
+    };
     const snapToNearest = (value, candidates, threshold) => {
       let closest = value;
       let distance = threshold + 0.001;
@@ -9825,58 +9939,132 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       }
       return { value: closest, snapped: Math.abs(closest - value) > 0.001 };
     };
+    stage?.addEventListener('pointerdown', (event) => {
+      const zoneEl = event.target.closest('[data-frame-zone-index]');
+      if (!zoneEl) return;
+      event.preventDefault();
+      zoneEl.focus({ preventScroll: true });
+      promoteToCustomLayout();
+      const zones = collectZones();
+      const rect = stage.getBoundingClientRect();
+      const index = Number(zoneEl.dataset.frameZoneIndex);
+      const resizeDir = event.target.closest('[data-resize-dir]')?.dataset.resizeDir || '';
+      activeZoneIndex = index;
+      drag = { index, resizeDir, startX: event.clientX, startY: event.clientY, rect, zone: { ...zones[index] }, others: zones.filter((_, i) => i !== index) };
+      customZones = zones;
+      stage.classList.add('is-dragging');
+      zoneEl.classList.add('is-dragging');
+      syncZoneHighlight();
+      stage.setPointerCapture(event.pointerId);
+    });
     stage?.addEventListener('pointermove', (event) => {
       if (!drag) return;
       const dx = (event.clientX - drag.startX) / drag.rect.width * 100;
       const dy = (event.clientY - drag.startY) / drag.rect.height * 100;
-      const zone = { ...drag.zone };
-      const zones = collectZones();
-      const others = zones.filter((_, index) => index !== drag.index);
-      const thresholdX = 12 / drag.rect.width * 100;
-      const thresholdY = 12 / drag.rect.height * 100;
-      const overlaps = (startA, endA, startB, endB) => startA < endB - 0.01 && endA > startB + 0.01;
-      let snappedX = false;
-      let snappedY = false;
-      if (drag.resize) {
-        const right = Math.max(zone.x + 4, Math.min(100, drag.zone.x + drag.zone.width + dx));
-        const bottom = Math.max(zone.y + 4, Math.min(100, drag.zone.y + drag.zone.height + dy));
-        const rightEdges = [100, ...others.filter((other) => overlaps(zone.y, zone.y + zone.height, other.y, other.y + other.height)).flatMap((other) => [other.x, other.x + other.width])].filter((edge) => edge >= zone.x + 4);
-        const bottomEdges = [100, ...others.filter((other) => overlaps(zone.x, right, other.x, other.x + other.width)).flatMap((other) => [other.y, other.y + other.height])].filter((edge) => edge >= zone.y + 4);
-        const snapRight = snapToNearest(right, rightEdges, thresholdX);
-        const snapBottom = snapToNearest(bottom, bottomEdges, thresholdY);
-        zone.width = Math.max(4, Math.min(100 - zone.x, snapRight.value - zone.x));
-        zone.height = Math.max(4, Math.min(100 - zone.y, snapBottom.value - zone.y));
-        snappedX = snapRight.snapped; snappedY = snapBottom.snapped;
+      const base = drag.zone;
+      const zone = { ...base };
+      const freeMove = event.altKey;
+      const gridStep = event.shiftKey ? 5 : 0;
+      const threshX = 8 / drag.rect.width * 100;
+      const threshY = 8 / drag.rect.height * 100;
+      const xCandidates = [0, 50, 100, ...drag.others.flatMap((o) => [o.x, o.x + o.width / 2, o.x + o.width])];
+      const yCandidates = [0, 50, 100, ...drag.others.flatMap((o) => [o.y, o.y + o.height / 2, o.y + o.height])];
+      let guideX = null;
+      let guideY = null;
+      const minSize = 6;
+      if (drag.resizeDir) {
+        let left = base.x, top = base.y, right = base.x + base.width, bottom = base.y + base.height;
+        if (drag.resizeDir.includes('e')) {
+          right = Math.max(left + minSize, Math.min(100, right + dx));
+          if (gridStep) right = Math.max(left + minSize, Math.min(100, Math.round(right / gridStep) * gridStep));
+          else if (!freeMove) {
+            const snap = snapToNearest(right, xCandidates.filter((e) => e >= left + minSize), threshX);
+            if (snap.snapped) { right = snap.value; guideX = snap.value; }
+          }
+        }
+        if (drag.resizeDir.includes('w')) {
+          left = Math.max(0, Math.min(right - minSize, left + dx));
+          if (gridStep) left = Math.max(0, Math.min(right - minSize, Math.round(left / gridStep) * gridStep));
+          else if (!freeMove) {
+            const snap = snapToNearest(left, xCandidates.filter((e) => e <= right - minSize), threshX);
+            if (snap.snapped) { left = snap.value; guideX = snap.value; }
+          }
+        }
+        if (drag.resizeDir.includes('s')) {
+          bottom = Math.max(top + minSize, Math.min(100, bottom + dy));
+          if (gridStep) bottom = Math.max(top + minSize, Math.min(100, Math.round(bottom / gridStep) * gridStep));
+          else if (!freeMove) {
+            const snap = snapToNearest(bottom, yCandidates.filter((e) => e >= top + minSize), threshY);
+            if (snap.snapped) { bottom = snap.value; guideY = snap.value; }
+          }
+        }
+        if (drag.resizeDir.includes('n')) {
+          top = Math.max(0, Math.min(bottom - minSize, top + dy));
+          if (gridStep) top = Math.max(0, Math.min(bottom - minSize, Math.round(top / gridStep) * gridStep));
+          else if (!freeMove) {
+            const snap = snapToNearest(top, yCandidates.filter((e) => e <= bottom - minSize), threshY);
+            if (snap.snapped) { top = snap.value; guideY = snap.value; }
+          }
+        }
+        zone.x = roundHalf(left); zone.y = roundHalf(top);
+        zone.width = roundHalf(right - left); zone.height = roundHalf(bottom - top);
       } else {
-        zone.x = Math.max(0, Math.min(100 - zone.width, drag.zone.x + dx));
-        zone.y = Math.max(0, Math.min(100 - zone.height, drag.zone.y + dy));
-        const leftEdges = [0, 100 - zone.width, ...others.filter((other) => overlaps(zone.y, zone.y + zone.height, other.y, other.y + other.height)).flatMap((other) => [other.x + other.width, other.x - zone.width])];
-        const topEdges = [0, 100 - zone.height, ...others.filter((other) => overlaps(zone.x, zone.x + zone.width, other.x, other.x + other.width)).flatMap((other) => [other.y + other.height, other.y - zone.height])];
-        const snapLeft = snapToNearest(zone.x, leftEdges, thresholdX);
-        const snapTop = snapToNearest(zone.y, topEdges, thresholdY);
-        zone.x = Math.max(0, Math.min(100 - zone.width, snapLeft.value));
-        zone.y = Math.max(0, Math.min(100 - zone.height, snapTop.value));
-        snappedX = snapLeft.snapped; snappedY = snapTop.snapped;
+        let nextX = Math.max(0, Math.min(100 - zone.width, base.x + dx));
+        let nextY = Math.max(0, Math.min(100 - zone.height, base.y + dy));
+        if (gridStep) {
+          nextX = Math.max(0, Math.min(100 - zone.width, Math.round(nextX / gridStep) * gridStep));
+          nextY = Math.max(0, Math.min(100 - zone.height, Math.round(nextY / gridStep) * gridStep));
+        } else if (!freeMove) {
+          const snapLeft = snapToNearest(nextX, xCandidates, threshX);
+          const snapRight = snapToNearest(nextX + zone.width, xCandidates, threshX);
+          if (snapLeft.snapped && (!snapRight.snapped || Math.abs(snapLeft.value - nextX) <= Math.abs(snapRight.value - (nextX + zone.width)))) {
+            nextX = snapLeft.value; guideX = snapLeft.value;
+          } else if (snapRight.snapped) {
+            nextX = snapRight.value - zone.width; guideX = snapRight.value;
+          }
+          const snapTop = snapToNearest(nextY, yCandidates, threshY);
+          const snapBottom = snapToNearest(nextY + zone.height, yCandidates, threshY);
+          if (snapTop.snapped && (!snapBottom.snapped || Math.abs(snapTop.value - nextY) <= Math.abs(snapBottom.value - (nextY + zone.height)))) {
+            nextY = snapTop.value; guideY = snapTop.value;
+          } else if (snapBottom.snapped) {
+            nextY = snapBottom.value - zone.height; guideY = snapBottom.value;
+          }
+        }
+        zone.x = Math.max(0, Math.min(100 - zone.width, roundHalf(nextX)));
+        zone.y = Math.max(0, Math.min(100 - zone.height, roundHalf(nextY)));
       }
-      customZones[drag.index] = zone;
-      const card = modal.querySelectorAll('[data-frame-zone]')[drag.index];
-      if (card) {
-        for (const [selector, value] of [['[data-zone-x]', zone.x], ['[data-zone-y]', zone.y], ['[data-zone-width]', zone.width], ['[data-zone-height]', zone.height]]) card.querySelector(selector).value = Number(value.toFixed(1));
-      }
-      const stageZone = stage.querySelector('[data-frame-zone-index="' + drag.index + '"]');
-      stageZone?.classList.toggle('is-snapping', snappedX || snappedY);
-      stage.classList.toggle('is-snapping', snappedX || snappedY);
-      updateFramePreview();
+      setSnapGuides(stage, guideX, guideY);
+      const stageZone = stage.querySelector(`[data-frame-zone-index="${drag.index}"]`);
+      stageZone?.classList.toggle('is-snapping', guideX !== null || guideY !== null);
+      stage.classList.toggle('is-snapping', guideX !== null || guideY !== null);
+      applyZoneToDom(drag.index, zone);
     });
     const finishFrameDrag = () => {
       if (!drag) return;
       drag = null;
-      stage?.classList.remove('is-snapping');
-      stage?.querySelectorAll('.is-snapping').forEach((zone) => zone.classList.remove('is-snapping'));
-      syncZoneHighlight();
+      stage?.classList.remove('is-dragging', 'is-snapping');
+      stage?.querySelectorAll('.is-dragging, .is-snapping').forEach((zone) => zone.classList.remove('is-dragging', 'is-snapping'));
+      setSnapGuides(stage, null, null);
+      updateFramePreview();
     };
     stage?.addEventListener('pointerup', finishFrameDrag);
     stage?.addEventListener('pointercancel', finishFrameDrag);
+    stage?.addEventListener('keydown', (event) => {
+      const zoneEl = event.target.closest('[data-frame-zone-index]');
+      if (!zoneEl || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      promoteToCustomLayout();
+      const index = Number(zoneEl.dataset.frameZoneIndex);
+      const step = event.shiftKey ? 5 : 1;
+      const zones = collectZones();
+      const zone = { ...zones[index] };
+      if (event.key === 'ArrowLeft') zone.x -= step;
+      if (event.key === 'ArrowRight') zone.x += step;
+      if (event.key === 'ArrowUp') zone.y -= step;
+      if (event.key === 'ArrowDown') zone.y += step;
+      customZones = zones;
+      applyZoneToDom(index, clampZone(zone));
+    });
     renderCustomZones(); updateFramePreview();
   }
 }

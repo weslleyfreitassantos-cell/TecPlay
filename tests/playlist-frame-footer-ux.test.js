@@ -24,18 +24,28 @@ test('Nova playlist oferece modo de reprodução, descrição opcional e formato
   assert.match(styles, /\.playlist-mode-segmented/);
 });
 
-test('Diagramação traz abas, filtros por formato, personalização rápida e destaque sincronizado', () => {
-  assert.match(app, /data-frame-tab="layout"/);
-  assert.match(app, /data-frame-tab="footer"/);
-  assert.match(app, /data-frame-footer-tab-badge/);
+test('Diagramação unificada traz palco sempre visível, 8 alças, guias, encaixe sem sobrepor e rodapé integrado', () => {
+  assert.doesNotMatch(app, /data-frame-tab=/);
+  assert.doesNotMatch(app, /class="frame-layout-detail"/);
+  assert.doesNotMatch(app, /frame-customize-button/);
+  assert.match(app, /data-frame-custom-editor>/);
   assert.match(app, /data-frame-layout-filter="all"/);
   assert.match(app, /data-frame-layout-filter="footer"/);
   assert.match(app, /data-frame-layout-filter="landscape"/);
   assert.match(app, /data-frame-layout-filter="portrait"/);
-  assert.match(app, /data-action="frame-customize-current"/);
+  assert.match(app, /data-action="frame-zones-tidy"/);
+  assert.match(app, /data-snap-guide-x/);
+  assert.match(app, /data-snap-guide-y/);
+  assert.match(app, /data-frame-stage-hud/);
+  assert.match(app, /data-resize-dir=/);
+  assert.match(app, /Personalização do rodapé/);
+  assert.match(app, /frame-toggle-switch/);
   assert.match(app, /syncZoneHighlight/);
   assert.match(app, /is-footer-preview/);
-  assert.match(styles, /\.frame-editor-tabs/);
+  assert.match(styles, /\.frame-editor-top-row/);
+  assert.match(styles, /\.frame-zone-handle--se/);
+  assert.match(styles, /\.frame-snap-guide--x/);
+  assert.match(styles, /\.frame-toggle-switch/);
   assert.match(styles, /\.frame-custom-zone\.is-active/);
   assert.match(styles, /\.frame-custom-stage \.frame-layout-canvas-zone\.is-active/);
 });
