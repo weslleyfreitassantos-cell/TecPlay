@@ -82,6 +82,11 @@ class MainActivity : Activity() {
     private var currentPlaybackSlotItemOffset = 0
     private val playbackSlotCursors = mutableMapOf<String, Int>()
     private var currentFrame: JSONObject? = null
+    private var footerGeneration = 0
+    private var currentStage: FrameLayout? = null
+    private var currentZoneContainers: Map<String, FrameLayout> = emptyMap()
+    private var currentFrameGeometrySignature: String? = null
+    private var currentFooterSignature: String? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
     private val frameZoneFit = mutableMapOf<String, String>()
@@ -418,7 +423,23 @@ class MainActivity : Activity() {
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
+    private fun stopPlayableFrameZones() {
+        frameZoneTimers.keys.filter { it != "footer-clock" }.forEach { key ->
+            frameZoneTimers.remove(key)?.let(mainHandler::removeCallbacks)
+        }
+        frameZonePlayers.values.forEach { player ->
+            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
+            try { player.release() } catch (_: Exception) { }
+        }
+        frameZonePlayers.clear()
+    }
+
     private fun stopCurrentMedia() {
+        footerGeneration++
+        currentStage = null
+        currentZoneContainers = emptyMap()
+        currentFrameGeometrySignature = null
+        currentFooterSignature = null
         playbackTimer?.let(mainHandler::removeCallbacks)
         playbackTimer = null
         (currentMediaView as? VideoView)?.stopPlayback()
@@ -606,10 +627,37 @@ class MainActivity : Activity() {
     private fun playFrameZones(frame: JSONObject) {
         val zonesJson = frame.optJSONArray("zones") ?: JSONArray()
         if (zonesJson.length() == 0) return
+        val zones = (0 until zonesJson.length()).mapNotNull { zonesJson.optJSONObject(it) }
+        val geometrySignature = zones.joinToString("|") { z ->
+            "${z.optString("id", "main")}:${z.optDouble("x", 0.0)}:${z.optDouble("y", 0.0)}:${z.optDouble("width", 100.0)}:${z.optDouble("height", 100.0)}"
+        }
+        val footer = frame.optJSONObject("footer")
+        val footerEnabled = footer?.optBoolean("enabled", false) == true
+        val footerSignature = if (footerEnabled) (footer?.toString() ?: "") else ""
+        val reuseStageAndFooter = currentStage != null && footerEnabled &&
+            geometrySignature == currentFrameGeometrySignature &&
+            footerSignature == currentFooterSignature &&
+            currentZoneContainers.containsKey("footer")
+
+        if (reuseStageAndFooter) {
+            stopPlayableFrameZones()
+            val generation = ++playbackGeneration
+            zones.forEach { zone ->
+                val id = zone.optString("id", "main")
+                val container = currentZoneContainers[id] ?: return@forEach
+                frameZoneFit[id] = zone.optString("fit", "fill")
+                if (id == "footer") return@forEach
+                val itemsJson = zone.optJSONArray("items") ?: JSONArray()
+                val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
+                if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation) else container.removeAllViews()
+            }
+            return
+        }
+
         stopCurrentMedia()
         val generation = ++playbackGeneration
+        val fGeneration = ++footerGeneration
         val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val zones = (0 until zonesJson.length()).mapNotNull { zonesJson.optJSONObject(it) }
         val containers = zones.associate { zone ->
             val id = zone.optString("id", "main")
             id to FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -635,6 +683,10 @@ class MainActivity : Activity() {
                 container.layoutParams = params
             }
         }
+        currentStage = stage
+        currentZoneContainers = containers
+        currentFrameGeometrySignature = geometrySignature
+        currentFooterSignature = footerSignature
         setContentView(stage)
         applyImmersiveMode()
         zones.forEach { zone ->
@@ -643,9 +695,8 @@ class MainActivity : Activity() {
             val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
             val container = containers[id] ?: return@forEach
             frameZoneFit[id] = zone.optString("fit", "fill")
-            val footer = frame.optJSONObject("footer")
-            if (id == "footer" && footer?.optBoolean("enabled", false) == true) {
-                showInteractiveFooter(container, footer, generation)
+            if (id == "footer" && footerEnabled && footer != null) {
+                showInteractiveFooter(container, footer, fGeneration)
             } else if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation)
         }
     }
@@ -700,7 +751,7 @@ class MainActivity : Activity() {
                     row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.50f))
                     val updateClock = object : Runnable {
                         override fun run() {
-                            if (generation != playbackGeneration) return
+                            if (generation != footerGeneration) return
                             val timezone = footer.optString("timezone", "America/Sao_Paulo")
                             val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
                             val now = Date()
@@ -783,7 +834,7 @@ class MainActivity : Activity() {
                         submit(mediaExecutor) {
                             try {
                                 val bitmap = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
-                                mainHandler.post { if (generation == playbackGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
+                                mainHandler.post { if (generation == footerGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
                             } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
                         }
                     }

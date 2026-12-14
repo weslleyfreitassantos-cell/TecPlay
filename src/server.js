@@ -2710,10 +2710,12 @@ async function createApp(options = {}) {
     const sourceScale = Number.isFinite(Number(layout.source?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.source.scale))) : 1;
     const proportionalScale = Math.max(.5, Math.min(2.5, (newsSourceFontSize(fields.sourceFontSize) / 15) * sourceScale));
     const titleScale = Number.isFinite(Number(layout.title?.scale)) ? Math.max(.35, Math.min(2.5, Number(layout.title.scale))) : 1;
+    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, vertical ? 28 : 36);
     const titleX = layout.title ? Math.round((layout.title.x / 100) * width) : vertical ? 150 : 300;
     const titleMaxWidth = Math.max(200, width - titleX - 24);
     const adjustedCharsBase = Math.max(18, Math.round((vertical ? 28 : 36) * (titleMaxWidth / (vertical ? 546 : 956))));
-    const titleLayout = newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, adjustedCharsBase), titleLineGap = Math.round(titleLayout.fontSize * 1.1);
+    if (adjustedCharsBase !== (vertical ? 28 : 36)) Object.assign(titleLayout, newsTitleLayout(fields.title, Number(fields.fontSize) * titleScale * proportionalScale, adjustedCharsBase));
+    const titleLineGap = Math.round(titleLayout.fontSize * 1.1);
     const titleBaseline = layout.title ? Math.round((layout.title.y / 100) * height + titleLayout.fontSize * .95) : vertical ? height - 138 : 568;
     const maxBottom = height - 20;
     const titleBottom = titleBaseline + (titleLayout.lines.length - 1) * titleLineGap + Math.round(titleLayout.fontSize * .25);
