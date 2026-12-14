@@ -466,7 +466,7 @@ async function createApp(options = {}) {
   const PASSWORD_RESET_TTL_MS = 45 * 60 * 1000;
   const passwordResetTokenHash = (token) => crypto.createHash('sha256').update(String(token || '')).digest('hex');
   require('./routes/02-senha')(routeContext);
-  const trialDays = Math.max(0, Number(options.trialDays ?? process.env.TECPLAY_TRIAL_DAYS ?? 14) || 0);
+  const trialDays = Math.max(0, Number(options.trialDays ?? process.env.TECPLAY_TRIAL_DAYS ?? 0) || 0);
   let registrationLock = Promise.resolve();
   app.post('/api/auth/register', async (req, res) => {
     const name = clean(req.body?.name, 120);
