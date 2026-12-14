@@ -4310,10 +4310,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .frame-layout-card[hidden] { display: none !important; }
 .frame-layout-canvas-zone.is-footer-preview { font-weight: 700; }
 .frame-footer-canvas-strip { display: block; max-width: 100%; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(10px * var(--font-scale)); pointer-events: none; }
-.frame-footer-preview--tv { border-left: 0; border-top: 3px solid var(--frame-footer-accent, var(--brand-primary)); padding: 10px 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.frame-footer-preview--tv { border-left: 0; border-top: 3px solid var(--frame-footer-accent, var(--brand-primary)); min-height: 62px; padding: 12px 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 .frame-footer-preview-widgets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-.frame-footer-preview-widget { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; background: rgba(255,255,255,.07); font-size: calc(11px * var(--font-scale)); }
-.frame-footer-preview-logo { width: 20px; height: 20px; border-radius: 4px; object-fit: contain; background: rgba(255,255,255,.12); }
+.frame-footer-preview-widget { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; background: rgba(255,255,255,.07); font-size: calc(13px * var(--font-scale)); font-weight: 700; }
+.frame-footer-preview-logo { width: auto; max-width: 96px; height: 30px; padding: 2px 4px; border-radius: 4px; object-fit: contain; background: rgba(255,255,255,.12); }
 .frame-footer-chip-arrows { display: inline-flex; gap: 3px; margin-left: 3px; }
 .frame-footer-chip-arrows button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid rgba(255,255,255,.26); border-radius: 4px; background: rgba(255,255,255,.12); color: inherit; font-size: calc(11px * var(--font-scale)); line-height: 1; cursor: pointer; }
 .frame-footer-chip-arrows button:disabled { opacity: .35; cursor: default; }

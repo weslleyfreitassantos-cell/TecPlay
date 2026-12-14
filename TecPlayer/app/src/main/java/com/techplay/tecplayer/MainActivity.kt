@@ -657,37 +657,47 @@ class MainActivity : Activity() {
         val background = safeColor(footer.optString("backgroundColor"), Color.rgb(11, 75, 40))
         val foreground = safeColor(footer.optString("textColor"), Color.WHITE)
         val accent = safeColor(footer.optString("accentColor"), Color.rgb(116, 195, 68))
+        val barHeightPx = when {
+            container.height > 0 -> container.height
+            (container.layoutParams?.height ?: 0) > 0 -> container.layoutParams.height
+            else -> (resources.displayMetrics.heightPixels * 0.12f).toInt()
+        }.coerceAtLeast(dp(56))
+        val h = barHeightPx.toFloat()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(6), dp(20), dp(6))
+            setPadding((h * 0.24f).toInt(), (h * 0.04f).toInt(), (h * 0.20f).toInt(), (h * 0.04f).toInt())
             setBackgroundColor(background)
         }
         container.removeAllViews()
         container.addView(row, FrameLayout.LayoutParams(-1, -1))
+        val dividerW = (h * 0.16f).toInt().coerceAtLeast(dp(12))
+        val dividerH = (h * 0.68f).toInt()
+        val dividerMargin = (h * 0.12f).toInt()
         val addDivider = {
             val divider = FooterAccentDividerView(accent)
-            row.addView(divider, LinearLayout.LayoutParams(dp(12), dp(36)).apply {
-                setMargins(dp(10), 0, dp(10), 0)
+            row.addView(divider, LinearLayout.LayoutParams(dividerW, dividerH).apply {
+                setMargins(dividerMargin, 0, dividerMargin, 0)
             })
         }
         orderedWidgets.forEachIndexed { widgetIndex, key ->
             if (widgetIndex > 0 && key != "logo") addDivider()
             when (key) {
                 "clock" -> {
-                    val clockView = footerTextView("--:--", foreground, 25f, true)
-                    val dateView = footerTextView("", foreground, 16f, true)
+                    val clockView = footerTextViewPx("--:--", foreground, h * 0.54f, true)
+                    val dateView = footerTextViewPx("", foreground, h * 0.31f, true)
                     val innerDivider = FooterAccentDividerView(accent)
+                    val innerMargin = (h * 0.14f).toInt()
                     val clockBlock = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         addView(clockView, LinearLayout.LayoutParams(-2, -2))
-                        addView(innerDivider, LinearLayout.LayoutParams(dp(12), dp(36)).apply {
-                            setMargins(dp(12), 0, dp(12), 0)
+                        addView(innerDivider, LinearLayout.LayoutParams(dividerW, dividerH).apply {
+                            setMargins(innerMargin, 0, innerMargin, 0)
                         })
                         addView(dateView, LinearLayout.LayoutParams(-2, -2))
                     }
-                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.35f))
+                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.50f))
                     val updateClock = object : Runnable {
                         override fun run() {
                             if (generation != playbackGeneration) return
@@ -722,16 +732,16 @@ class MainActivity : Activity() {
                         val pairCol = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
                             gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
-                            addView(footerTextView(title, accent, 12f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                            addView(footerTextView(formatted, foreground, 13f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                            addView(footerTextViewPx(title, accent, h * 0.22f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                            addView(footerTextViewPx(formatted, foreground, h * 0.25f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
                         }
                         quoteRow.addView(pairCol, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                            if (addedPairs > 0) marginStart = dp(8)
+                            if (addedPairs > 0) marginStart = (h * 0.14f).toInt()
                         })
                         addedPairs += 1
                     }
                     if (addedPairs == 0) {
-                        quoteRow.addView(footerTextView("Cotações indisponíveis", foreground, 12f, false).apply { alpha = .75f })
+                        quoteRow.addView(footerTextViewPx("Cotações indisponíveis", foreground, h * 0.22f, false).apply { alpha = .75f })
                     }
                     row.addView(quoteRow, LinearLayout.LayoutParams(0, -1, 1.05f))
                 }
@@ -746,6 +756,7 @@ class MainActivity : Activity() {
                     }
                     val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
                     val dayFormat = SimpleDateFormat("EEE", Locale("pt", "BR")).apply { timeZone = zone }
+                    val iconSize = (h * 0.58f).toInt()
                     for (offset in 0..1) {
                         val dayObj = days?.optJSONObject(offset)
                         val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
@@ -757,8 +768,8 @@ class MainActivity : Activity() {
                         val slot = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER
-                            addView(footerTextView(label, foreground, 17f, true).apply { setPadding(0, 0, dp(6), 0) })
-                            addView(WeatherIconView(code), LinearLayout.LayoutParams(dp(34), dp(34)))
+                            addView(footerTextViewPx(label, foreground, h * 0.33f, true).apply { setPadding(0, 0, (h * 0.10f).toInt(), 0) })
+                            addView(WeatherIconView(code), LinearLayout.LayoutParams(iconSize, iconSize))
                         }
                         weatherRow.addView(slot, LinearLayout.LayoutParams(0, -1, 1f))
                     }
@@ -766,8 +777,8 @@ class MainActivity : Activity() {
                 }
                 "logo" -> {
                     val logoUrl = footer.optString("logo_url")
-                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(10), dp(4), dp(4), dp(4)) }
-                    row.addView(logo, LinearLayout.LayoutParams(dp(185), -1))
+                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding((h * 0.10f).toInt(), (h * 0.06f).toInt(), 0, (h * 0.06f).toInt()) }
+                    row.addView(logo, LinearLayout.LayoutParams(0, -1, 1.15f))
                     if (logoUrl.isNotBlank()) {
                         submit(mediaExecutor) {
                             try {
@@ -848,6 +859,18 @@ class MainActivity : Activity() {
         setTextColor(color)
         textSize = sizeSp
         gravity = Gravity.CENTER_VERTICAL
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    private fun footerTextViewPx(value: String, color: Int, sizePx: Float, bold: Boolean): TextView = TextView(this).apply {
+        text = value
+        setTextColor(color)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sizePx)
+        gravity = Gravity.CENTER_VERTICAL
+        includeFontPadding = false
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
