@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -5,7 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { createApp } = require('../src/server');
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const app = readAppSource();
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 
 test('Nova playlist oferece modo de reprodução, descrição opcional e formato inicial com rodapé opcional', () => {
@@ -25,7 +26,10 @@ test('Nova playlist oferece modo de reprodução, descrição opcional e formato
 });
 
 test('Diagramação unificada traz palco sempre visível, 8 alças, guias, encaixe sem sobrepor e rodapé integrado', () => {
-  assert.doesNotMatch(app, /data-frame-tab=/);
+  // Abas trocam modelos prontos e rodapé; o palco (frame-custom-editor) nunca é escondido por elas.
+  const tabsCode = app.slice(app.indexOf('function syncFrameEditorTabs('), app.indexOf('\n}\n', app.indexOf('function syncFrameEditorTabs(')));
+  assert.match(tabsCode, /data-frame-tab="layout"/);
+  assert.doesNotMatch(tabsCode.slice(tabsCode.indexOf('const layoutParts'), tabsCode.indexOf('let tabs')), /frame-custom-editor/);
   assert.doesNotMatch(app, /class="frame-layout-detail"/);
   assert.doesNotMatch(app, /frame-customize-button/);
   assert.match(app, /data-frame-custom-editor>/);

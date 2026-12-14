@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -258,7 +259,7 @@ test('branding bloqueia path traversal e mantém a fonte original separada da pr
 });
 
 test('UI expõe Personalização somente no Studio e mantém White Label Android separado', async () => {
-  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const appSource = readAppSource();
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(appSource, /\['personalization', 'Personalização'\]/);
@@ -330,7 +331,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
 });
 
 test('logo interna prioriza a marca da empresa e ignora respostas de branding antigas', async () => {
-  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const appSource = readAppSource();
   assert.match(appSource, /studio: \[brandingAssetRequestUrl\(studioBrandingData\.studio_logo_url\), brandingAssetRequestUrl\(studioBrandingData\.login_logo_url\)\]/);
   assert.match(appSource, /const generation = Number\(image\.dataset\.brandingGeneration \|\| 0\) \+ 1/);
   assert.match(appSource, /if \(image\.dataset\.brandingGeneration !== String\(generation\)\) return/);
@@ -343,7 +344,7 @@ test('logo interna prioriza a marca da empresa e ignora respostas de branding an
 });
 
 test('Logo padrão do menu e controles compactos da identidade da aba', async () => {
-  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const appSource = readAppSource();
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
@@ -367,7 +368,7 @@ test('Contorno do painel de fundo alinha com identidade da aba em telas largas',
 });
 
 test('Prévia da cor da logo agrupa atualizações e limita processamento para mobile', async () => {
-  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const appSource = readAppSource();
   assert.match(appSource, /const TENANT_LOGO_PREVIEW_MAX_SIZE = 256/);
   assert.match(appSource, /function scheduleTenantLogoPreviewTint\(enabled, color\)[\s\S]*requestAnimationFrame/);
   assert.match(appSource, /const update = tenantLogoTintPending;[\s\S]*TENANT_LOGO_PREVIEW_SELECTOR/);

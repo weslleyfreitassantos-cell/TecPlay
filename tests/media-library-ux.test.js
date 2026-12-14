@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const { before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
@@ -6,7 +7,7 @@ let app;
 let css;
 before(async () => {
   [app, css] = await Promise.all([
-    readFile(require('node:path').join(__dirname, '..', 'public', 'app.js'), 'utf8'),
+    Promise.resolve(readAppSource()),
     readFile(require('node:path').join(__dirname, '..', 'public', 'styles.css'), 'utf8'),
   ]);
 });

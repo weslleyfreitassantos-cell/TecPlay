@@ -1,9 +1,10 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const appSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const appSource = readAppSource();
 
 test('White Label mantém os três blocos comerciais e estados de salvamento independentes', () => {
   assert.match(appSource, /data-action="wl-save-logo"/);

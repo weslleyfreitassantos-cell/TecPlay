@@ -1,9 +1,10 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const app = readAppSource();
 const defaults = { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
 const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
 const build = () => new Function('DEFAULT_SYSTEM_PALETTE', `

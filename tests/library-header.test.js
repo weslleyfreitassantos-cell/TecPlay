@@ -1,10 +1,11 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const app = read('public/app.js');
+const app = readAppSource();
 const html = read('public/index.html');
 
 test('a biblioteca filtra por tipo e por orientação, sem o filtro de áudio', () => {

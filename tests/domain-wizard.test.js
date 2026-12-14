@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -315,7 +316,7 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
 });
 
 test('assistente de domínio apresenta endereço, DNS, marca e revisão', async () => {
-  const appSource = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const appSource = readAppSource();
   assert.ok(appSource.includes('PASSO ' + '$' + '{step + 1}/4'));
   assert.match(appSource, /data-domain-type=\"ROOT\"/);
   assert.match(appSource, /data-tenant-domain-prefix/);

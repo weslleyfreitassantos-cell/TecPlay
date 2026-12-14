@@ -1,3 +1,6 @@
+const { loadFeatures } = require('./support/features');
+const { readServerSource } = require('./support/server-source');
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,10 +15,10 @@ function load(source, names) {
   const end = source.indexOf('\n', source.indexOf(names[1], start));
   return source.slice(start, end);
 }
-const app = read('public/app.js');
-const server = read('src/server.js');
+const app = readAppSource();
+const server = readServerSource();
 const clientNormalize = new Function('DEFAULT_SYSTEM_PALETTE', 'OLD_PRIMARIES', `${app.slice(app.indexOf('function withoutOldDefaultGreen('), app.indexOf('function systemSurfaceColor('))}; return normalizedSystemPalette;`);
-const serverNormalize = new Function(`${server.slice(server.indexOf('  function safeStudioColor('), server.indexOf('  function requestedStudioSystemPalette('))}; return studioSystemPalette;`);
+const serverNormalize = (() => loadFeatures(['marca', 'geral']).studioSystemPalette);
 const defaults = { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
 
 for (const [where, normalize] of [['navegador', clientNormalize(defaults)], ['servidor', serverNormalize()]]) {

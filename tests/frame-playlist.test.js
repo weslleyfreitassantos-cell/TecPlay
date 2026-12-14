@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -9,7 +10,7 @@ const { get } = require('../src/db');
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 
 test('Playlist editor exposes reusable diagramação and per-media region selection', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const app = readAppSource();
   const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   const androidPlayer = fs.readFileSync(path.join(__dirname, '..', 'TecPlayer', 'app', 'src', 'main', 'java', 'com', 'techplay', 'tecplayer', 'MainActivity.kt'), 'utf8');
   const sourceNavigation = app.match(/function programmingSourceTabsMarkup\(\) \{([\s\S]*?)\n\}/)?.[1] || '';

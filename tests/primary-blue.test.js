@@ -1,11 +1,13 @@
+const { readServerSource } = require('./support/server-source');
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const app = read('public/app.js');
-const server = read('src/server.js');
+const app = readAppSource();
+const server = readServerSource();
 const css = read('public/styles.css');
 
 test('azul é a cor principal padrão no navegador e no servidor', () => {

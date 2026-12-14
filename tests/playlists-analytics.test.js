@@ -1,3 +1,5 @@
+const { readServerSource } = require('./support/server-source');
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -359,8 +361,8 @@ test('Super Admin pode copiar mídia para playlist de outra empresa e tenant nã
 }));
 
 test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scoped', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
+  const app = readAppSource();
+  const server = readServerSource();
   const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.match(app, /Playlists/);

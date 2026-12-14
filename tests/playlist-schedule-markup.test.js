@@ -1,9 +1,10 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const app = readAppSource();
 
 test('a mídia da playlist ganha o botão de agendamento no HTML que as camadas anteriores produzem', () => {
   const start = app.indexOf('const playlistItemMarkupBeforeSchedule');

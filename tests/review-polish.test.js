@@ -1,11 +1,13 @@
+const { readServerSource } = require('./support/server-source');
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const app = read('public/app.js');
-const server = ['src/server.js', 'src/android-build-worker.js', 'src/techplay-modules.js'].filter((f) => fs.existsSync(path.join(__dirname, '..', f))).map(read).join('\n');
+const app = readAppSource();
+const server = [readServerSource(), ...['src/android-build-worker.js', 'src/techplay-modules.js'].filter((f) => fs.existsSync(path.join(__dirname, '..', f))).map(read)].join('\n');
 
 test('toda ação registrada na auditoria tem nome em português', () => {
   const labels = new Set([...app.match(/AUDIT_ACTION_LABELS = \{([\s\S]*?)\};/)[1].matchAll(/([A-Z0-9_]+):/g)].map((m) => m[1]));

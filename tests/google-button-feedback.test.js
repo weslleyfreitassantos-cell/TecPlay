@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -5,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = name => fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
 test('Google click shows busy feedback, prevents duplicate navigation and restores on return',()=>{
-  const js=source('app.js');
+  const js=readAppSource();
   const code=js.slice(js.indexOf('function startGoogleLoginFeedback('),js.indexOf("document.getElementById('googleLoginButton')?.addEventListener('click'"));
   const attrs=new Map(), jobs=[], navigations=[], error={textContent:'old error'};
   const button={disabled:false,getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)};

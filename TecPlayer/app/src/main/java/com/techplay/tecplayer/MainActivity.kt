@@ -37,6 +37,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import kotlin.math.roundToInt
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -714,41 +715,61 @@ class MainActivity : Activity() {
             else -> (resources.displayMetrics.heightPixels * 0.12f).toInt()
         }.coerceAtLeast(dp(56))
         val h = barHeightPx.toFloat()
+        // Tamanhos escolhidos no painel (1 = normal).
+        val ts = footer.optDouble("textScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        val ls = footer.optDouble("logoScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
+        val slashSeparator = footer.optString("separatorStyle") == "slash"
+        // Idioma dos textos do rodapé (escolhido no painel): pt, en ou es.
+        val footerLang = footer.optString("language", "pt").takeIf { it in setOf("pt", "en", "es") } ?: "pt"
+        val footerLocale = when (footerLang) { "en" -> Locale.US; "es" -> Locale("es", "ES"); else -> Locale("pt", "BR") }
+        val footerWords = when (footerLang) {
+            "en" -> mapOf("today" to "Today", "USD" to "Dollar", "EUR" to "Euro", "GBP" to "Pound", "noRates" to "Rates unavailable")
+            "es" -> mapOf("today" to "Hoy", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotizaciones no disponibles")
+            else -> mapOf("today" to "Hoje", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotações indisponíveis")
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((h * 0.24f).toInt(), (h * 0.04f).toInt(), (h * 0.20f).toInt(), (h * 0.04f).toInt())
+            setPadding((h * 0.20f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt(), (h * 0.16f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt())
             setBackgroundColor(background)
         }
         container.removeAllViews()
         container.addView(row, FrameLayout.LayoutParams(-1, -1))
-        val dividerW = (h * 0.16f).toInt().coerceAtLeast(dp(12))
-        val dividerH = (h * 0.68f).toInt()
-        val dividerMargin = (h * 0.12f).toInt()
+        val dividerW = (h * 0.12f).toInt().coerceAtLeast(dp(10))
+        val dividerH = (h * 0.62f).toInt()
+        val dividerMargin = (h * 0.08f).toInt()
         val addDivider = {
-            val divider = FooterAccentDividerView(accent)
-            row.addView(divider, LinearLayout.LayoutParams(dividerW, dividerH).apply {
-                setMargins(dividerMargin, 0, dividerMargin, 0)
+            val separatorColor = safeColor(footer.optString("separatorColor"), accent)
+            val divider = FooterAccentDividerView(separatorColor, slashSeparator)
+            val params = if (slashSeparator) LinearLayout.LayoutParams((h * 0.09f).toInt().coerceAtLeast(dp(6)), -1) else LinearLayout.LayoutParams(dividerW, dividerH)
+            row.addView(divider, params.apply {
+                val margin = if (slashSeparator) (h * 0.07f).toInt() else dividerMargin
+                setMargins(margin, 0, margin, 0)
             })
         }
         orderedWidgets.forEachIndexed { widgetIndex, key ->
             if (widgetIndex > 0 && key != "logo") addDivider()
             when (key) {
                 "clock" -> {
-                    val clockView = footerTextViewPx("--:--", foreground, h * 0.54f, true)
-                    val dateView = footerTextViewPx("", foreground, h * 0.31f, true)
-                    val innerDivider = FooterAccentDividerView(accent)
-                    val innerMargin = (h * 0.14f).toInt()
+                    // Hora grande; ao lado, dia da semana em cima e data embaixo.
+                    val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.46f * ts, true), h * 0.46f * ts)
+                    val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.21f * ts, true), h * 0.21f * ts)
+                    val dateView = fitFooterText(footerTextViewPx("", accent, h * 0.21f * ts, true), h * 0.21f * ts)
+                    val dateColumn = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(weekdayView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                        addView(dateView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                    }
                     val clockBlock = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        addView(clockView, LinearLayout.LayoutParams(-2, -2))
-                        addView(innerDivider, LinearLayout.LayoutParams(dividerW, dividerH).apply {
-                            setMargins(innerMargin, 0, innerMargin, 0)
-                        })
-                        addView(dateView, LinearLayout.LayoutParams(-2, -2))
+                        addView(clockView, LinearLayout.LayoutParams(0, (h * 0.80f).toInt(), 1.15f))
+                        addView(dateColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.14f).toInt() })
                     }
-                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.50f))
+                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.45f))
+                    val ptBr = footerLocale
                     val updateClock = object : Runnable {
                         override fun run() {
                             if (generation != footerGeneration) return
@@ -756,8 +777,10 @@ class MainActivity : Activity() {
                             val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
                             val now = Date()
                             clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
-                            val rawDate = SimpleDateFormat("EEEE, dd/MM", Locale("pt", "BR")).apply { timeZone = zone }.format(now)
-                            dateView.text = rawDate.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale("pt", "BR")) else ch.toString() }
+                            weekdayView.text = SimpleDateFormat("EEEE", ptBr).apply { timeZone = zone }.format(now)
+                                .replace("-feira", "", ignoreCase = true)
+                                .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
+                            dateView.text = SimpleDateFormat(if (footerLang == "en") "MM/dd" else "dd/MM", ptBr).apply { timeZone = zone }.format(now)
                             mainHandler.postDelayed(this, 1_000)
                         }
                     }
@@ -767,7 +790,7 @@ class MainActivity : Activity() {
                 }
                 "quotes" -> {
                     val rates = footer.optJSONArray("rates") ?: JSONArray()
-                    val currencyNames = mapOf("USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra")
+                    val currencyNames = mapOf("USD" to footerWords.getValue("USD"), "EUR" to footerWords.getValue("EUR"), "GBP" to footerWords.getValue("GBP"))
                     val quoteRow = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER
@@ -779,24 +802,25 @@ class MainActivity : Activity() {
                         if (!amount.isFinite()) continue
                         val base = rate.optString("base").uppercase(Locale.ROOT)
                         val title = currencyNames[base] ?: base
-                        val formatted = "R$ ${String.format(Locale("pt", "BR"), "%.2f", amount)}"
+                        val formatted = "R$ ${String.format(Locale.US, "%.2f", amount).let { if (footerLang == "en") it else it.replace('.', ',') }}"
                         val pairCol = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
-                            gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
-                            addView(footerTextViewPx(title, accent, h * 0.22f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                            addView(footerTextViewPx(formatted, foreground, h * 0.25f, true).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                            gravity = Gravity.CENTER
+                            addView(fitFooterText(footerTextViewPx(title, accent, h * 0.19f * ts, true), h * 0.19f * ts).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
+                            addView(fitFooterText(footerTextViewPx(formatted, foreground, h * 0.23f * ts, true), h * 0.23f * ts).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
                         }
-                        quoteRow.addView(pairCol, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                            if (addedPairs > 0) marginStart = (h * 0.14f).toInt()
+                        quoteRow.addView(pairCol, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (addedPairs > 0) marginStart = (h * 0.12f).toInt()
                         })
                         addedPairs += 1
                     }
                     if (addedPairs == 0) {
-                        quoteRow.addView(footerTextViewPx("Cotações indisponíveis", foreground, h * 0.22f, false).apply { alpha = .75f })
+                        quoteRow.addView(fitFooterText(footerTextViewPx(footerWords.getValue("noRates"), foreground, h * 0.22f * ts, false), h * 0.22f * ts).apply { alpha = .75f; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.40f).toInt()))
                     }
-                    row.addView(quoteRow, LinearLayout.LayoutParams(0, -1, 1.05f))
+                    row.addView(quoteRow, LinearLayout.LayoutParams(0, -1, 1.1f))
                 }
                 "weather" -> {
+                    // Cada dia: ícone à esquerda; nome do dia em cima e temperaturas embaixo, sem encostar na borda.
                     val weather = footer.optJSONObject("weather") ?: JSONObject()
                     val days = weather.optJSONObject("forecast")?.optJSONArray("days")
                     val timezone = footer.optString("timezone", "America/Sao_Paulo")
@@ -806,8 +830,8 @@ class MainActivity : Activity() {
                         gravity = Gravity.CENTER
                     }
                     val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
-                    val dayFormat = SimpleDateFormat("EEE", Locale("pt", "BR")).apply { timeZone = zone }
-                    val iconSize = (h * 0.58f).toInt()
+                    val dayFormat = SimpleDateFormat("EEE", footerLocale).apply { timeZone = zone }
+                    val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
                     for (offset in 0..1) {
                         val dayObj = days?.optJSONObject(offset)
                         val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
@@ -815,21 +839,38 @@ class MainActivity : Activity() {
                             try { isoFormat.parse(it) } catch (_: Exception) { null }
                         } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
                         val rawShort = dayFormat.format(dateObj).replace(".", "")
-                        val label = rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale("pt", "BR")) else ch.toString() }
+                        val label = if (offset == 0) footerWords.getValue("today") else rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
+                        val max = dayObj?.optDouble("max", Double.NaN) ?: Double.NaN
+                        val min = dayObj?.optDouble("min", Double.NaN) ?: Double.NaN
+                        val temp = when {
+                            max.isFinite() && min.isFinite() -> "${min.roundToInt()}° ${max.roundToInt()}°"
+                            max.isFinite() -> "${max.roundToInt()}°"
+                            else -> "--°"
+                        }
+                        val texts = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(fitFooterText(footerTextViewPx(label, accent, h * 0.19f * ts, true), h * 0.19f * ts), LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
+                            addView(fitFooterText(footerTextViewPx(temp, foreground, h * 0.22f * ts, true), h * 0.22f * ts), LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
+                        }
                         val slot = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER
-                            addView(footerTextViewPx(label, foreground, h * 0.33f, true).apply { setPadding(0, 0, (h * 0.10f).toInt(), 0) })
+                            gravity = Gravity.CENTER_VERTICAL
                             addView(WeatherIconView(code), LinearLayout.LayoutParams(iconSize, iconSize))
+                            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.08f).toInt() })
                         }
-                        weatherRow.addView(slot, LinearLayout.LayoutParams(0, -1, 1f))
+                        weatherRow.addView(slot, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (offset > 0) marginStart = (h * 0.10f).toInt()
+                        })
                     }
-                    row.addView(weatherRow, LinearLayout.LayoutParams(0, -1, 1.15f))
+                    row.addView(weatherRow, LinearLayout.LayoutParams(0, -1, 1.4f))
                 }
                 "logo" -> {
+                    // A logo ocupa quase toda a altura da faixa; o tamanho escolhido no painel muda a largura reservada.
                     val logoUrl = footer.optString("logo_url")
-                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding((h * 0.10f).toInt(), (h * 0.06f).toInt(), 0, (h * 0.06f).toInt()) }
-                    row.addView(logo, LinearLayout.LayoutParams(0, -1, 1.15f))
+                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
+                    val logoHeight = (h * 0.86f * ls).coerceAtMost(h * 0.94f).toInt()
+                    row.addView(logo, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (h * 0.10f).toInt() })
                     if (logoUrl.isNotBlank()) {
                         submit(mediaExecutor) {
                             try {
@@ -844,7 +885,8 @@ class MainActivity : Activity() {
         isPlayingMedia = true
     }
 
-    private inner class FooterAccentDividerView(private val accentColor: Int) : View(this) {
+    private inner class FooterAccentDividerView(private val accentColor: Int, private val slash: Boolean = false) : View(this) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor; style = Paint.Style.FILL }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.STROKE
@@ -855,6 +897,17 @@ class MainActivity : Activity() {
         private val path = Path()
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            if (slash) {
+                // Linha diagonal fina de cima a baixo.
+                path.reset()
+                path.moveTo(width * 0.84f, 0f)
+                path.lineTo(width.toFloat(), 0f)
+                path.lineTo(width * 0.16f, height.toFloat())
+                path.lineTo(0f, height.toFloat())
+                path.close()
+                canvas.drawPath(path, fillPaint)
+                return
+            }
             val cx = width * 0.42f
             val h = height.toFloat()
             val mid = h * 0.5f
@@ -925,6 +978,14 @@ class MainActivity : Activity() {
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    // Encolhe o texto até caber na largura do bloco (Android 8+); abaixo disso fica no tamanho pedido.
+    private fun fitFooterText(view: TextView, maxPx: Float): TextView = view.apply {
+        ellipsize = null
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            setAutoSizeTextTypeUniformWithConfiguration((maxPx * 0.45f).toInt().coerceAtLeast(8), maxPx.toInt().coerceAtLeast(9), 1, android.util.TypedValue.COMPLEX_UNIT_PX)
+        }
     }
 
     private fun safeColor(value: String, fallback: Int): Int = try { Color.parseColor(value) } catch (_: Exception) { fallback }
