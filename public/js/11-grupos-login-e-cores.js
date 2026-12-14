@@ -315,7 +315,7 @@ for (const type of ['input', 'change']) {
 }
 let studioPreviewZoomTrigger = null;
 function openStudioPreviewZoom(preview) {
-  const device = preview.dataset.studioPreviewZoom === 'mobile' ? 'mobile' : 'desktop';
+  const device = (preview.dataset.studioPreviewZoom || preview.dataset.tenantPreviewZoom) === 'mobile' ? 'mobile' : 'desktop';
   let dialog = document.getElementById('studioLoginPreviewZoom');
   if (!dialog) {
     dialog = document.createElement('dialog');
@@ -337,6 +337,7 @@ function openStudioPreviewZoom(preview) {
   dialog.querySelector('#studioLoginPreviewZoomTitle').textContent = `${translateText('Prévia ampliada')} — ${translateText(device === 'mobile' ? 'Mobile' : 'Desktop')}`;
   const clone = preview.cloneNode(true);
   clone.removeAttribute('data-studio-preview-zoom');
+  clone.removeAttribute('data-tenant-preview-zoom');
   clone.removeAttribute('role');
   clone.removeAttribute('tabindex');
   clone.removeAttribute('aria-label');
@@ -348,11 +349,11 @@ function openStudioPreviewZoom(preview) {
   dialog.querySelector('[data-studio-preview-close]').focus();
 }
 document.getElementById('content').addEventListener('click', event => {
-  const preview = event.target.closest('[data-studio-preview-zoom]');
+  const preview = event.target.closest('[data-studio-preview-zoom], [data-tenant-preview-zoom]');
   if (preview) openStudioPreviewZoom(preview);
 });
 document.getElementById('content').addEventListener('keydown', event => {
-  const preview = event.target.closest('[data-studio-preview-zoom]');
+  const preview = event.target.closest('[data-studio-preview-zoom], [data-tenant-preview-zoom]');
   if (!preview || !['Enter', ' '].includes(event.key)) return;
   event.preventDefault();
   openStudioPreviewZoom(preview);
