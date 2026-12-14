@@ -123,7 +123,7 @@ function frameLayout(key) {
 }
 
 const FRAME_FOOTER_WIDGETS = new Set(['logo', 'clock', 'weather', 'quotes']);
-const FRAME_FOOTER_TEMPLATES = new Set(['brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'custom']);
+const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'custom']);
 const FRAME_CURRENCY_PAIRS = new Set(['USD/BRL', 'EUR/BRL', 'GBP/BRL']);
 
 function normalizedZones(value) {

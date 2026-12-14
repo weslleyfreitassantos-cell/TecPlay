@@ -903,6 +903,11 @@ function localizedText(portuguese, english, spanish) {
   ['Encaixar sem sobrepor', 'Auto-fit without overlap', 'Ajustar sin superposición'],
   ['Arraste os blocos ou puxe qualquer borda/canto para redimensionar.', 'Drag blocks or pull any edge/corner to resize.', 'Arrastra los bloques o tira de cualquier borde/esquina para redimensionar.'],
   ['Sobreposição detectada entre regiões', 'Overlap detected between areas', 'Se detectó superposición entre áreas'],
+  ['Barra TV completa', 'Full TV ticker bar', 'Barra TV completa'],
+  ['Verde TV', 'Broadcast green', 'Verde TV'],
+  ['Fino (12%)', 'Slim (12%)', 'Fino (12 %)'],
+  ['Enviar logo', 'Upload logo', 'Subir logo'],
+  ['Logo enviada e selecionada no rodapé.', 'Logo uploaded and selected for the footer.', 'Logo subido y seleccionado para el pie.'],
 ].forEach(([portuguese, english, spanish]) => localizedText(portuguese, english, spanish));
 function translateText(value) {
   const text = String(value ?? '');
@@ -9212,6 +9217,7 @@ function frameCustomZonesMarkup(zones) {
   return zones.map((zone, index) => `<article class="frame-custom-zone" data-frame-zone data-zone-id="${escapeHtml(zone.id)}"><div class="frame-custom-zone-heading"><strong>Região ${index + 1}</strong><button class="btn btn-ghost icon-btn" type="button" title="Remover região" aria-label="Remover região" data-action="frame-zone-remove" ${zones.length < 2 ? 'disabled' : ''}>${icon('trash')}</button></div><div class="frame-custom-zone-fields"><label>Nome<input data-zone-label maxlength="60" value="${escapeHtml(zone.label)}" required></label><label>Tipo<select data-zone-type><option value="media" ${zone.id !== 'footer' ? 'selected' : ''}>Área de mídia</option><option value="footer" ${zone.id === 'footer' ? 'selected' : ''}>Rodapé interativo</option></select></label><label>X (%)<input data-zone-x type="number" min="0" max="100" step="0.1" value="${zone.x}"></label><label>Y (%)<input data-zone-y type="number" min="0" max="100" step="0.1" value="${zone.y}"></label><label>Largura (%)<input data-zone-width type="number" min="4" max="100" step="0.1" value="${zone.width}"></label><label>Altura (%)<input data-zone-height type="number" min="4" max="100" step="0.1" value="${zone.height}"></label></div></article>`).join('');
 }
 const frameFooterPresetWidgets = Object.freeze({
+  'broadcast-bar': ['clock', 'quotes', 'weather', 'logo'],
   'brand-clock': ['logo', 'clock'],
   'weather-clock': ['weather', 'clock'],
   'market-ticker': ['clock', 'quotes'],
@@ -9219,6 +9225,7 @@ const frameFooterPresetWidgets = Object.freeze({
   custom: ['logo', 'clock']
 });
 const frameFooterColorPresets = Object.freeze([
+  { key: 'broadcast-green', label: 'Verde TV', backgroundColor: '#0B4B28', textColor: '#FFFFFF', accentColor: '#74C344' },
   { key: 'tecplay', label: 'TecPlay Azul', backgroundColor: '#0F172A', textColor: '#FFFFFF', accentColor: '#2B6FD6' },
   { key: 'corporate', label: 'Corporativo', backgroundColor: '#102033', textColor: '#FFFFFF', accentColor: '#38BDF8' },
   { key: 'light', label: 'Claro', backgroundColor: '#F8FAFC', textColor: '#0F172A', accentColor: '#1F63C2' },
@@ -9238,9 +9245,9 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
     <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
       <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Arraste ou use as setas para reordenar</small></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
-      <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
+      <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, 'Fino (12%)'], [14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
       <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
-      <div class="frame-footer-options-grid"><label data-footer-option-for="logo">Logo da empresa<select name="footerLogo"><option value="">Sem logo</option>${logoOptions}</select><small>${mediaAssets.some((asset) => asset.media_type === 'IMAGE') ? 'Escolha uma imagem da Biblioteca.' : 'Envie a logo primeiro na Biblioteca.'}</small></label><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
+      <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
       <fieldset class="frame-footer-colors"><legend>Identidade visual do rodapé</legend><div class="frame-footer-color-presets">${colorPresetsMarkup}</div><div class="frame-footer-color-inputs"><label>Fundo<span class="frame-footer-color-pick"><input name="footerBackground" type="color" value="${escapeHtml(bg)}"><code data-footer-color-hex="background">${escapeHtml(bg.toUpperCase())}</code></span></label><label>Texto<span class="frame-footer-color-pick"><input name="footerText" type="color" value="${escapeHtml(tx)}"><code data-footer-color-hex="text">${escapeHtml(tx.toUpperCase())}</code></span></label><label>Destaque<span class="frame-footer-color-pick"><input name="footerAccent" type="color" value="${escapeHtml(ac)}"><code data-footer-color-hex="accent">${escapeHtml(ac.toUpperCase())}</code></span></label></div><p class="frame-footer-contrast-warning" data-frame-footer-contrast-warning hidden></p></fieldset>
       <fieldset class="frame-footer-quotes" data-footer-option-for="quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
     </div>
@@ -9709,9 +9716,9 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         const selectedWeatherName = modal.querySelector('[name="footerWeather"]')?.value ? modal.querySelector('[name="footerWeather"]')?.selectedOptions[0]?.textContent : 'São Paulo';
         const labels = {
           logo: selectedLogoAsset ? (selectedLogoAsset.original_filename || selectedLogoAsset.name || 'Logo') : 'Sua logo',
-          clock: '12:45',
-          weather: `${selectedWeatherName} · 26°C`,
-          quotes: currencyPreviewLabel(modal) || 'USD/BRL 5,40'
+          clock: '18:20 · Domingo, 13/12',
+          weather: `${selectedWeatherName} · Dom · Seg`,
+          quotes: currencyPreviewLabel(modal) || 'Dólar 5,75 · Euro 6,20'
         };
         const icons = { logo: 'brand', clock: 'clock', weather: 'weather', quotes: 'currency' };
         chipList.innerHTML = order.map((widget, index) => {
@@ -9830,6 +9837,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     });
     modal?.addEventListener('click', (event) => {
       if (event.target.closest('[data-action="frame-zones-tidy"]')) { event.preventDefault(); tidyZonesWithoutOverlap(); return; }
+      if (event.target.closest('[data-action="footer-logo-upload"]')) { event.preventDefault(); modal.querySelector('[data-footer-logo-file]')?.click(); return; }
       const colorPreset = event.target.closest('[data-footer-color-preset]');
       if (colorPreset) {
         modal.querySelector('[name="footerBackground"]').value = colorPreset.dataset.bg;
@@ -9876,9 +9884,33 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       } else if (target.matches('[name="footerTemplate"]')) {
         const widgets = frameFooterPresetWidgets[target.value] || [];
         modal.querySelectorAll('[name="footerWidget"]').forEach((input) => { input.checked = widgets.includes(input.value); });
-        const colors = { 'company-info': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
+        const colors = { 'broadcast-bar': ['#0B4B28', '#FFFFFF', '#74C344'], 'company-info': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
         if (colors) ['footerBackground', 'footerText', 'footerAccent'].forEach((name, index) => { modal.querySelector(`[name="${name}"]`).value = colors[index]; });
         updateFramePreview(widgets);
+      } else if (target.matches('[data-footer-logo-file]')) {
+        const file = target.files?.[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append('files', file, file.name);
+        fetch(`${techPlayModuleBasePath()}/media`, { method: 'POST', body: formData, credentials: 'same-origin', headers: tabRequestHeaders() })
+          .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.message || 'Erro ao enviar logo.'); return data; })
+          .then((data) => {
+            const uploaded = data.assets?.[0];
+            if (!uploaded) throw new Error('Nenhum arquivo retornado.');
+            mediaAssets.unshift(uploaded);
+            const select = modal.querySelector('[name="footerLogo"]');
+            if (select) {
+              const opt = document.createElement('option');
+              opt.value = uploaded.id;
+              opt.textContent = uploaded.original_filename || uploaded.name || file.name;
+              select.append(opt);
+              select.value = uploaded.id;
+            }
+            updateFramePreview();
+            toast('Logo enviada e selecionada no rodapé.');
+          })
+          .catch((error) => toast(error.message, true))
+          .finally(() => { target.value = ''; });
       } else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) {
         updateFramePreview();
       }

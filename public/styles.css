@@ -2272,7 +2272,9 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .frame-custom-editor-heading h4, .frame-custom-editor-heading p { margin: 0; }
 .frame-custom-editor-heading h4 { color: var(--text); font-size: calc(13px * var(--font-scale)); }
 .frame-custom-editor-heading p, .frame-custom-stage-wrap > small { margin-top: 4px; color: var(--muted); font-size: calc(11px * var(--font-scale)); line-height: 1.45; }
-.frame-custom-editor-heading > label, .frame-custom-zone-fields > label, .frame-footer-options-grid > label, .frame-footer-preset-row > label { display: grid; gap: 5px; color: var(--muted); font-size: calc(11px * var(--font-scale)); font-weight: 600; }
+.frame-custom-editor-heading > label, .frame-custom-zone-fields > label, .frame-footer-options-grid > label, .frame-footer-option-block, .frame-footer-preset-row > label { display: grid; gap: 5px; color: var(--muted); font-size: calc(11px * var(--font-scale)); font-weight: 600; }
+.frame-footer-option-block { align-content: start; }
+.frame-footer-logo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .frame-custom-editor select, .frame-custom-editor input, .frame-footer-editor select, .frame-footer-editor input:not([type="checkbox"]):not([type="color"]) { width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface); font: inherit; font-size: calc(11px * var(--font-scale)); }
 .frame-custom-workspace { display: grid; grid-template-columns: minmax(270px, .72fr) minmax(360px, 1.28fr); align-items: start; gap: 16px; }
 .frame-custom-zone-list { display: grid; align-content: start; gap: 8px; max-height: 370px; overflow: auto; padding-right: 4px; }
