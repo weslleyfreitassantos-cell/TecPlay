@@ -1565,4 +1565,3 @@ document.getElementById('content').addEventListener('change', async (event) => {
     toast(error.message, true);
   }
 });
-

@@ -1339,4 +1339,3 @@ function initDashboardWidgets() {
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }
 }
-

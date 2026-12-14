@@ -700,4 +700,3 @@ setHeader = function setHeaderWithExternalContent() {
     document.getElementById('pageSubtitle').textContent = 'Fontes RSS para alimentar as notícias';
   }
 };
-

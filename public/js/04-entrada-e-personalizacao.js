@@ -1095,4 +1095,3 @@ queueMicrotask(() => {
     if (event.target.closest('[data-wl-field="application_id"], [data-wl-field="version_name"], [data-wl-field="version_code"]')) whiteLabelBuildBlocked = false;
   }, true);
 });
-

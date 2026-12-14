@@ -18,7 +18,7 @@ async function getCustomer(db, customerId) { return get(db, 'SELECT * FROM custo
 async function getLicense(db, licenseId) { return get(db, 'SELECT * FROM licenses WHERE id = ?', [licenseId]); }
 
 async function customerSummary(db, where = '', params = []) {
-  return all(db, `SELECT c.*, 
+  return all(db, `SELECT c.*,
     COUNT(DISTINCT l.id) AS total_licenses,
     COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses,
     COUNT(DISTINCT CASE WHEN l.status = 'AVAILABLE' THEN l.id END) AS available_licenses,
