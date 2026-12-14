@@ -1126,6 +1126,8 @@ function translateText(value) {
   if (domainMatch) return text.replace(trimmed, lang === 'en' ? `Demo player ${domainMatch[1]}, simulated location` : `Reproductor de demostración ${domainMatch[1]}, ubicación simulada`);
   domainMatch = trimmed.match(/^(Prévia da playlist|Abrir playlist|Playlist de) (.+)$/);
   if (domainMatch) { const label = { 'Prévia da playlist': lang === 'en' ? 'Playlist preview' : 'Vista previa de la playlist', 'Abrir playlist': lang === 'en' ? 'Open playlist' : 'Abrir playlist', 'Playlist de': lang === 'en' ? 'Playlist for' : 'Playlist de' }[domainMatch[1]]; return text.replace(trimmed, `${label} ${domainMatch[2]}`); }
+  countMatch = trimmed.match(/^Excluir selecionados \((\d+)\)$/);
+  if (countMatch) return text.replace(trimmed, `${lang === 'en' ? 'Delete selected' : 'Eliminar seleccionados'} (${countMatch[1]})`);
   domainMatch = trimmed.match(/^Resultados para “(.+)”$/);
   if (domainMatch) return text.replace(trimmed, `${lang === 'en' ? 'Results for' : 'Resultados para'} “${domainMatch[1]}”`);
   domainMatch = trimmed.match(/^Empresa selecionada: (.+) · escopo organizacional$/);
