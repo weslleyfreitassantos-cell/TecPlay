@@ -61,11 +61,11 @@ test('branding público tem fallback seguro e não expõe configurações admini
   try {
     const publicBranding = await s.api('/api/public/branding');
     assert.equal(publicBranding.status, 200);
-    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['favicon_url', 'login_background', 'login_card_color', 'login_card_mode', 'login_logo_url', 'studio_logo_url', 'studio_primary_color', 'version']);
+    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['card_corner', 'favicon', 'favicon_url', 'login_background', 'login_card_color', 'login_card_mode', 'login_layout', 'login_logo_url', 'login_message', 'login_title', 'logo_size', 'studio_logo_url', 'studio_primary_color', 'support_email', 'version']);
     assert.equal(publicBranding.body.branding.favicon_url, '/techplay-favicon.png?v=20261209');
     assert.equal(publicBranding.body.branding.login_logo_url, null);
     assert.equal(publicBranding.body.branding.studio_logo_url, null);
-    assert.equal(publicBranding.body.branding.studio_primary_color, '#2BD576');
+    assert.equal(publicBranding.body.branding.studio_primary_color, '#2B6FD6');
     assert.equal(publicBranding.body.branding.login_card_mode, 'TRANSPARENT');
     assert.equal(publicBranding.body.branding.login_card_color, '#E7EDF3');
     assert.deepEqual(publicBranding.body.branding.login_background, { mode: 'SOLID', color: '#0A111E', color2: '#101114', direction: 'to right', overlay_opacity: 0.35, image_url: null });

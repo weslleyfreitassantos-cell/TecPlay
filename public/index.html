@@ -10,7 +10,7 @@
       if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
     } catch (_) {}
   </script>
-  <title>Tec Player</title>
+  <title>TecPlay</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="32x32" href="/api/public/branding/assets/favicon?size=32&initial=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,8 +22,8 @@
   <section id="loginScreen" class="login-screen branding-pending">
     <form id="loginForm" class="login-card">
       <div class="login-language-tools"><label for="loginLanguageSelect">Idioma</label><div class="language-picker" data-language-picker><select id="loginLanguageSelect" class="language-select language-select-native" data-language-select aria-label="Selecionar idioma" tabindex="-1"><option value="pt">🇧🇷</option><option value="en">🇺🇸</option><option value="es">🇪🇸</option></select><button class="language-picker-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Selecionar idioma"><span class="language-flag flag-pt" data-language-current-flag aria-hidden="true"></span></button><div class="language-picker-menu" role="menu"><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="pt" aria-label="Português"><span class="language-flag flag-pt" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="en" aria-label="English"><span class="language-flag flag-en" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="es" aria-label="Español"><span class="language-flag flag-es" aria-hidden="true"></span></button></div></div></div>
-      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Tec Player</span></div>
-      <div class="auth-mode-copy auth-login-copy" data-login-only><h1>Entre na sua conta</h1><p>Acesse o Tec Player para gerenciar suas telas e conteúdos.</p></div>
+      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>TecPlay</span></div>
+      <div class="auth-mode-copy auth-login-copy" data-login-only><h1>Entre na sua conta</h1><p>Acesse o TecPlay para gerenciar suas telas e conteúdos.</p></div>
       <div class="auth-mode-copy auth-register-copy hidden" data-register-only><h1>Crie sua conta</h1><p>Cadastre seu acesso e a empresa que você vai administrar.</p></div>
       <div class="auth-mode-copy hidden" data-google-only><h1>Complete seu cadastro</h1><p>Confirme seu nome e informe o nome da empresa para criar sua conta Google no TecPlay.</p></div>
       <div class="auth-mode-copy hidden" data-forgot-only><h1>Recuperar senha</h1><p>Informe o e-mail da sua conta. Se estiver cadastrado, enviaremos um link para redefinir sua senha.</p></div>
@@ -32,6 +32,8 @@
       <div class="field auth-register-only hidden"><label for="registerCompanyName">Nome da empresa</label><input id="registerCompanyName" name="companyName" type="text" autocomplete="organization" maxlength="120" disabled></div>
       <div class="field" id="loginEmailField"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required></div>
       <div class="field" id="loginPasswordField"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" autocomplete="current-password" required></div>
+      <p class="auth-field-hint hidden" data-register-only id="registerPasswordHint">Use pelo menos 8 caracteres.</p>
+      <p class="auth-forgot" data-login-only><button type="button" id="forgotPasswordButton">Esqueci minha senha</button></p>
       <div class="field auth-register-only hidden"><label for="registerPasswordConfirm">Confirmar senha</label><input id="registerPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" disabled></div>
       <div class="field auth-reset-only hidden"><label for="resetPassword">Nova senha</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="8" disabled></div>
       <div class="field auth-reset-only hidden"><label for="resetPasswordConfirm">Confirmar nova senha</label><input id="resetPasswordConfirm" type="password" autocomplete="new-password" minlength="8" disabled></div>
@@ -90,9 +92,12 @@
             </div>
           </div>
         </div>
-        <div class="topbar-page-heading"><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">Controle de licenças e dispositivos</p></div>
+        <div class="topbar-page-heading"><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">Controle de licenças e telas</p></div>
         <div class="user-tools">
-          <div class="header-language-picker" data-header-language-picker>
+          <div class="user-profile-wrap">
+            <button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userProfileMenu" aria-label="Abrir menu do perfil"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span><svg class="profile-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div class="user-profile-menu" id="userProfileMenu" role="menu" aria-label="Menu do perfil">
+              <div class="profile-menu-section"><p class="profile-menu-section-title">CONTA</p><button type="button" class="profile-menu-item" data-action="edit-profile" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg><span>Configurações do usuário</span></button><div class="header-language-picker" data-header-language-picker>
             <button id="headerLanguageTrigger" class="header-language-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="headerLanguageMenu" aria-label="Selecionar idioma">
               <svg class="header-language-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2 2"/><path d="M2 5h12"/><path d="M7 2v3"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
               <span class="language-flag flag-pt" data-header-language-flag aria-hidden="true"></span>
@@ -106,10 +111,7 @@
             </div>
             <select id="languageSelect" class="header-language-native" aria-label="Selecionar idioma" tabindex="-1" aria-hidden="true"><option value="pt">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></select>
           </div>
-          <div class="user-profile-wrap">
-            <button id="userProfileTrigger" class="user-profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userProfileMenu" aria-label="Abrir menu do perfil"><span class="user-avatar" data-user-avatar>DL</span><span class="user-label"><strong id="userName"></strong><small id="userRole"></small></span><svg class="profile-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-            <div class="user-profile-menu" id="userProfileMenu" role="menu" aria-label="Menu do perfil">
-              <div class="profile-menu-section"><p class="profile-menu-section-title">CONTA</p><button type="button" class="profile-menu-item" data-action="edit-profile" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg><span>Configurações do usuário</span></button><button id="themeToggle" class="profile-menu-item theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro" aria-pressed="false" role="menuitem"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><button type="button" class="profile-menu-item" data-action="open-system-colors" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 1.7 1.7 0 0 1 1.2-2.9H18a3 3 0 0 0 3-3c0-4.5-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/></svg><span>Cores internas do sistema</span></button></div>
+              <button id="themeToggle" class="profile-menu-item theme-toggle" type="button" title="Mudar para tema claro" aria-label="Mudar para tema claro" aria-pressed="false" role="menuitem"><span class="theme-toggle-symbol" aria-hidden="true">☀</span><span data-theme-label>Tema claro</span></button><button type="button" class="profile-menu-item" data-action="open-system-colors" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 1.7 1.7 0 0 1 1.2-2.9H18a3 3 0 0 0 3-3c0-4.5-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/></svg><span>Cores internas do sistema</span></button></div>
               <div class="profile-menu-section" data-profile-menu-section="company"><p class="profile-menu-section-title">EMPRESA</p><button type="button" class="profile-menu-item" data-profile-view="store" data-view="store" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v12H4zM3 9l2-6h14l2 6M9 21v-7h6v7M3 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/></svg><span>Loja de módulos</span></button></div>
               <div class="profile-menu-section profile-menu-footer"><button type="button" class="profile-menu-item user-profile-logout" data-action="profile-logout" role="menuitem"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 16l4-4-4-4M18 12H8"/></svg><span>Sair</span></button></div>
             </div>

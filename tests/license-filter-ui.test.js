@@ -13,6 +13,6 @@ test('UI de licenças oferece filtro por cliente e mantém o escopo filtrado', a
   assert.match(source, /state\.licenseSearch/);
   assert.match(source, /terminal_name/);
   assert.match(source, /applyLicenseSearch/);
-  assert.match(source, /Todos os clientes/);
+  assert.match(source, /Todas as empresas/);
   assert.match(styles, /\.license-filters \{ align-items: flex-end; \}/);
 });

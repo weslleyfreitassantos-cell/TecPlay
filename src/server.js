@@ -19,12 +19,16 @@ const QRCode = require('qrcode');
 const { all, closeDatabase, get, nowIso, openDatabase, run, withTransaction } = require('./db');
 const { seedDatabase } = require('./seed');
 const { registerGoogleLogin } = require('./google-login');
+const { createSafeFetch } = require('./safe-fetch');
+const { createDeviceAuth } = require('./device-auth');
+const { createAccessLinks } = require('./access-links');
 const { createBuildWorker } = require('./android-build-worker');
 const { createTecRedesClient } = require('./tecredes-client');
 const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
 const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 const { createPasswordResetMailer } = require('./password-reset-email');
+const { normalizeSchedule, parseSchedule } = require('./item-schedule');
 
 const PORT = Number(process.env.PORT || 3100);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -353,7 +357,7 @@ async function requireActiveOrganization(req, res) {
 }
 async function requireTenant(req, res, next) {
   if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
-  if (req.session.user.role !== 'TENANT_ADMIN' || !tenantId(req)) return fail(res, 403, 'TENANT_REQUIRED', 'Esta área exige um administrador de cliente.');
+  if (req.session.user.role !== 'TENANT_ADMIN' || !tenantId(req)) return fail(res, 403, 'TENANT_REQUIRED', 'Esta área exige um administrador da empresa.');
   if (!await requireActiveOrganization(req, res)) return;
   next();
 }
@@ -362,7 +366,7 @@ function requireOrganizationRole(...roles) {
     if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
     if (!await requireActiveOrganization(req, res)) return;
     const role = req.session.user.organizationRole || (req.session.user.role === 'TENANT_ADMIN' ? 'ADMIN' : null);
-    if (!req.session.user.organizationId || (roles.length && !roles.includes(role))) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Você não tem acesso a esta organização.');
+    if (!req.session.user.organizationId || (roles.length && !roles.includes(role))) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Você não tem acesso a esta empresa.');
     next();
   };
 }
@@ -387,7 +391,7 @@ async function requireTenantOrganizationAdmin(req, res, next) {
   next();
 }
 function requirePermission(permission) { return async (req, res, next) => { if (req.session.user?.role === 'SUPER_ADMIN') return next(); const org = req.session.user?.organizationId; const row = org && await get(req.app.locals.db, 'SELECT enabled FROM organization_permissions WHERE organization_id = ? AND permission = ?', [org, permission]); if (!row?.enabled) return fail(res, 403, 'PERMISSION_DENIED', 'Permissão insuficiente.'); next(); }; }
-function requireManageableOrganization(db, parameter = 'orgId') { return async (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role === 'SUPER_ADMIN') return next(); const target = clean(req.params[parameter], 80); const root = organizationId(req); const row = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id FROM tree WHERE id=?`, [root, target]); if (!row || target === root) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Organização fora do escopo administrável.'); next(); }; }
+function requireManageableOrganization(db, parameter = 'orgId') { return async (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role === 'SUPER_ADMIN') return next(); const target = clean(req.params[parameter], 80); const root = organizationId(req); const row = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id FROM tree WHERE id=?`, [root, target]); if (!row || target === root) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Empresa fora do escopo administrável.'); next(); }; }
 function requireManageableOrganizationAdmin(db, parameter = 'orgId') { return (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role !== 'SUPER_ADMIN' && req.session.user.organizationRole !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o administrador pode gerenciar usuários da empresa.'); return requireManageableOrganization(db, parameter)(req, res, next); }; }
 
 async function getCustomer(db, customerId) { return get(db, 'SELECT * FROM customers WHERE id = ?', [customerId]); }
@@ -464,7 +468,7 @@ async function createActivation(db, device) {
   if (existing) await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ?`, [existing.activation_code]);
   let activationCode;
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const candidate = String(Math.floor(100000 + Math.random() * 900000));
+    const candidate = String(crypto.randomInt(100000, 1000000));
     if (!(await get(db, 'SELECT id FROM activation_requests WHERE activation_code = ?', [candidate]))) { activationCode = candidate; break; }
   }
   if (!activationCode) throw new Error('Não foi possível gerar um código de ativação.');
@@ -527,10 +531,10 @@ async function reactivateTerminalRecord(db, terminalId, customerId, actorUserId,
         c.status AS customer_status
       FROM terminals t JOIN licenses l ON l.id = t.license_id JOIN customers c ON c.id = t.customer_id
       WHERE t.id = ? AND t.customer_id = ?`, [terminalId, customerId]);
-    if (!terminal) throw Object.assign(new Error('Terminal não encontrado.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
-    if (terminal.status !== 'INACTIVE') throw Object.assign(new Error('O terminal já está ativo.'), { statusCode: 409, code: 'TERMINAL_NOT_INACTIVE' });
-    if (terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('O cliente está suspenso e não pode reativar dispositivos.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
-    if (terminal.license_status !== 'AVAILABLE' || !isActiveDate(terminal)) throw Object.assign(new Error('A licença do terminal não está disponível.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+    if (!terminal) throw Object.assign(new Error('Tela não encontrada.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
+    if (terminal.status !== 'INACTIVE') throw Object.assign(new Error('A tela já está ativa.'), { statusCode: 409, code: 'TERMINAL_NOT_INACTIVE' });
+    if (terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('A empresa está suspensa e não pode reativar telas.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
+    if (terminal.license_status !== 'AVAILABLE' || !isActiveDate(terminal)) throw Object.assign(new Error('A licença da tela não está disponível.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
 
     const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id,
         d.organization_id AS device_organization_id, d.terminal_id, d.status AS device_status
@@ -542,9 +546,9 @@ async function reactivateTerminalRecord(db, terminalId, customerId, actorUserId,
       await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
       throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
     }
-    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
-    if (request.device_organization_id && request.device_organization_id !== terminal.organization_id) throw Object.assign(new Error('Este dispositivo pertence a outra organização.'), { statusCode: 403, code: 'ORGANIZATION_MISMATCH' });
-    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O dispositivo já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
+    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este aparelho pertence a outra empresa.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+    if (request.device_organization_id && request.device_organization_id !== terminal.organization_id) throw Object.assign(new Error('Este aparelho pertence a outra empresa.'), { statusCode: 403, code: 'ORGANIZATION_MISMATCH' });
+    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O aparelho já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
 
     const stamp = nowIso();
     await run(db, `UPDATE terminals SET status = 'ACTIVE', updated_at = ? WHERE id = ? AND status = 'INACTIVE'`, [stamp, terminal.id]);
@@ -566,9 +570,9 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
     const terminal = await get(db, `SELECT t.*, l.status AS license_status, l.valid_until, c.status AS customer_status
       FROM terminals t JOIN licenses l ON l.id = t.license_id JOIN customers c ON c.id = t.customer_id
       WHERE t.id = ? AND t.customer_id = ?`, [terminalId, customerId]);
-    if (!terminal) throw Object.assign(new Error('Terminal não encontrado.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
-    if (terminal.status !== 'ACTIVE' || terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('O terminal ou cliente não está ativo.'), { statusCode: 409, code: 'TERMINAL_UNAVAILABLE' });
-    if (terminal.license_status !== 'ACTIVE' || (terminal.valid_until && Date.parse(terminal.valid_until) <= Date.now())) throw Object.assign(new Error('A licença do terminal não está ativa.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
+    if (!terminal) throw Object.assign(new Error('Tela não encontrada.'), { statusCode: 404, code: 'TERMINAL_NOT_FOUND' });
+    if (terminal.status !== 'ACTIVE' || terminal.customer_status !== 'ACTIVE') throw Object.assign(new Error('A tela ou a empresa não está ativa.'), { statusCode: 409, code: 'TERMINAL_UNAVAILABLE' });
+    if (terminal.license_status !== 'ACTIVE' || (terminal.valid_until && Date.parse(terminal.valid_until) <= Date.now())) throw Object.assign(new Error('A licença da tela não está ativa.'), { statusCode: 409, code: 'LICENSE_UNAVAILABLE' });
 
     const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id, d.terminal_id, d.status AS device_status
       FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid WHERE a.activation_code = ?`, [activationCode]);
@@ -578,8 +582,8 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
       await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
       throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
     }
-    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
-    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O dispositivo já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
+    if (request.device_customer_id && request.device_customer_id !== customerId) throw Object.assign(new Error('Este aparelho pertence a outra empresa.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+    if (request.terminal_id || request.device_status === 'AUTHORIZED') throw Object.assign(new Error('O aparelho já está vinculado.'), { statusCode: 409, code: 'DEVICE_ALREADY_LINKED' });
 
     const stamp = nowIso();
     await run(db, `UPDATE devices SET status = 'REVOKED', terminal_id = NULL, updated_at = ? WHERE terminal_id = ?`, [stamp, terminal.id]);
@@ -592,7 +596,17 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
   });
 }
 
+// Em produção um segredo conhecido permitiria forjar sessões.
+function sessionSecret(options) {
+  const secret = options.sessionSecret || process.env.TECHPLAY_SESSION_SECRET || '';
+  if (process.env.NODE_ENV === 'production' && (secret.length < 16 || secret === 'local-development-secret-change-me')) {
+    throw new Error('Defina TECHPLAY_SESSION_SECRET com um valor aleatório de pelo menos 16 caracteres.');
+  }
+  return secret || 'techplay-local-only';
+}
+
 async function createApp(options = {}) {
+  const secret = sessionSecret(options); // falha antes de abrir banco ou criar arquivos
   const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
   const db = await openDatabase(databasePath);
   const passwordResetMailer = options.passwordResetMailer || createPasswordResetMailer(process.env, options.smtpTransport || null);
@@ -610,6 +624,8 @@ async function createApp(options = {}) {
     driveOwner: options.tecredesDriveOwner,
     fetchImpl: options.tecredesFetch
   });
+  // URLs cadastradas por usuarios (RSS e imagens) nunca podem alcancar a rede interna.
+  const externalFetch = options.externalFetch || createSafeFetch();
   const weatherFetch = options.weatherFetch || globalThis.fetch;
   const currencyFetch = options.currencyFetch || globalThis.fetch;
   const currencyRateCache = new Map();
@@ -619,23 +635,52 @@ async function createApp(options = {}) {
   const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
   const domainHttpsFetch = options.domainHttpsFetch || globalThis.fetch;
 
+  const deviceAuth = createDeviceAuth(db, { mode: options.deviceAuth || process.env.TECPLAY_DEVICE_AUTH });
+
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+    });
+    if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=15552000');
+    next();
+  });
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+  app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(session({
-    secret: options.sessionSecret || process.env.TECHPLAY_SESSION_SECRET || 'techplay-local-only',
+    secret,
     ...(sessionStore ? { store: sessionStore } : {}),
     resave: false, saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8 * 60 * 60 * 1000 }
   }));
   app.use(bindTabSession);
+  // CSRF: alem do SameSite=Lax, escrita com sessao so e aceita da propria origem.
+  app.use((req, res, next) => {
+    const origin = req.get('origin');
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !origin || !req.session.user) return next();
+    let originHost = null;
+    try { originHost = new URL(origin).host; } catch (_) { /* "null" e valores invalidos sao recusados */ }
+    return originHost === req.get('host') ? next() : fail(res, 403, 'CROSS_ORIGIN_FORBIDDEN', 'Origem da requisição não permitida.');
+  });
   app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/register', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/request', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/complete', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/validate', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/branding', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/auth/set-password', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+  const accessLinks = createAccessLinks(db);
+  // Codigos de ativacao tem 6 digitos: limita tentativas erradas por usuario.
+  const activationLimit = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false,
+    skipSuccessfulRequests: true, keyGenerator: (req) => String(req.session.user.id),
+    handler: (req, res) => fail(res, 429, 'ACTIVATION_RATE_LIMITED', 'Muitas tentativas de ativação. Aguarde alguns minutos e tente novamente.')
+  });
   let publicIndexHtml = null;
   app.get(['/', '/index.html'], async (req, res, next) => {
     try {
@@ -644,7 +689,7 @@ async function createApp(options = {}) {
       const tenantBranding = await verifiedOrganizationBrandingForHostname(host);
       const title = tenantBranding
         ? brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title)
-        : 'Tec Player';
+        : 'TecPlay';
       const safeTitle = String(title).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
       const html = publicIndexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
       return res.set('Cache-Control', 'no-store').type('html').send(html);
@@ -861,6 +906,7 @@ async function createApp(options = {}) {
       return fail(res, 500, 'PASSWORD_RESET_FAILED', 'Não foi possível redefinir a senha. Tente novamente.');
     }
   });
+  const trialDays = Math.max(0, Number(options.trialDays ?? process.env.TECPLAY_TRIAL_DAYS ?? 14) || 0);
   let registrationLock = Promise.resolve();
   async function createSelfRegisteredAccount({name,companyName,userEmail,password,googleSubject}) {
     const passwordHash = await bcrypt.hash(googleSubject ? crypto.randomBytes(48).toString('base64url') : password, 10);
@@ -890,6 +936,15 @@ async function createApp(options = {}) {
         for (const feature of features) await run(db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
         for (const permission of permissions) await run(db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
         if (googleSubject) await run(db, 'INSERT INTO google_login_identities(subject,user_id,created_at) VALUES(?,?,?)', [googleSubject,userId,stamp]);
+        if (trialDays > 0) {
+          // Período de teste: 1 tela; vence sozinha e o player passa a LICENSE_EXPIRED.
+          const licenseId = id();
+          const trialEnd = new Date(Date.parse(stamp) + trialDays * 24 * 60 * 60 * 1000).toISOString();
+          const number = `${customerSlug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LIC'}-000001`;
+          await run(db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at) VALUES (?, ?, ?, 'AVAILABLE', ?, ?, 'TRIAL', ?, ?, ?)`, [licenseId, customerId, number, stamp, trialEnd, trialEnd, stamp, stamp]);
+          await run(db, 'UPDATE licenses SET owner_organization_id = ?, allocated_organization_id = ? WHERE id = ?', [organizationId, organizationId, licenseId]);
+          await audit(db, null, customerId, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number, origin: 'SELF_REGISTRATION_TRIAL' });
+        }
         await audit(db, null, customerId, 'CUSTOMER', customerId, 'CUSTOMER_CREATED', null, { name: companyName, origin: googleSubject ? 'GOOGLE_SELF_REGISTRATION' : 'SELF_REGISTRATION' });
       });
 
@@ -907,7 +962,7 @@ async function createApp(options = {}) {
 
     if (!name || !companyName) return fail(res, 400, 'REGISTRATION_FIELDS_REQUIRED', 'Informe seu nome e o nome da empresa.');
     if (userEmail.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(userEmail)) return fail(res, 400, 'INVALID_EMAIL', 'Informe um e-mail válido.');
-    if (passwordLength < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres e no máximo 72 bytes.');
+    if (passwordLength < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter de 8 a 72 caracteres.');
     if (password !== passwordConfirm) return fail(res, 400, 'PASSWORD_MISMATCH', 'As senhas não coincidem.');
 
     try {
@@ -919,6 +974,31 @@ async function createApp(options = {}) {
       return fail(res, 500, 'REGISTRATION_FAILED', 'Não foi possível concluir o cadastro. Tente novamente.');
     }
   });
+  app.post('/api/auth/set-password', async (req, res) => {
+    const password = String(req.body?.password || '');
+    if (Array.from(password).length < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter de 8 a 72 caracteres.');
+    const userId = await accessLinks.consume(String(req.body?.token || ''));
+    if (!userId) return fail(res, 400, 'ACCESS_LINK_INVALID', 'Este link não é mais válido. Peça um novo ao administrador.');
+    await run(db, 'UPDATE users SET password_hash=?, updated_at=? WHERE id=?', [await bcrypt.hash(password, 10), nowIso(), userId]);
+    return ok(res);
+  });
+  // Administrador de empresa vinculada não pode assumir contas que também pertencem a outra empresa.
+  async function sendAccessLink(req, res, orgId, userId) {
+    const target = await get(db, `SELECT u.id, u.customer_id, u.organization_id, u.role FROM users u JOIN memberships m ON m.user_id=u.id WHERE u.id=? AND m.organization_id=?`, [userId, orgId]);
+    if (!target || target.role !== 'TENANT_ADMIN') return fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    const actor = req.session.user;
+    const platform = actor.role === 'SUPER_ADMIN';
+    const accountRoot = actor.organizationRootId === `customer-${target.customer_id}`;
+    if (!platform && !accountRoot) {
+      const elsewhere = await get(db, 'SELECT 1 AS found FROM memberships WHERE user_id=? AND organization_id<>?', [userId, orgId]);
+      if (elsewhere || (target.organization_id && target.organization_id !== orgId)) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Peça este link ao administrador da conta principal.');
+    }
+    const accessPath = await accessLinks.issue(userId);
+    await audit(db, actor.id, target.customer_id, 'MEMBERSHIP', userId, 'ACCESS_LINK_CREATED', null, { organizationId: orgId });
+    return ok(res, { accessPath });
+  }
+  app.post('/api/org/users/:id/access-link', requireOrganizationRole('ADMIN'), async (req, res) => sendAccessLink(req, res, organizationId(req), req.params.id));
+  app.post('/api/organizations/:orgId/users/:userId/access-link', requireManageableOrganizationAdmin(db), async (req, res) => sendAccessLink(req, res, req.params.orgId, req.params.userId));
   app.post('/api/auth/logout', (req, res) => clearTabSession(req, () => ok(res)));
   app.patch('/api/auth/profile', async (req, res) => {
     if (!req.session.user?.id) return fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
@@ -970,7 +1050,7 @@ async function createApp(options = {}) {
     const target = clean(req.query.organizationId, 100) || null;
     if (target) {
       const organization = await get(db, 'SELECT * FROM organizations WHERE id=? AND status=\'ACTIVE\'', [target]);
-      if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+      if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
       const licenseColumn = organization.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
       const summary = await get(db, `SELECT
         (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=?) AS total_licenses,
@@ -1043,7 +1123,13 @@ async function createApp(options = {}) {
       LEFT JOIN news_items ni ON ni.rendered_asset_id=ma.id AND ni.organization_id=ma.organization_id
       LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
-    playlist.items.forEach((item) => { try { item.schedule = (item.effective_schedule_json || item.schedule_json) ? JSON.parse(item.effective_schedule_json || item.schedule_json) : null; } catch (_) { item.schedule = null; } delete item.effective_schedule_json; });
+    playlist.items.forEach((item) => {
+      const raw = item.effective_schedule_json || item.schedule_json;
+      item.schedule = raw ? (parseSchedule(raw) || (() => { try { return JSON.parse(raw); } catch (_) { return null; } })()) : null;
+      delete item.schedule_json;
+      delete item.effective_schedule_json;
+    });
+    playlist.zone_fit = parseZoneFit(playlist.zone_fit_json); delete playlist.zone_fit_json;
     playlist.google_drive_sources = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,created_at,updated_at
       FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=? ORDER BY created_at`, [playlistId, orgId]);
     playlist.google_drive_instances = await all(db, `SELECT id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at
@@ -1701,7 +1787,7 @@ async function createApp(options = {}) {
     if (ids.length) {
       const uniqueIds = [...new Set(ids)];
       assets = await all(db, `SELECT id, media_type, duration FROM media_assets WHERE organization_id=? AND id IN (${uniqueIds.map(() => '?').join(',')})`, [orgId, ...uniqueIds]);
-      if (assets.length !== uniqueIds.length) throw Object.assign(new Error('Mídia fora do escopo da organização.'), { statusCode: 403, code: 'MEDIA_SCOPE_FORBIDDEN' });
+      if (assets.length !== uniqueIds.length) throw Object.assign(new Error('Mídia fora do escopo da empresa.'), { statusCode: 403, code: 'MEDIA_SCOPE_FORBIDDEN' });
     }
     const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
     if (assets.some((asset) => asset.media_type === 'FILE')) throw Object.assign(new Error('Este tipo de arquivo pode ser guardado na Biblioteca, mas ainda não pode ser reproduzido em uma playlist.'), { statusCode: 400, code: 'MEDIA_TYPE_NOT_PLAYABLE' });
@@ -1727,8 +1813,43 @@ async function createApp(options = {}) {
       return { id: clean(item.mediaAssetId || item.media_asset_id, 100), playlistItemId: clean(item.playlistItemId || item.playlist_item_id, 100) || null, folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: normalizeBooleanFlag(item.muted, false) ? 1 : 0 };
     });
   }
+  // Como cada área da tela dividida exibe o conteúdo: preencher (corta), inteiro (sobra faixa) ou esticar.
+  const ZONE_FITS = new Set(['fill', 'contain', 'stretch']);
+  function parseZoneFit(json) {
+    try { return Object.fromEntries(Object.entries(JSON.parse(json || '{}')).filter(([, fit]) => ZONE_FITS.has(fit))); } catch (_) { return {}; }
+  }
+  async function saveZoneFit(req, res, orgId) {
+    const { playlistId } = req.params;
+    const zoneId = clean(req.params.zoneId, 60), fit = clean(req.body.fit, 20);
+    const playlist = await get(db, 'SELECT zone_fit_json FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    if (!zoneId || !ZONE_FITS.has(fit)) return fail(res, 400, 'INVALID_ZONE_FIT', 'Forma de exibição inválida.');
+    const zoneFit = { ...parseZoneFit(playlist.zone_fit_json), [zoneId]: fit };
+    if (fit === 'fill') delete zoneFit[zoneId];
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE playlists SET zone_fit_json=?,version=version+1,updated_at=? WHERE id=?', [JSON.stringify(zoneFit), stamp, playlistId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_ZONE_FIT_CHANGED', null, { organizationId: orgId, zoneId, fit });
+    });
+    return ok(res, { zoneFit });
+  }
+  async function saveItemSchedule(req, res, orgId) {
+    const { playlistId, itemId } = req.params;
+    const item = await get(db, 'SELECT pi.id FROM playlist_items pi JOIN playlists p ON p.id=pi.playlist_id WHERE pi.id=? AND p.id=? AND p.organization_id=?', [itemId, playlistId, orgId]);
+    if (!item) return fail(res, 404, 'PLAYLIST_ITEM_NOT_FOUND', 'Mídia não encontrada nesta playlist.');
+    let schedule;
+    try { schedule = normalizeSchedule(req.body || {}); }
+    catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_SCHEDULE', error.message); }
+    const stamp = nowIso();
+    await withTransaction(db, async () => {
+      await run(db, 'UPDATE playlist_items SET schedule_json=?,updated_at=? WHERE id=?', [schedule ? JSON.stringify(schedule) : null, stamp, itemId]);
+      await run(db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=?', [stamp, playlistId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_ITEM_SCHEDULED', null, { organizationId: orgId, itemId, schedule });
+    });
+    return ok(res, { schedule });
+  }
   async function createPlaylistForOrganization(req, res, orgId) {
-    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const name = clean(req.body.name, 160); if (!name) return fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
     const stamp = nowIso(); const playlistId = id(); const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode);
     try {
@@ -1848,7 +1969,8 @@ async function createApp(options = {}) {
         folderInstanceIds.set(folder.id, newFolderId);
         await run(db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, normalizeDrivePlaylistPlaybackMode(folder.playback_mode), normalizeDriveItemsPerTurn(folder.items_per_turn), normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), folder.schedule_json || null, stamp, stamp]);
       }
-      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp]);
+      for (const item of source.items) await run(db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at,schedule_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, normalizeBooleanFlag(item.muted) ? 1 : 0, item.zone_id || 'main', stamp, stamp, item.schedule ? JSON.stringify(item.schedule) : null]);
+      if (source.zone_fit) await run(db, 'UPDATE playlists SET zone_fit_json=? WHERE id=?', [JSON.stringify(source.zone_fit), newId]);
       for (const resource of source.module_resources || []) if (resource.module_key !== 'frame') await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, resource.resource_id, resource.sort_order, resource.duration_seconds, resource.zone_id || 'main', resource.schedule_json || null, stamp, stamp]);
       if (source.frame) await run(db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [id(), newId, orgId, source.frame.resource_id, Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1)+1 AS next_order FROM playlist_techplay_module_resources WHERE playlist_id=?', [newId]))?.next_order || 0), 0, source.frame.schedule_json || null, stamp, stamp]);
       const driveSources = await all(db, 'SELECT source_id,source_name,playback_mode,items_per_turn,muted FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [source.id, orgId]);
@@ -1877,7 +1999,8 @@ async function createApp(options = {}) {
   async function deletePlaylistForOrganization(req, res, orgId, playlistId) {
     const playlist = await playlistDetail(orgId, playlistId); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
     await withTransaction(db, async () => {
-      await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+      // As linhas (mesmo inativas) seguram a playlist pela chave estrangeira.
+      await run(db, 'DELETE FROM terminal_playlist_assignments WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
       await run(db, 'DELETE FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
       await audit(db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_DELETED', null, { organizationId: orgId });
     });
@@ -1885,9 +2008,9 @@ async function createApp(options = {}) {
   }
   async function saveMediaUploads(req, res, orgId, mediaPrefix = '/api/org/media') {
     const files = req.files || []; if (!files.length) return fail(res, 400, 'MEDIA_REQUIRED', 'Selecione ao menos um arquivo.');
-    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const folderId = clean(req.body.folderId, 100) || null;
-    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da organização.');
+    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da empresa.');
     const saved = []; const written = [];
     try {
       await fs.promises.mkdir(path.join(MEDIA_ROOT, orgId), { recursive: true });
@@ -1924,10 +2047,10 @@ async function createApp(options = {}) {
     } catch (error) { for (const file of written) await fs.promises.rm(file, { force: true }).catch(() => {}); return fail(res, error.statusCode || 500, error.code || 'MEDIA_UPLOAD_FAILED', error.message || 'Não foi possível salvar a mídia.'); }
   }
   async function createMediaFolder(req, res, orgId) {
-    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    const org = await organizationExists(orgId); if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_MEDIA_FOLDER', 'Informe o nome da pasta.');
     const parentId = clean(req.body.parentId, 100) || null;
-    if (parentId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [parentId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta pai fora do escopo da organização.');
+    if (parentId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [parentId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta pai fora do escopo da empresa.');
     const folderId = id(); const stamp = nowIso();
     try {
       await run(db, 'INSERT INTO media_folders(id,organization_id,parent_id,name,created_at,updated_at) VALUES(?,?,?,?,?,?)', [folderId, orgId, parentId, name, stamp, stamp]);
@@ -1985,7 +2108,7 @@ async function createApp(options = {}) {
   async function moveMediaAsset(req, res, orgId, assetId) {
     const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
     const folderId = clean(req.body.folderId, 100) || null;
-    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da organização.');
+    if (folderId && !(await get(db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da empresa.');
     await run(db, 'UPDATE media_assets SET folder_id=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, nowIso(), assetId, orgId]);
     await audit(db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_MOVED', asset.folder_id, { organizationId: orgId, folderId });
     return ok(res, { asset: mediaPublic(await get(db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
@@ -2104,7 +2227,7 @@ async function createApp(options = {}) {
     if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
     if (asset.media_type === 'FILE') return fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'Este tipo de arquivo pode ser guardado na Biblioteca, mas ainda não pode ser reproduzido em uma playlist.');
     if (asset.organization_id !== orgId) {
-      if (req.session.user?.role !== 'SUPER_ADMIN') return fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Mídia fora do escopo da organização.');
+      if (req.session.user?.role !== 'SUPER_ADMIN') return fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Mídia fora do escopo da empresa.');
       try { asset = await importMediaAssetToOrganization(asset, orgId, req.session.user); } catch (error) { return fail(res, error.statusCode || 500, error.code || 'MEDIA_IMPORT_FAILED', error.message || 'Não foi possível importar a mídia.'); }
     }
     const playlistId = clean(req.body.playlistId, 100); const playlist = await get(db, 'SELECT id, name FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]); if (!playlist) return fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
@@ -2188,24 +2311,67 @@ async function createApp(options = {}) {
       FROM playback_events pe JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,t.name ORDER BY play_count DESC`, params);
     return { summary: { ...summary, total_plays: Number(summary?.total_plays || 0), unique_assets: Number(summary?.unique_assets || 0), unique_terminals: Number(summary?.unique_terminals || 0) }, content, events, terminals, filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null } };
   }
+  async function assignTerminalPlaylist(req, orgId, terminal, playlistId, stamp) {
+    await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND organization_id=? AND active=1', [terminal.id, orgId]);
+    if (playlistId) await run(db, 'INSERT INTO terminal_playlist_assignments(id,organization_id,terminal_id,playlist_id,assigned_at,assigned_by,active) VALUES(?,?,?,?,?,?,1)', [id(), orgId, terminal.id, playlistId, stamp, req.session.user.id]);
+    await audit(db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminal.id, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
+  }
+  async function terminalGroups(orgId) {
+    const groups = await all(db, `SELECT g.id,g.name,g.playlist_id,p.name AS playlist_name FROM terminal_groups g LEFT JOIN playlists p ON p.id=g.playlist_id WHERE g.organization_id=? ORDER BY g.name`, [orgId]);
+    const members = await all(db, 'SELECT m.group_id,m.terminal_id FROM terminal_group_members m JOIN terminal_groups g ON g.id=m.group_id WHERE g.organization_id=? ORDER BY m.rowid', [orgId]);
+    return groups.map((group) => ({ ...group, terminal_ids: members.filter((member) => member.group_id === group.id).map((member) => member.terminal_id) }));
+  }
+  async function saveTerminalGroup(req, res, orgId, groupId = null) {
+    if (groupId && !(await get(db, 'SELECT id FROM terminal_groups WHERE id=? AND organization_id=?', [groupId, orgId]))) return fail(res, 404, 'GROUP_NOT_FOUND', 'Grupo não encontrado.');
+    const name = clean(req.body.name, 80);
+    if (!name) return fail(res, 400, 'INVALID_GROUP', 'Informe o nome do grupo.');
+    const terminalIds = [...new Set((Array.isArray(req.body.terminalIds) ? req.body.terminalIds : []).map((value) => clean(value, 100)).filter(Boolean))];
+    const terminals = [];
+    for (const terminalId of terminalIds) {
+      const terminal = await get(db, "SELECT t.*, c.id AS customer_id FROM terminals t JOIN customers c ON c.id=t.customer_id WHERE t.id=? AND t.organization_id=? AND t.status!='INACTIVE'", [terminalId, orgId]);
+      if (!terminal) return fail(res, 400, 'INVALID_GROUP_TERMINAL', 'Uma das telas escolhidas não está disponível.');
+      terminals.push(terminal);
+    }
+    const playlistId = clean(req.body.playlistId, 100) || null;
+    if (playlistId && !(await get(db, "SELECT id FROM playlists WHERE id=? AND organization_id=? AND status='ACTIVE'", [playlistId, orgId]))) return fail(res, 403, 'PLAYLIST_SCOPE_FORBIDDEN', 'Playlist fora do escopo do grupo.');
+    const stamp = nowIso();
+    const savedId = groupId || id();
+    await withTransaction(db, async () => {
+      if (groupId) await run(db, 'UPDATE terminal_groups SET name=?,playlist_id=?,updated_at=? WHERE id=?', [name, playlistId, stamp, savedId]);
+      else await run(db, 'INSERT INTO terminal_groups(id,organization_id,name,playlist_id,created_at,updated_at) VALUES(?,?,?,?,?,?)', [savedId, orgId, name, playlistId, stamp, stamp]);
+      await run(db, 'DELETE FROM terminal_group_members WHERE group_id=?', [savedId]);
+      for (const terminal of terminals) {
+        await run(db, 'INSERT OR REPLACE INTO terminal_group_members(terminal_id,group_id) VALUES(?,?)', [terminal.id, savedId]);
+        // Sem playlist escolhida, cada tela continua com o que já estava passando.
+        if (playlistId) await assignTerminalPlaylist(req, orgId, terminal, playlistId, stamp);
+      }
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TERMINAL_GROUP', savedId, 'TERMINAL_GROUP_SAVED', null, { organizationId: orgId, terminals: terminals.length, playlistId });
+    });
+    return ok(res, { group: (await terminalGroups(orgId)).find((group) => group.id === savedId) });
+  }
+  async function deleteTerminalGroup(req, res, orgId, groupId) {
+    if (!(await get(db, 'SELECT id FROM terminal_groups WHERE id=? AND organization_id=?', [groupId, orgId]))) return fail(res, 404, 'GROUP_NOT_FOUND', 'Grupo não encontrado.');
+    await withTransaction(db, async () => {
+      await run(db, 'DELETE FROM terminal_group_members WHERE group_id=?', [groupId]);
+      await run(db, 'DELETE FROM terminal_groups WHERE id=?', [groupId]);
+      await audit(db, req.session.user.id, req.session.user.customerId, 'TERMINAL_GROUP', groupId, 'TERMINAL_GROUP_DELETED', null, { organizationId: orgId });
+    });
+    return ok(res, { deleted: true });
+  }
   async function terminalAssignment(req, res, orgId, terminalId) {
     const terminal = await get(db, 'SELECT t.*, c.id AS customer_id FROM terminals t JOIN customers c ON c.id=t.customer_id WHERE t.id=? AND t.organization_id=?', [terminalId, orgId]);
-    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
     const playlistId = clean(req.body.playlistId, 100) || null;
     if (playlistId) {
       const playlist = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [playlistId, orgId]);
-      if (!playlist) return fail(res, 403, 'PLAYLIST_SCOPE_FORBIDDEN', 'Playlist fora do escopo do terminal.');
+      if (!playlist) return fail(res, 403, 'PLAYLIST_SCOPE_FORBIDDEN', 'Playlist fora do escopo da tela.');
     }
     const stamp = nowIso();
-    await withTransaction(db, async () => {
-      await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND organization_id=? AND active=1', [terminalId, orgId]);
-      if (playlistId) await run(db, 'INSERT INTO terminal_playlist_assignments(id,organization_id,terminal_id,playlist_id,assigned_at,assigned_by,active) VALUES(?,?,?,?,?,?,1)', [id(), orgId, terminalId, playlistId, stamp, req.session.user.id]);
-      await audit(db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
-    });
+    await withTransaction(db, async () => { await assignTerminalPlaylist(req, orgId, terminal, playlistId, stamp); });
     return ok(res, { assignment: playlistId ? await get(db, `SELECT tpa.*, p.name AS playlist_name FROM terminal_playlist_assignments tpa JOIN playlists p ON p.id=tpa.playlist_id WHERE tpa.terminal_id=? AND tpa.active=1`, [terminalId]) : null });
   }
   async function saveTerminalLocation(req, res, orgId, terminalId) {
-    const terminal = await get(db, 'SELECT * FROM terminals WHERE id=? AND organization_id=?', [terminalId, orgId]); if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    const terminal = await get(db, 'SELECT * FROM terminals WHERE id=? AND organization_id=?', [terminalId, orgId]); if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
     const label = clean(req.body.locationLabel ?? req.body.location_label, 180) || null;
     const latitude = req.body.latitude === null || req.body.latitude === '' || req.body.latitude === undefined ? null : Number(req.body.latitude);
     const longitude = req.body.longitude === null || req.body.longitude === '' || req.body.longitude === undefined ? null : Number(req.body.longitude);
@@ -2409,7 +2575,7 @@ async function createApp(options = {}) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4500);
     try {
-      const response = await fetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
+      const response = await externalFetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
       if (!response.ok) return '';
       const contentLength = Number(response.headers.get('content-length') || 0);
       if (contentLength > 2 * 1024 * 1024) return '';
@@ -2442,7 +2608,7 @@ async function createApp(options = {}) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4500);
     try {
-      const response = await fetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
+      const response = await externalFetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
       if (!response.ok) return null;
       const contentLength = Number(response.headers.get('content-length') || 0);
       if (contentLength > 8 * 1024 * 1024) return null;
@@ -2750,7 +2916,7 @@ async function createApp(options = {}) {
     const sourceId = clean(body.sourceId ?? body.source_id ?? current?.source_id, 100) || null;
     const logoAsset = await newsAssetForOrganization(orgId, logoAssetId);
     const source = sourceId ? await get(db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']) : null;
-    if (sourceId && !source) throw Object.assign(new Error('Fonte externa fora do escopo da organização.'), { statusCode: 403, code: 'EXTERNAL_SOURCE_SCOPE_FORBIDDEN' });
+    if (sourceId && !source) throw Object.assign(new Error('Fonte externa fora do escopo da empresa.'), { statusCode: 403, code: 'EXTERNAL_SOURCE_SCOPE_FORBIDDEN' });
     const storedConfig = newsStoredConfig(current), sourceChanged = Boolean(current) && String(sourceId || '') !== String(current.source_id || ''), previousRss = sourceChanged ? {} : storedConfig, layout = normalizeNewsLayout(body.layout ?? storedConfig.layout), feedContent = await loadExternalSourceContent(source);
     const title = clean(feedContent.title || previousRss.rssTitle || (sourceChanged ? '' : current?.title) || source?.name || (sourceChanged ? '' : current?.source_name), 240) || 'Notícia do canal';
     const name = clean(body.name ?? body.newsName ?? current?.name ?? storedConfig.newsName ?? '', 160) || title;
@@ -2835,12 +3001,12 @@ async function createApp(options = {}) {
     if (error?.code === 'LIMIT_FILE_COUNT') return fail(res, 400, 'MEDIA_BATCH_TOO_LARGE', 'Envie até 30 arquivos por vez.');
     return fail(res, 400, 'INVALID_MEDIA_UPLOAD', singular ? 'Não foi possível processar o arquivo enviado.' : 'Não foi possível processar os arquivos enviados.');
   }
-  const mediaUpload = multer({ storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
+  const mediaUpload = multer({ defParamCharset: 'utf8',  storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
   function mediaUploadCleanup(req, res, next) {
     res.on('finish', () => { void Promise.all([...(req.files || []), req.file].filter(Boolean).map((file) => file.path ? fs.promises.rm(file.path, { force: true }).catch(() => {}) : Promise.resolve())); });
     next();
   }
-  const newsLogoUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
+  const newsLogoUpload = multer({ defParamCharset: 'utf8',  storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   app.get('/api/org/news', requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
     try {
       const orgId = organizationId(req);
@@ -2999,7 +3165,7 @@ async function createApp(options = {}) {
   app.post('/api/org/external-content/sources', requireOrganizationRole('ADMIN'), async (req, res) => {
     const orgId = organizationId(req), name = clean(req.body.name, 140), sourceUrl = validExternalUrl(req.body.url), folderId = clean(req.body.folderId, 100) || null;
     if (!name || !sourceUrl) return fail(res, 400, 'INVALID_EXTERNAL_SOURCE', 'Informe o nome e um endereço HTTP ou HTTPS válido.');
-    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da organização.');
+    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da empresa.');
     const sourceId = id(), stamp = nowIso();
     await run(db, 'INSERT INTO external_content_sources(id,organization_id,folder_id,name,url,content_type,status,created_at,updated_at) VALUES(?,?,?,?,?,\'RSS\',\'ACTIVE\',?,?)', [sourceId, orgId, folderId, name, sourceUrl, stamp, stamp]);
     await audit(db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_SOURCE', sourceId, 'EXTERNAL_CONTENT_SOURCE_CREATED', null, { organizationId: orgId, folderId, url: sourceUrl });
@@ -3010,7 +3176,7 @@ async function createApp(options = {}) {
     if (!source) return fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
     const name = clean(req.body.name ?? source.name, 140), sourceUrl = validExternalUrl(req.body.url ?? source.url), folderId = clean(req.body.folderId ?? source.folder_id, 100) || null, status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : source.status;
     if (!name || !sourceUrl) return fail(res, 400, 'INVALID_EXTERNAL_SOURCE', 'Informe o nome e um endereço HTTP ou HTTPS válido.');
-    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da organização.');
+    if (folderId && !(await get(db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da empresa.');
     await run(db, 'UPDATE external_content_sources SET folder_id=?,name=?,url=?,status=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, name, sourceUrl, status, nowIso(), sourceId, orgId]);
     return ok(res, { source: await get(db, 'SELECT * FROM external_content_sources WHERE id=?', [sourceId]) });
   });
@@ -3121,6 +3287,16 @@ async function createApp(options = {}) {
     } catch (_) {
       return cached ? { ...cached.value, stale: true } : { base, quote, rate: null, date: null, unavailable: true };
     }
+  }
+  // A logo do rodapé não é item da playlist, mas a TV que exibe essa diagramação precisa baixá-la.
+  async function footerLogoAsset(deviceUuid, assetId) {
+    const frames = await all(db, `SELECT r.config_json,pmr.organization_id FROM devices d
+      JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=d.terminal_id AND tpa.active=1
+      JOIN playlist_techplay_module_resources pmr ON pmr.playlist_id=tpa.playlist_id
+      JOIN techplay_module_resources r ON r.id=pmr.resource_id AND r.module_key='frame' AND r.status='ACTIVE'
+      WHERE d.device_uuid=?`, [deviceUuid]);
+    const frame = frames.find((row) => normalizeFrameConfig(parseModuleConfig(row.config_json))?.footer?.logoAssetId === assetId);
+    return frame ? get(db, "SELECT * FROM media_assets WHERE id=? AND organization_id=? AND media_type='IMAGE'", [assetId, frame.organization_id]) : null;
   }
   async function playerFrameFooter(footer, orgId, deviceUuid) {
     if (!footer?.enabled) return null;
@@ -3885,6 +4061,10 @@ async function createApp(options = {}) {
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => savePlaylistItemSchedule(req, res, organizationId(req), req.params.playlistId, req.params.itemId));
   app.patch(`${currentPlaylistPrefix}/playlists/:playlistId/entries/:entryType/:entryId/schedule`, playlistManager, async (req, res) => savePlaylistEntrySchedule(req, res, organizationId(req), req.params.playlistId, req.params.entryType, req.params.entryId));
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId/entries/:entryType/:entryId/schedule`, playlistManager, async (req, res) => savePlaylistEntrySchedule(req, res, organizationId(req), req.params.playlistId, req.params.entryType, req.params.entryId));
+  app.put(`${currentPlaylistPrefix}/playlists/:playlistId/items/:itemId/schedule`, playlistManager, async (req, res) => saveItemSchedule(req, res, organizationId(req)));
+  app.put(`${currentPlaylistPrefix}/playlists/:playlistId/zones/:zoneId/fit`, playlistManager, async (req, res) => saveZoneFit(req, res, organizationId(req)));
+  app.put('/api/organizations/:orgId/playlists/:playlistId/zones/:zoneId/fit', organizationPathMiddleware(), async (req, res) => saveZoneFit(req, res, req.params.orgId));
+  app.put('/api/organizations/:orgId/playlists/:playlistId/items/:itemId/schedule', organizationPathMiddleware(), async (req, res) => saveItemSchedule(req, res, req.params.orgId));
   app.post(`${currentPlaylistPrefix}/playlists/:playlistId/duplicate`, playlistManager, async (req, res) => duplicatePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.delete(`${currentPlaylistPrefix}/playlists/:playlistId`, playlistManager, async (req, res) => deletePlaylistForOrganization(req, res, organizationId(req), req.params.playlistId));
   app.get(`${currentPlaylistPrefix}/media/folders`, playlistViewer, async (req, res) => ok(res, { folders: await mediaFolders(organizationId(req)) }));
@@ -3904,13 +4084,17 @@ async function createApp(options = {}) {
   app.post(`${currentPlaylistPrefix}/media/:assetId/add-to-playlist`, playlistManager, async (req, res) => addMediaAssetToPlaylist(req, res, organizationId(req), req.params.assetId));
   app.get(`${currentPlaylistPrefix}/media/:assetId/thumbnail`, playlistViewer, async (req, res) => sendMediaThumbnail(req, res, organizationId(req), req.params.assetId));
   app.get(`${currentPlaylistPrefix}/media/:assetId/file`, playlistViewer, async (req, res) => { const asset = await get(db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, organizationId(req)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
+  app.get(`${currentPlaylistPrefix}/terminal-groups`, playlistViewer, async (req, res) => ok(res, { groups: await terminalGroups(organizationId(req)) }));
+  app.post(`${currentPlaylistPrefix}/terminal-groups`, playlistManager, async (req, res) => saveTerminalGroup(req, res, organizationId(req)));
+  app.put(`${currentPlaylistPrefix}/terminal-groups/:groupId`, playlistManager, async (req, res) => saveTerminalGroup(req, res, organizationId(req), req.params.groupId));
+  app.delete(`${currentPlaylistPrefix}/terminal-groups/:groupId`, playlistManager, async (req, res) => deleteTerminalGroup(req, res, organizationId(req), req.params.groupId));
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/playlist`, playlistManager, async (req, res) => terminalAssignment(req, res, organizationId(req), req.params.terminalId));
   app.put(`${currentPlaylistPrefix}/terminals/:terminalId/location`, playlistManager, async (req, res) => saveTerminalLocation(req, res, organizationId(req), req.params.terminalId));
 
-  app.get('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { playlists: await playlistRows(target || null) }); });
-  app.post('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.body.organizationId, 100); if (!(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return createPlaylistForOrganization(req, res, target); });
-  app.get('/api/admin/media/folders', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { folders: await mediaFolders(target && target !== 'all' ? target : null) }); });
-  app.get('/api/admin/media', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); const folderId = clean(req.query.folderId, 100) || null; if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); const assets = await mediaRows(target && target !== 'all' ? target : null, folderId, req.query.includeFolders === '1'); return ok(res, { assets: assets.map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(asset.organization_id)}/media`)) }); });
+  app.get('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, { playlists: await playlistRows(target || null) }); });
+  app.post('/api/admin/playlists', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.body.organizationId, 100); if (!(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return createPlaylistForOrganization(req, res, target); });
+  app.get('/api/admin/media/folders', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, { folders: await mediaFolders(target && target !== 'all' ? target : null) }); });
+  app.get('/api/admin/media', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100); const folderId = clean(req.query.folderId, 100) || null; if (target && target !== 'all' && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); const assets = await mediaRows(target && target !== 'all' ? target : null, folderId, req.query.includeFolders === '1'); return ok(res, { assets: assets.map((asset) => mediaPublic(asset, `/api/organizations/${encodeURIComponent(asset.organization_id)}/media`)) }); });
   app.get('/api/organizations/:orgId/playlists', organizationPathMiddleware(), async (req, res) => ok(res, { playlists: await playlistRows(req.params.orgId) }));
   app.get('/api/organizations/:orgId/external-content', organizationPathMiddleware(), async (req, res) => {
     const sources = await all(db, 'SELECT s.id,s.organization_id,s.name,s.url,s.status,s.updated_at,f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'),s.name COLLATE NOCASE', [req.params.orgId]);
@@ -3998,17 +4182,17 @@ async function createApp(options = {}) {
       LEFT JOIN playlists p ON p.id=tpa.playlist_id
       WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL ${condition} ORDER BY t.name COLLATE NOCASE`, params);
   }
-  app.get('/api/admin/analytics', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, await analyticsForOrganization(target)); });
-  app.get('/api/admin/terminal-map', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { terminals: await terminalMapForOrganization(target) }); });
+  app.get('/api/admin/analytics', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, await analyticsForOrganization(target)); });
+  app.get('/api/admin/terminal-map', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, { terminals: await terminalMapForOrganization(target) }); });
   app.get('/api/studio/analytics', requireTenant, async (req, res) => ok(res, await analyticsForOrganization(organizationId(req))));
   app.get('/api/studio/terminal-map', requireTenant, async (req, res) => ok(res, { terminals: await terminalMapForOrganization(organizationId(req)) }));
-  app.get('/api/admin/reports/playback', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, await playbackReport(target, req.query)); });
+  app.get('/api/admin/reports/playback', requireRole('SUPER_ADMIN'), async (req, res) => { const target = clean(req.query.organizationId, 100) || null; if (target && !(await organizationExists(target))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, await playbackReport(target, req.query)); });
   app.get('/api/studio/reports/playback', requireTenant, requirePermission('reports.view'), async (req, res) => ok(res, await playbackReport(organizationId(req), req.query)));
   app.get('/api/organizations/:orgId/reports/playback', organizationPathMiddleware(), async (req, res) => ok(res, await playbackReport(req.params.orgId, req.query)));
-  app.get('/api/player/manifest/:deviceUuid', async (req, res) => {
+  app.get('/api/player/manifest/:deviceUuid', deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = clean(req.params.deviceUuid, 100);
     const row = await get(db, `SELECT d.id AS device_id,d.status AS device_status,t.id AS terminal_id,t.organization_id,
-      p.id AS playlist_id,p.name AS playlist_name,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
+      p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
       FROM devices d LEFT JOIN terminals t ON t.id=d.terminal_id
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
@@ -4025,7 +4209,9 @@ async function createApp(options = {}) {
     const localMonthUtc = new Date(`${localDate.slice(0, 7)}-01T00:00:00-03:00`).toISOString();
     const scheduleAllowed = async (item) => {
       let schedule = null;
-      try { schedule = item.schedule_json ? JSON.parse(item.schedule_json) : null; } catch (_) { schedule = null; }
+      if (item.schedule_json) {
+        schedule = parseSchedule(item.schedule_json) || (() => { try { return JSON.parse(item.schedule_json); } catch (_) { return null; } })();
+      }
       item.schedule = schedule;
       delete item.schedule_json;
       if (!schedule?.enabled) return true;
@@ -4059,7 +4245,8 @@ async function createApp(options = {}) {
         const sequenceMode = layout.sequenceMode === true;
         const playbackZones = sequenceMode ? layout.zones.filter((zone) => /^sequence-\d+$/.test(String(zone.id || ''))).map((zone) => ({ ...zone, x: 0, y: 0, width: 100, height: 100 })) : layout.zones;
         if (sequenceMode) manifestItems = manifestItems.filter((item) => /^sequence-\d+$/.test(String(item.zone_id || '')));
-        const zones = playbackZones.map((zone) => ({ ...zone, items: manifestItems.filter((item) => item.zone_id === zone.id) }));
+        const zoneFit = parseZoneFit(row.zone_fit_json);
+        const zones = playbackZones.map((zone) => ({ ...zone, fit: zoneFit[zone.id] || 'fill', items: manifestItems.filter((item) => item.zone_id === zone.id) }));
         const footer = await playerFrameFooter(layout.footer, row.organization_id, deviceUuid);
         frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: sequenceMode, zones, ...(footer ? { footer } : {}) };
       }
@@ -4083,10 +4270,10 @@ async function createApp(options = {}) {
     }
     return ok(res, { manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots, frame } : null });
   });
-  app.post('/api/player/playback', async (req, res) => {
+  app.post('/api/player/playback', deviceAuth.requireDevice, async (req, res) => {
     try { return await recordPlayback(req, res); } catch (error) { return fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.', { detail: error.message }); }
   });
-  app.get('/api/player/media/:deviceUuid/:assetId', async (req, res) => { const asset = await get(db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)]); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
+  app.get('/api/player/media/:deviceUuid/:assetId', deviceAuth.requireDevice, async (req, res) => { const asset = await get(db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)]) || await footerLogoAsset(clean(req.params.deviceUuid, 100), clean(req.params.assetId, 100)); if (!asset) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (isRemoteMediaAsset(asset)) return proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = mediaStoragePath(asset.storage_key); if (!file || !fs.existsSync(file)) return fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) }); });
 
   function validApplicationId(value) { return /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(String(value || '')) && !String(value).includes('..'); }
   function publicBuildErrorSummary(value) {
@@ -4139,7 +4326,7 @@ async function createApp(options = {}) {
     if (!req.session.user || req.session.user.role !== 'SUPER_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Somente Super Admin pode administrar White Label.');
     const requestedId = clean(req.params.orgId, 100);
     const org = await get(db, 'SELECT * FROM organizations WHERE id=? OR id=?', [requestedId, requestedId.startsWith('customer-') ? requestedId : `customer-${requestedId}`]);
-    if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     await ensureWhiteLabelProfile(org);
     return org;
   }
@@ -4161,20 +4348,31 @@ async function createApp(options = {}) {
       ? `/api/public/branding/assets/${kind}?v=${encodeURIComponent(row.updated_at || '1')}`
       : null;
   }
+  // #2BD576 era o verde padrão antigo; quem nunca escolheu cor passa a ver o azul padrão.
+  const DEFAULT_STUDIO_PRIMARY = '#2B6FD6';
+  function studioPrimaryOrDefault(value) { const color = safeStudioColor(value, DEFAULT_STUDIO_PRIMARY); return color === '#2BD576' ? DEFAULT_STUDIO_PRIMARY : color; }
   function safeStudioColor(value, fallback) {
     const candidate = String(value || '').trim().toUpperCase();
     return /^#[0-9A-F]{6}$/.test(candidate) ? candidate : fallback;
   }
+  // Só os tamanhos de fonte oferecidos são guardados; o padrão (1.15) não precisa ser gravado.
+  function fontScaleField(value) {
+    return [1, 1.3, 1.45].includes(value?.fontScale) ? { fontScale: value.fontScale } : {};
+  }
   function defaultStudioSystemPalette() {
-    return { sharedPrimary: '#32D6A0', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#32D6A0', secondary: '#70C8F3' }, light: { primary: '#087D5D', secondary: '#1379AC' } };
+    return { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
   }
   function studioSystemPalette(value) {
     let saved = value;
     if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (_) { saved = null; } }
     const defaults = defaultStudioSystemPalette();
+    // Verdes que eram o padrão antigo: passam a ser o azul e nunca são tratados como cor de fundo.
+    const swap = (color, fallback) => (['#32D6A0', '#087D5D'].includes(String(color || '').toUpperCase()) ? fallback : color);
+    if (saved) saved = { ...saved, sharedPrimary: swap(saved.sharedPrimary, defaults.sharedPrimary), dark: saved.dark && { ...saved.dark, primary: swap(saved.dark.primary, defaults.dark.primary) }, light: saved.light && { ...saved.light, primary: swap(saved.light.primary, defaults.light.primary) } };
     const validSharedBackground = /^#[0-9A-F]{6}$/i.test(String(saved?.sharedBackground || ''));
     const legacySharedBackground = !validSharedBackground && saved?.enabled?.dark === false && saved?.enabled?.light === false && /^#[0-9A-F]{6}$/i.test(String(saved?.sharedPrimary || '')) && String(saved.sharedPrimary).toUpperCase() !== defaults.sharedPrimary;
     return {
+      ...fontScaleField(saved),
       sharedPrimary: legacySharedBackground ? defaults.sharedPrimary : safeStudioColor(saved?.sharedPrimary, defaults.sharedPrimary),
       sharedBackground: validSharedBackground ? String(saved.sharedBackground).toUpperCase() : legacySharedBackground ? String(saved.sharedPrimary).toUpperCase() : null,
       sharedMenu: safeStudioColor(saved?.sharedMenu, null),
@@ -4205,16 +4403,56 @@ async function createApp(options = {}) {
       image_url: studioBrandingUrl(row, 'login-background')
     };
   }
+  const LOGIN_LAYOUTS = ['CARD', 'SPLIT', 'SPLIT_RIGHT'], CARD_CORNERS = ['square', 'soft', 'round'], LOGO_SIZES = ['small', 'medium', 'large'];
+  function publicLoginTexts(row) {
+    return { card_corner: CARD_CORNERS.includes(row?.card_corner) ? row.card_corner : 'round', logo_size: LOGO_SIZES.includes(row?.logo_size) ? row.logo_size : 'medium', login_layout: LOGIN_LAYOUTS.includes(row?.login_layout) ? row.login_layout : 'CARD', login_title: row?.login_title || '', login_message: row?.login_message || '', support_email: row?.support_email || '', favicon: row?.favicon_data || '' };
+  }
+  // Valida o formulário e devolve as colunas a gravar; o ícone é refeito como PNG 128x128.
+  async function loginTextColumns(body) {
+    const invalid = (message) => Object.assign(new Error(message), { statusCode: 400, code: 'INVALID_LOGIN_TEXTS' });
+    const layout = String(body.layout || 'CARD').toUpperCase();
+    if (!LOGIN_LAYOUTS.includes(layout)) throw invalid('Formato de login inválido.');
+    const title = String(body.title || '').trim(), message = String(body.message || '').trim();
+    if (title.length > 80 || message.length > 200) throw invalid('Use até 80 caracteres no título e 200 na mensagem.');
+    const supportEmail = String(body.supportEmail || '').trim().toLowerCase();
+    if (supportEmail && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(supportEmail)) throw invalid('E-mail de suporte inválido.');
+    const columns = { login_layout: layout, login_title: title || null, login_message: message || null, support_email: supportEmail || null };
+    for (const [field, column, allowed, label] of [['corner', 'card_corner', CARD_CORNERS, 'Formato dos cantos'], ['logoSize', 'logo_size', LOGO_SIZES, 'Tamanho da logo']]) {
+      if (body[field] === undefined) continue;
+      if (!allowed.includes(body[field])) throw invalid(`${label} inválido.`);
+      columns[column] = body[field];
+    }
+    if (body.favicon !== undefined) {
+      columns.favicon_data = null;
+      if (body.favicon) {
+        const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.favicon));
+        if (!match) throw invalid('Envie o ícone em PNG, JPG ou WEBP.');
+        try { columns.favicon_data = `data:image/png;base64,${(await sharp(Buffer.from(match[2], 'base64')).resize(128, 128, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()).toString('base64')}`; }
+        catch (_) { throw invalid('Não foi possível ler a imagem do ícone.'); }
+      }
+    }
+    return columns;
+  }
+  async function saveLoginTexts(req, res, table, where, value) {
+    let columns;
+    try { columns = await loginTextColumns(req.body || {}); }
+    catch (error) { return fail(res, error.statusCode || 400, error.code || 'INVALID_LOGIN_TEXTS', error.message); }
+    const names = Object.keys(columns);
+    await run(db, `UPDATE ${table} SET ${names.map((name) => `${name}=?`).join(',')},updated_at=?,updated_by_user_id=? WHERE ${where}=?`, [...names.map((name) => columns[name]), nowIso(), req.session.user.id, value]);
+    await audit(db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', String(value), 'LOGIN_TEXTS_UPDATED', null, { layout: columns.login_layout });
+    return ok(res, publicLoginTexts(await get(db, `SELECT * FROM ${table} WHERE ${where}=?`, [value])));
+  }
   function publicStudioBranding(row) {
     return {
       version: row?.updated_at || null,
       login_logo_url: studioBrandingUrl(row, 'login'),
       studio_logo_url: studioBrandingUrl(row, 'studio'),
       favicon_url: '/techplay-favicon.png?v=20261209',
-      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      studio_primary_color: studioPrimaryOrDefault(row?.studio_primary_color),
       login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
       login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
-      login_background: studioBackgroundConfig(row)
+      login_background: studioBackgroundConfig(row),
+      ...publicLoginTexts(row)
     };
   }
   function adminStudioBranding(row) {
@@ -4236,7 +4474,7 @@ async function createApp(options = {}) {
       login_background_direction: studioBackgroundConfig(row).direction,
       login_background_overlay_opacity: studioBackgroundConfig(row).overlay_opacity,
       login_background_has_image: Boolean(studioBrandingAssetPath(row?.login_background_image_path)),
-      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576')
+      studio_primary_color: studioPrimaryOrDefault(row?.studio_primary_color)
     };
   }
   function organizationBrandingRoot(orgId) {
@@ -4332,10 +4570,11 @@ async function createApp(options = {}) {
       favicon_url: organizationBrandingUrl(row, 'favicon', orgId),
       site_title: clean(row?.site_title, 80) || null,
       logo_color: /^#[0-9A-F]{6}$/i.test(row?.logo_color || '') ? row.logo_color : null,
-      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576'),
+      studio_primary_color: studioPrimaryOrDefault(row?.studio_primary_color),
       login_card_mode: row?.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT',
       login_card_color: safeStudioColor(row?.login_card_color, '#E7EDF3'),
-      login_background: organizationBackgroundConfig(row, orgId)
+      login_background: organizationBackgroundConfig(row, orgId),
+      ...publicLoginTexts(row)
     };
   }
   function adminOrganizationBranding(row, orgId) {
@@ -4364,7 +4603,7 @@ async function createApp(options = {}) {
       login_background_direction: background.direction,
       login_background_overlay_opacity: background.overlay_opacity,
       login_background_has_image: Boolean(organizationBrandingAssetPath(row?.login_background_image_path, orgId)),
-      studio_primary_color: safeStudioColor(row?.studio_primary_color, '#2BD576')
+      studio_primary_color: studioPrimaryOrDefault(row?.studio_primary_color)
     };
   }
   async function ensureOrganizationBranding(org) {
@@ -4557,7 +4796,7 @@ async function createApp(options = {}) {
       if (!response.ok) return { status: 'PENDING', lastError: `DNS correto; HTTPS ainda não respondeu corretamente (HTTP ${response.status}).` };
       const health = await response.json().catch(() => null);
       if (health?.app === 'Tech Play' && health?.status === 'ok') return { status: 'VERIFIED', lastError: null };
-      return { status: 'PENDING', lastError: 'HTTPS respondeu, mas o endereço ainda não está encaminhado ao TechPlay.' };
+      return { status: 'PENDING', lastError: 'HTTPS respondeu, mas o endereço ainda não está encaminhado ao TecPlay.' };
     } catch (_) {
       return { status: 'PENDING', lastError: 'DNS correto; aguardando a emissão e ativação do certificado HTTPS.' };
     } finally {
@@ -4635,7 +4874,7 @@ async function createApp(options = {}) {
         if (!/UNIQUE|constraint/i.test(error.message || '')) throw error;
       }
     }
-    throw new Error('Não foi possível reservar um Application ID único para a organização.');
+    throw new Error('Não foi possível reservar um Application ID único para a empresa.');
   }
   async function transparentCandidate(buffer, options = {}) {
     const preserveDarkForeground = options.preserveDarkForeground === true;
@@ -4798,12 +5037,12 @@ async function createApp(options = {}) {
     const output = await sharp(full.data, { raw: { width: fw, height: fh, channels: fc } }).png().toBuffer();
     return { status: 'REMOVABLE', confidence: Math.max(0, Math.min(1, 1 - (Math.max(maxDistance, average * 2) / 120))), buffer: output };
   }
-  const studioBrandingUpload = multer({
+  const studioBrandingUpload = multer({ defParamCharset: 'utf8',
     storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (req, file, cb) => cb(null, ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype))
   });
-  const studioBrandingBackgroundUpload = multer({
+  const studioBrandingBackgroundUpload = multer({ defParamCharset: 'utf8',
     storage: multer.memoryStorage(),
     limits: { fileSize: 12 * 1024 * 1024 },
     fileFilter: (req, file, cb) => cb(null, ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype))
@@ -4905,7 +5144,7 @@ async function createApp(options = {}) {
     if (mode !== 'SOLID' && !studioBrandingAssetPath(current?.login_background_image_path)) return fail(res, 409, 'BACKGROUND_IMAGE_REQUIRED', 'Envie uma imagem antes de escolher este modo.');
     const color = safeStudioColor(req.body?.color || req.body?.background_color, current?.login_background_color || '#0A111E');
     const color2 = safeStudioColor(req.body?.color2 || req.body?.background_color2, current?.login_background_color2 || '#101114');
-    const studioPrimaryColor = safeStudioColor(req.body?.studio_primary_color || req.body?.studioPrimaryColor, current?.studio_primary_color || '#2BD576');
+    const studioPrimaryColor = safeStudioColor(req.body?.studio_primary_color || req.body?.studioPrimaryColor, current?.studio_primary_color || DEFAULT_STUDIO_PRIMARY);
     const loginCardMode = String(req.body?.login_card_mode || current?.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
     const loginCardColor = safeStudioColor(req.body?.login_card_color, current?.login_card_color || '#E7EDF3');
     await run(db, `INSERT INTO studio_branding_settings
@@ -4950,6 +5189,10 @@ async function createApp(options = {}) {
     });
   }
   app.post('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), (req, res, next) => studioBrandingBackgroundUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveStudioLoginBackground(req, res));
+  app.put('/api/admin/studio-branding/login-texts', requireRole('SUPER_ADMIN'), async (req, res) => {
+    await run(db, 'INSERT OR IGNORE INTO studio_branding_settings(id,updated_at) VALUES(1,?)', [nowIso()]);
+    return saveLoginTexts(req, res, 'studio_branding_settings', 'id', 1);
+  });
   app.put('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => saveStudioLoginBackgroundConfig(req, res));
   app.delete('/api/admin/studio-branding/login-background', requireRole('SUPER_ADMIN'), async (req, res) => {
     const current = await get(db, 'SELECT login_background_image_original_path,login_background_image_path FROM studio_branding_settings WHERE id=1');
@@ -5263,7 +5506,7 @@ async function createApp(options = {}) {
     if (mode !== 'SOLID' && !organizationBrandingAssetPath(current.login_background_image_path, org.id)) return fail(res, 409, 'BACKGROUND_IMAGE_REQUIRED', 'Envie uma imagem antes de escolher este modo.');
     const color = safeStudioColor(req.body?.color, current.login_background_color || '#0A111E');
     const color2 = safeStudioColor(req.body?.color2, current.login_background_color2 || '#101114');
-    const primary = safeStudioColor(req.body?.studio_primary_color, current.studio_primary_color || '#2BD576');
+    const primary = safeStudioColor(req.body?.studio_primary_color, current.studio_primary_color || DEFAULT_STUDIO_PRIMARY);
     const loginCardMode = String(req.body?.login_card_mode || current.login_card_mode || 'TRANSPARENT').toUpperCase() === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
     const loginCardColor = safeStudioColor(req.body?.login_card_color, current.login_card_color || '#E7EDF3');
     const logoColorValue = String(req.body?.logo_color_enabled || '').toLowerCase() === 'true' ? safeStudioColor(req.body?.logo_color, '#0B4A78') : null;
@@ -5356,6 +5599,12 @@ async function createApp(options = {}) {
     const row = await ensureOrganizationBranding(req.whiteLabelOrganization);
     await run(db, 'UPDATE organization_branding_settings SET system_palette_json=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [JSON.stringify(palette), nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
     return ok(res, { palette: studioSystemPalette((await get(db, 'SELECT system_palette_json FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]))?.system_palette_json) });
+  });
+  app.put('/api/studio/branding/login-texts', requireTenantOrganizationAdmin, async (req, res) => {
+    const org = req.whiteLabelOrganization;
+    if (!(await requireOwnOrganizationBranding(req, res, org))) return undefined;
+    await ensureOrganizationBranding(org);
+    return saveLoginTexts(req, res, 'organization_branding_settings', 'organization_id', org.id);
   });
   app.put('/api/studio/branding/inheritance', requireTenantOrganizationAdmin, async (req, res) => saveOrganizationBrandingInheritance(req, res));
   app.get('/api/studio/branding/assets/:kind', requireTenantOrganizationAdmin, async (req, res) => {
@@ -5460,7 +5709,8 @@ async function createApp(options = {}) {
     if (!organization) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const name = clean(req.body?.name, 120);
     const userEmail = email(req.body?.email);
-    const password = String(req.body?.password || '');
+    const invited = !req.body?.password;
+    const password = invited ? crypto.randomBytes(32).toString('base64url') : String(req.body.password);
     const role = clean(req.body?.role, 20).toUpperCase();
     if (!name || !userEmail || password.length < 8) return fail(res, 400, 'INVALID_USER', 'Informe nome, e-mail e senha com ao menos 8 caracteres.');
     if (!['ADMIN', 'EDITOR'].includes(role)) return fail(res, 400, 'INVALID_ROLE', 'Selecione um perfil de acesso válido.');
@@ -5475,7 +5725,7 @@ async function createApp(options = {}) {
         await run(db, 'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [userId, organization.id, role, stamp]);
         await audit(db, req.session.user.id, organization.customer_id, 'MEMBERSHIP', userId, 'MEMBERSHIP_CREATED', null, { organizationId: organization.id, role });
       });
-      return ok(res, { user: { id: userId, name, email: userEmail, status: 'ACTIVE', role, organization_id: organization.id } });
+      return ok(res, { user: { id: userId, name, email: userEmail, status: 'ACTIVE', role, organization_id: organization.id }, ...(invited ? { accessPath: await accessLinks.issue(userId) } : {}) });
     } catch (_) {
       return fail(res, 500, 'USER_CREATE_FAILED', 'Não foi possível criar o acesso para esta empresa.');
     }
@@ -5563,10 +5813,10 @@ async function createApp(options = {}) {
     }
   });
   app.get('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; return ok(res,{organization:org,profile:await ensureWhiteLabelProfile(org)}); });
-  app.put('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const body=req.body||{}, current=await ensureWhiteLabelProfile(org); const profile={displayName:clean(body.display_name||body.displayName||current.display_name||org.name,120),slug:slugify(body.slug||current.slug||org.name),applicationId:clean(body.application_id||body.applicationId||current.application_id,160),primaryColor:clean(body.primary_color||current.primary_color||'#E31B23',20),backgroundColor:clean(body.background_color||current.background_color||'#101114',20),versionName:clean(body.version_name||current.version_name||'1.0.0',30),versionCode:Number(body.version_code||current.version_code||1)}; if(!validApplicationId(profile.applicationId))return fail(res,400,'INVALID_APPLICATION_ID','Application ID inválido.'); if(current.application_id_locked_at&&current.application_id!==profile.applicationId)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); if(!Number.isInteger(profile.versionCode)||profile.versionCode<1)return fail(res,400,'INVALID_VERSION_CODE','Version code inválido.'); const duplicate=await get(db,'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?',[profile.applicationId,org.id]); if(duplicate)return fail(res,409,'APPLICATION_ID_TAKEN','Application ID já está em uso por outra organização.'); try{const stamp=nowIso(),colorsChanged=current.primary_color!==profile.primaryColor||current.background_color!==profile.backgroundColor; await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,application_id=?,primary_color=?,background_color=?,version_name=?,version_code=?,updated_at=? WHERE organization_id=?`,[profile.displayName,profile.slug,profile.applicationId,profile.primaryColor,profile.backgroundColor,profile.versionName,profile.versionCode,stamp,org.id]); let saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); if(colorsChanged){const derived=await regenerateColorDependentDerived(saved,org.id,profile.backgroundColor); const updates=[]; const params=[]; if(derived.icon_path){updates.push('icon_path=?');params.push(derived.icon_path);} if(derived.tv_banner_path){updates.push('tv_banner_path=?');params.push(derived.tv_banner_path);} if(derived.splash_path){updates.push('splash_path=?');params.push(derived.splash_path);} if(updates.length){updates.push('updated_at=?');params.push(nowIso(),org.id);await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params);saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);}} await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_UPDATED',null,{organizationId:org.id,colorsChanged}); return ok(res,{profile:saved});}catch(e){return fail(res,409,'WHITE_LABEL_SAVE_FAILED','Não foi possível salvar o perfil White Label.');}});
-  app.post('/api/admin/organizations/:orgId/white-label/restore-default', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const current=await ensureWhiteLabelProfile(org); if(current.application_id_locked_at)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); const stamp=nowIso(); await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`,['Tec Play','tec-play','#E31B23','#101114','1.0.0',1,stamp,org.id]); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_RESTORED_DEFAULT',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
+  app.put('/api/admin/organizations/:orgId/white-label', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const body=req.body||{}, current=await ensureWhiteLabelProfile(org); const profile={displayName:clean(body.display_name||body.displayName||current.display_name||org.name,120),slug:slugify(body.slug||current.slug||org.name),applicationId:clean(body.application_id||body.applicationId||current.application_id,160),primaryColor:clean(body.primary_color||current.primary_color||'#E31B23',20),backgroundColor:clean(body.background_color||current.background_color||'#101114',20),versionName:clean(body.version_name||current.version_name||'1.0.0',30),versionCode:Number(body.version_code||current.version_code||1)}; if(!validApplicationId(profile.applicationId))return fail(res,400,'INVALID_APPLICATION_ID','Application ID inválido.'); if(current.application_id_locked_at&&current.application_id!==profile.applicationId)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); if(!Number.isInteger(profile.versionCode)||profile.versionCode<1)return fail(res,400,'INVALID_VERSION_CODE','Version code inválido.'); const duplicate=await get(db,'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?',[profile.applicationId,org.id]); if(duplicate)return fail(res,409,'APPLICATION_ID_TAKEN','Application ID já está em uso por outra empresa.'); try{const stamp=nowIso(),colorsChanged=current.primary_color!==profile.primaryColor||current.background_color!==profile.backgroundColor; await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,application_id=?,primary_color=?,background_color=?,version_name=?,version_code=?,updated_at=? WHERE organization_id=?`,[profile.displayName,profile.slug,profile.applicationId,profile.primaryColor,profile.backgroundColor,profile.versionName,profile.versionCode,stamp,org.id]); let saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); if(colorsChanged){const derived=await regenerateColorDependentDerived(saved,org.id,profile.backgroundColor); const updates=[]; const params=[]; if(derived.icon_path){updates.push('icon_path=?');params.push(derived.icon_path);} if(derived.tv_banner_path){updates.push('tv_banner_path=?');params.push(derived.tv_banner_path);} if(derived.splash_path){updates.push('splash_path=?');params.push(derived.splash_path);} if(updates.length){updates.push('updated_at=?');params.push(nowIso(),org.id);await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params);saved=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);}} await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_UPDATED',null,{organizationId:org.id,colorsChanged}); return ok(res,{profile:saved});}catch(e){return fail(res,409,'WHITE_LABEL_SAVE_FAILED','Não foi possível salvar o perfil White Label.');}});
+  app.post('/api/admin/organizations/:orgId/white-label/restore-default', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const current=await ensureWhiteLabelProfile(org); if(current.application_id_locked_at)return fail(res,409,'APPLICATION_ID_LOCKED','Application ID já está bloqueado.'); const stamp=nowIso(); await run(db,`UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`,['TecPlay','tec-play','#E31B23','#101114','1.0.0',1,stamp,org.id]); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_RESTORED_DEFAULT',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
   app.get('/api/admin/organizations/:orgId/android-builds', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const builds=await all(db,'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC',[org.id]); return ok(res,{builds:builds.map(job=>({...job,is_current:buildMatchesProfile(job,org,profile),error_summary:publicBuildErrorSummary(job.error_summary)}))}); });
-  const uploadAsset = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req,file,cb) => cb(null, ['image/png','image/jpeg','image/webp'].includes(file.mimetype)) });
+  const uploadAsset = multer({ defParamCharset: 'utf8',  storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req,file,cb) => cb(null, ['image/png','image/jpeg','image/webp'].includes(file.mimetype)) });
   app.get('/api/admin/organizations/:orgId/white-label/assets/:kind', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const column={logo:'logo_path',icon:'icon_path',banner:'tv_banner_path',splash:'splash_path','logo-transparent':'logo_transparent_path'}[req.params.kind]; if(!column)return fail(res,400,'INVALID_ASSET','Asset inválido.'); const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const resolved=whiteLabelAssetPath(profile?.[column],org.id); if(!resolved)return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); try{const stat=await fs.promises.stat(resolved); if(!stat.isFile())return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.'); res.set('Cache-Control','private, no-cache, no-store, must-revalidate'); res.type('png'); return res.send(await fs.promises.readFile(resolved));}catch(e){return fail(res,404,'ASSET_NOT_FOUND','Prévia não encontrada.');} });
   app.post('/api/admin/organizations/:orgId/white-label/logo/analyze-background', requireRole('SUPER_ADMIN'), async (req,res)=>{ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const currentLogo=whiteLabelAssetPath(profile?.logo_path,org.id); const previousTransparent=profile?.logo_source==='TRANSPARENT'&&profile.logo_path===profile.logo_transparent_path; const original=whiteLabelAssetPath(previousTransparent?profile.logo_original_path:profile?.logo_path,org.id); if(!original||!currentLogo)return fail(res,404,'LOGO_NOT_FOUND','Logo não encontrada.'); const result=await transparentCandidate(await fs.promises.readFile(original), { preserveDarkForeground: true }); const dir=path.dirname(original); if(result.status==='REMOVABLE'&&result.buffer){const candidate=path.join(dir,`${Date.now()}-${crypto.randomUUID()}-logo-transparent.png`);await fs.promises.writeFile(candidate,result.buffer);await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=?,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,candidate,result.status,result.confidence,nowIso(),org.id]);}else await run(db,'UPDATE white_label_profiles SET logo_original_path=?,logo_transparent_path=NULL,logo_source=\'ORIGINAL\',logo_transparency_status=?,logo_transparency_confidence=?,updated_at=? WHERE organization_id=?',[original,result.status,result.confidence,nowIso(),org.id]); return ok(res,{available:result.status==='REMOVABLE',nativeAlpha:result.status==='NATIVE',status:result.status,confidence:result.confidence,profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); });
   async function applyLogoSource(req,res,source){ const org=await whiteLabelOrganization(req,res); if(!org||res.headersSent)return; const profile=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const base=source==='TRANSPARENT'?whiteLabelAssetPath(profile?.logo_transparent_path,org.id):whiteLabelAssetPath(profile?.logo_original_path||profile?.logo_path,org.id); if(!base)return fail(res,404,'LOGO_SOURCE_NOT_FOUND','Fonte da logo não encontrada.'); const dir=path.dirname(base),paths=await writeDerivedFromLogo(base,dir,profile,`${Date.now()}-${crypto.randomUUID()}`); const updates=['logo_path=?','logo_source=?','logo_original_path=COALESCE(logo_original_path,?)']; const params=[base,source,profile.logo_original_path||profile.logo_path]; if(paths.icon){updates.push('icon_path=?','icon_kind=CASE WHEN icon_kind=\'CUSTOM\' THEN icon_kind ELSE \'DERIVED\' END');params.push(paths.icon);} if(paths.banner){updates.push('tv_banner_path=?','tv_banner_kind=CASE WHEN tv_banner_kind=\'CUSTOM\' THEN tv_banner_kind ELSE \'DERIVED\' END');params.push(paths.banner);} if(paths.splash){updates.push('splash_path=?','splash_kind=CASE WHEN splash_kind=\'CUSTOM\' THEN splash_kind ELSE \'DERIVED\' END');params.push(paths.splash);} updates.push('updated_at=?');params.push(nowIso(),org.id); await run(db,`UPDATE white_label_profiles SET ${updates.join(',')} WHERE organization_id=?`,params); await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,source==='TRANSPARENT'?'WHITE_LABEL_LOGO_BACKGROUND_REMOVED':'WHITE_LABEL_LOGO_ORIGINAL_RESTORED',null,{organizationId:org.id}); return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])}); }
@@ -5591,7 +5841,7 @@ async function createApp(options = {}) {
      if (current.application_id_locked_at && current.application_id !== profile.applicationId) return fail(res, 409, 'APPLICATION_ID_LOCKED', 'Application ID já está bloqueado.');
      if (!Number.isInteger(profile.versionCode) || profile.versionCode < 1) return fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
      const duplicate = await get(db, 'SELECT organization_id FROM white_label_profiles WHERE application_id=? AND organization_id<>?', [profile.applicationId, org.id]);
-     if (duplicate) return fail(res, 409, 'APPLICATION_ID_TAKEN', 'Application ID já está em uso por outra organização.');
+     if (duplicate) return fail(res, 409, 'APPLICATION_ID_TAKEN', 'Application ID já está em uso por outra empresa.');
      try {
        const stamp = nowIso();
        const colorsChanged = current.primary_color !== profile.primaryColor || current.background_color !== profile.backgroundColor;
@@ -5614,7 +5864,7 @@ async function createApp(options = {}) {
      const current = await ensureWhiteLabelProfile(org);
      if (current.application_id_locked_at) return fail(res, 409, 'APPLICATION_ID_LOCKED', 'Application ID já está bloqueado.');
      const stamp = nowIso();
-     await run(db, `UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`, ['Tec Play', 'tec-play', '#E31B23', '#101114', '1.0.0', 1, stamp, org.id]);
+     await run(db, `UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`, ['TecPlay', 'tec-play', '#E31B23', '#101114', '1.0.0', 1, stamp, org.id]);
      await audit(db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', org.id, 'WHITE_LABEL_RESTORED_DEFAULT', null, { organizationId: org.id });
      return ok(res, { profile: await get(db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
    }
@@ -5705,7 +5955,7 @@ async function createApp(options = {}) {
   });
   app.post('/api/admin/customers', requireRole('SUPER_ADMIN'), async (req, res) => {
     const name = clean(req.body.name, 120);
-    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome do cliente.');
+    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome da empresa.');
     const customerId = id(); const createdAt = nowIso();
     try {
       await withTransaction(db, async () => {
@@ -5727,11 +5977,11 @@ async function createApp(options = {}) {
         }
       });
       return ok(res, { customer: await getCustomer(db, customerId) });
-    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar o cliente.', { detail: error.statusCode ? undefined : error.message }); }
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar a empresa.', { detail: error.statusCode ? undefined : error.message }); }
   });
   app.get('/api/admin/customers/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     const [summary, users, licenses, terminals, auditLogs] = await Promise.all([
       customerSummary(db, 'c.id = ?', [customer.id]),
       all(db, 'SELECT id, name, email, role, status, created_at FROM users WHERE customer_id = ? ORDER BY name', [customer.id]),
@@ -5746,9 +5996,9 @@ async function createApp(options = {}) {
   });
   app.patch('/api/admin/customers/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     const name = clean(req.body.name, 120);
-    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome do cliente.');
+    if (!name) return fail(res, 400, 'INVALID_CUSTOMER', 'Informe o nome da empresa.');
     const adminName = clean(req.body.adminName, 120);
     const adminEmail = email(req.body.adminEmail);
     const adminPassword = String(req.body.adminPassword || '');
@@ -5777,12 +6027,12 @@ async function createApp(options = {}) {
       });
       return ok(res, { customer: await getCustomer(db, customer.id) });
     } catch (error) {
-      return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_UPDATE_FAILED', error.statusCode ? error.message : 'Não foi possível atualizar o cliente.');
+      return fail(res, error.statusCode || 500, error.code || 'CUSTOMER_UPDATE_FAILED', error.statusCode ? error.message : 'Não foi possível atualizar a empresa.');
     }
   });
   app.post('/api/admin/customers/:id/suspend', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     const reason = clean(req.body.reason || 'OTHER', 60); const note = clean(req.body.note, 300);
     await withTransaction(db, async () => {
       await run(db, `UPDATE customers SET status = 'SUSPENDED', updated_at = ? WHERE id = ?`, [nowIso(), customer.id]);
@@ -5793,7 +6043,7 @@ async function createApp(options = {}) {
   });
   app.post('/api/admin/customers/:id/reactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     await withTransaction(db, async () => {
       await run(db, `UPDATE customers SET status = 'ACTIVE', updated_at = ? WHERE id = ?`, [nowIso(), customer.id]);
       await run(db, `UPDATE terminals SET status = 'ACTIVE', updated_at = ? WHERE customer_id = ? AND status = 'SUSPENDED'`, [nowIso(), customer.id]);
@@ -5801,10 +6051,18 @@ async function createApp(options = {}) {
     });
     return ok(res, { customer: await getCustomer(db, customer.id) });
   });
+  // Contratação: as licenças de teste deixam de vencer e a TV já ligada segue exibindo.
+  async function endTrialLicenses(customerId, validUntil, actorId) {
+    const stamp = nowIso();
+    const changed = await run(db, `UPDATE licenses SET license_type='STANDARD', valid_until=?, expires_at=NULL, updated_at=?,
+      status=CASE WHEN status!='EXPIRED' THEN status WHEN EXISTS(SELECT 1 FROM terminals t WHERE t.license_id=licenses.id AND t.status!='INACTIVE') THEN 'ACTIVE' ELSE 'AVAILABLE' END
+      WHERE customer_id=? AND license_type='TRIAL'`, [validUntil, stamp, customerId]);
+    if (changed.changes) await audit(db, actorId, customerId, 'CUSTOMER', customerId, 'TRIAL_ENDED', null, { licenses: changed.changes });
+  }
   app.post('/api/admin/customers/:id/licenses', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
     const quantity = Math.floor(Number(req.body.quantity));
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) return fail(res, 400, 'INVALID_QUANTITY', 'A quantidade deve estar entre 1 e 500.');
     const licenseType = String(req.body.type || req.body.licenseType || 'STANDARD').toUpperCase();
     if (!['STANDARD', 'TRIAL'].includes(licenseType)) return fail(res, 400, 'INVALID_LICENSE_TYPE', 'Tipo de licença inválido.');
@@ -5830,7 +6088,7 @@ async function createApp(options = {}) {
 
   app.patch('/api/admin/customers/:id/licenses', requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await getCustomer(db, req.params.id);
-    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Cliente não encontrado.');
+    if (!customer) return fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     const hasTotal = req.body.totalLicenses !== null && req.body.totalLicenses !== undefined && String(req.body.totalLicenses).trim() !== '';
     const totalLicenses = hasTotal ? Math.floor(Number(req.body.totalLicenses)) : null;
     const additionalLicenses = Math.floor(Number(req.body.additionalLicenses || 0));
@@ -5845,6 +6103,7 @@ async function createApp(options = {}) {
     if (licenseType === 'TRIAL' && !expiresAt) return fail(res, 400, 'TRIAL_EXPIRY_REQUIRED', 'Licença TRIAL exige validade.');
     if (validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) return fail(res, 400, 'INVALID_VALIDITY', 'A validade final deve ser posterior à data inicial.');
     await withTransaction(db, async () => {
+      if (req.body.endTrial && licenseType !== 'TRIAL') await endTrialLicenses(customer.id, validUntil, req.session.user.id);
       const current = await get(db, 'SELECT COUNT(*) AS total, SUM(CASE WHEN status != \'AVAILABLE\' THEN 1 ELSE 0 END) AS protected_total FROM licenses WHERE customer_id=?', [customer.id]);
       const currentTotal = Number(current?.total || 0);
       const protectedTotal = Number(current?.protected_total || 0);
@@ -5924,15 +6183,15 @@ async function createApp(options = {}) {
     LEFT JOIN playlists p ON p.id=tpa.playlist_id ORDER BY c.name COLLATE NOCASE, t.name COLLATE NOCASE`)) }));
   app.get('/api/admin/terminals/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     const terminal = await getTerminalDetail(db, req.params.id);
-    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
     const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
       WHERE a.entity_type = 'TERMINAL' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [terminal.id]);
     return ok(res, { terminal, audit: auditLogs });
   });
   app.get('/api/organizations/:orgId/users', requireManageableOrganizationAdmin(db), async (req,res)=>ok(res,{users:await all(db,'SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name',[req.params.orgId])}));
   app.get('/api/organizations/:orgId/available-users', requireManageableOrganizationAdmin(db), async (req,res)=>{const organization=await get(db,'SELECT id,customer_id FROM organizations WHERE id=? AND status=\'ACTIVE\'',[req.params.orgId]);if(!organization)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');return ok(res,{users:await all(db,`SELECT u.id,u.name,u.email,u.avatar_data FROM users u WHERE u.customer_id=? AND u.role='TENANT_ADMIN' AND u.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=?) ORDER BY u.name COLLATE NOCASE`,[organization.customer_id,organization.id])});});
-  app.post('/api/organizations/:orgId/users/link', requireManageableOrganizationAdmin(db), async (req,res)=>{const organization=await get(db,'SELECT id,customer_id FROM organizations WHERE id=? AND status=\'ACTIVE\'',[req.params.orgId]);if(!organization)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');const userId=clean(req.body?.userId,100),role=clean(req.body?.role,20).toUpperCase();if(!userId||!['ADMIN','EDITOR'].includes(role))return fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');const user=await get(db,`SELECT id,name,email,avatar_data,status FROM users WHERE id=? AND customer_id=? AND role='TENANT_ADMIN' AND status='ACTIVE'`,[userId,organization.customer_id]);if(!user)return fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada nesta organização.');if(await get(db,'SELECT 1 AS linked FROM memberships WHERE user_id=? AND organization_id=?',[userId,organization.id]))return fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');const stamp=nowIso();await withTransaction(db,async()=>{await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,organization.id,role,stamp]);await audit(db,req.session.user.id,organization.customer_id,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:organization.id,role});});return ok(res,{user:{...user,role,created_at:stamp}});});
-  app.post('/api/organizations/:orgId/users', requireManageableOrganizationAdmin(db), async (req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',password=String(req.body.password||''),avatar=req.body.avatar==null||req.body.avatar===''?null:String(req.body.avatar);if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Dados de usuário inválidos.');if(avatar&&(!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar)||avatar.length>8*1024*1024))return fail(res,400,'USER_AVATAR_INVALID','A logo deve ser PNG, JPG ou WEBP e ter até 6 MB.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,avatar_data,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,req.params.orgId,name,userEmail,avatar,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.params.orgId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.params.orgId});});return ok(res,{user:await get(db,'SELECT id,name,email,avatar_data,status,organization_id FROM users WHERE id=?',[userId])});});
+  app.post('/api/organizations/:orgId/users/link', requireManageableOrganizationAdmin(db), async (req,res)=>{const organization=await get(db,'SELECT id,customer_id FROM organizations WHERE id=? AND status=\'ACTIVE\'',[req.params.orgId]);if(!organization)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');const userId=clean(req.body?.userId,100),role=clean(req.body?.role,20).toUpperCase();if(!userId||!['ADMIN','EDITOR'].includes(role))return fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');const user=await get(db,`SELECT id,name,email,avatar_data,status FROM users WHERE id=? AND customer_id=? AND role='TENANT_ADMIN' AND status='ACTIVE'`,[userId,organization.customer_id]);if(!user)return fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada nesta empresa.');if(await get(db,'SELECT 1 AS linked FROM memberships WHERE user_id=? AND organization_id=?',[userId,organization.id]))return fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');const stamp=nowIso();await withTransaction(db,async()=>{await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,organization.id,role,stamp]);await audit(db,req.session.user.id,organization.customer_id,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:organization.id,role});});return ok(res,{user:{...user,role,created_at:stamp}});});
+  app.post('/api/organizations/:orgId/users', requireManageableOrganizationAdmin(db), async (req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',invited=!req.body.password,password=invited?crypto.randomBytes(32).toString('base64url'):String(req.body.password),avatar=req.body.avatar==null||req.body.avatar===''?null:String(req.body.avatar);if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Dados de usuário inválidos.');if(avatar&&(!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar)||avatar.length>8*1024*1024))return fail(res,400,'USER_AVATAR_INVALID','A logo deve ser PNG, JPG ou WEBP e ter até 6 MB.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,avatar_data,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,req.params.orgId,name,userEmail,avatar,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.params.orgId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.params.orgId});});return ok(res,{user:await get(db,'SELECT id,name,email,avatar_data,status,organization_id FROM users WHERE id=?',[userId]),...(invited?{accessPath:await accessLinks.issue(userId)}:{})});});
   app.patch('/api/organizations/:orgId/users/:userId', requireManageableOrganizationAdmin(db), async (req, res) => {
     const member = await get(db, 'SELECT * FROM memberships WHERE user_id=? AND organization_id=?', [req.params.userId, req.params.orgId]);
     if (!member) return fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
@@ -6033,9 +6292,9 @@ async function createApp(options = {}) {
       payment: { checkoutEnabled: false, provider: null, status: 'NOT_CONFIGURED' }
     });
   });
-  app.get('/api/admin/organizations/:orgId/children', requireRole('SUPER_ADMIN'), async (req, res) => { const parentId = clean(req.params.orgId, 100); if (!(await organizationExists(parentId))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.'); return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT t.id) AS total_terminals, COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals, COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ? THEN t.id END) AS online_terminals, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), parentId]) }); });
+  app.get('/api/admin/organizations/:orgId/children', requireRole('SUPER_ADMIN'), async (req, res) => { const parentId = clean(req.params.orgId, 100); if (!(await organizationExists(parentId))) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ok(res, { organizations: await all(db, `SELECT o.*, COUNT(DISTINCT l.id) AS total_licenses, COUNT(DISTINCT CASE WHEN l.status = 'ACTIVE' THEN l.id END) AS used_licenses, COUNT(DISTINCT t.id) AS total_terminals, COUNT(DISTINCT CASE WHEN t.status = 'ACTIVE' THEN t.id END) AS active_terminals, COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ? THEN t.id END) AS online_terminals, COUNT(DISTINCT u.id) AS users FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id = o.id LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id LEFT JOIN memberships m ON m.organization_id=o.id LEFT JOIN users u ON u.id=m.user_id WHERE o.parent_organization_id = ? GROUP BY o.id ORDER BY o.name`, [new Date(Date.now() - CONNECTION_WINDOW_MS).toISOString(), parentId]) }); });
   app.post('/api/org/children', requireOrganizationRole('ADMIN'), async (req, res) => {
-    const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da organização.');
+    const name = clean(req.body.name, 120); if (!name) return fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da empresa.');
     const licenseQuantity = req.body.licenseQuantity === undefined || req.body.licenseQuantity === null || String(req.body.licenseQuantity).trim() === '' ? 0 : Number(req.body.licenseQuantity);
     if (!Number.isInteger(licenseQuantity) || licenseQuantity < 0 || licenseQuantity > 100000) return fail(res, 400, 'INVALID_LICENSE_QUANTITY', 'Informe uma quantidade inteira de licenças entre 0 e 100.000.');
     const duplicate = await get(db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?)', [req.session.user.organizationId, name]);
@@ -6113,7 +6372,7 @@ async function createApp(options = {}) {
   });
   app.post('/api/org/children/:id/allocate', requireOrganizationRole('ADMIN'), async (req, res) => {
     const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?', [req.params.id, req.session.user.organizationId]);
-    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const licenseIds = Array.isArray(req.body.licenseIds) ? [...new Set(req.body.licenseIds.map((value) => clean(value, 80)).filter(Boolean))] : [];
     const quantity = Number(req.body.quantity);
     if (!licenseIds.length && (!Number.isInteger(quantity) || quantity < 1)) return fail(res, 400, 'LICENSES_REQUIRED', 'Informe uma quantidade de licenças válida.');
@@ -6143,7 +6402,7 @@ async function createApp(options = {}) {
   });
   app.post('/api/org/children/:id/reclaim', requireOrganizationRole('ADMIN'), async (req, res) => {
     const child = await get(db, 'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?', [req.params.id, req.session.user.organizationId]);
-    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Organização não encontrada.');
+    if (!child) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const quantity = Math.max(0, Math.floor(Number(req.body.quantity || 0)));
     if (!quantity) return fail(res, 400, 'INVALID_QUANTITY', 'Informe a quantidade.');
     const candidates = await all(db, "SELECT l.id,l.status,t.id AS terminal_id,d.device_uuid FROM licenses l LEFT JOIN terminals t ON t.license_id=l.id AND t.status!='INACTIVE' LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED' WHERE l.allocated_organization_id=? ORDER BY CASE WHEN l.status='AVAILABLE' THEN 0 ELSE 1 END,l.license_number LIMIT ?", [child.id, quantity]);
@@ -6159,29 +6418,29 @@ async function createApp(options = {}) {
   app.get('/api/org/audit', requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ok(res,{audit:await all(db,'SELECT * FROM audit_logs WHERE customer_id=? AND (metadata LIKE ? OR customer_id=?) ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${organizationId(req)}%`,req.session.user.customerId])}));
   app.get('/api/org/users', requireOrganizationRole('ADMIN'), async(req,res)=>ok(res,{users:await all(db,`SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name`,[req.session.user.organizationId])}));
   app.get('/api/org/users/available', requireOrganizationRole('ADMIN'), async(req,res)=>ok(res,{users:await all(db,`SELECT u.id,u.name,u.email,u.avatar_data FROM users u WHERE u.customer_id=? AND u.role='TENANT_ADMIN' AND u.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=?) ORDER BY u.name COLLATE NOCASE`,[req.session.user.customerId,organizationId(req)])}));
-  app.post('/api/org/users/link', requireOrganizationRole('ADMIN'), async(req,res)=>{const org=await get(db,`WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL UNION ALL SELECT child.id FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id WHERE child.status='ACTIVE') SELECT id FROM tree WHERE id=?`,[`customer-${req.session.user.customerId}`,organizationId(req)]);if(!org)return fail(res,403,'ORGANIZATION_FORBIDDEN','A empresa ativa não pertence à conta deste usuário.');const userId=clean(req.body?.userId,100),role=clean(req.body?.role,20).toUpperCase();if(!userId||!['ADMIN','EDITOR'].includes(role))return fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');const user=await get(db,`SELECT id,name,email,avatar_data,status FROM users WHERE id=? AND customer_id=? AND role='TENANT_ADMIN' AND status='ACTIVE'`,[userId,req.session.user.customerId]);if(!user)return fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada nesta organização.');if(await get(db,'SELECT 1 AS linked FROM memberships WHERE user_id=? AND organization_id=?',[userId,organizationId(req)]))return fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');const stamp=nowIso();await withTransaction(db,async()=>{await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,organizationId(req),role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:organizationId(req),role});});return ok(res,{user:{...user,role,created_at:stamp}});});
+  app.post('/api/org/users/link', requireOrganizationRole('ADMIN'), async(req,res)=>{const org=await get(db,`WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL UNION ALL SELECT child.id FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id WHERE child.status='ACTIVE') SELECT id FROM tree WHERE id=?`,[`customer-${req.session.user.customerId}`,organizationId(req)]);if(!org)return fail(res,403,'ORGANIZATION_FORBIDDEN','A empresa ativa não pertence à conta deste usuário.');const userId=clean(req.body?.userId,100),role=clean(req.body?.role,20).toUpperCase();if(!userId||!['ADMIN','EDITOR'].includes(role))return fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');const user=await get(db,`SELECT id,name,email,avatar_data,status FROM users WHERE id=? AND customer_id=? AND role='TENANT_ADMIN' AND status='ACTIVE'`,[userId,req.session.user.customerId]);if(!user)return fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada nesta empresa.');if(await get(db,'SELECT 1 AS linked FROM memberships WHERE user_id=? AND organization_id=?',[userId,organizationId(req)]))return fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');const stamp=nowIso();await withTransaction(db,async()=>{await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,organizationId(req),role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:organizationId(req),role});});return ok(res,{user:{...user,role,created_at:stamp}});});
   app.patch('/api/org/users/:id', requireOrganizationRole('ADMIN'), async(req,res)=>{const member=await get(db,'SELECT m.*,u.customer_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?',[req.params.id,organizationId(req)]);if(!member)return fail(res,404,'USER_NOT_FOUND','Usuário não encontrado.');const role=req.body.role;if(role!==undefined&&!['ADMIN','EDITOR'].includes(role))return fail(res,400,'INVALID_ROLE','Role inválida.');const status=req.body.status;if(status!==undefined&&!['ACTIVE','SUSPENDED'].includes(status))return fail(res,400,'INVALID_STATUS','Status inválido.');await withTransaction(db,async()=>{if(role!==undefined)await run(db,'UPDATE memberships SET role=? WHERE user_id=? AND organization_id=?',[role,req.params.id,organizationId(req)]);if(status!==undefined)await run(db,'UPDATE users SET status=?,updated_at=? WHERE id=?',[status,nowIso(),req.params.id]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',req.params.id,'MEMBERSHIP_UPDATED',null,{organizationId:organizationId(req),role,status});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[req.params.id])});});
   app.delete('/api/org/users/:id', requireOrganizationRole('ADMIN'), async(req,res)=>{const orgId=organizationId(req);const member=await get(db,'SELECT m.role,u.status,u.customer_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?',[req.params.id,orgId]);if(!member)return fail(res,404,'USER_NOT_FOUND','Usuário não encontrado nesta empresa.');if(req.session.user.id===req.params.id)return fail(res,409,'CANNOT_REMOVE_SELF','Não é possível remover seu próprio acesso.');if(member.role==='ADMIN'&&member.status==='ACTIVE'){const admins=await get(db,"SELECT COUNT(*) AS total FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? AND m.role='ADMIN' AND u.status='ACTIVE'",[orgId]);if(Number(admins?.total||0)<=1)return fail(res,409,'LAST_ORGANIZATION_ADMIN','A empresa precisa manter pelo menos um administrador ativo.');}await withTransaction(db,async()=>{await run(db,'DELETE FROM memberships WHERE user_id=? AND organization_id=?',[req.params.id,orgId]);await audit(db,req.session.user.id,member.customer_id,'MEMBERSHIP',req.params.id,'MEMBERSHIP_REMOVED',null,{organizationId:orgId});});return ok(res,{removed:true});});
-  app.post('/api/org/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',password=String(req.body.password||'');if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');const existing=await get(db,'SELECT id FROM users WHERE email=?',[userEmail]);if(existing)return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const org=await get(db,'SELECT * FROM organizations WHERE id=?',[req.session.user.organizationId]);const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,org?.parent_organization_id?req.session.user.customerId:req.session.user.customerId,req.session.user.organizationId,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.session.user.organizationId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.session.user.organizationId,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId])});});
-  app.post('/api/org/children/:id/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',password=String(req.body.password||'');if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,child.id,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,child.id,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:child.id,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId])});});
-  app.put('/api/org/children/:id/entitlements', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const feature=clean(req.body.feature,60);const enabled=req.body.enabled===true||req.body.enabled===1;if(!feature)return fail(res,400,'INVALID_FEATURE','Feature inválida.');const parent=await get(db,'SELECT enabled FROM organization_entitlements WHERE organization_id=? AND feature=?',[req.session.user.organizationId,feature]);if(enabled&&!parent?.enabled)return fail(res,403,'ENTITLEMENT_EXCEEDS_PARENT','A organização filha não pode exceder os módulos do pai.');await run(db,'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,feature) DO UPDATE SET enabled=excluded.enabled',[child.id,feature,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,enabled?'ENTITLEMENT_ENABLED':'ENTITLEMENT_DISABLED',null,{feature});return ok(res,{feature,enabled});});
-  app.put('/api/org/children/:id/permissions', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Organização não encontrada.');const permission=clean(req.body.permission,100);const enabled=req.body.enabled===true||req.body.enabled===1;if(!permission)return fail(res,400,'INVALID_PERMISSION','Permissão inválida.');const parent=await get(db,'SELECT enabled FROM organization_permissions WHERE organization_id=? AND permission=?',[req.session.user.organizationId,permission]);if(enabled&&!parent?.enabled)return fail(res,403,'PERMISSION_EXCEEDS_PARENT','A organização filha não pode exceder as permissões do pai.');await run(db,'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,permission) DO UPDATE SET enabled=excluded.enabled',[child.id,permission,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,'PERMISSION_CHANGED',null,{permission,enabled});return ok(res,{permission,enabled});});
+  app.post('/api/org/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',invited=!req.body.password,password=invited?crypto.randomBytes(32).toString('base64url'):String(req.body.password);if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');const existing=await get(db,'SELECT id FROM users WHERE email=?',[userEmail]);if(existing)return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const org=await get(db,'SELECT * FROM organizations WHERE id=?',[req.session.user.organizationId]);const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,org?.parent_organization_id?req.session.user.customerId:req.session.user.customerId,req.session.user.organizationId,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,req.session.user.organizationId,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:req.session.user.organizationId,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId]),...(invited?{accessPath:await accessLinks.issue(userId)}:{})});});
+  app.post('/api/org/children/:id/users', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');const name=clean(req.body.name,120),userEmail=email(req.body.email),role=['ADMIN','EDITOR'].includes(req.body.role)?req.body.role:'EDITOR',invited=!req.body.password,password=invited?crypto.randomBytes(32).toString('base64url'):String(req.body.password);if(!name||!userEmail||password.length<8)return fail(res,400,'INVALID_USER','Nome, e-mail e senha de ao menos 8 caracteres são obrigatórios.');if(await get(db,'SELECT id FROM users WHERE email=?',[userEmail]))return fail(res,409,'EMAIL_IN_USE','E-mail já utilizado.');const userId=id(),stamp=nowIso();await withTransaction(db,async()=>{await run(db,`INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?, 'TENANT_ADMIN','ACTIVE',?,?)`,[userId,req.session.user.customerId,child.id,name,userEmail,await bcrypt.hash(password,10),stamp,stamp]);await run(db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,child.id,role,stamp]);await audit(db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_CREATED',null,{organizationId:child.id,role});});return ok(res,{user:await get(db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[userId]),...(invited?{accessPath:await accessLinks.issue(userId)}:{})});});
+  app.put('/api/org/children/:id/entitlements', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');const feature=clean(req.body.feature,60);const enabled=req.body.enabled===true||req.body.enabled===1;if(!feature)return fail(res,400,'INVALID_FEATURE','Feature inválida.');const parent=await get(db,'SELECT enabled FROM organization_entitlements WHERE organization_id=? AND feature=?',[req.session.user.organizationId,feature]);if(enabled&&!parent?.enabled)return fail(res,403,'ENTITLEMENT_EXCEEDS_PARENT','A empresa filha não pode exceder os módulos do pai.');await run(db,'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,feature) DO UPDATE SET enabled=excluded.enabled',[child.id,feature,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,enabled?'ENTITLEMENT_ENABLED':'ENTITLEMENT_DISABLED',null,{feature});return ok(res,{feature,enabled});});
+  app.put('/api/org/children/:id/permissions', requireOrganizationRole('ADMIN'), async(req,res)=>{const child=await get(db,'SELECT * FROM organizations WHERE id=? AND parent_organization_id=?',[req.params.id,req.session.user.organizationId]);if(!child)return fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');const permission=clean(req.body.permission,100);const enabled=req.body.enabled===true||req.body.enabled===1;if(!permission)return fail(res,400,'INVALID_PERMISSION','Permissão inválida.');const parent=await get(db,'SELECT enabled FROM organization_permissions WHERE organization_id=? AND permission=?',[req.session.user.organizationId,permission]);if(enabled&&!parent?.enabled)return fail(res,403,'PERMISSION_EXCEEDS_PARENT','A empresa filha não pode exceder as permissões do pai.');await run(db,'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,?) ON CONFLICT(organization_id,permission) DO UPDATE SET enabled=excluded.enabled',[child.id,permission,enabled?1:0]);await audit(db,req.session.user.id,req.session.user.customerId,'ORGANIZATION',child.id,'PERMISSION_CHANGED',null,{permission,enabled});return ok(res,{permission,enabled});});
   app.post('/api/admin/terminals/:id/deactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
     try {
       const terminal = await deactivateTerminalRecord(db, req.params.id, req.session.user.id, clean(req.body.reason || 'ADMINISTRATIVE', 60));
-      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
       return ok(res, { terminal });
-    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar o terminal.', { detail: error.message }); }
+    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar a tela.', { detail: error.message }); }
   });
   app.post('/api/admin/terminals/:id/reactivate', requireRole('SUPER_ADMIN'), async (req, res) => {
     const activationCode = clean(req.body.activationCode, 6);
     if (!/^\d{6}$/.test(activationCode)) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe um código de ativação válido.');
     try {
       const customerId = (await get(db, 'SELECT customer_id FROM terminals WHERE id = ?', [req.params.id]))?.customer_id;
-      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
       const activation = await reactivateTerminalRecord(db, req.params.id, customerId, req.session.user.id, activationCode);
       return ok(res, { activation, terminal: await getTerminalDetail(db, req.params.id) });
-    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar o terminal.', { detail: error.statusCode ? undefined : error.message }); }
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar a tela.', { detail: error.statusCode ? undefined : error.message }); }
   });
   app.get('/api/admin/activations', requireRole('SUPER_ADMIN'), async (req, res) => ok(res, { activations: await all(db, `SELECT a.*, d.status AS device_status, d.customer_id, c.name AS customer_name
     FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid LEFT JOIN customers c ON c.id = d.customer_id
@@ -6215,10 +6474,19 @@ async function createApp(options = {}) {
       FROM licenses WHERE customer_id = ? AND ${licenseScopeColumn} = ?`, [organizationId(req), customer.id, organizationId(req)]);
     // Cada empresa tem seu próprio ambiente: o armazenamento não inclui o pai
     // nem as subempresas. A troca de empresa precisa iniciar em zero e contar
-    // apenas os arquivos pertencentes à organização atualmente selecionada.
+    // apenas os arquivos pertencentes à empresa atualmente selecionada.
     const storage = await get(db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [organizationId(req)]);
     return ok(res, { customer: scopeOrganization || customer, summary: { ...counts, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
   });
+  // APK genérico: baixa sem login para o endereço ser digitado direto na TV.
+  const defaultApkPath = path.resolve(options.defaultApkPath || process.env.TECPLAY_DEFAULT_APK || path.join(__dirname, '..', 'artifacts', 'android', 'default', 'TecPlay.apk'));
+  const defaultApkAvailable = () => { try { return fs.statSync(defaultApkPath).isFile(); } catch { return false; } };
+  app.get('/download/tecplay.apk', (req, res) => {
+    if (!defaultApkAvailable()) return fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+    res.type('application/vnd.android.package-archive');
+    return res.download(defaultApkPath, 'TecPlay.apk', { dotfiles: 'allow' });
+  });
+  app.get('/api/studio/default-apk', requireTenant, async (req, res) => ok(res, { available: defaultApkAvailable(), path: '/download/tecplay.apk' }));
   app.get('/api/studio/licenses', requireTenant, async (req, res) => ok(res, { licenses: await all(db, `SELECT l.*, t.name AS terminal_name
     FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
     WHERE l.customer_id = ? AND l.allocated_organization_id = ? ORDER BY l.license_number`, [tenantId(req), organizationId(req)]) }));
@@ -6248,7 +6516,7 @@ async function createApp(options = {}) {
     WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [tenantId(req), organizationId(req)])) }));
   app.get('/api/studio/terminals/:id', requireTenant, async (req, res) => {
     const terminal = await getTerminalDetail(db, req.params.id);
-    if (!terminal || terminal.customer_id !== tenantId(req) || terminal.organization_id !== organizationId(req)) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+    if (!terminal || terminal.customer_id !== tenantId(req) || terminal.organization_id !== organizationId(req)) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
     const auditLogs = await all(db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
       WHERE a.entity_type = 'TERMINAL' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [terminal.id]);
     return ok(res, { terminal, audit: auditLogs });
@@ -6256,11 +6524,11 @@ async function createApp(options = {}) {
   app.get('/api/studio/activations', requireTenant, async (req, res) => ok(res, { activations: await all(db, `SELECT a.*, d.status AS device_status
     FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid
     WHERE d.customer_id = ? ORDER BY a.created_at DESC LIMIT 100`, [tenantId(req)]) }));
-  app.post('/api/studio/activate', requireTenant, async (req, res) => {
+  app.post('/api/studio/activate', requireTenant, activationLimit, async (req, res) => {
     const activationCode = clean(req.body.activationCode, 6);
     const terminalName = clean(req.body.terminalName, 120);
     const licenseId = clean(req.body.licenseId, 80);
-    if (!/^\d{6}$/.test(activationCode) || !terminalName || !licenseId) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe o código, o terminal e a licença.');
+    if (!/^\d{6}$/.test(activationCode) || !terminalName || !licenseId) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe o código, a tela e a licença.');
     try {
       const result = await withTransaction(db, async () => {
         const request = await get(db, `SELECT a.*, d.id AS device_id, d.customer_id AS device_customer_id, d.organization_id AS device_organization_id, d.status AS device_status
@@ -6271,9 +6539,9 @@ async function createApp(options = {}) {
           await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE id = ?`, [request.id]);
           throw Object.assign(new Error('O código de ativação expirou.'), { statusCode: 409, code: 'ACTIVATION_EXPIRED' });
         }
-        if (request.device_customer_id && request.device_customer_id !== tenantId(req)) throw Object.assign(new Error('Este dispositivo pertence a outro cliente.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
+        if (request.device_customer_id && request.device_customer_id !== tenantId(req)) throw Object.assign(new Error('Este aparelho pertence a outra empresa.'), { statusCode: 403, code: 'TENANT_MISMATCH' });
         const customer = await getCustomer(db, tenantId(req));
-        if (!customer || customer.status !== 'ACTIVE') throw Object.assign(new Error('O cliente está suspenso e não pode ativar dispositivos.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
+        if (!customer || customer.status !== 'ACTIVE') throw Object.assign(new Error('A empresa está suspensa e não pode ativar telas.'), { statusCode: 409, code: 'CUSTOMER_SUSPENDED' });
         const license = await get(db, `SELECT * FROM licenses WHERE id = ? AND customer_id = ? AND allocated_organization_id = ?`, [licenseId, customer.id, organizationId(req)]);
         if (!license || license.status !== 'AVAILABLE' || !isActiveDate(license)) {
           const available = await get(db, `SELECT COUNT(*) AS count FROM licenses WHERE customer_id = ? AND status = 'AVAILABLE' AND (valid_from IS NULL OR valid_from <= ?) AND (valid_until IS NULL OR valid_until > ?)`, [customer.id, nowIso(), nowIso()]);
@@ -6293,25 +6561,25 @@ async function createApp(options = {}) {
       return ok(res, { activation: result, device: await playerState(db, result.deviceUuid) });
     } catch (error) {
       if (error.code === 'ACTIVATION_EXPIRED') await run(db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ? AND status = 'PENDING'`, [activationCode]);
-      return fail(res, error.statusCode || 500, error.code || 'ACTIVATION_FAILED', error.statusCode ? error.message : 'Não foi possível ativar o dispositivo.', { detail: error.statusCode ? undefined : error.message });
+      return fail(res, error.statusCode || 500, error.code || 'ACTIVATION_FAILED', error.statusCode ? error.message : 'Não foi possível ativar a tela.', { detail: error.statusCode ? undefined : error.message });
     }
   });
   app.post('/api/studio/terminals/:id/deactivate', requireTenant, async (req, res) => {
     try {
       const terminal = await get(db, `SELECT id FROM terminals WHERE id = ? AND customer_id = ? AND organization_id = ?`, [req.params.id, tenantId(req), organizationId(req)]);
-      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
       return ok(res, { terminal: await deactivateTerminalRecord(db, terminal.id, req.session.user.id, clean(req.body.reason || 'ADMINISTRATIVE', 60)) });
-    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar o terminal.', { detail: error.message }); }
+    } catch (error) { return fail(res, 500, 'TERMINAL_DEACTIVATE_FAILED', 'Não foi possível desativar a tela.', { detail: error.message }); }
   });
-  app.post('/api/studio/terminals/:id/reactivate', requireTenant, async (req, res) => {
+  app.post('/api/studio/terminals/:id/reactivate', requireTenant, activationLimit, async (req, res) => {
     const activationCode = clean(req.body.activationCode, 6);
     if (!/^\d{6}$/.test(activationCode)) return fail(res, 400, 'INVALID_ACTIVATION', 'Informe um código de ativação válido.');
     try {
       const terminal = await get(db, `SELECT id FROM terminals WHERE id = ? AND customer_id = ? AND organization_id = ?`, [req.params.id, tenantId(req), organizationId(req)]);
-      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (!terminal) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
       const activation = await reactivateTerminalRecord(db, terminal.id, tenantId(req), req.session.user.id, activationCode);
       return ok(res, { activation, terminal: await getTerminalDetail(db, terminal.id) });
-    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar o terminal.', { detail: error.statusCode ? undefined : error.message }); }
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar a tela.', { detail: error.statusCode ? undefined : error.message }); }
   });
   const replaceDeviceHandler = async (req, res) => {
     const activationCode = clean(req.body.activationCode, 6);
@@ -6320,13 +6588,13 @@ async function createApp(options = {}) {
       const customerId = req.session.user.role === 'SUPER_ADMIN'
         ? (await get(db, 'SELECT customer_id FROM terminals WHERE id = ?', [req.params.id]))?.customer_id
         : tenantId(req);
-      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
-      if (req.session.user.role !== 'SUPER_ADMIN' && !(await get(db, 'SELECT id FROM terminals WHERE id=? AND organization_id=?', [req.params.id, organizationId(req)]))) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Terminal não encontrado.');
+      if (!customerId) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+      if (req.session.user.role !== 'SUPER_ADMIN' && !(await get(db, 'SELECT id FROM terminals WHERE id=? AND organization_id=?', [req.params.id, organizationId(req)]))) return fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
       const activation = await replaceTerminalDevice(db, req.params.id, customerId, req.session.user.id, activationCode);
       return ok(res, { activation, terminal: await getTerminalDetail(db, req.params.id) });
-    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'DEVICE_REPLACEMENT_FAILED', error.statusCode ? error.message : 'Não foi possível substituir o dispositivo.', { detail: error.statusCode ? undefined : error.message }); }
+    } catch (error) { return fail(res, error.statusCode || 500, error.code || 'DEVICE_REPLACEMENT_FAILED', error.statusCode ? error.message : 'Não foi possível substituir o aparelho.', { detail: error.statusCode ? undefined : error.message }); }
   };
-  app.post('/api/studio/terminals/:id/replace-device', requireTenant, replaceDeviceHandler);
+  app.post('/api/studio/terminals/:id/replace-device', requireTenant, activationLimit, replaceDeviceHandler);
   app.post('/api/admin/terminals/:id/replace-device', requireRole('SUPER_ADMIN'), replaceDeviceHandler);
 
   app.post('/api/player/register', async (req, res) => {
@@ -6338,6 +6606,8 @@ async function createApp(options = {}) {
     try {
       const result = await withTransaction(db, async () => {
         let device = requestedUuid ? await get(db, 'SELECT * FROM devices WHERE device_uuid = ?', [requestedUuid]) : null;
+        const credential = await deviceAuth.registrationCredential(req, device);
+        if (!credential.allowed) return { rejected: true };
         if (!device) {
           device = { id: id(), device_uuid: requestedUuid || crypto.randomUUID(), manufacturer, model, android_version: androidVersion, app_version: appVersion };
           await run(db, `INSERT INTO devices (id, device_uuid, manufacturer, model, android_version, app_version, status, created_at, updated_at)
@@ -6345,23 +6615,25 @@ async function createApp(options = {}) {
         } else {
           await run(db, `UPDATE devices SET manufacturer = ?, model = ?, android_version = ?, app_version = ?, updated_at = ? WHERE id = ?`, [manufacturer, model, androidVersion, appVersion, nowIso(), device.id]);
         }
-        if (device.status === 'AUTHORIZED') return { deviceUuid: device.device_uuid, activation: null };
+        const issued = credential.issue ? { deviceSecret: await deviceAuth.issueSecret(device.id) } : {};
+        if (device.status === 'AUTHORIZED') return { deviceUuid: device.device_uuid, activation: null, ...issued };
         const activation = await createActivation(db, device);
         await audit(db, null, device.customer_id, 'ACTIVATION_REQUEST', device.id, 'ACTIVATION_REQUEST_CREATED', null, { deviceUuid: device.device_uuid });
-        return { deviceUuid: device.device_uuid, activation };
+        return { deviceUuid: device.device_uuid, activation, ...issued };
       });
+      if (result.rejected) return fail(res, 401, 'DEVICE_AUTH_REQUIRED', 'Credencial do aparelho ausente ou inválida.');
       return ok(res, { ...result, state: await playerState(db, result.deviceUuid) });
-    } catch (error) { return fail(res, 500, 'PLAYER_REGISTER_FAILED', 'Não foi possível registrar o dispositivo.', { detail: error.message }); }
+    } catch (error) { return fail(res, 500, 'PLAYER_REGISTER_FAILED', 'Não foi possível registrar o aparelho.', { detail: error.message }); }
   });
-  app.get('/api/player/activation/:deviceUuid', async (req, res) => {
+  app.get('/api/player/activation/:deviceUuid', deviceAuth.requireDevice, async (req, res) => {
     const state = await playerState(db, clean(req.params.deviceUuid, 80));
-    if (!state) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    if (!state) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
     return ok(res, { state });
   });
-  app.post('/api/player/heartbeat', async (req, res) => {
+  app.post('/api/player/heartbeat', deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = clean(req.body.deviceUuid, 80);
     const device = await get(db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
-    if (!device) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    if (!device) return fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
     await run(db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [clean(req.body.appVersion || device.app_version, 40), clean(req.body.manufacturer || device.manufacturer, 80), clean(req.body.model || device.model, 100), clean(req.body.androidVersion || device.android_version, 30), nowIso(), requestIpAddress(req), nowIso(), deviceUuid]);
     const state = await playerState(db, deviceUuid);

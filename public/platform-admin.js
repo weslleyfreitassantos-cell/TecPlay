@@ -6,7 +6,7 @@
     ['companies', 'Empresas'],
     ['domains', 'Domínios'],
     ['licenses', 'Licenças'],
-    ['terminals', 'Terminais'],
+    ['terminals', 'Telas'],
     ['activations', 'Ativações'],
     ['users', 'Usuários'],
     ['access', 'Acesso'],
@@ -29,7 +29,7 @@
       ['youtube.view', 'YouTube: visualizar'], ['instagram.view', 'Instagram: visualizar'],
       ['drive.view', 'Google Drive: visualizar'], ['users.view', 'Usuários: visualizar'],
       ['reports.view', 'Relatórios: visualizar'], ['licenses.view', 'Licenças: visualizar'],
-      ['terminals.view', 'Terminais: visualizar'], ['players.view', 'Players: visualizar'],
+      ['terminals.view', 'Telas: visualizar'], ['players.view', 'Players: visualizar'],
     ],
   };
 
@@ -116,7 +116,7 @@
   }
 
   function companyTable(customers, limit = customers.length) {
-    return `<div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Status</th><th>Terminais ativos</th><th>Licenças</th><th>Usuários</th><th>Acesso</th></tr></thead><tbody>${companyRows(customers, limit)}</tbody></table></div>`;
+    return `<div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Status</th><th>Telas ativas</th><th>Licenças</th><th>Usuários</th><th>Acesso</th></tr></thead><tbody>${companyRows(customers, limit)}</tbody></table></div>`;
   }
 
   async function loadAdminOverview() {
@@ -129,7 +129,7 @@
     return `<div class="platform-admin-section-heading"><div><p class="eyebrow">TECPLAY · VISÃO DA PLATAFORMA</p><h2>Administração</h2><p>Acompanhe empresas e entre no workspace certo para fazer alterações.</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')} Nova empresa</button></div>
       <div class="platform-admin-metrics">
         <article><span>Empresas</span><strong>${number(Number(summary.active_customers || 0) + Number(summary.suspended_customers || 0))}</strong><small>${number(summary.active_customers)} ativas · ${number(summary.suspended_customers)} suspensas</small></article>
-        <article><span>Terminais online</span><strong>${number(summary.online_devices)}</strong><small>${number(summary.offline_devices)} offline</small></article>
+        <article><span>Telas online</span><strong>${number(summary.online_devices)}</strong><small>${number(summary.offline_devices)} offline</small></article>
         <article><span>Licenças</span><strong>${number(summary.used_licenses)} / ${number(summary.total_licenses)}</strong><small>${number(summary.available_licenses)} disponíveis</small></article>
         <article><span>Ativações pendentes</span><strong>${number(summary.pending_activations)}</strong><small>${number(summary.total_playlists)} playlists cadastradas</small></article>
       </div>
@@ -158,9 +158,9 @@
       const type = domain?.domain_type === 'ROOT' ? 'Domínio próprio' : domain ? 'Subdomínio' : '—';
       const address = domain?.access_url ? `<a href="${escape(domain.access_url)}" target="_blank" rel="noopener">${escape(domain.hostname)}</a>` : escape(domain?.hostname || '—');
       const name = `${item.depth ? '↳ ' : ''}${escape(item.organization_name)}`;
-      return `<tr data-platform-domain-row data-search="${escape(`${item.organization_name} ${item.parent_organization_name || ''} ${domain?.hostname || ''}`).toLowerCase()}"><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Organização: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+      return `<tr data-platform-domain-row data-search="${escape(`${item.organization_name} ${item.parent_organization_name || ''} ${domain?.hostname || ''}`).toLowerCase()}"><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Empresa: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
     }).join('');
-    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GESTÃO DA PLATAFORMA</p><h2>Domínios</h2><p>Consulte os domínios próprios e subdomínios das empresas e subempresas.</p></div></div><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input type="search" data-platform-domain-search placeholder="Buscar por empresa ou domínio" aria-label="Buscar domínios"></label><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios cadastrados</h3><small>O tipo e o status são exibidos separadamente para cada empresa.</small></div><small>${number(organizations.length)} organizações</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa cadastrada.</td></tr>'}</tbody></table></div></section>`;
+    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GESTÃO DA PLATAFORMA</p><h2>Domínios</h2><p>Consulte os domínios próprios e subdomínios das empresas e subempresas.</p></div></div><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input type="search" data-platform-domain-search placeholder="Buscar por empresa ou domínio" aria-label="Buscar domínios"></label><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios cadastrados</h3><small>O tipo e o status são exibidos separadamente para cada empresa.</small></div><small>${number(organizations.length)} empresas</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa cadastrada.</td></tr>'}</tbody></table></div></section>`;
   }
 
   const platformAdminCompanyActions = (customerId, companyName) => `<div class="platform-admin-company-header-actions">
@@ -191,7 +191,7 @@
     const customerId = String(orgId).slice('customer-'.length);
     const actions = platformAdminCompanyActions(customerId, orgName || 'Empresa');
     html = html
-      .replace(/<p>Cliente selecionado:[\s\S]*?· escopo organizacional<\/p>/, '<p>Configurações da empresa · escopo administrativo</p>')
+      .replace(/<p>Empresa selecionada:[\s\S]*?· escopo organizacional<\/p>/, '<p>Configurações da empresa · escopo administrativo</p>')
       .replace(/<button[^>]*data-action="back-to-clients"[^>]*>[\s\S]*?<\/button>/, actions);
     const tabsMatch = html.match(/<div class="tabs">([\s\S]*?)<\/div>/);
     if (tabsMatch && !tabsMatch[0].includes('data-tab="domain"')) {
@@ -303,9 +303,9 @@
       const type = domain?.domain_type === 'ROOT' ? 'Domínio próprio' : domain ? 'Subdomínio' : '—';
       const address = domain?.access_url ? `<a href="${escape(domain.access_url)}" target="_blank" rel="noopener">${escape(domain.hostname)}</a>` : escape(domain?.hostname || '—');
       const name = `${item.depth ? '↳ ' : ''}${escape(item.organization_name)}`;
-      return `<tr><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Organização: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+      return `<tr><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Empresa: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
     }).join('');
-    return `<div class="view-header"><div><h2>Domínios</h2><p>Domínios de ${escape(state.organizationName || organizations[0]?.organization_name || 'esta organização')} e das empresas vinculadas.</p></div></div><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios da organização</h3><small>Esta lista inclui a organização selecionada e todas as suas subempresas.</small></div><small>${number(organizations.length)} organizações</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
+    return `<div class="view-header"><div><h2>Domínios</h2><p>Domínios de ${escape(state.organizationName || organizations[0]?.organization_name || 'esta empresa')} e das empresas vinculadas.</p></div></div><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios da empresa</h3><small>Esta lista inclui a empresa selecionada e todas as suas subempresas.</small></div><small>${number(organizations.length)} empresas</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="platform-admin-empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
   };
   renderView = async function renderViewWithPlatformAdmin() {
     if (state.view !== 'platform-admin' || state.user?.role !== 'SUPER_ADMIN') {

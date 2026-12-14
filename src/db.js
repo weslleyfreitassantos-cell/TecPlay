@@ -129,6 +129,13 @@ CREATE TABLE IF NOT EXISTS memberships (
   PRIMARY KEY (user_id, organization_id)
 );
 
+CREATE TABLE IF NOT EXISTS access_links (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS organization_entitlements (
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   feature TEXT NOT NULL,
@@ -254,7 +261,7 @@ CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
 CREATE TABLE IF NOT EXISTS white_label_profiles (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
-  display_name TEXT NOT NULL DEFAULT 'Tec Play',
+  display_name TEXT NOT NULL DEFAULT 'TecPlay',
   slug TEXT NOT NULL,
   application_id TEXT NOT NULL UNIQUE,
   application_id_locked_at TEXT,
@@ -300,7 +307,7 @@ CREATE TABLE IF NOT EXISTS studio_branding_settings (
   login_background_image_path TEXT,
   login_card_mode TEXT NOT NULL DEFAULT 'TRANSPARENT' CHECK (login_card_mode IN ('TRANSPARENT','SOLID')),
   login_card_color TEXT NOT NULL DEFAULT '#E7EDF3',
-  studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  studio_primary_color TEXT NOT NULL DEFAULT '#2B6FD6',
   favicon_path TEXT,
   site_title TEXT,
   logo_color TEXT,
@@ -347,7 +354,7 @@ CREATE TABLE IF NOT EXISTS organization_branding_settings (
   login_background_image_path TEXT,
   login_card_mode TEXT NOT NULL DEFAULT 'TRANSPARENT' CHECK (login_card_mode IN ('TRANSPARENT','SOLID')),
   login_card_color TEXT NOT NULL DEFAULT '#E7EDF3',
-  studio_primary_color TEXT NOT NULL DEFAULT '#2BD576',
+  studio_primary_color TEXT NOT NULL DEFAULT '#2B6FD6',
   favicon_path TEXT,
   logo_color TEXT,
   system_palette_json TEXT,
@@ -409,7 +416,7 @@ CREATE TABLE IF NOT EXISTS external_content_sources (
   updated_at TEXT NOT NULL
 );
 
--- Recursos dos módulos nativos do TechPlay. A tabela guarda somente a
+-- Recursos dos módulos nativos do TecPlay. A tabela guarda somente a
 -- configuração criada pela organização; arquivos e credenciais de serviços
 -- externos continuam fora deste banco e não são compartilhados com o TecRedes.
 CREATE TABLE IF NOT EXISTS techplay_module_resources (
@@ -529,6 +536,8 @@ async function migrateLegacy(db) {
   await addColumn('users', 'avatar_data', 'TEXT');
   await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await addColumn('devices', 'secret_hash', 'TEXT');
+  await addColumn('devices', 'secret_confirmed_at', 'TEXT');
   await addColumn('devices', 'last_ip_address', 'TEXT');
   await addColumn('terminals', 'location_label', 'TEXT');
   await addColumn('terminals', 'latitude', 'REAL');
@@ -553,7 +562,7 @@ async function migrateLegacy(db) {
   await addColumn('studio_branding_settings', 'login_background_image_path', 'TEXT');
   await addColumn('studio_branding_settings', 'login_card_mode', "TEXT NOT NULL DEFAULT 'TRANSPARENT'");
   await addColumn('studio_branding_settings', 'login_card_color', "TEXT NOT NULL DEFAULT '#E7EDF3'");
-  await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2BD576'");
+  await addColumn('studio_branding_settings', 'studio_primary_color', "TEXT NOT NULL DEFAULT '#2B6FD6'");
   await addColumn('studio_branding_settings', 'favicon_path', 'TEXT');
   await addColumn('studio_branding_settings', 'logo_color', 'TEXT');
   await addColumn('studio_branding_settings', 'system_palette_json', 'TEXT');
@@ -563,6 +572,13 @@ async function migrateLegacy(db) {
   await addColumn('organization_branding_settings', 'favicon_path', 'TEXT');
   await addColumn('organization_branding_settings', 'site_title', 'TEXT');
   await addColumn('organization_branding_settings', 'logo_color', 'TEXT');
+  // Textos, formato e ícone da aba na tela de login (plataforma e empresas).
+  for (const table of ['studio_branding_settings', 'organization_branding_settings']) {
+    await addColumn(table, 'login_layout', "TEXT NOT NULL DEFAULT 'CARD'");
+    await addColumn(table, 'card_corner', "TEXT NOT NULL DEFAULT 'round'");
+    await addColumn(table, 'logo_size', "TEXT NOT NULL DEFAULT 'medium'");
+    for (const column of ['login_title', 'login_message', 'support_email', 'favicon_data']) await addColumn(table, column, 'TEXT');
+  }
   await addColumn('organization_domains', 'domain_type', "TEXT NOT NULL DEFAULT 'SUBDOMAIN' CHECK (domain_type IN ('SUBDOMAIN','ROOT'))");
   await addColumn('news_items', 'font_size', 'INTEGER NOT NULL DEFAULT 38');
   await addColumn('news_items', 'logo_size', 'INTEGER NOT NULL DEFAULT 64');
@@ -665,6 +681,7 @@ async function migrateLegacy(db) {
     updated_at TEXT NOT NULL
   )`);
   await addColumn('playlists', 'playback_mode', "TEXT NOT NULL DEFAULT 'LOOP'");
+  await addColumn('playlists', 'zone_fit_json', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_items (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -801,6 +818,19 @@ async function migrateLegacy(db) {
     assigned_at TEXT NOT NULL,
     assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     active INTEGER NOT NULL DEFAULT 1
+  )`);
+  // Grupos de telas: publicar uma playlist em várias TVs de uma vez. Uma tela fica em um grupo só.
+  await run(db, `CREATE TABLE IF NOT EXISTS terminal_groups (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    playlist_id TEXT REFERENCES playlists(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS terminal_group_members (
+    terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
+    group_id TEXT NOT NULL REFERENCES terminal_groups(id) ON DELETE CASCADE
   )`);
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_location ON terminals(organization_id, latitude, longitude)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');

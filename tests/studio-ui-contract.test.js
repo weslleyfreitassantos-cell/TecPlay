@@ -39,12 +39,12 @@ test('Menu do perfil não repete a identificação já exibida no cabeçalho', (
 });
 
 test('Cabeçalho segue a paleta do tema escuro e mantém o contraste claro', () => {
-  assert.match(stylesSource, /:root #appShell \.topbar \{[^}]*color: var\(--text\); background: var\(--bg\); border-bottom-color: var\(--line\);/);
-  assert.match(stylesSource, /:root\[data-theme="light"\] #appShell \.topbar \{[^}]*background: #163550/);
+  assert.match(stylesSource, /:root #appShell \.topbar \{[^}]*color: var\(--topbar-text, var\(--text\)\); background: var\(--topbar-bg, var\(--bg\)\); border-bottom-color: var\(--line\);/);
+  assert.match(stylesSource, /:root\[data-theme="light"\] #appShell \.topbar \{[^}]*background: var\(--topbar-bg, #163550\)/);
 });
 
 test('Tipografia global, botões e recolhimento seguem os novos padrões', () => {
-  assert.match(stylesSource, /body \{ font-size: 15px; \}/);
+  assert.match(stylesSource, /body \{ font-size: calc\(15px \* var\(--font-scale\)\); \}/);
   assert.match(stylesSource, /--ui-control-height: 36px; --ui-icon-button-size: 36px/);
   assert.match(stylesSource, /#appShell \.icon-btn, #modalRoot \.icon-btn \{[^}]*width: var\(--ui-icon-button-size\)/);
   assert.match(stylesSource, /details::details-content \{[^}]*transition: block-size \.24s/);
@@ -77,7 +77,7 @@ test('Solicitações pendentes ficam em Telas sem uma aba independente de ativa�
 });
 
 test('A ativação da tela usa a quantidade disponível sem uma seção de licenças no menu', () => {
-  const tenantNavigation = appSource.match(/const items = \[\['overview', 'Dashboard'\], \['terminals', 'Telas'\], \['playlists', 'Programação'\]\][\s\S]*?return items;/)?.[0] || '';
+  const tenantNavigation = appSource.match(/const items = \[\['overview', 'Dashboard'\], \['terminals', 'Telas'\], \['playlists', 'Playlists'\]\][\s\S]*?return items;/)?.[0] || '';
   assert.ok(tenantNavigation);
   assert.doesNotMatch(tenantNavigation, /'licenses'/);
   assert.match(appSource, /const available = data\.licenses\.filter\(\(license\) => license\.status === 'AVAILABLE'\)/);
@@ -125,7 +125,7 @@ test('Notícia vertical preserva a imagem inteira acima e centraliza o título a
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-background img \{ height: var\(--news-image-cut, 42%\); object-fit: cover; object-position: center top/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-accent \{ top: var\(--news-image-cut, 42%\); right: 0; bottom: auto; left: 0; z-index: 3; width: 100%; height: 8%; \}/);
   assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-rail \{ display: none; \}/);
-  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: clamp\(16px, 5cqw, 32px\)/);
+  assert.match(stylesSource, /\.news-composer-preview-vertical \.news-preview-title \{ right: 8%; bottom: 8%; left: 18%; width: auto; max-width: none; font-size: calc\(clamp\(16px, 5cqw, 32px\) \* var\(--font-scale\)\)/);
 });
 
 test('Miniatura e visualização rápida respeitam a orientação vertical salva', () => {
@@ -231,10 +231,10 @@ test('Studio oferece português, inglês e espanhol com preferência persistida'
   assert.match(appSource, /translateText\('Filtrar por orientação'\)/);
   assert.match(appSource, /Exibindo \(\\d\+\) de \(\\d\+\) playlists/);
   assert.match(appSource, /Conteúdo associado a \(\\d\+\) playlists\?/);
-  assert.match(appSource, /'Clientes ativos': 'Active customers'/);
+  assert.match(appSource, /'Clientes ativos': 'Active customers'|'Empresas ativas': 'Active customers'/);
   assert.match(appSource, /'Licenças contratadas': 'Purchased licenses'/);
   assert.match(appSource, /'Licenças utilizadas': 'Used licenses'/);
-  assert.match(appSource, /lineDataset\(translateText\('Contratadas'\)/);
+  assert.match(appSource, /barDataset\(translateText\('Contratadas'\)/);
   assert.match(appSource, /toLocaleString\(currentLanguage\(\)/);
   assert.match(appSource, /function mediaDeleteConfirmation\(/);
   assert.match(appSource, /applyLanguage/);
@@ -478,7 +478,7 @@ test('Troca de logo analisa automaticamente, aplica transparência confiável e 
   assert.match(appSource, /whiteLabelLogoProcessing/);
   assert.match(appSource, /Salvar logo/);
   assert.match(appSource, /if \(analysis\.available\) await wlJson/);
-  assert.doesNotMatch(appSource, /toast\(['"](?:Logo analisada|Logo salva|Fundo removido|Cores salvas)/);
+  assert.doesNotMatch(appSource, /toast\(['"](?:Logo analisada|Logo salva(?! na identidade)|Fundo removido|Cores salvas)/);
   assert.match(appSource, /preserveWhiteLabelScroll/);
   assert.match(appSource, /window\.scrollTo\(\{ top: scrollY/);
 });
@@ -696,7 +696,7 @@ test('Informações externas mantém a gestão de fontes RSS', () => {
 
 test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {
   assert.match(appSource, /function contentsSourceTabsMarkup\(\)/);
-  assert.match(appSource, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(appSource, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
   assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
@@ -710,7 +710,7 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   const navigationDefinition = appSource.match(/function navItems\(\) \{[\s\S]*?\nconst playlistContentSourceSections/);
   assert.ok(navigationDefinition, 'navItems deve estar definido antes das seções de programação');
   assert.doesNotMatch(navigationDefinition[0], /\['contents', 'Conteúdos'\]/);
-  assert.match(appSource, /\['playlists', 'Programação'\]/);
+  assert.match(appSource, /\['playlists', 'Playlists'\]/);
   assert.match(appSource, /items\.splice\(programmingIndex >= 0 \? programmingIndex \+ 1 : items\.length, 0, \['contents', 'Biblioteca'\]\)/);
   assert.match(appSource, /\['files', 'Biblioteca', 'folder'\]/);
   assert.doesNotMatch(appSource, /items\.push\(\['news', 'Notícias'\]\)/);
@@ -718,18 +718,18 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
   assert.match(appSource, /const contentNavigationSections = \[\.\.\.playlistContentSourceSections\.filter\(\(\[section\]\) => section !== 'frame' && section !== 'rss'\)/);
   assert.doesNotMatch(appSource, /data-programming-files/);
   assert.match(appSource, /data-playlist-editor-source/);
-  assert.match(appSource, /data-playlist-editor-source="\$\{escapeHtml\(section\)\}"[^>]*>\$\{icon\(iconName\)\}<span>\$\{escapeHtml\(label\)\}<\/span>/);
+  assert.match(appSource, /data-playlist-editor-source="\$\{escapeHtml\(section\)\}"[^>]*>\$\{icon\(iconName\)\}<span[^>]*>\$\{escapeHtml\((?:displayLabel|label)\)\}<\/span>/);
   assert.match(appSource, /\['news', 'Notícias', 'news'\]/);
   assert.match(appSource, /data-action="external-source-new"/);
 });
 
 test('Biblioteca abre independente, mantém abas de fontes e aceita formatos suportados pelo servidor', () => {
   assert.doesNotMatch(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
-  assert.match(appSource, /state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(appSource, /state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
-  assert.match(appSource, /class="btn btn-primary icon-btn media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<\/button>/);
-  assert.match(appSource, /class="btn btn-danger icon-btn media-clear-files-button"[^>]*title="Esvaziar arquivos" aria-label="Esvaziar arquivos">\$\{icon\('trash'\)\}<\/button>/);
+  assert.match(appSource, /class="btn btn-primary media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<span>Enviar arquivos<\/span><\/button>/);
+  assert.match(appSource, /class="btn btn-ghost media-clear-files-button"[^>]*title="Esvaziar arquivos" aria-label="Esvaziar arquivos">\$\{icon\('trash'\)\}<span>Esvaziar<\/span><\/button>/);
   assert.match(appSource, /data-media-library-upload data-org-id="\$\{escapeHtml\(orgId\)\}" accept="\$\{MEDIA_LIBRARY_ACCEPT\}" multiple/);
   assert.match(appSource, /const MEDIA_LIBRARY_ACCEPT = ''/);
   assert.match(serverSource, /UNSUPPORTED_MEDIA_TYPE/);
@@ -842,8 +842,8 @@ test('Google Drive exibe todos os metadados dentro de cards mais largos', () => 
   assert.match(stylesSource, /\.google-drive-file-meta \{ display: grid; gap: 2px/);
   assert.match(stylesSource, /\.google-drive-file-copy strong \{ display: -webkit-box/);
   assert.match(stylesSource, /\.google-drive-file-preview \{ width: 88px; height: 66px/);
-  assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: 13px/);
-  assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: 11\.5px/);
+  assert.match(stylesSource, /\.google-drive-file-copy strong \{[^}]*font-size: calc\(13px \* var\(--font-scale\)\)/);
+  assert.match(stylesSource, /\.google-drive-file-date time \{[^}]*font-size: calc\(12px \* var\(--font-scale\)\)/);
   assert.match(indexSource, /styles\.css\?v=[^"']+/);
   assert.match(stylesSource, /\.external-rss-preview-modal \{[^}]*width: min\(1440px, calc\(100vw - 24px\)\)[^}]*overflow: auto/);
   assert.match(stylesSource, /\.external-rss-preview-grid \{[^}]*minmax\(180px, 1fr\)[^}]*max-height: none; overflow: visible/);
@@ -980,7 +980,7 @@ test('YouTube usa seis opções-filhas no menu lateral e abre o painel escolhido
   assert.match(appSource, /data-youtube-parent/);
   assert.match(appSource, /data-youtube-child/);
   assert.match(appSource, /Lives/);
-  assert.match(appSource, /Dispositivos Ativos/);
+  assert.match(appSource, /Telas ativas/);
   assert.match(appSource, /Shorts/);
   assert.match(appSource, /Playlist YouTube/);
   assert.match(appSource, /Baixar mídia/);
@@ -1042,7 +1042,7 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(appSource, /const TECHPLAY_REFERENCE_ACTIONS/);
   assert.match(appSource, /youtube: \[/);
   assert.match(appSource, /\['lives', 'Lives', 'video'\]/);
-  assert.match(appSource, /\['devices', 'Dispositivos Ativos', 'simulator'\]/);
+  assert.match(appSource, /\['devices', 'Telas ativas', 'simulator'\]/);
   assert.match(appSource, /\['shorts', 'Shorts', 'play'\]/);
   assert.match(appSource, /\['playlist', 'Playlist YouTube', 'playlists'\]/);
   assert.match(appSource, /\['download', 'Baixar mídia', 'download'\]/);
@@ -1058,7 +1058,7 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(appSource, /data-action="techplay-reference-open/);
   assert.match(stylesSource, /\.techplay-reference-quick-actions/);
   assert.match(stylesSource, /\.techplay-reference-modal/);
-  assert.match(indexSource, /Tec Player/);
+  assert.match(indexSource, /TecPlay/);
 });
 
 test('Atalho de campeonatos abre o assistente de layout, orientação e RSS', () => {

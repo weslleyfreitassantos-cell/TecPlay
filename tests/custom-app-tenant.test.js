@@ -144,7 +144,7 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     assert.equal(unlinked.status, 200);
     assert.equal(unlinked.body.inheritance.inherited, false);
     const ownBranding = await s.api('root', '/api/studio/branding');
-    assert.equal(ownBranding.body.branding.studio_primary_color, '#2BD576');
+    assert.equal(ownBranding.body.branding.studio_primary_color, '#2B6FD6');
     assert.equal(ownBranding.body.branding.login_card_mode, 'TRANSPARENT');
     assert.equal(ownBranding.body.branding.login_card_color, '#E7EDF3');
     const reconnected = await s.api('root', '/api/studio/branding/inheritance', {
@@ -159,7 +159,7 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     ));
     const afterOwnershipChange = await s.api('root', '/api/studio/branding');
     assert.equal(afterOwnershipChange.body.inheritance.effective_organization_id, child.body.organization.id, 'não compartilha identidade se a empresa de origem mudar para outra conta');
-    assert.equal(afterOwnershipChange.body.branding.studio_primary_color, '#2BD576');
+    assert.equal(afterOwnershipChange.body.branding.studio_primary_color, '#2B6FD6');
 
     await login(s.api, 'super', 'admin@techplay.local');
     assert.equal((await s.api('super', '/api/studio/white-label')).status, 403);

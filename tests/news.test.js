@@ -5,8 +5,8 @@ const test = require('node:test');
 const { createApp } = require('../src/server');
 const { run } = require('../src/db');
 
-async function createFixture() {
-  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
+async function createFixture(options = {}) {
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true, ...options });
   const server = await new Promise((resolve) => { const instance = runtime.app.listen(0, '127.0.0.1', () => resolve(instance)); });
   const base = 'http://127.0.0.1:' + server.address().port;
   const jar = {};
@@ -101,7 +101,8 @@ test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playli
 });
 
 test('pré-visualização RSS gera um QR Code para cada matéria exibida', async () => {
-  const fixture = await createFixture();
+  // O feed de teste roda em 127.0.0.1, bloqueado por padrao; aqui o fetch comum e injetado.
+  const fixture = await createFixture({ externalFetch: globalThis.fetch });
   const feed = await createFeedFixture();
   try {
     let result = await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
@@ -121,5 +122,24 @@ test('pré-visualização RSS gera um QR Code para cada matéria exibida', async
   } finally {
     await fixture.close();
     await feed.close();
+  }
+});
+
+test('fonte RSS apontando para a rede interna não é buscada', async () => {
+  const fixture = await createFixture();
+  let hits = 0;
+  const internal = http.createServer((request, response) => { hits += 1; response.end('<rss><channel><item><title>segredo</title></item></channel></rss>'); });
+  await new Promise((resolve) => internal.listen(0, '127.0.0.1', resolve));
+  try {
+    await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
+    let result = await fixture.api('/api/org/external-content/folders', { method: 'POST', body: JSON.stringify({ name: 'Interno' }) });
+    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'Interno', url: 'http://127.0.0.1:' + internal.address().port + '/', folderId: result.body.folder.id }) });
+    assert.equal(result.status, 200);
+    result = await fixture.api('/api/org/external-content/sources/' + result.body.source.id + '/preview');
+    assert.equal(hits, 0);
+    assert.doesNotMatch(JSON.stringify(result.body), /segredo/);
+  } finally {
+    await fixture.close();
+    await new Promise((resolve) => internal.close(resolve));
   }
 });

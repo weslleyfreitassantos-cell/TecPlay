@@ -1,16 +1,19 @@
 package com.techplay.tecplayer
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.Surface
@@ -24,27 +27,38 @@ import android.widget.TextView
 import android.widget.VideoView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
+    private val syncInFlight = AtomicBoolean(false)
+    private val refreshTask = Runnable { refreshManifest() }
     private val prefs by lazy { getSharedPreferences("tecplayer", 0) }
     private val baseUrl by lazy { BuildConfig.API_BASE_URL.trimEnd('/') }
-    private val deviceUuid by lazy {
-        prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also {
+    private val deviceUuid: String
+        get() = prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_uuid", it).apply()
         }
-    }
+
+    // Segredo emitido pelo servidor no registro; so e enviado para o proprio servidor.
+    private fun authHeaders(): Map<String, String> =
+        prefs.getString("device_secret", null)?.let { mapOf("Authorization" to "Device $it") } ?: emptyMap()
 
     private var currentMediaView: View? = null
     private var currentAudioPlayer: MediaPlayer? = null
@@ -65,6 +79,7 @@ class MainActivity : Activity() {
     private var currentFrame: JSONObject? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
+    private val frameZoneFit = mutableMapOf<String, String>()
     private var currentPlaylistId: String? = null
     private var currentPlaylistVersion: String? = null
 
@@ -73,8 +88,10 @@ class MainActivity : Activity() {
         requestedOrientation = prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        showStatus("Conectando ao servidor local…")
+        showStatus("Conectando ao servidor…")
+        restoreOfflinePlaylist()
         registerDevice()
+        askAutoStartPermission()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -83,11 +100,30 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
         stopCurrentMedia()
         httpExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
+        downloadExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    /** Android 10+ só deixa abrir sozinho ao ligar com "sobrepor outros apps". Pede uma vez, na instalação. */
+    private fun askAutoStartPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(this)) return
+        if (prefs.getBoolean("asked_autostart", false)) return
+        prefs.edit().putBoolean("asked_autostart", true).apply()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Autostart permission screen unavailable", error)
+        }
+    }
+
+    // Respostas que chegam depois do encerramento não podem usar um executor já desligado.
+    private fun submit(executor: ExecutorService, task: () -> Unit) {
+        if (!executor.isShutdown) executor.execute { task() }
     }
 
     private fun applyImmersiveMode() {
@@ -122,12 +158,19 @@ class MainActivity : Activity() {
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
                 registrationInFlight = false
+                response.optString("deviceSecret").takeIf { it.isNotBlank() }
+                    ?.let { prefs.edit().putString("device_secret", it).apply() }
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
                 scheduleActivationPoll(5_000)
             },
-            onFailure = {
+            onFailure = { error ->
                 registrationInFlight = false
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                if (error.message?.contains("DEVICE_AUTH_REQUIRED") == true) {
+                    // O servidor nao reconhece mais a credencial: recomeca como dispositivo novo.
+                    prefs.edit().remove("device_uuid").remove("device_secret").apply()
+                    forgetPlaylist()
+                }
+                showOfflineNotice()
                 scheduleRegistrationRetry()
             }
         )
@@ -148,7 +191,7 @@ class MainActivity : Activity() {
                 scheduleActivationPoll(if (heartbeatStarted) 30_000 else 5_000)
             },
             onFailure = {
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                showOfflineNotice()
                 scheduleActivationPoll(5_000)
             })
     }
@@ -160,14 +203,21 @@ class MainActivity : Activity() {
                 refreshManifest()
             }
             "PENDING" -> {
+                forgetPlaylist()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay local.")
+                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
             }
-            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
-            "REVOKED" -> showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
-            else -> if (!isPlayingMedia) showStatus("Conectando ao TecPlay local…")
+            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> {
+                forgetPlaylist()
+                showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
+            }
+            "REVOKED" -> {
+                forgetPlaylist()
+                showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
+            }
+            else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao TecPlay…")
         }
     }
 
@@ -191,7 +241,7 @@ class MainActivity : Activity() {
                 }
             },
             onFailure = {
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                showOfflineNotice()
                 mainHandler.postDelayed({ sendHeartbeat() }, 5_000)
             })
     }
@@ -203,48 +253,152 @@ class MainActivity : Activity() {
             onSuccess = { response ->
                 manifestRequestInFlight = false
                 val manifest = response.optJSONObject("manifest")
-                val itemsJson = manifest?.optJSONArray("items") ?: JSONArray()
-                val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
-                val slotsJson = manifest?.optJSONArray("playback_slots") ?: JSONArray()
-                val slots = (0 until slotsJson.length()).mapNotNull { slotsJson.optJSONObject(it) }
-                val frame = manifest?.optJSONObject("frame")
-                applyPlaybackOrientation(frame)
-                if (manifest == null || items.isEmpty()) {
-                    currentItems = emptyList()
-                    currentFrame = null
-                    currentPlaylistId = null
-                    currentPlaylistVersion = null
-                    showStatus("PLAYER ATIVO\n\nNenhuma playlist com conteúdo foi atribuída a esta TV.")
-                } else {
-                    val playlistId = manifest.optString("playlist_id")
-                    val playlistVersion = manifest.optString("playlist_version")
-                    val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}" } + "|" + (frame?.toString() ?: "")
-                    val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}" } + "|" + (currentFrame?.toString() ?: "")
-                    val previousSignature = prefs.getString("playlist_signature", "") ?: ""
-                    if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
-                        currentItems = items
-                        currentPlaybackSlots = if (slots.isNotEmpty()) slots else items.mapIndexed { index, item ->
-                            JSONObject().put("slot_id", item.optString("playlist_item_id", index.toString()))
-                                .put("playback_mode", "ALL").put("items", JSONArray().put(item))
-                        }
-                        currentFrame = frame
-                        currentPlaylistId = playlistId
-                        currentPlaylistVersion = playlistVersion
-                        prefs.edit().putString("playlist_signature", itemSignature).apply()
-                        currentItemIndex = 0
-                        currentPlaybackSlotIndex = 0
-                        currentPlaybackSlotItemOffset = 0
-                        playbackSlotCursors.clear()
-                        playCurrentItem()
-                    }
-                }
-                mainHandler.postDelayed({ refreshManifest() }, 15_000)
+                applyManifest(manifest)
+                keepOfflineCopy(manifest)
+                scheduleRefresh(15_000)
             },
             onFailure = {
                 manifestRequestInFlight = false
-                if (!isPlayingMedia) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
-                mainHandler.postDelayed({ refreshManifest() }, 10_000)
+                if (!isPlayingMedia && currentItems.isEmpty()) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
+                scheduleRefresh(10_000)
             })
+    }
+
+    private fun scheduleRefresh(delayMs: Long) {
+        mainHandler.removeCallbacks(refreshTask)
+        mainHandler.postDelayed(refreshTask, delayMs)
+    }
+
+    private fun applyManifest(manifest: JSONObject?) {
+        val itemsJson = manifest?.optJSONArray("items") ?: JSONArray()
+        val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
+        val slotsJson = manifest?.optJSONArray("playback_slots") ?: JSONArray()
+        val slots = (0 until slotsJson.length()).mapNotNull { slotsJson.optJSONObject(it) }
+        val frame = manifest?.optJSONObject("frame")
+        applyPlaybackOrientation(frame)
+        if (manifest == null || items.isEmpty()) {
+            currentItems = emptyList()
+            currentFrame = null
+            currentPlaylistId = null
+            currentPlaylistVersion = null
+            showStatus("PLAYER ATIVO\n\nNenhuma playlist com conteúdo foi atribuída a esta TV.")
+        } else {
+            val playlistId = manifest.optString("playlist_id")
+            val playlistVersion = manifest.optString("playlist_version")
+            val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (frame?.toString() ?: "")
+            val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (currentFrame?.toString() ?: "")
+            val previousSignature = prefs.getString("playlist_signature", "") ?: ""
+            if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
+                currentItems = items
+                currentPlaybackSlots = if (slots.isNotEmpty()) slots else items.mapIndexed { index, item ->
+                    JSONObject().put("slot_id", item.optString("playlist_item_id", index.toString()))
+                        .put("playback_mode", "ALL").put("items", JSONArray().put(item))
+                }
+                currentFrame = frame
+                currentPlaylistId = playlistId
+                currentPlaylistVersion = playlistVersion
+                prefs.edit().putString("playlist_signature", itemSignature).apply()
+                currentItemIndex = 0
+                currentPlaybackSlotIndex = 0
+                currentPlaybackSlotItemOffset = 0
+                playbackSlotCursors.clear()
+                playCurrentItem()
+            }
+        }
+    }
+
+    private fun restoreOfflinePlaylist() {
+        if (prefs.getString("device_secret", null) == null) return
+        try {
+            val manifest = JSONObject(offlineStore.loadManifest() ?: return)
+            applyManifest(manifest)
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Offline playlist unavailable", error)
+            offlineStore.clearManifest()
+        }
+    }
+
+    private fun showOfflineNotice() {
+        if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Sem conexão com o servidor\n\nTentando novamente…")
+    }
+
+    private fun forgetPlaylist() {
+        currentItems = emptyList()
+        currentPlaybackSlots = emptyList()
+        currentFrame = null
+        currentPlaylistId = null
+        currentPlaylistVersion = null
+        offlineStore.clearManifest()
+    }
+
+    private fun cacheKey(item: JSONObject) = OfflineStore.key(item.optString("sha256"), item.optString("media_id"))
+
+    /** Arquivos da playlist atual: chave local para o caminho no servidor. */
+    private fun offlineFiles(manifest: JSONObject): Map<String, String> {
+        val files = linkedMapOf<String, String>()
+        val items = manifest.optJSONArray("items") ?: JSONArray()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val url = item.optString("url")
+            if (url.isNotBlank()) files[cacheKey(item)] = url
+        }
+        val logo = manifest.optJSONObject("frame")?.optJSONObject("footer")?.optString("logo_url").orEmpty()
+        if (logo.startsWith("/")) files[OfflineStore.key("", logo)] = logo
+        return files
+    }
+
+    private fun keepOfflineCopy(manifest: JSONObject?) {
+        if (manifest == null || currentItems.isEmpty()) {
+            offlineStore.clearManifest()
+            return
+        }
+        try { offlineStore.saveManifest(manifest.toString()) } catch (error: Exception) { Log.w("TecPlayer", "Could not save playlist", error) }
+        val files = offlineFiles(manifest)
+        if (!syncInFlight.compareAndSet(false, true)) return
+        submit(downloadExecutor) {
+            try {
+                var complete = true
+                for ((key, path) in files) {
+                    if (offlineStore.file(key) != null) continue
+                    if (runCatching { download(key, path) }.isSuccess) continue
+                    // Pouco espaço: apaga o que saiu da playlist e tenta mais uma vez.
+                    offlineStore.prune(files.keys)
+                    runCatching { download(key, path) }.onFailure {
+                        complete = false
+                        Log.w("TecPlayer", "Offline copy failed for $path", it)
+                    }
+                }
+                if (complete) offlineStore.prune(files.keys)
+            } finally {
+                syncInFlight.set(false)
+            }
+        }
+    }
+
+    private fun download(key: String, path: String) {
+        val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
+        }
+        try {
+            if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
+            val expected = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+            connection.inputStream.use { offlineStore.save(key, it, expected) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Usa a cópia local quando existe; senão, transmite do servidor. */
+    private fun mediaSource(item: JSONObject): Pair<Uri, Map<String, String>> {
+        val local = offlineStore.file(cacheKey(item))
+        return if (local != null) Uri.fromFile(local) to emptyMap() else Uri.parse("$baseUrl${item.optString("url")}") to authHeaders()
+    }
+
+    private fun skipFailedItem(generation: Int) {
+        // Espera antes de pular, para não girar sem parar quando falta internet e não há cópia.
+        mainHandler.postDelayed({ if (generation == playbackGeneration) advanceToNextItem() }, 2_000)
     }
 
     private fun applyPlaybackOrientation(frame: JSONObject?) {
@@ -304,9 +458,17 @@ class MainActivity : Activity() {
             }
         }
         if (currentItems.isEmpty() && currentPlaybackSlots.isEmpty()) return
+        if (currentItems.isNotEmpty() && currentItems.none(::isItemActive)) {
+            waitForSchedule()
+            return
+        }
         stopCurrentMedia()
         val generation = ++playbackGeneration
         val item = activePlaybackItem() ?: return
+        if (!isItemActive(item)) {
+            mainHandler.post { if (generation == playbackGeneration) advanceToNextItem() }
+            return
+        }
         val url = item.optString("url")
         val mediaType = item.optString("type").uppercase()
         if (url.isBlank()) {
@@ -328,7 +490,7 @@ class MainActivity : Activity() {
             audioStage.addView(audioLabel, FrameLayout.LayoutParams(-1, -1))
             showMediaView(audioStage)
             try {
-                audioPlayer.setDataSource("$baseUrl$url")
+                mediaSource(item).let { (uri, headers) -> audioPlayer.setDataSource(this, uri, headers) }
                 audioPlayer.setOnPreparedListener { prepared ->
                     if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
                     isPlayingMedia = true
@@ -338,13 +500,13 @@ class MainActivity : Activity() {
                 audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
                 audioPlayer.setOnErrorListener { _, what, extra ->
                     Log.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
-                    if (generation == playbackGeneration) advanceToNextItem()
+                    if (generation == playbackGeneration) skipFailedItem(generation)
                     true
                 }
                 audioPlayer.prepareAsync()
             } catch (error: Exception) {
                 Log.e("TecPlayer", "Audio playback setup failed", error)
-                if (generation == playbackGeneration) advanceToNextItem()
+                skipFailedItem(generation)
             }
         } else if (mediaType == "VIDEO") {
             val video = VideoView(this)
@@ -361,10 +523,10 @@ class MainActivity : Activity() {
             video.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
             video.setOnErrorListener { _, what, extra ->
                 Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
-                if (generation == playbackGeneration) advanceToNextItem()
+                skipFailedItem(generation)
                 true
             }
-            video.setVideoURI(Uri.parse("$baseUrl$url"))
+            mediaSource(item).let { (uri, headers) -> video.setVideoURI(uri, headers) }
             video.requestFocus()
         } else {
             val image = ImageView(this).apply {
@@ -373,9 +535,9 @@ class MainActivity : Activity() {
             }
             currentMediaView = image
             showMediaView(image)
-            mediaExecutor.execute {
+            submit(mediaExecutor) {
                 try {
-                    val bitmap = downloadBitmap("$baseUrl$url")
+                    val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) {
                             bitmap.recycle()
@@ -390,10 +552,43 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     Log.e("TecPlayer", "Image playback failed", error)
-                    mainHandler.post { if (generation == playbackGeneration) advanceToNextItem() }
+                    skipFailedItem(generation)
                 }
             }
         }
+    }
+
+    /** Regra de datas, dias e horário da mídia, pelo relógio do aparelho. */
+    private fun isItemActive(item: JSONObject): Boolean {
+        val rule = item.optJSONObject("schedule") ?: return true
+        val days = rule.optJSONArray("days")
+        return ItemSchedule(
+            startDate = rule.optString("startDate"),
+            endDate = rule.optString("endDate"),
+            days = (0 until (days?.length() ?: 0)).map { days!!.optInt(it) }.toSet(),
+            startTime = rule.optString("startTime"),
+            endTime = rule.optString("endTime")
+        ).isActive(Calendar.getInstance())
+    }
+
+    /** Fora do horário de tudo: tela preta até alguma mídia voltar a valer. */
+    private fun waitForSchedule() {
+        showStatus("")
+        val generation = playbackGeneration
+        mainHandler.postDelayed({ if (generation == playbackGeneration) playCurrentItem() }, SCHEDULE_CHECK_MS)
+    }
+
+    private fun imageScaleFor(zoneId: String) = when (frameZoneFit[zoneId]) {
+        "contain" -> ImageView.ScaleType.FIT_CENTER
+        "stretch" -> ImageView.ScaleType.FIT_XY
+        else -> ImageView.ScaleType.CENTER_CROP
+    }
+
+    private fun fitVideo(view: TextureView, player: MediaPlayer, zoneId: String) {
+        val (scaleX, scaleY) = try {
+            videoScale(frameZoneFit[zoneId] ?: "fill", view.width, view.height, player.videoWidth, player.videoHeight)
+        } catch (_: IllegalStateException) { return } // ainda preparando ou já liberado
+        view.setTransform(Matrix().apply { setScale(scaleX, scaleY, view.width / 2f, view.height / 2f) })
     }
 
     private fun showMediaView(view: View) {
@@ -442,6 +637,7 @@ class MainActivity : Activity() {
             val itemsJson = zone.optJSONArray("items") ?: JSONArray()
             val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
             val container = containers[id] ?: return@forEach
+            frameZoneFit[id] = zone.optString("fit", "fill")
             val footer = frame.optJSONObject("footer")
             if (id == "footer" && footer?.optBoolean("enabled", false) == true) {
                 showInteractiveFooter(container, footer, generation)
@@ -468,9 +664,9 @@ class MainActivity : Activity() {
             if (logoUrl.isNotBlank()) {
                 val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(4), dp(14), dp(4)) }
                 row.addView(logo, LinearLayout.LayoutParams(dp(130), -1))
-                mediaExecutor.execute {
+                submit(mediaExecutor) {
                     try {
-                        val bitmap = downloadBitmap("$baseUrl$logoUrl")
+                        val bitmap = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
                         mainHandler.post { if (generation == playbackGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
                     } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
                 }
@@ -552,6 +748,15 @@ class MainActivity : Activity() {
             try { player.release() } catch (_: Exception) { }
         }
         container.removeAllViews()
+        if (items.none(::isItemActive)) {
+            // Área sem nada no horário: fica preta e confere de novo.
+            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, index, generation) }, SCHEDULE_CHECK_MS)
+            return
+        }
+        if (!isItemActive(item)) {
+            playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+            return
+        }
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null
             var frameSurface: Surface? = null
@@ -566,10 +771,11 @@ class MainActivity : Activity() {
                         try {
                             frameSurface = Surface(surfaceTexture)
                             player.setSurface(frameSurface)
-                            player.setDataSource("$baseUrl$url")
+                            mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
                             player.setOnPreparedListener { prepared ->
                                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== prepared) return@setOnPreparedListener
                                 if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
+                                fitVideo(this@apply, prepared, zoneId)
                                 isPlayingMedia = true
                                 prepared.start()
                                 recordPlayback(item, -1)
@@ -579,7 +785,7 @@ class MainActivity : Activity() {
                             }
                             player.setOnErrorListener { _, what, extra ->
                                 Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
-                                if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                                mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                                 true
                             }
                             player.prepareAsync()
@@ -587,11 +793,13 @@ class MainActivity : Activity() {
                             Log.e("TecPlayer", "Frame video setup failed", error)
                             frameZonePlayers.remove(zoneId, player)
                             try { player.release() } catch (_: Exception) { }
-                            if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                         }
                     }
 
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                        framePlayer?.let { fitVideo(this@apply, it, zoneId) }
+                    }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
@@ -612,13 +820,13 @@ class MainActivity : Activity() {
             container.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
             val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = imageScaleFor(zoneId)
                 setBackgroundColor(Color.BLACK)
             }
             container.addView(image, FrameLayout.LayoutParams(-1, -1))
-            mediaExecutor.execute {
+            submit(mediaExecutor) {
                 try {
-                    val bitmap = downloadBitmap("$baseUrl$url")
+                    val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
                         image.setImageBitmap(bitmap)
@@ -631,32 +839,37 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     Log.e("TecPlayer", "Frame image playback failed", error)
-                    mainHandler.post { if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
+                    mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                 }
             }
         }
     }
 
-    private fun downloadBitmap(url: String): Bitmap {
+    private fun downloadBytes(url: String): ByteArray {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
+            if (url.startsWith("$baseUrl/")) authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
         }
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
-            val bytes = connection.inputStream.use { it.readBytes() }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1280)
-            val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(720)
-            var sample = 1
-            while (bounds.outWidth / sample > screenWidth * 2 || bounds.outHeight / sample > screenHeight * 2) sample *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Imagem inválida")
+            return connection.inputStream.use { it.readBytes() }
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun downloadBitmap(url: String, local: File?): Bitmap {
+        val bytes = local?.readBytes() ?: downloadBytes(url)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1280)
+        val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(720)
+        var sample = 1
+        while (bounds.outWidth / sample > screenWidth * 2 || bounds.outHeight / sample > screenHeight * 2) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Imagem inválida")
     }
 
     private fun advanceToNextItem() {
@@ -765,7 +978,7 @@ class MainActivity : Activity() {
         onSuccess: (JSONObject) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        httpExecutor.execute {
+        submit(httpExecutor) {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
@@ -773,6 +986,7 @@ class MainActivity : Activity() {
                     connectTimeout = 8_000
                     readTimeout = 15_000
                     setRequestProperty("Content-Type", "application/json")
+                    authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
                     if (body != null) {
                         doOutput = true
                         outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -783,10 +997,10 @@ class MainActivity : Activity() {
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (statusCode !in 200..299) throw IOException("HTTP $statusCode: $responseBody")
                 val response = if (responseBody.isBlank()) JSONObject() else JSONObject(responseBody)
-                mainHandler.post { onSuccess(response) }
+                mainHandler.post { if (!isDestroyed) onSuccess(response) }
             } catch (error: Exception) {
                 Log.e("TecPlayer", "HTTP failure $method $path", error)
-                mainHandler.post { onFailure(error) }
+                mainHandler.post { if (!isDestroyed) onFailure(error) }
             } finally {
                 connection?.disconnect()
             }
@@ -797,5 +1011,6 @@ class MainActivity : Activity() {
         const val PENDING_PLAYBACK_EVENTS_KEY = "pending_playback_events"
         const val MAX_PENDING_PLAYBACK_EVENTS = 500
         const val PLAYBACK_EVENT_RETRY_DELAY_MS = 30_000L
+        const val SCHEDULE_CHECK_MS = 15_000L
     }
 }

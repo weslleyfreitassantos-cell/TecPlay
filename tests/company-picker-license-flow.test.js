@@ -7,9 +7,9 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf
 const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 
 test('screen purchase flow replaces license navigation and account-pool distribution', () => {
-  const navDefinition = app.match(/function navItems\(\) \{[^\n]+/)?.[0] || '';
+  const navDefinition = app.match(/function navItems\(\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(navDefinition, /'terminals', 'Telas'/);
-  assert.match(navDefinition, /'playlists', 'Programação'/);
+  assert.match(navDefinition, /'playlists', 'Playlists'/);
   assert.doesNotMatch(navDefinition, /'licenses'|'store'/);
   assert.match(app, /async function loadTerminals\(\) \{[\s\S]*?data-action="activate-screen"/);
   assert.match(app, /request\('\/api\/studio\/billing\/status'\)/);

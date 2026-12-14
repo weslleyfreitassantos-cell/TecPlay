@@ -1,4 +1,4 @@
-// Catálogo neutro dos módulos do TechPlay.
+// Catálogo neutro dos módulos do TecPlay.
 // Este arquivo descreve a experiência e os tipos de recurso; nenhum estado,
 // token ou arquivo do TecRedes é lido aqui.
 const TECHPLAY_MODULES = Object.freeze([
@@ -95,7 +95,7 @@ const TECHPLAY_MODULES = Object.freeze([
     key: 'championships',
     label: 'Campeonatos',
     icon: 'trophy',
-    description: 'Competições esportivas que serão exibidas nos terminais.',
+    description: 'Competições esportivas que serão exibidas nas telas.',
     emptyTitle: 'Nenhum campeonato configurado',
     emptyCopy: 'Adicione um campeonato para começar.',
     actionLabel: 'Adicionar campeonato',
