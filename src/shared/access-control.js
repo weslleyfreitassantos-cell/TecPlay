@@ -1,0 +1,108 @@
+// Auditoria e middlewares de acesso (login, papel, empresa, permissão).
+const { get, nowIso, run } = require('../db');
+const { clean, fail } = require('./http');
+
+const AUDIT_ACTION_GROUPS = Object.freeze({
+  insertions: ['CUSTOMER_CREATED', 'LICENSE_CREATED', 'LICENSE_ALLOCATED', 'MEMBERSHIP_CREATED', 'ORGANIZATION_CREATED', 'TERMINAL_CREATED', 'DEVICE_ACTIVATED', 'ACTIVATION_REQUEST_CREATED', 'MEDIA_ASSET_UPLOADED', 'PLAYLIST_CREATED', 'WHITE_LABEL_ASSET_UPLOADED', 'ANDROID_BUILD_QUEUED'],
+  updates: ['CUSTOMER_UPDATED', 'MEMBERSHIP_UPDATED', 'PLAYLIST_UPDATED', 'TERMINAL_LOCATION_UPDATED', 'TERMINAL_PLAYLIST_ASSIGNED', 'TERMINAL_PLAYLIST_UNASSIGNED', 'PERMISSION_CHANGED', 'ENTITLEMENT_ENABLED', 'DEVICE_REPLACED', 'WHITE_LABEL_UPDATED'],
+  deletions: ['LICENSE_UNALLOCATED', 'PLAYLIST_DELETED', 'MEDIA_ASSET_DELETED', 'ANDROID_BUILD_DELETED', 'DEVICE_REVOKED'],
+  disablements: ['CUSTOMER_SUSPENDED', 'LICENSE_SUSPENDED', 'LICENSE_BULK_SUSPENDED', 'ENTITLEMENT_DISABLED', 'LICENSE_EXPIRED', 'TERMINAL_DEACTIVATED'],
+  activations: ['CUSTOMER_REACTIVATED', 'LICENSE_REACTIVATED', 'LICENSE_BULK_REACTIVATED', 'DEVICE_ACTIVATED', 'DEVICE_REACTIVATED', 'TERMINAL_CREATED', 'TERMINAL_REACTIVATED'],
+  licenses: ['LICENSE_CREATED', 'LICENSE_ALLOCATED', 'LICENSE_UNALLOCATED', 'LICENSE_SUSPENDED', 'LICENSE_REACTIVATED', 'LICENSE_BULK_SUSPENDED', 'LICENSE_BULK_REACTIVATED', 'LICENSE_BULK_VALIDITY_UPDATED', 'LICENSE_EXPIRED'],
+  users: ['MEMBERSHIP_CREATED', 'MEMBERSHIP_UPDATED'],
+  content: ['MEDIA_ASSET_UPLOADED', 'MEDIA_ASSET_IMPORTED', 'MEDIA_ASSET_DELETED', 'PLAYLIST_CREATED', 'PLAYLIST_UPDATED', 'PLAYLIST_DELETED', 'TERMINAL_PLAYLIST_ASSIGNED', 'TERMINAL_PLAYLIST_UNASSIGNED'],
+  personalization: ['WHITE_LABEL_UPDATED', 'WHITE_LABEL_ASSET_UPLOADED', 'WHITE_LABEL_LOGO_BACKGROUND_REMOVED', 'WHITE_LABEL_LOGO_ORIGINAL_RESTORED', 'WHITE_LABEL_RESTORED_DEFAULT', 'WHITE_LABEL_ASSET_DERIVED', 'ANDROID_BUILD_QUEUED', 'ANDROID_BUILD_DELETED', 'ANDROID_APK_DOWNLOADED']
+});
+
+async function audit(db, actorUserId, customerId, entityType, entityId, action, reason, metadata = {}) {
+  await run(db, `INSERT INTO audit_logs
+    (actor_user_id, customer_id, entity_type, entity_id, action, reason, metadata, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  [actorUserId || null, customerId || null, entityType, entityId, action, reason || null, JSON.stringify(metadata), nowIso()]);
+}
+
+function requireAuth(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  next();
+}
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (!roles.includes(req.session.user.role)) return fail(res, 403, 'FORBIDDEN', 'Você não tem permissão para esta ação.');
+    next();
+  };
+}
+function tenantId(req) { return req.session.user?.customerId || null; }
+function organizationId(req) { return req.session.user?.organizationId || (req.session.user?.customerId ? `customer-${req.session.user.customerId}` : null); }
+async function sessionOrganization(db, user, sessionUser) {
+  const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
+  let effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
+  const rootId = sessionUser?.organizationRootId || (effectiveOrganizationId && sessionUser?.organizationRole === 'ADMIN' ? effectiveOrganizationId : null);
+  if (rootId && sessionUser?.organizationRootId && sessionUser.organizationId) {
+    const selected = await get(db, `WITH RECURSIVE tree(id,name,type) AS (SELECT id,name,type FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id,name,type FROM tree WHERE id=?`, [rootId, sessionUser.organizationId]);
+    if (selected) effectiveOrganizationId = selected.id;
+  }
+  const organization = effectiveOrganizationId ? await get(db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
+  return { membership, effectiveOrganizationId, organization, organizationRootId: rootId };
+}
+async function isSuspendedOrganizationAccess(db, orgId, customerId) {
+  if (orgId) {
+    const organization = await get(db, 'SELECT type, status FROM organizations WHERE id = ?', [orgId]);
+    if (organization?.type === 'LINKED' && organization.status !== 'ACTIVE') return true;
+  }
+  if (customerId) {
+    const customer = await get(db, 'SELECT status FROM customers WHERE id = ?', [customerId]);
+    if (customer && customer.status !== 'ACTIVE') return true;
+  }
+  return false;
+}
+function suspendedOrganizationResponse(res) {
+  return fail(res, 403, 'ORGANIZATION_SUSPENDED', 'O acesso desta empresa está suspenso.');
+}
+async function requireActiveOrganization(req, res) {
+  if (await isSuspendedOrganizationAccess(req.app.locals.db, req.session.user?.organizationId, req.session.user?.customerId)) {
+    suspendedOrganizationResponse(res);
+    return false;
+  }
+  return true;
+}
+async function requireTenant(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  if (req.session.user.role !== 'TENANT_ADMIN' || !tenantId(req)) return fail(res, 403, 'TENANT_REQUIRED', 'Esta área exige um administrador da empresa.');
+  if (!await requireActiveOrganization(req, res)) return;
+  next();
+}
+function requireOrganizationRole(...roles) {
+  return async (req, res, next) => {
+    if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (!await requireActiveOrganization(req, res)) return;
+    const role = req.session.user.organizationRole || (req.session.user.role === 'TENANT_ADMIN' ? 'ADMIN' : null);
+    if (!req.session.user.organizationId || (roles.length && !roles.includes(role))) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Você não tem acesso a esta empresa.');
+    next();
+  };
+}
+async function requireTenantOrganizationAdmin(req, res, next) {
+  if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+  if (req.session.user.role !== 'TENANT_ADMIN') return fail(res, 403, 'FORBIDDEN', 'Esta área é exclusiva de administradores de empresa.');
+  const role = req.session.user.organizationRole || 'ADMIN';
+  if (role !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente um administrador da empresa pode acessar estas configurações.');
+  if (!await requireActiveOrganization(req, res)) return;
+  const ownerRootId = req.session.user.customerId ? `customer-${req.session.user.customerId}` : null;
+  const org = ownerRootId && await get(req.app.locals.db, `WITH RECURSIVE owned_tree(id) AS (
+      SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL
+      UNION ALL
+      SELECT child.id FROM organizations child JOIN owned_tree parent ON child.parent_organization_id=parent.id
+      WHERE child.status='ACTIVE'
+    )
+    SELECT organization.* FROM organizations organization JOIN owned_tree ON owned_tree.id=organization.id
+    WHERE organization.id=? AND organization.type IN ('CUSTOMER','LINKED') AND organization.status='ACTIVE'`, [ownerRootId, organizationId(req)]);
+  if (!org) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'A empresa ativa não pertence à conta deste usuário.');
+  req.whiteLabelOrganization = org;
+  req.organizationOwnerRootId = ownerRootId;
+  next();
+}
+function requirePermission(permission) { return async (req, res, next) => { if (req.session.user?.role === 'SUPER_ADMIN') return next(); const org = req.session.user?.organizationId; const row = org && await get(req.app.locals.db, 'SELECT enabled FROM organization_permissions WHERE organization_id = ? AND permission = ?', [org, permission]); if (!row?.enabled) return fail(res, 403, 'PERMISSION_DENIED', 'Permissão insuficiente.'); next(); }; }
+function requireManageableOrganization(db, parameter = 'orgId') { return async (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role === 'SUPER_ADMIN') return next(); const target = clean(req.params[parameter], 80); const root = organizationId(req); const row = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id FROM tree WHERE id=?`, [root, target]); if (!row || target === root) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Empresa fora do escopo administrável.'); next(); }; }
+function requireManageableOrganizationAdmin(db, parameter = 'orgId') { return (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role !== 'SUPER_ADMIN' && req.session.user.organizationRole !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o administrador pode gerenciar usuários da empresa.'); return requireManageableOrganization(db, parameter)(req, res, next); }; }
+
+module.exports = { AUDIT_ACTION_GROUPS, audit, requireAuth, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin };

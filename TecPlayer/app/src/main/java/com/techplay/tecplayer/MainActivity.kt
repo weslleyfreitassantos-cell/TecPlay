@@ -1,16 +1,24 @@
 package com.techplay.tecplayer
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.Surface
@@ -24,27 +32,39 @@ import android.widget.TextView
 import android.widget.VideoView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import kotlin.math.roundToInt
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
+    private val syncInFlight = AtomicBoolean(false)
+    private val refreshTask = Runnable { refreshManifest() }
     private val prefs by lazy { getSharedPreferences("tecplayer", 0) }
     private val baseUrl by lazy { BuildConfig.API_BASE_URL.trimEnd('/') }
-    private val deviceUuid by lazy {
-        prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also {
+    private val deviceUuid: String
+        get() = prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_uuid", it).apply()
         }
-    }
+
+    // Segredo emitido pelo servidor no registro; so e enviado para o proprio servidor.
+    private fun authHeaders(): Map<String, String> =
+        prefs.getString("device_secret", null)?.let { mapOf("Authorization" to "Device $it") } ?: emptyMap()
 
     private var currentMediaView: View? = null
     private var currentAudioPlayer: MediaPlayer? = null
@@ -63,8 +83,14 @@ class MainActivity : Activity() {
     private var currentPlaybackSlotItemOffset = 0
     private val playbackSlotCursors = mutableMapOf<String, Int>()
     private var currentFrame: JSONObject? = null
+    private var footerGeneration = 0
+    private var currentStage: FrameLayout? = null
+    private var currentZoneContainers: Map<String, FrameLayout> = emptyMap()
+    private var currentFrameGeometrySignature: String? = null
+    private var currentFooterSignature: String? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
+    private val frameZoneFit = mutableMapOf<String, String>()
     private var currentPlaylistId: String? = null
     private var currentPlaylistVersion: String? = null
 
@@ -73,8 +99,10 @@ class MainActivity : Activity() {
         requestedOrientation = prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        showStatus("Conectando ao servidor local…")
+        showStatus("Conectando ao servidor…")
+        restoreOfflinePlaylist()
         registerDevice()
+        askAutoStartPermission()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -83,11 +111,30 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
         stopCurrentMedia()
         httpExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
+        downloadExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    /** Android 10+ só deixa abrir sozinho ao ligar com "sobrepor outros apps". Pede uma vez, na instalação. */
+    private fun askAutoStartPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(this)) return
+        if (prefs.getBoolean("asked_autostart", false)) return
+        prefs.edit().putBoolean("asked_autostart", true).apply()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Autostart permission screen unavailable", error)
+        }
+    }
+
+    // Respostas que chegam depois do encerramento não podem usar um executor já desligado.
+    private fun submit(executor: ExecutorService, task: () -> Unit) {
+        if (!executor.isShutdown) executor.execute { task() }
     }
 
     private fun applyImmersiveMode() {
@@ -122,12 +169,19 @@ class MainActivity : Activity() {
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
                 registrationInFlight = false
+                response.optString("deviceSecret").takeIf { it.isNotBlank() }
+                    ?.let { prefs.edit().putString("device_secret", it).apply() }
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
                 scheduleActivationPoll(5_000)
             },
-            onFailure = {
+            onFailure = { error ->
                 registrationInFlight = false
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                if (error.message?.contains("DEVICE_AUTH_REQUIRED") == true) {
+                    // O servidor nao reconhece mais a credencial: recomeca como dispositivo novo.
+                    prefs.edit().remove("device_uuid").remove("device_secret").apply()
+                    forgetPlaylist()
+                }
+                showOfflineNotice()
                 scheduleRegistrationRetry()
             }
         )
@@ -148,7 +202,7 @@ class MainActivity : Activity() {
                 scheduleActivationPoll(if (heartbeatStarted) 30_000 else 5_000)
             },
             onFailure = {
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                showOfflineNotice()
                 scheduleActivationPoll(5_000)
             })
     }
@@ -160,14 +214,21 @@ class MainActivity : Activity() {
                 refreshManifest()
             }
             "PENDING" -> {
+                forgetPlaylist()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay local.")
+                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
             }
-            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
-            "REVOKED" -> showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
-            else -> if (!isPlayingMedia) showStatus("Conectando ao TecPlay local…")
+            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> {
+                forgetPlaylist()
+                showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
+            }
+            "REVOKED" -> {
+                forgetPlaylist()
+                showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
+            }
+            else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao TecPlay…")
         }
     }
 
@@ -191,7 +252,7 @@ class MainActivity : Activity() {
                 }
             },
             onFailure = {
-                if (!isPlayingMedia) showStatus("Sem conexão com o servidor local\n\nTentando novamente…")
+                showOfflineNotice()
                 mainHandler.postDelayed({ sendHeartbeat() }, 5_000)
             })
     }
@@ -203,48 +264,152 @@ class MainActivity : Activity() {
             onSuccess = { response ->
                 manifestRequestInFlight = false
                 val manifest = response.optJSONObject("manifest")
-                val itemsJson = manifest?.optJSONArray("items") ?: JSONArray()
-                val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
-                val slotsJson = manifest?.optJSONArray("playback_slots") ?: JSONArray()
-                val slots = (0 until slotsJson.length()).mapNotNull { slotsJson.optJSONObject(it) }
-                val frame = manifest?.optJSONObject("frame")
-                applyPlaybackOrientation(frame)
-                if (manifest == null || items.isEmpty()) {
-                    currentItems = emptyList()
-                    currentFrame = null
-                    currentPlaylistId = null
-                    currentPlaylistVersion = null
-                    showStatus("PLAYER ATIVO\n\nNenhuma playlist com conteúdo foi atribuída a esta TV.")
-                } else {
-                    val playlistId = manifest.optString("playlist_id")
-                    val playlistVersion = manifest.optString("playlist_version")
-                    val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}" } + "|" + (frame?.toString() ?: "")
-                    val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}" } + "|" + (currentFrame?.toString() ?: "")
-                    val previousSignature = prefs.getString("playlist_signature", "") ?: ""
-                    if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
-                        currentItems = items
-                        currentPlaybackSlots = if (slots.isNotEmpty()) slots else items.mapIndexed { index, item ->
-                            JSONObject().put("slot_id", item.optString("playlist_item_id", index.toString()))
-                                .put("playback_mode", "ALL").put("items", JSONArray().put(item))
-                        }
-                        currentFrame = frame
-                        currentPlaylistId = playlistId
-                        currentPlaylistVersion = playlistVersion
-                        prefs.edit().putString("playlist_signature", itemSignature).apply()
-                        currentItemIndex = 0
-                        currentPlaybackSlotIndex = 0
-                        currentPlaybackSlotItemOffset = 0
-                        playbackSlotCursors.clear()
-                        playCurrentItem()
-                    }
-                }
-                mainHandler.postDelayed({ refreshManifest() }, 15_000)
+                applyManifest(manifest)
+                keepOfflineCopy(manifest)
+                scheduleRefresh(15_000)
             },
             onFailure = {
                 manifestRequestInFlight = false
-                if (!isPlayingMedia) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
-                mainHandler.postDelayed({ refreshManifest() }, 10_000)
+                if (!isPlayingMedia && currentItems.isEmpty()) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
+                scheduleRefresh(10_000)
             })
+    }
+
+    private fun scheduleRefresh(delayMs: Long) {
+        mainHandler.removeCallbacks(refreshTask)
+        mainHandler.postDelayed(refreshTask, delayMs)
+    }
+
+    private fun applyManifest(manifest: JSONObject?) {
+        val itemsJson = manifest?.optJSONArray("items") ?: JSONArray()
+        val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
+        val slotsJson = manifest?.optJSONArray("playback_slots") ?: JSONArray()
+        val slots = (0 until slotsJson.length()).mapNotNull { slotsJson.optJSONObject(it) }
+        val frame = manifest?.optJSONObject("frame")
+        applyPlaybackOrientation(frame)
+        if (manifest == null || items.isEmpty()) {
+            currentItems = emptyList()
+            currentFrame = null
+            currentPlaylistId = null
+            currentPlaylistVersion = null
+            showStatus("PLAYER ATIVO\n\nNenhuma playlist com conteúdo foi atribuída a esta TV.")
+        } else {
+            val playlistId = manifest.optString("playlist_id")
+            val playlistVersion = manifest.optString("playlist_version")
+            val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (frame?.toString() ?: "")
+            val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (currentFrame?.toString() ?: "")
+            val previousSignature = prefs.getString("playlist_signature", "") ?: ""
+            if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
+                currentItems = items
+                currentPlaybackSlots = if (slots.isNotEmpty()) slots else items.mapIndexed { index, item ->
+                    JSONObject().put("slot_id", item.optString("playlist_item_id", index.toString()))
+                        .put("playback_mode", "ALL").put("items", JSONArray().put(item))
+                }
+                currentFrame = frame
+                currentPlaylistId = playlistId
+                currentPlaylistVersion = playlistVersion
+                prefs.edit().putString("playlist_signature", itemSignature).apply()
+                currentItemIndex = 0
+                currentPlaybackSlotIndex = 0
+                currentPlaybackSlotItemOffset = 0
+                playbackSlotCursors.clear()
+                playCurrentItem()
+            }
+        }
+    }
+
+    private fun restoreOfflinePlaylist() {
+        if (prefs.getString("device_secret", null) == null) return
+        try {
+            val manifest = JSONObject(offlineStore.loadManifest() ?: return)
+            applyManifest(manifest)
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Offline playlist unavailable", error)
+            offlineStore.clearManifest()
+        }
+    }
+
+    private fun showOfflineNotice() {
+        if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Sem conexão com o servidor\n\nTentando novamente…")
+    }
+
+    private fun forgetPlaylist() {
+        currentItems = emptyList()
+        currentPlaybackSlots = emptyList()
+        currentFrame = null
+        currentPlaylistId = null
+        currentPlaylistVersion = null
+        offlineStore.clearManifest()
+    }
+
+    private fun cacheKey(item: JSONObject) = OfflineStore.key(item.optString("sha256"), item.optString("media_id"))
+
+    /** Arquivos da playlist atual: chave local para o caminho no servidor. */
+    private fun offlineFiles(manifest: JSONObject): Map<String, String> {
+        val files = linkedMapOf<String, String>()
+        val items = manifest.optJSONArray("items") ?: JSONArray()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val url = item.optString("url")
+            if (url.isNotBlank()) files[cacheKey(item)] = url
+        }
+        val logo = manifest.optJSONObject("frame")?.optJSONObject("footer")?.optString("logo_url").orEmpty()
+        if (logo.startsWith("/")) files[OfflineStore.key("", logo)] = logo
+        return files
+    }
+
+    private fun keepOfflineCopy(manifest: JSONObject?) {
+        if (manifest == null || currentItems.isEmpty()) {
+            offlineStore.clearManifest()
+            return
+        }
+        try { offlineStore.saveManifest(manifest.toString()) } catch (error: Exception) { Log.w("TecPlayer", "Could not save playlist", error) }
+        val files = offlineFiles(manifest)
+        if (!syncInFlight.compareAndSet(false, true)) return
+        submit(downloadExecutor) {
+            try {
+                var complete = true
+                for ((key, path) in files) {
+                    if (offlineStore.file(key) != null) continue
+                    if (runCatching { download(key, path) }.isSuccess) continue
+                    // Pouco espaço: apaga o que saiu da playlist e tenta mais uma vez.
+                    offlineStore.prune(files.keys)
+                    runCatching { download(key, path) }.onFailure {
+                        complete = false
+                        Log.w("TecPlayer", "Offline copy failed for $path", it)
+                    }
+                }
+                if (complete) offlineStore.prune(files.keys)
+            } finally {
+                syncInFlight.set(false)
+            }
+        }
+    }
+
+    private fun download(key: String, path: String) {
+        val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
+        }
+        try {
+            if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
+            val expected = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+            connection.inputStream.use { offlineStore.save(key, it, expected) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Usa a cópia local quando existe; senão, transmite do servidor. */
+    private fun mediaSource(item: JSONObject): Pair<Uri, Map<String, String>> {
+        val local = offlineStore.file(cacheKey(item))
+        return if (local != null) Uri.fromFile(local) to emptyMap() else Uri.parse("$baseUrl${item.optString("url")}") to authHeaders()
+    }
+
+    private fun skipFailedItem(generation: Int) {
+        // Espera antes de pular, para não girar sem parar quando falta internet e não há cópia.
+        mainHandler.postDelayed({ if (generation == playbackGeneration) advanceToNextItem() }, 2_000)
     }
 
     private fun applyPlaybackOrientation(frame: JSONObject?) {
@@ -259,7 +424,23 @@ class MainActivity : Activity() {
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
+    private fun stopPlayableFrameZones() {
+        frameZoneTimers.keys.filter { it != "footer-clock" }.forEach { key ->
+            frameZoneTimers.remove(key)?.let(mainHandler::removeCallbacks)
+        }
+        frameZonePlayers.values.forEach { player ->
+            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
+            try { player.release() } catch (_: Exception) { }
+        }
+        frameZonePlayers.clear()
+    }
+
     private fun stopCurrentMedia() {
+        footerGeneration++
+        currentStage = null
+        currentZoneContainers = emptyMap()
+        currentFrameGeometrySignature = null
+        currentFooterSignature = null
         playbackTimer?.let(mainHandler::removeCallbacks)
         playbackTimer = null
         (currentMediaView as? VideoView)?.stopPlayback()
@@ -304,9 +485,17 @@ class MainActivity : Activity() {
             }
         }
         if (currentItems.isEmpty() && currentPlaybackSlots.isEmpty()) return
+        if (currentItems.isNotEmpty() && currentItems.none(::isItemActive)) {
+            waitForSchedule()
+            return
+        }
         stopCurrentMedia()
         val generation = ++playbackGeneration
         val item = activePlaybackItem() ?: return
+        if (!isItemActive(item)) {
+            mainHandler.post { if (generation == playbackGeneration) advanceToNextItem() }
+            return
+        }
         val url = item.optString("url")
         val mediaType = item.optString("type").uppercase()
         if (url.isBlank()) {
@@ -328,7 +517,7 @@ class MainActivity : Activity() {
             audioStage.addView(audioLabel, FrameLayout.LayoutParams(-1, -1))
             showMediaView(audioStage)
             try {
-                audioPlayer.setDataSource("$baseUrl$url")
+                mediaSource(item).let { (uri, headers) -> audioPlayer.setDataSource(this, uri, headers) }
                 audioPlayer.setOnPreparedListener { prepared ->
                     if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
                     isPlayingMedia = true
@@ -338,13 +527,13 @@ class MainActivity : Activity() {
                 audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
                 audioPlayer.setOnErrorListener { _, what, extra ->
                     Log.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
-                    if (generation == playbackGeneration) advanceToNextItem()
+                    if (generation == playbackGeneration) skipFailedItem(generation)
                     true
                 }
                 audioPlayer.prepareAsync()
             } catch (error: Exception) {
                 Log.e("TecPlayer", "Audio playback setup failed", error)
-                if (generation == playbackGeneration) advanceToNextItem()
+                skipFailedItem(generation)
             }
         } else if (mediaType == "VIDEO") {
             val video = VideoView(this)
@@ -361,10 +550,10 @@ class MainActivity : Activity() {
             video.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
             video.setOnErrorListener { _, what, extra ->
                 Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
-                if (generation == playbackGeneration) advanceToNextItem()
+                skipFailedItem(generation)
                 true
             }
-            video.setVideoURI(Uri.parse("$baseUrl$url"))
+            mediaSource(item).let { (uri, headers) -> video.setVideoURI(uri, headers) }
             video.requestFocus()
         } else {
             val image = ImageView(this).apply {
@@ -373,9 +562,9 @@ class MainActivity : Activity() {
             }
             currentMediaView = image
             showMediaView(image)
-            mediaExecutor.execute {
+            submit(mediaExecutor) {
                 try {
-                    val bitmap = downloadBitmap("$baseUrl$url")
+                    val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) {
                             bitmap.recycle()
@@ -390,10 +579,43 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     Log.e("TecPlayer", "Image playback failed", error)
-                    mainHandler.post { if (generation == playbackGeneration) advanceToNextItem() }
+                    skipFailedItem(generation)
                 }
             }
         }
+    }
+
+    /** Regra de datas, dias e horário da mídia, pelo relógio do aparelho. */
+    private fun isItemActive(item: JSONObject): Boolean {
+        val rule = item.optJSONObject("schedule") ?: return true
+        val days = rule.optJSONArray("days")
+        return ItemSchedule(
+            startDate = rule.optString("startDate"),
+            endDate = rule.optString("endDate"),
+            days = (0 until (days?.length() ?: 0)).map { days!!.optInt(it) }.toSet(),
+            startTime = rule.optString("startTime"),
+            endTime = rule.optString("endTime")
+        ).isActive(Calendar.getInstance())
+    }
+
+    /** Fora do horário de tudo: tela preta até alguma mídia voltar a valer. */
+    private fun waitForSchedule() {
+        showStatus("")
+        val generation = playbackGeneration
+        mainHandler.postDelayed({ if (generation == playbackGeneration) playCurrentItem() }, SCHEDULE_CHECK_MS)
+    }
+
+    private fun imageScaleFor(zoneId: String) = when (frameZoneFit[zoneId]) {
+        "contain" -> ImageView.ScaleType.FIT_CENTER
+        "crop" -> ImageView.ScaleType.CENTER_CROP
+        else -> ImageView.ScaleType.FIT_XY
+    }
+
+    private fun fitVideo(view: TextureView, player: MediaPlayer, zoneId: String) {
+        val (scaleX, scaleY) = try {
+            videoScale(frameZoneFit[zoneId] ?: "fill", view.width, view.height, player.videoWidth, player.videoHeight)
+        } catch (_: IllegalStateException) { return } // ainda preparando ou já liberado
+        view.setTransform(Matrix().apply { setScale(scaleX, scaleY, view.width / 2f, view.height / 2f) })
     }
 
     private fun showMediaView(view: View) {
@@ -406,10 +628,37 @@ class MainActivity : Activity() {
     private fun playFrameZones(frame: JSONObject) {
         val zonesJson = frame.optJSONArray("zones") ?: JSONArray()
         if (zonesJson.length() == 0) return
+        val zones = (0 until zonesJson.length()).mapNotNull { zonesJson.optJSONObject(it) }
+        val geometrySignature = zones.joinToString("|") { z ->
+            "${z.optString("id", "main")}:${z.optDouble("x", 0.0)}:${z.optDouble("y", 0.0)}:${z.optDouble("width", 100.0)}:${z.optDouble("height", 100.0)}"
+        }
+        val footer = frame.optJSONObject("footer")
+        val footerEnabled = footer?.optBoolean("enabled", false) == true
+        val footerSignature = if (footerEnabled) (footer?.toString() ?: "") else ""
+        val reuseStageAndFooter = currentStage != null && footerEnabled &&
+            geometrySignature == currentFrameGeometrySignature &&
+            footerSignature == currentFooterSignature &&
+            currentZoneContainers.containsKey("footer")
+
+        if (reuseStageAndFooter) {
+            stopPlayableFrameZones()
+            val generation = ++playbackGeneration
+            zones.forEach { zone ->
+                val id = zone.optString("id", "main")
+                val container = currentZoneContainers[id] ?: return@forEach
+                frameZoneFit[id] = zone.optString("fit", "fill")
+                if (id == "footer") return@forEach
+                val itemsJson = zone.optJSONArray("items") ?: JSONArray()
+                val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
+                if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation) else container.removeAllViews()
+            }
+            return
+        }
+
         stopCurrentMedia()
         val generation = ++playbackGeneration
+        val fGeneration = ++footerGeneration
         val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val zones = (0 until zonesJson.length()).mapNotNull { zonesJson.optJSONObject(it) }
         val containers = zones.associate { zone ->
             val id = zone.optString("id", "main")
             id to FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -435,6 +684,10 @@ class MainActivity : Activity() {
                 container.layoutParams = params
             }
         }
+        currentStage = stage
+        currentZoneContainers = containers
+        currentFrameGeometrySignature = geometrySignature
+        currentFooterSignature = footerSignature
         setContentView(stage)
         applyImmersiveMode()
         zones.forEach { zone ->
@@ -442,87 +695,267 @@ class MainActivity : Activity() {
             val itemsJson = zone.optJSONArray("items") ?: JSONArray()
             val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
             val container = containers[id] ?: return@forEach
-            val footer = frame.optJSONObject("footer")
-            if (id == "footer" && footer?.optBoolean("enabled", false) == true) {
-                showInteractiveFooter(container, footer, generation)
+            frameZoneFit[id] = zone.optString("fit", "fill")
+            if (id == "footer" && footerEnabled && footer != null) {
+                showInteractiveFooter(container, footer, fGeneration)
             } else if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation)
         }
     }
 
     private fun showInteractiveFooter(container: FrameLayout, footer: JSONObject, generation: Int) {
         val widgets = footer.optJSONArray("widgets") ?: JSONArray()
-        val enabled = (0 until widgets.length()).map { widgets.optString(it) }.toSet()
-        val background = safeColor(footer.optString("backgroundColor"), Color.rgb(16, 32, 51))
+        val orderedWidgets = (0 until widgets.length()).mapNotNull { widgets.optString(it).takeIf(String::isNotBlank) }
+            .ifEmpty { listOf("clock", "quotes", "weather", "logo") }
+        val background = safeColor(footer.optString("backgroundColor"), Color.rgb(11, 75, 40))
         val foreground = safeColor(footer.optString("textColor"), Color.WHITE)
-        val accent = safeColor(footer.optString("accentColor"), Color.rgb(38, 194, 129))
+        val accent = safeColor(footer.optString("accentColor"), Color.rgb(116, 195, 68))
+        val barHeightPx = when {
+            container.height > 0 -> container.height
+            (container.layoutParams?.height ?: 0) > 0 -> container.layoutParams.height
+            else -> (resources.displayMetrics.heightPixels * 0.12f).toInt()
+        }.coerceAtLeast(dp(56))
+        val h = barHeightPx.toFloat()
+        // Tamanhos escolhidos no painel (1 = normal).
+        val ts = footer.optDouble("textScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        val ls = footer.optDouble("logoScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
+        val slashSeparator = footer.optString("separatorStyle") == "slash"
+        // Idioma dos textos do rodapé (escolhido no painel): pt, en ou es.
+        val footerLang = footer.optString("language", "pt").takeIf { it in setOf("pt", "en", "es") } ?: "pt"
+        val footerLocale = when (footerLang) { "en" -> Locale.US; "es" -> Locale("es", "ES"); else -> Locale("pt", "BR") }
+        val footerWords = when (footerLang) {
+            "en" -> mapOf("today" to "Today", "USD" to "Dollar", "EUR" to "Euro", "GBP" to "Pound", "noRates" to "Rates unavailable")
+            "es" -> mapOf("today" to "Hoy", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotizaciones no disponibles")
+            else -> mapOf("today" to "Hoje", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotações indisponíveis")
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setPadding((h * 0.20f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt(), (h * 0.16f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt())
             setBackgroundColor(background)
         }
         container.removeAllViews()
         container.addView(row, FrameLayout.LayoutParams(-1, -1))
-        if ("logo" in enabled) {
-            val logoUrl = footer.optString("logo_url")
-            if (logoUrl.isNotBlank()) {
-                val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(4), dp(14), dp(4)) }
-                row.addView(logo, LinearLayout.LayoutParams(dp(130), -1))
-                mediaExecutor.execute {
-                    try {
-                        val bitmap = downloadBitmap("$baseUrl$logoUrl")
-                        mainHandler.post { if (generation == playbackGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
-                    } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
-                }
-            }
+        val dividerW = (h * 0.12f).toInt().coerceAtLeast(dp(10))
+        val dividerH = (h * 0.62f).toInt()
+        val dividerMargin = (h * 0.08f).toInt()
+        val addDivider = {
+            val separatorColor = safeColor(footer.optString("separatorColor"), accent)
+            val divider = FooterAccentDividerView(separatorColor, slashSeparator)
+            val params = if (slashSeparator) LinearLayout.LayoutParams((h * 0.09f).toInt().coerceAtLeast(dp(6)), -1) else LinearLayout.LayoutParams(dividerW, dividerH)
+            row.addView(divider, params.apply {
+                val margin = if (slashSeparator) (h * 0.07f).toInt() else dividerMargin
+                setMargins(margin, 0, margin, 0)
+            })
         }
-        if ("clock" in enabled) {
-            val clock = footerTextView("--:--", foreground, 28f, true)
-            val date = footerTextView("", foreground, 13f, false).apply { alpha = .78f }
-            val clockBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; addView(clock); addView(date) }
-            row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1f))
-            val updateClock = object : Runnable {
-                override fun run() {
-                    if (generation != playbackGeneration) return
+        orderedWidgets.forEachIndexed { widgetIndex, key ->
+            if (widgetIndex > 0 && key != "logo") addDivider()
+            when (key) {
+                "clock" -> {
+                    // Hora grande; ao lado, dia da semana em cima e data embaixo.
+                    val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.46f * ts, true), h * 0.46f * ts)
+                    val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.21f * ts, true), h * 0.21f * ts)
+                    val dateView = fitFooterText(footerTextViewPx("", accent, h * 0.21f * ts, true), h * 0.21f * ts)
+                    val dateColumn = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(weekdayView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                        addView(dateView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                    }
+                    val clockBlock = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(clockView, LinearLayout.LayoutParams(0, (h * 0.80f).toInt(), 1.15f))
+                        addView(dateColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.14f).toInt() })
+                    }
+                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.45f))
+                    val ptBr = footerLocale
+                    val updateClock = object : Runnable {
+                        override fun run() {
+                            if (generation != footerGeneration) return
+                            val timezone = footer.optString("timezone", "America/Sao_Paulo")
+                            val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
+                            val now = Date()
+                            clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
+                            weekdayView.text = SimpleDateFormat("EEEE", ptBr).apply { timeZone = zone }.format(now)
+                                .replace("-feira", "", ignoreCase = true)
+                                .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
+                            dateView.text = SimpleDateFormat(if (footerLang == "en") "MM/dd" else "dd/MM", ptBr).apply { timeZone = zone }.format(now)
+                            mainHandler.postDelayed(this, 1_000)
+                        }
+                    }
+                    frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
+                    frameZoneTimers["footer-clock"] = updateClock
+                    updateClock.run()
+                }
+                "quotes" -> {
+                    val rates = footer.optJSONArray("rates") ?: JSONArray()
+                    val currencyNames = mapOf("USD" to footerWords.getValue("USD"), "EUR" to footerWords.getValue("EUR"), "GBP" to footerWords.getValue("GBP"))
+                    val quoteRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    var addedPairs = 0
+                    for (idx in 0 until rates.length()) {
+                        val rate = rates.optJSONObject(idx) ?: continue
+                        val amount = rate.optDouble("rate", Double.NaN)
+                        if (!amount.isFinite()) continue
+                        val base = rate.optString("base").uppercase(Locale.ROOT)
+                        val title = currencyNames[base] ?: base
+                        val formatted = "R$ ${String.format(Locale.US, "%.2f", amount).let { if (footerLang == "en") it else it.replace('.', ',') }}"
+                        val pairCol = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER
+                            addView(fitFooterText(footerTextViewPx(title, accent, h * 0.19f * ts, true), h * 0.19f * ts).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
+                            addView(fitFooterText(footerTextViewPx(formatted, foreground, h * 0.23f * ts, true), h * 0.23f * ts).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
+                        }
+                        quoteRow.addView(pairCol, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (addedPairs > 0) marginStart = (h * 0.12f).toInt()
+                        })
+                        addedPairs += 1
+                    }
+                    if (addedPairs == 0) {
+                        quoteRow.addView(fitFooterText(footerTextViewPx(footerWords.getValue("noRates"), foreground, h * 0.22f * ts, false), h * 0.22f * ts).apply { alpha = .75f; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, (h * 0.40f).toInt()))
+                    }
+                    row.addView(quoteRow, LinearLayout.LayoutParams(0, -1, 1.1f))
+                }
+                "weather" -> {
+                    // Cada dia: ícone à esquerda; nome do dia em cima e temperaturas embaixo, sem encostar na borda.
+                    val weather = footer.optJSONObject("weather") ?: JSONObject()
+                    val days = weather.optJSONObject("forecast")?.optJSONArray("days")
                     val timezone = footer.optString("timezone", "America/Sao_Paulo")
                     val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
-                    clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(Date())
-                    date.text = SimpleDateFormat("EEE, dd MMM", Locale("pt", "BR")).apply { timeZone = zone }.format(Date())
-                    mainHandler.postDelayed(this, 1_000)
+                    val weatherRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
+                    val dayFormat = SimpleDateFormat("EEE", footerLocale).apply { timeZone = zone }
+                    val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
+                    for (offset in 0..1) {
+                        val dayObj = days?.optJSONObject(offset)
+                        val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
+                        val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
+                            try { isoFormat.parse(it) } catch (_: Exception) { null }
+                        } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
+                        val rawShort = dayFormat.format(dateObj).replace(".", "")
+                        val label = if (offset == 0) footerWords.getValue("today") else rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
+                        val max = dayObj?.optDouble("max", Double.NaN) ?: Double.NaN
+                        val min = dayObj?.optDouble("min", Double.NaN) ?: Double.NaN
+                        val temp = when {
+                            max.isFinite() && min.isFinite() -> "${min.roundToInt()}° ${max.roundToInt()}°"
+                            max.isFinite() -> "${max.roundToInt()}°"
+                            else -> "--°"
+                        }
+                        val texts = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(fitFooterText(footerTextViewPx(label, accent, h * 0.19f * ts, true), h * 0.19f * ts), LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
+                            addView(fitFooterText(footerTextViewPx(temp, foreground, h * 0.22f * ts, true), h * 0.22f * ts), LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
+                        }
+                        val slot = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(WeatherIconView(code), LinearLayout.LayoutParams(iconSize, iconSize))
+                            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.08f).toInt() })
+                        }
+                        weatherRow.addView(slot, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (offset > 0) marginStart = (h * 0.10f).toInt()
+                        })
+                    }
+                    row.addView(weatherRow, LinearLayout.LayoutParams(0, -1, 1.4f))
+                }
+                "logo" -> {
+                    // A logo ocupa quase toda a altura da faixa; o tamanho escolhido no painel muda a largura reservada.
+                    val logoUrl = footer.optString("logo_url")
+                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
+                    val logoHeight = (h * 0.86f * ls).coerceAtMost(h * 0.94f).toInt()
+                    row.addView(logo, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (h * 0.10f).toInt() })
+                    if (logoUrl.isNotBlank()) {
+                        submit(mediaExecutor) {
+                            try {
+                                val bitmap = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
+                                mainHandler.post { if (generation == footerGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
+                            } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
+                        }
+                    }
                 }
             }
-            frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
-            frameZoneTimers["footer-clock"] = updateClock
-            updateClock.run()
-        }
-        if ("weather" in enabled) {
-            val weather = footer.optJSONObject("weather") ?: JSONObject()
-            val city = weather.optString("city", "Previsão")
-            val day = weather.optJSONObject("forecast")?.optJSONArray("days")?.optJSONObject(0)
-            val unit = if (weather.optString("unit").equals("FAHRENHEIT", true)) "°F" else "°C"
-            val summary = if (day != null) "${day.optDouble("max").toInt()}$unit  /  ${day.optDouble("min").toInt()}$unit" else if (weather.optBoolean("unavailable")) "Indisponível" else "Carregando…"
-            val weatherBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; addView(footerTextView(city, foreground, 18f, true)); addView(footerTextView(summary, foreground, 14f, false).apply { alpha = .84f }) }
-            row.addView(weatherBlock, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        if ("quotes" in enabled) {
-            val rates = footer.optJSONArray("rates") ?: JSONArray()
-            val quoteText = (0 until rates.length()).mapNotNull { index ->
-                val rate = rates.optJSONObject(index) ?: return@mapNotNull null
-                val amount = rate.optDouble("rate", Double.NaN)
-                if (!amount.isFinite()) null else "${rate.optString("base")}  ${String.format(Locale("pt", "BR"), "%.2f", amount)}"
-            }.joinToString("     ")
-            val dates = (0 until rates.length()).mapNotNull { rates.optJSONObject(it)?.optString("date")?.takeIf(String::isNotBlank) }.distinct()
-            val quoteMeta = if (dates.isEmpty()) "Taxas de referência" else "Referência: ${dates.first()}"
-            val quoteTitle = footerTextView(if (quoteText.isBlank()) "Cotações indisponíveis" else quoteText, accent, 16f, true)
-            val quoteBlock = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(quoteTitle)
-                addView(footerTextView(quoteMeta, foreground, 12f, false).apply { alpha = .74f })
-            }
-            row.addView(quoteBlock, LinearLayout.LayoutParams(0, -1, 1f))
         }
         isPlayingMedia = true
+    }
+
+    private inner class FooterAccentDividerView(private val accentColor: Int, private val slash: Boolean = false) : View(this) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor; style = Paint.Style.FILL }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat().coerceAtLeast(2f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val path = Path()
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (slash) {
+                // Linha diagonal fina de cima a baixo.
+                path.reset()
+                path.moveTo(width * 0.84f, 0f)
+                path.lineTo(width.toFloat(), 0f)
+                path.lineTo(width * 0.16f, height.toFloat())
+                path.lineTo(0f, height.toFloat())
+                path.close()
+                canvas.drawPath(path, fillPaint)
+                return
+            }
+            val cx = width * 0.42f
+            val h = height.toFloat()
+            val mid = h * 0.5f
+            val tip = width * 0.78f
+            path.reset()
+            path.moveTo(cx, h * 0.08f)
+            path.lineTo(cx, mid - h * 0.14f)
+            path.lineTo(tip, mid)
+            path.lineTo(cx, mid + h * 0.14f)
+            path.lineTo(cx, h * 0.92f)
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    private inner class WeatherIconView(private val weatherCode: Int) : View(this) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            if (weatherCode <= 1) {
+                val r = minOf(w, h) * 0.36f
+                fillPaint.shader = RadialGradient(cx, cy, r * 1.25f, Color.rgb(255, 232, 95), Color.argb(40, 245, 166, 35), Shader.TileMode.CLAMP)
+                canvas.drawCircle(cx, cy, r * 1.25f, fillPaint)
+                fillPaint.shader = null
+                fillPaint.color = Color.rgb(255, 206, 38)
+                canvas.drawCircle(cx, cy, r * 0.82f, fillPaint)
+                return
+            }
+            fillPaint.shader = null
+            if (weatherCode == 2) {
+                fillPaint.color = Color.rgb(255, 206, 38)
+                canvas.drawCircle(w * 0.34f, h * 0.34f, minOf(w, h) * 0.18f, fillPaint)
+            }
+            fillPaint.color = Color.rgb(236, 243, 248)
+            canvas.drawCircle(w * 0.44f, h * 0.44f, minOf(w, h) * 0.22f, fillPaint)
+            canvas.drawCircle(w * 0.62f, h * 0.48f, minOf(w, h) * 0.19f, fillPaint)
+            canvas.drawCircle(w * 0.32f, h * 0.54f, minOf(w, h) * 0.16f, fillPaint)
+            canvas.drawRoundRect(w * 0.24f, h * 0.48f, w * 0.78f, h * 0.69f, minOf(w, h) * 0.14f, minOf(w, h) * 0.14f, fillPaint)
+            if (weatherCode >= 51) {
+                fillPaint.color = Color.rgb(120, 205, 255)
+                for (dx in listOf(0.35f, 0.50f, 0.65f)) {
+                    canvas.drawCircle(w * dx, h * 0.80f, minOf(w, h) * 0.055f, fillPaint)
+                }
+            }
+        }
     }
 
     private fun footerTextView(value: String, color: Int, sizeSp: Float, bold: Boolean): TextView = TextView(this).apply {
@@ -530,9 +963,29 @@ class MainActivity : Activity() {
         setTextColor(color)
         textSize = sizeSp
         gravity = Gravity.CENTER_VERTICAL
+        includeFontPadding = false
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    private fun footerTextViewPx(value: String, color: Int, sizePx: Float, bold: Boolean): TextView = TextView(this).apply {
+        text = value
+        setTextColor(color)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sizePx)
+        gravity = Gravity.CENTER_VERTICAL
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    // Encolhe o texto até caber na largura do bloco (Android 8+); abaixo disso fica no tamanho pedido.
+    private fun fitFooterText(view: TextView, maxPx: Float): TextView = view.apply {
+        ellipsize = null
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            setAutoSizeTextTypeUniformWithConfiguration((maxPx * 0.45f).toInt().coerceAtLeast(8), maxPx.toInt().coerceAtLeast(9), 1, android.util.TypedValue.COMPLEX_UNIT_PX)
+        }
     }
 
     private fun safeColor(value: String, fallback: Int): Int = try { Color.parseColor(value) } catch (_: Exception) { fallback }
@@ -552,6 +1005,15 @@ class MainActivity : Activity() {
             try { player.release() } catch (_: Exception) { }
         }
         container.removeAllViews()
+        if (items.none(::isItemActive)) {
+            // Área sem nada no horário: fica preta e confere de novo.
+            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, index, generation) }, SCHEDULE_CHECK_MS)
+            return
+        }
+        if (!isItemActive(item)) {
+            playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+            return
+        }
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null
             var frameSurface: Surface? = null
@@ -566,10 +1028,11 @@ class MainActivity : Activity() {
                         try {
                             frameSurface = Surface(surfaceTexture)
                             player.setSurface(frameSurface)
-                            player.setDataSource("$baseUrl$url")
+                            mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
                             player.setOnPreparedListener { prepared ->
                                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== prepared) return@setOnPreparedListener
                                 if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
+                                fitVideo(this@apply, prepared, zoneId)
                                 isPlayingMedia = true
                                 prepared.start()
                                 recordPlayback(item, -1)
@@ -579,7 +1042,7 @@ class MainActivity : Activity() {
                             }
                             player.setOnErrorListener { _, what, extra ->
                                 Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
-                                if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                                mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                                 true
                             }
                             player.prepareAsync()
@@ -587,11 +1050,13 @@ class MainActivity : Activity() {
                             Log.e("TecPlayer", "Frame video setup failed", error)
                             frameZonePlayers.remove(zoneId, player)
                             try { player.release() } catch (_: Exception) { }
-                            if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                         }
                     }
 
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                        framePlayer?.let { fitVideo(this@apply, it, zoneId) }
+                    }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
@@ -612,13 +1077,13 @@ class MainActivity : Activity() {
             container.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
             val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = imageScaleFor(zoneId)
                 setBackgroundColor(Color.BLACK)
             }
             container.addView(image, FrameLayout.LayoutParams(-1, -1))
-            mediaExecutor.execute {
+            submit(mediaExecutor) {
                 try {
-                    val bitmap = downloadBitmap("$baseUrl$url")
+                    val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
                         image.setImageBitmap(bitmap)
@@ -631,32 +1096,37 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     Log.e("TecPlayer", "Frame image playback failed", error)
-                    mainHandler.post { if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
+                    mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                 }
             }
         }
     }
 
-    private fun downloadBitmap(url: String): Bitmap {
+    private fun downloadBytes(url: String): ByteArray {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
+            if (url.startsWith("$baseUrl/")) authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
         }
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
-            val bytes = connection.inputStream.use { it.readBytes() }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1280)
-            val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(720)
-            var sample = 1
-            while (bounds.outWidth / sample > screenWidth * 2 || bounds.outHeight / sample > screenHeight * 2) sample *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Imagem inválida")
+            return connection.inputStream.use { it.readBytes() }
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun downloadBitmap(url: String, local: File?): Bitmap {
+        val bytes = local?.readBytes() ?: downloadBytes(url)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1280)
+        val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(720)
+        var sample = 1
+        while (bounds.outWidth / sample > screenWidth * 2 || bounds.outHeight / sample > screenHeight * 2) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Imagem inválida")
     }
 
     private fun advanceToNextItem() {
@@ -765,7 +1235,7 @@ class MainActivity : Activity() {
         onSuccess: (JSONObject) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        httpExecutor.execute {
+        submit(httpExecutor) {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
@@ -773,6 +1243,7 @@ class MainActivity : Activity() {
                     connectTimeout = 8_000
                     readTimeout = 15_000
                     setRequestProperty("Content-Type", "application/json")
+                    authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
                     if (body != null) {
                         doOutput = true
                         outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -783,10 +1254,10 @@ class MainActivity : Activity() {
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (statusCode !in 200..299) throw IOException("HTTP $statusCode: $responseBody")
                 val response = if (responseBody.isBlank()) JSONObject() else JSONObject(responseBody)
-                mainHandler.post { onSuccess(response) }
+                mainHandler.post { if (!isDestroyed) onSuccess(response) }
             } catch (error: Exception) {
                 Log.e("TecPlayer", "HTTP failure $method $path", error)
-                mainHandler.post { onFailure(error) }
+                mainHandler.post { if (!isDestroyed) onFailure(error) }
             } finally {
                 connection?.disconnect()
             }
@@ -797,5 +1268,6 @@ class MainActivity : Activity() {
         const val PENDING_PLAYBACK_EVENTS_KEY = "pending_playback_events"
         const val MAX_PENDING_PLAYBACK_EVENTS = 500
         const val PLAYBACK_EVENT_RETRY_DELAY_MS = 30_000L
+        const val SCHEDULE_CHECK_MS = 15_000L
     }
 }

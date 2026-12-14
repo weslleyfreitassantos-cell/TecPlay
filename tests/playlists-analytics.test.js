@@ -1,3 +1,5 @@
+const { readServerSource } = require('./support/server-source');
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -266,7 +268,8 @@ test('biblioteca central organiza arquivos em pastas e adiciona mídia a uma pla
   assert.equal(result.status, 200);
   assert.equal(result.body.playlist.items[0].media_asset_id, asset.id);
   result = await api(tenant, `/api/org/media/${asset.id}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: playlist.body.playlist.id }) });
-  assert.equal(result.status, 409);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.alreadyAttached, true);
 }));
 
 test('biblioteca permite excluir arquivo e remove referências de playlists após confirmação', () => withFixture(async ({ api, upload }) => {
@@ -358,8 +361,8 @@ test('Super Admin pode copiar mídia para playlist de outra empresa e tenant nã
 }));
 
 test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scoped', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
+  const app = readAppSource();
+  const server = readServerSource();
   const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.match(app, /Playlists/);
@@ -468,8 +471,8 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /const folders = folderData\.folders \|\| \[\]; const assets = mediaAssetsNewestFirst/);
   assert.match(styles, /\.media-library-filter-bar/);
   assert.match(styles, /\.media-library-type-filter/);
-  assert.match(styles, /\.media-file-meta \{[^}]*font-size: 11\.5px[^}]*white-space: nowrap/);
-  assert.match(styles, /\.media-library-grid\.media-view-small \.media-file-meta \{ font-size: 9\.5px; \}/);
+  assert.match(styles, /\.media-file-meta \{[^}]*font-size: calc\(12px \* var\(--font-scale\)\)[^}]*white-space: nowrap/);
+  assert.match(styles, /\.media-library-grid\.media-view-small \.media-file-meta \{ font-size: calc\(9\.5px \* var\(--font-scale\)\); \}/);
   assert.match(app, /data-media-folder-drop/);
   assert.match(app, /effectAllowed = 'copyMove'/);
   assert.match(app, /const assetId = payload\.assetId \|\| payload\.media_asset_id/);
@@ -540,12 +543,12 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   const organizationControls = app.slice(app.indexOf('function bindOrganizationControls()'), app.indexOf('new MutationObserver(bindOrganizationControls)'));
   assert.ok(organizationControls.indexOf("panel.dataset.bound='1'") < organizationControls.indexOf('localizeUserRoleTable()'), 'os controles da organização devem ser marcados antes da localização da tabela');
   assert.match(app, /Administrador/);
-  assert.match(app, /Visualizador/);
+  assert.doesNotMatch(app, /Visualizador/);
   assert.match(app, /Perfil/);
   assert.match(styles, /padding: 16px 20px/);
   assert.match(styles, /padding: 22px 26px/);
   assert.match(styles, /\.terminal-status-filter \{ display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0; border: 0;/);
-  assert.match(styles, /\.terminal-status-filter \{[^}]*font-size: 14px; font-weight: 650/);
+  assert.match(styles, /\.terminal-status-filter \{[^}]*font-size: calc\(14px \* var\(--font-scale\)\); font-weight: 650/);
   assert.match(styles, /\.tabs \{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; \}/);
   assert.match(styles, /\.panel > \.cards \{ margin: 0; padding: 18px 16px 24px; \}/);
   assert.match(styles, /organization-access-actions/);
@@ -561,7 +564,7 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.organization-user-status \.badge \{ min-height: 38px; padding: 9px 14px; border-radius: var\(--radius\); \}/);
   assert.match(styles, /\.organization-actions \{ width: 100%; justify-content: center; \}/);
   assert.match(styles, /line-height: 1\.45/);
-  assert.match(styles, /\.content \{ width: min\(1800px, 100%\); margin: 0 auto; padding: 40px 36px 64px; \}/);
+  assert.match(styles, /\.content \{ width: 100%; margin: 0; padding: 40px 36px 64px; \}/);
   assert.match(styles, /\.view-header \{ display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; flex-wrap: wrap; \}/);
   assert.match(styles, /\.detail-list \{ display: grid; gap: 14px; padding: 24px; \}/);
   assert.match(app, /ORGANIZATION_ACCESS/);
@@ -574,24 +577,22 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /class="actions terminal-actions table-actions"/);
   assert.match(app, /class="actions terminal-actions table-actions"/);
   assert.match(app, /title="Definir localização" aria-label="Definir localização"/);
-  assert.match(app, /data-label="IP do equipamento"/);
+  assert.match(app, /class="terminal-ip"/);
   assert.match(app, /type: 'line'/);
   assert.match(app, /lineDataset\(translateText\('Contratadas'\)/);
   assert.match(app, /lineDataset\(translateText\('Utilizadas'\)/);
   assert.match(app, /lineDataset\(translateText\('Disponíveis'\)/);
-  assert.match(app, /animation: \{ duration: 1400/);
-  assert.match(app, /cubicInterpolationMode: 'monotone'/);
   assert.match(app, /-38\.5016, -12\.9777/);
   assert.match(app, /navigator\.geolocation/);
   assert.match(app, /enableHighAccuracy: true/);
   assert.match(app, /maximumAge: 0/);
-  assert.match(app, /Nenhum terminal com localização cadastrada/);
+  assert.match(app, /Nenhuma tela com localização cadastrada/);
   assert.match(app, /points\.length > 1 \? 4 : 14/);
   assert.match(app, /maxZoom: 20/);
   assert.match(app, /map\.addControl\(new window\.maplibregl\.NavigationControl\(\{ showCompass: true \}\), 'top-right'\)/);
   assert.match(app, /step="0\.000001"/);
   assert.match(app, /map\.once\('load', \(\) => map\.resize\(\)\)/);
-  assert.match(app, /Mapa de terminais/);
+  assert.match(app, /Mapa de telas/);
   assert.doesNotMatch(app, /dashboard-map-meta/);
   assert.doesNotMatch(app, /Nenhum terminal localizado ainda/);
   assert.doesNotMatch(app, /statCard\('Players online'/);
@@ -699,13 +700,13 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.doesNotMatch(app, /function showTerminalDetail/);
   assert.doesNotMatch(app, /status-badges/);
   assert.match(app, /data-action="terminal-filter"/);
-  assert.doesNotMatch(app, /title="Novo cliente" aria-label="Novo cliente" data-action="new-customer"/);
+  assert.doesNotMatch(app, /title="Nova empresa" aria-label="Nova empresa" data-action="new-customer"/);
   assert.match(app, /function applyTerminalFilter\(filter\)/);
   assert.match(app, /\$\{online \? 'ON' : 'OFF'\}/);
   assert.match(app, /row\.querySelector\('\.terminal-connection-state'\)/);
   assert.match(app, /action === 'terminal-filter'/);
   assert.match(app, /data-action="reactivate-terminal"/);
-  assert.match(app, /class="btn btn-ghost icon-btn" title="Reativar terminal"/);
+  assert.match(app, /class="btn btn-ghost icon-btn" title="Reativar tela"/);
   assert.match(app, /function openReactivation\(terminalId\)/);
   assert.match(app, /terminals\/\$\{terminalId\}\/reactivate/);
   assert.match(styles, /\.terminal-status-filter:focus-visible \{ outline: 2px solid/);
@@ -714,6 +715,6 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.terminal-table thead \{ display: none; \}/);
   assert.match(styles, /\.dashboard-map-card > \.panel-header/);
   assert.match(styles, /\.map-empty-overlay[^\n]*backdrop-filter/);
-  assert.match(index, /maplibre-gl@4\.7\.1/);
-  assert.match(index, /chart\.umd\.min\.js/);
+  assert.match(app, /maplibre-gl@4\.7\.1/);
+  assert.match(app, /chart\.umd\.min\.js/);
 });

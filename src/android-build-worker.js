@@ -158,7 +158,7 @@ function createBuildWorker(db) {
       };
       const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
       await updateProgress(job.id, 28, 'Compilando o aplicativo');
-      log += await command(gradle, ['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`], work, env);
+      log += await command(gradle, ['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, ...(process.env.TECPLAY_PUBLIC_URL ? [`-PwlApiBaseUrl=${process.env.TECPLAY_PUBLIC_URL}`] : [])], work, env);
       await updateProgress(job.id, 72, 'Compilação concluída');
       const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
       if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');

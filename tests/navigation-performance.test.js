@@ -1,9 +1,10 @@
+const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const app = readAppSource();
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 
 test('Navegação antecipa os dados e limita o cache de leituras', () => {
@@ -26,7 +27,7 @@ test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca
 
 test('Biblioteca e editor de playlist exibem suas fontes na barra superior', () => {
   assert.match(app, /function contentsSourceTabsMarkup\(\)/);
-  assert.match(app, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
+  assert.match(app, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
   assert.match(app, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(app, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
 });

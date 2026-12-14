@@ -1,3 +1,4 @@
+const { readAppSource } = require('./support/app-source');
 const { before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
@@ -6,13 +7,13 @@ let app;
 let css;
 before(async () => {
   [app, css] = await Promise.all([
-    readFile(require('node:path').join(__dirname, '..', 'public', 'app.js'), 'utf8'),
+    Promise.resolve(readAppSource()),
     readFile(require('node:path').join(__dirname, '..', 'public', 'styles.css'), 'utf8'),
   ]);
 });
 
 test('ação de adicionar à playlist permanece iconográfica com o mais em alto contraste', () => {
-  assert.match(app, /class="btn btn-primary icon-btn media-add-button"[^>]*data-action="media-add-to-playlist"[^>]*>\$\{icon\('plus'\)\}<\/button>/);
+  assert.match(app, /class="btn btn-primary icon-btn media-add-button"[^>]*data-action="(?:library-associate|media-add-to-playlist)"[^>]*>\$\{icon\('plus'\)\}<\/button>/);
   assert.doesNotMatch(app, /media-add-button[^>]*>[\s\S]{0,150}<span>Adicionar à playlist<\/span>/);
   assert.match(css, /\.media-library-card-actions \.media-add-button \.icon \{ color: var\(--brand-primary\); stroke-width: 2\.5; \}/);
   assert.match(app, /aria-label="Excluir arquivo da biblioteca"/);
@@ -85,12 +86,12 @@ test('agendamento da biblioteca usa a mesma mídia compartilhada com as playlist
 });
 
 test('agendamento permite configurar uma janela de horário independente para cada dia', () => {
-  assert.match(app, /data-schedule-day-trigger/);
+  assert.match(app, /data-schedule-day-hours/);
   assert.match(app, /function openScheduleDayDialog\(form, day, label\)/);
-  assert.match(app, /data-schedule-day-start/);
-  assert.match(app, /data-schedule-day-end/);
-  assert.match(app, /currentSchedules\[selectedDay\] = \{ startTime: startTime \|\| null, endTime: endTime \|\| null \}/);
+  assert.match(app, /data-schedule-window-start/);
+  assert.match(app, /data-schedule-window-end/);
+  assert.match(app, /currentSchedules\[selectedDay\] = ranges/);
   assert.match(app, /data\.daySchedules = parseScheduleJson\(form.get\('daySchedulesJson'\)\)/);
   assert.match(css, /\.schedule-day-dialog-backdrop/);
-  assert.match(css, /\.schedule-day-button\.is-selected/);
+  assert.match(css, /\.schedule-day-choice\.is-selected/);
 });

@@ -1,0 +1,84 @@
+// Rotas: contas (7 rotas). Registradas na mesma ordem de antes em createApp.
+// ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
+module.exports = function register(ctx) {
+  ctx.app.post('/api/org/users/:id/access-link', ctx.requireOrganizationRole('ADMIN'), async (req, res) => ctx.sendAccessLink(req, res, ctx.organizationId(req), req.params.id));
+  ctx.app.post('/api/organizations/:orgId/users/:userId/access-link', ctx.requireManageableOrganizationAdmin(ctx.db), async (req, res) => ctx.sendAccessLink(req, res, req.params.orgId, req.params.userId));
+  ctx.app.post('/api/auth/logout', (req, res) => ctx.clearTabSession(req, () => ctx.ok(res)));
+  ctx.app.patch('/api/auth/profile', async (req, res) => {
+    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    const name = ctx.clean(req.body?.name, 120);
+    const avatar = req.body?.avatar == null || req.body.avatar === '' ? null : String(req.body.avatar);
+    if (!name) return ctx.fail(res, 400, 'PROFILE_NAME_REQUIRED', 'Informe o nome do perfil.');
+    if (avatar && (!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length > 8 * 1024 * 1024)) return ctx.fail(res, 400, 'PROFILE_AVATAR_INVALID', 'A foto deve ser PNG, JPG ou WEBP e ter até 6 MB.');
+    await ctx.run(ctx.db, 'UPDATE users SET name=?, avatar_data=?, updated_at=? WHERE id=?', [name, avatar, ctx.nowIso(), req.session.user.id]);
+    const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=?', [req.session.user.id]);
+    req.session.user = { ...req.session.user, ...ctx.publicUser(user) };
+    return ctx.ok(res, { user: req.session.user });
+  });
+  ctx.app.get('/api/auth/me', async (req, res) => {
+    if (!req.session.user) return ctx.ok(res, { user: null });
+    const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id = ?', [req.session.user.id]);
+    if (!user || user.status !== 'ACTIVE') return ctx.clearTabSession(req, () => ctx.ok(res, { user: null }));
+    const resolved = await ctx.sessionOrganization(ctx.db, user, req.session.user);
+    const membership = resolved.membership;
+    const effectiveOrganizationId = resolved.effectiveOrganizationId;
+    if (await ctx.isSuspendedOrganizationAccess(ctx.db, effectiveOrganizationId, user.customer_id)) return ctx.clearTabSession(req, () => ctx.suspendedOrganizationResponse(res));
+    const organization = resolved.organization;
+    const root = resolved.organizationRootId ? await ctx.get(ctx.db, 'SELECT name FROM organizations WHERE id=?', [resolved.organizationRootId]) : null;
+    req.session.user = { ...ctx.publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationRootName: root?.name || null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    return ctx.ok(res, { user: req.session.user });
+  });
+  ctx.app.post('/api/org/switch', async (req, res) => {
+    if (!req.session.user || req.session.user.role !== 'TENANT_ADMIN' || req.session.user.organizationRole !== 'ADMIN' || !req.session.user.organizationRootId) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Este usuário não pode trocar de empresa.');
+    const targetId = ctx.clean(req.body.organizationId, 100);
+    const target = await ctx.get(ctx.db, `WITH RECURSIVE tree(id,name,type,status,parent_organization_id) AS (SELECT id,name,type,status,parent_organization_id FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type,o.status,o.parent_organization_id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT * FROM tree WHERE id=?`, [req.session.user.organizationRootId, targetId]);
+    if (!target || target.status !== 'ACTIVE') return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    req.session.user.organizationId = target.id;
+    req.session.user.organizationName = target.name;
+    req.session.user.organizationType = target.type;
+    const resolved = await ctx.resolveOrganizationBranding(target.id);
+    const domain = await ctx.get(ctx.db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [target.id]);
+    const branding = ctx.adminOrganizationBranding(resolved.branding, target.id);
+    const assetUrl = kind => ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+      ? `/api/studio/branding/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}`
+      : null;
+    branding.login_logo_url = assetUrl('login');
+    branding.studio_logo_url = assetUrl('studio');
+    branding.favicon_url = assetUrl('favicon');
+    branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
+    branding.site_title = ctx.brandingSiteTitle(domain?.hostname, target.name, resolved.branding.site_title);
+    return ctx.ok(res, { user: req.session.user, branding });
+  });
+
+  ctx.app.get('/api/admin/summary', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const target = ctx.clean(req.query.organizationId, 100) || null;
+    if (target) {
+      const organization = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=? AND status=\'ACTIVE\'', [target]);
+      if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+      const licenseColumn = organization.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
+      const summary = await ctx.get(ctx.db, `SELECT
+        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=?) AS total_licenses,
+        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=? AND status='ACTIVE') AS used_licenses,
+        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=? AND status='AVAILABLE') AS available_licenses,
+        (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='ACTIVE') AS active_terminals,
+        (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='SUSPENDED') AS suspended_terminals,
+        (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id WHERE t.organization_id=? AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_devices`,
+        [organization.customer_id, target, organization.customer_id, target, organization.customer_id, target, target, target, target, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
+      const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [target]);
+      return ctx.ok(res, { customer: organization, summary: { ...summary, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
+    }
+    const row = await ctx.get(ctx.db, `SELECT
+      (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers,
+      (SELECT COUNT(*) FROM customers WHERE status = 'SUSPENDED') AS suspended_customers,
+      (SELECT COUNT(*) FROM licenses) AS total_licenses,
+      (SELECT COUNT(*) FROM licenses WHERE status = 'ACTIVE') AS used_licenses,
+      (SELECT COUNT(*) FROM licenses WHERE status = 'AVAILABLE') AS available_licenses,
+      (SELECT COUNT(*) FROM terminals WHERE status = 'ACTIVE') AS active_terminals,
+      (SELECT COUNT(*) FROM terminals WHERE status = 'SUSPENDED') AS suspended_terminals,
+      (SELECT COUNT(*) FROM activation_requests WHERE status = 'PENDING' AND expires_at > ?) AS pending_activations,
+      (SELECT COUNT(*) FROM devices WHERE status = 'AUTHORIZED' AND last_seen_at IS NOT NULL AND last_seen_at > ?) AS online_devices,
+      (SELECT COUNT(*) FROM devices WHERE status = 'AUTHORIZED' AND (last_seen_at IS NULL OR last_seen_at <= ?)) AS offline_devices`, [ctx.nowIso(), new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString(), new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
+    const playlistCount = await ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM playlists');
+    return ctx.ok(res, { summary: { ...row, total_playlists: Number(playlistCount?.count || 0), total_terminals: Number(row.active_terminals || 0) + Number(row.suspended_terminals || 0) } });
+  });
+};

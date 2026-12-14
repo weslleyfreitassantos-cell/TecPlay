@@ -59,7 +59,7 @@ test('cadastro cria conta, empresa, acesso administrativo e inicia a sessão', a
     assert.deepEqual(membership, { role: 'ADMIN' });
     assert.equal((await all(app.runtime.db, 'SELECT feature FROM organization_entitlements WHERE organization_id=? AND enabled=1', [body.user.organizationId])).length, 8);
     assert.ok((await all(app.runtime.db, 'SELECT permission FROM organization_permissions WHERE organization_id=? AND enabled=1', [body.user.organizationId])).length > 0);
-    assert.equal((await all(app.runtime.db, 'SELECT id FROM licenses WHERE customer_id=?', [user.customer_id])).length, 0);
+    assert.equal((await all(app.runtime.db, 'SELECT id FROM licenses WHERE customer_id=?', [user.customer_id])).length, 1); // licença do período de teste
 
     const cookie = response.headers.get('set-cookie').split(';')[0];
     const session = await app.api('/api/auth/me', { headers: { Cookie: cookie } });

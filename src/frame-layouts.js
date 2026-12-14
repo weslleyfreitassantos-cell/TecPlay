@@ -123,7 +123,7 @@ function frameLayout(key) {
 }
 
 const FRAME_FOOTER_WIDGETS = new Set(['logo', 'clock', 'weather', 'quotes']);
-const FRAME_FOOTER_TEMPLATES = new Set(['brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'custom']);
+const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'custom']);
 const FRAME_CURRENCY_PAIRS = new Set(['USD/BRL', 'EUR/BRL', 'GBP/BRL']);
 
 function normalizedZones(value) {
@@ -142,6 +142,10 @@ function normalizedZones(value) {
   }
   return zones;
 }
+
+// Tamanhos que o painel oferece para os textos e a logo do rodapé (1 = normal).
+const FOOTER_SCALES = [0.85, 1, 1.15, 1.3];
+const footerScale = (value) => (FOOTER_SCALES.includes(Number(value)) ? Number(value) : 1);
 
 function normalizedFooter(value, zones) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -164,7 +168,12 @@ function normalizedFooter(value, zones) {
     weatherResourceId: String(value.weatherResourceId || '').trim().slice(0, 100) || null,
     timezone,
     widgets,
-    currencyPairs
+    currencyPairs,
+    textScale: footerScale(value.textScale),
+    logoScale: footerScale(value.logoScale),
+    separatorStyle: ['chevron', 'slash'].includes(value.separatorStyle) ? value.separatorStyle : 'chevron',
+    separatorColor: color(value.separatorColor, null),
+    language: ['pt', 'en', 'es'].includes(value.language) ? value.language : 'pt'
   };
 }
 
@@ -199,4 +208,4 @@ function normalizeFrameConfig(value) {
   };
 }
 
-module.exports = { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig };
+module.exports = { FOOTER_SCALES, FRAME_LAYOUTS, frameLayout, normalizeFrameConfig };

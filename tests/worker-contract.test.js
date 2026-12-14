@@ -81,6 +81,7 @@ test('um job ativo bloqueia uma segunda tentativa e FAILED permite retry explíc
   const previousRoot = process.env.TECPLAY_ROOT;
   process.env.TECPLAY_ROOT = workerRoot;
   const runtime = await createApp({ dbPath: ':memory:', seed: true, sessionSecret: 'build-duplicate-contract' });
+  runtime.app.locals.buildWorker = null;
   const server = await new Promise(resolve => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`; let cookie = '';
   const api = async (url, options = {}) => {
