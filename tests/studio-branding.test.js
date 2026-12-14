@@ -314,6 +314,9 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /studio-login-device-previews/);
   assert.match(appSource, /data-studio-preview-zoom="\$\{device\}" role="button" tabindex="0"/);
   assert.match(appSource, /function openStudioPreviewZoom\(preview\)/);
+  assert.match(appSource, /preview\.dataset\.studioPreviewZoom \|\| preview\.dataset\.tenantPreviewZoom/);
+  assert.match(appSource, /closest\('\[data-studio-preview-zoom\], \[data-tenant-preview-zoom\]'\)/);
+  assert.match(appSource, /clone\.removeAttribute\('data-tenant-preview-zoom'\)/);
   assert.match(appSource, /dialog\.showModal\(\)/);
   assert.match(appSource, /event\.key\)\) return/);
   assert.match(appSource, /Pré-visualização/);
