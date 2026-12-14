@@ -21,7 +21,7 @@ async function withApp(options, fn) {
 }
 const licensesOf = (runtime, user) => all(runtime.db, 'SELECT * FROM licenses WHERE customer_id=?', [user.customerId]);
 
-test('cadastro novo recebe 1 tela de teste por 14 dias e consegue ativar uma TV', () => withApp({}, async ({ runtime, call, signup }) => {
+test('cadastro novo recebe 1 tela de teste por 14 dias quando configurado e consegue ativar uma TV', () => withApp({ trialDays: 14 }, async ({ runtime, call, signup }) => {
   const { cookie, user } = await signup('ana@padaria.local');
   const licenses = await licensesOf(runtime, user);
   assert.equal(licenses.length, 1);
@@ -47,7 +47,12 @@ test('periodo de teste pode ser desligado', () => withApp({ trialDays: 0 }, asyn
   assert.equal((await licensesOf(runtime, user)).length, 0);
 }));
 
-test('super admin encerra o teste: a licença vira definitiva e a TV volta a exibir', () => withApp({}, async ({ runtime, call, signup }) => {
+test('cadastro não concede trial por padrão', () => withApp({}, async ({ runtime, signup }) => {
+  const { user } = await signup('bia-sem-trial@padaria.local');
+  assert.equal((await licensesOf(runtime, user)).length, 0);
+}));
+
+test('super admin encerra o teste: a licença vira definitiva e a TV volta a exibir', () => withApp({ trialDays: 14 }, async ({ runtime, call, signup }) => {
   const { cookie, user } = await signup('caio@padaria.local');
   const [trial] = await licensesOf(runtime, user);
   const device = await call('/api/player/register', { method: 'POST', body: { manufacturer: 'M', model: 'X' } });

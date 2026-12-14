@@ -4,8 +4,8 @@ const { test } = require('node:test');
 const { createApp } = require('../src/server');
 const { all, get } = require('../src/db');
 
-async function setup() {
-  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: 'tecplay-registration-test', persistSessions: false });
+async function setup(options = {}) {
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: 'tecplay-registration-test', persistSessions: false, ...options });
   const server = await new Promise((resolve) => {
     const instance = runtime.app.listen(0, '127.0.0.1', () => resolve(instance));
   });
@@ -35,7 +35,7 @@ function registration(overrides = {}) {
 }
 
 test('cadastro cria conta, empresa, acesso administrativo e inicia a sessão', async () => {
-  const app = await setup();
+  const app = await setup({ trialDays: 14 });
   try {
     const response = await app.api('/api/auth/register', { method: 'POST', body: JSON.stringify(registration({ email: ' ANA@Example.com ' })) });
     const body = await response.json();
