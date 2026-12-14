@@ -794,7 +794,7 @@ function localizedText(portuguese, english, spanish) {
   ['Publicação', 'Post', 'Publicación'], ['Fonte RSS', 'RSS feed', 'Fuente RSS'], ['Não foi possível carregar o RSS', 'Could not load the RSS feed', 'No se pudo cargar el RSS'],
   ['Verifique o link da fonte e tente novamente.', 'Check the feed URL and try again.', 'Comprueba la URL de la fuente e inténtalo de nuevo.'],
   ['Editar arquivo', 'Edit file', 'Editar archivo'], ['Copiar arquivo', 'Copy file', 'Copiar archivo'], ['Excluir da playlist', 'Remove from playlist', 'Quitar de la playlist'],
-  ['Arrastar', 'Drag', 'Arrastrar'], ['Duração', 'Duration', 'Duración'], ['Bloco 1', 'Block 1', 'Bloque 1'],
+  ['Arrastar', 'Drag', 'Arrastrar'], ['Duração', 'Duration', 'Duración'], ['Bloco 1', 'Block 1', 'Bloque 1'], ['Novo bloco', 'New block', 'Nuevo bloque'],
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
   ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
   ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
@@ -6117,7 +6117,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
       select.classList.add('playlist-sequence-select');
       select.setAttribute('aria-label', `Abrir bloco ${zoneIndex + 1}`);
       select.title = `Bloco ${zoneIndex + 1}`;
-      select.innerHTML = `<span class="playlist-sequence-number">${zoneIndex + 1}</span>`;
+      select.innerHTML = `<span class="playlist-sequence-number">${zoneIndex + 1}</span><span class="playlist-sequence-label">Bloco ${zoneIndex + 1}</span><span class="playlist-sequence-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span>`;
       const entry = document.createElement('div');
       entry.className = 'playlist-sequence-entry';
       entry.append(select);
@@ -6177,12 +6177,12 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   });
   const add = document.createElement('button');
   add.type = 'button';
-  add.className = 'btn btn-secondary icon-btn playlist-sequence-add';
+  add.className = 'btn btn-secondary playlist-sequence-add';
   add.dataset.action = 'playlist-sequence-add';
   add.title = 'Adicionar bloco em tela cheia';
   add.setAttribute('aria-label', 'Adicionar bloco em tela cheia');
   add.disabled = zones.length >= 12;
-  add.innerHTML = icon('plus');
+  add.innerHTML = `${icon('plus')}<span>Novo bloco</span>`;
   regionNav.append(add);
 
   const itemCount = [...regionWorkspace.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]')].length;
@@ -6425,6 +6425,8 @@ async function removePlaylistSequenceBlock(editor, zoneId) {
         select.title = `Bloco ${index + 1}`;
         select.setAttribute('aria-label', `Abrir bloco ${index + 1}`);
         select.querySelector('.playlist-sequence-number').textContent = String(index + 1);
+        const seqLabel = select.querySelector('.playlist-sequence-label');
+        if (seqLabel) seqLabel.textContent = `Bloco ${index + 1}`;
       }
       if (removeButton) { removeButton.dataset.zoneId = nextId; removeButton.title = `Excluir bloco ${index + 1}`; removeButton.setAttribute('aria-label', `Excluir bloco ${index + 1}`); }
     });
