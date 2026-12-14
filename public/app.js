@@ -6361,8 +6361,27 @@ function playlistSequenceZones(count) {
 }
 async function savePlaylistSequenceConfig(editor, zones, resourceId = '') {
   const framePath = techPlayModulePath('frame');
-  const orientation = currentPlaylistFrameResource?.config?.orientation === 'portrait' ? 'portrait' : 'landscape';
-  const config = { layoutKey: 'custom', layoutLabel: 'Sequências em tela cheia', orientation, baseLayoutKey: 'fullscreen', sequenceMode: true, zones, footer: { ...(currentPlaylistFrameResource?.config?.footer || {}), enabled: false } };
+  const existingConfig = currentPlaylistFrameResource?.config || {};
+  const orientation = existingConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const existingFooter = existingConfig.footer || {};
+  const footerEnabled = existingFooter.enabled === true;
+  const existingFooterZone = (Array.isArray(existingConfig.zones) ? existingConfig.zones : []).find((zone) => String(zone?.id || '').toLowerCase() === 'footer');
+  const footerHeight = footerEnabled ? Math.min(40, Math.max(8, Number(existingFooterZone?.height || 12))) : 0;
+  const finalZones = footerEnabled
+    ? [
+        ...zones.map((zone) => ({ ...zone, x: 0, y: 0, width: 100, height: 100 - footerHeight })),
+        existingFooterZone ? { ...existingFooterZone, id: 'footer', x: 0, y: 100 - footerHeight, width: 100, height: footerHeight } : { id: 'footer', label: 'Rodapé', x: 0, y: 100 - footerHeight, width: 100, height: footerHeight },
+      ]
+    : zones;
+  const config = {
+    layoutKey: 'custom',
+    layoutLabel: 'Sequências em tela cheia',
+    orientation,
+    baseLayoutKey: footerEnabled ? 'footer' : 'fullscreen',
+    sequenceMode: true,
+    zones: finalZones,
+    footer: { ...existingFooter, enabled: footerEnabled },
+  };
   let saved;
   if (!resourceId) {
     saved = await request(`${framePath}/resources`, { method: 'POST', body: JSON.stringify({ name: 'Sequências da playlist', resourceType: 'layout', config }) });
@@ -6374,7 +6393,7 @@ async function savePlaylistSequenceConfig(editor, zones, resourceId = '') {
   }
   editor.dataset.frameResourceId = resourceId;
   currentPlaylistFrameResource = saved.resource || { resource_id: resourceId, id: resourceId, config };
-  currentPlaylistFrameZones = zones;
+  currentPlaylistFrameZones = finalZones;
   return resourceId;
 }
 async function addPlaylistSequenceBlock(editor) {

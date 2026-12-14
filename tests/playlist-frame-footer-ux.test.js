@@ -128,3 +128,12 @@ test('API cria playlist com descrição e modo RANDOM e associa diagramação co
     await new Promise((resolve) => server.close(async () => { await runtime.close(); resolve(); }));
   }
 });
+
+test('savePlaylistSequenceConfig preserva o rodapé ativo e a zona footer ao alterar blocos', () => {
+  const start = app.indexOf('async function savePlaylistSequenceConfig(');
+  const end = app.indexOf('async function addPlaylistSequenceBlock(', start);
+  const fnSource = app.slice(start, end);
+  assert.doesNotMatch(fnSource, /enabled:\s*false/);
+  assert.match(fnSource, /footerEnabled/);
+  assert.match(fnSource, /existingFooterZone/);
+});
