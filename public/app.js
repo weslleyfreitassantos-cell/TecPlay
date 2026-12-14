@@ -797,6 +797,11 @@ function localizedText(portuguese, english, spanish) {
   ['Arrastar', 'Drag', 'Arrastrar'], ['Duração', 'Duration', 'Duración'], ['Bloco 1', 'Block 1', 'Bloque 1'], ['Novo bloco', 'New block', 'Nuevo bloque'],
   ['Natural', 'Natural', 'Natural'], ['Salvo', 'Saved', 'Guardado'], ['Salvando…', 'Saving…', 'Guardando…'], ['Erro ao salvar', 'Save error', 'Error al guardar'],
   ['Adicionar à playlist', 'Add to playlist', 'Añadir a la playlist'], ['Mostrar senha', 'Show password', 'Mostrar contraseña'], ['Ocultar senha', 'Hide password', 'Ocultar contraseña'],
+  ['Prévia TV', 'TV Preview', 'Vista previa TV'], ['Pré-visualizar na TV', 'Preview on TV', 'Vista previa en TV'], ['Enviando arquivos…', 'Uploading files…', 'Subiendo archivos…'],
+  ['Solte os arquivos aqui', 'Drop files here', 'Suelta los archivos aquí'], ['Limpar seleção', 'Clear selection', 'Limpiar selección'],
+  ['1. Conteúdo e ordem', '1. Content & order', '1. Contenido y orden'], ['2. Marca e dados', '2. Brand & data', '2. Marca y datos'], ['3. Cores e contraste', '3. Colors & contrast', '3. Colores y contraste'],
+  ['Fundo claro atrás da logo', 'Light pill behind logo', 'Fondo claro detrás del logo'],
+  ['Excluir selecionados', 'Delete selected', 'Eliminar seleccionados'], ['Selecionados', 'Selected', 'Seleccionados'],
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
   ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
   ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
@@ -3282,7 +3287,7 @@ function mediaLibraryCard(asset, base, showOrganization = false, assetIndex = 0)
   const scheduled = Boolean(asset.schedule?.enabled);
   const scheduleButton = `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${scheduled ? ' is-scheduled' : ''}" type="button" data-action="media-asset-schedule" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-schedule="${escapeHtml(JSON.stringify(asset.schedule || {}))}" title="${scheduled ? 'Editar agendamento' : 'Agendar arquivo'}" aria-label="${scheduled ? 'Editar agendamento do arquivo' : 'Agendar arquivo'}">${icon('schedule')}</button>`;
   const scheduleStatus = scheduled ? '<small class="badge badge-active media-schedule-status">Agendamento ativo</small>' : '';
-  return `<article class="media-library-card" draggable="true" data-media-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(organizationId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-created-at="${escapeHtml(createdAt)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}" title="Arraste para uma pasta ou playlist"><div class="media-library-card-preview">${mediaPreviewButton(url, asset.media_type, asset.original_filename, thumbnailUrl, { eager: assetIndex < 8 })}</div><div class="media-library-card-body"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong>${showOrganization && asset.organization_name ? `<small class="media-file-meta"><span class="media-meta-label">Empresa</span> ${escapeHtml(asset.organization_name)}</small>` : ''}<small class="media-file-meta"><span class="media-meta-label">${escapeHtml(mediaFileFormat(asset))}</span> · ${escapeHtml(mediaFileSize(asset))}</small><small class="media-file-meta"><span class="media-meta-label">Resolução</span> ${escapeHtml(mediaFileResolution(asset))}</small><small class="media-file-meta media-file-added"><span class="media-meta-label">Adicionado</span> <time datetime="${escapeHtml(createdAt)}">${escapeHtml(createdAt ? date(createdAt) : '—')}</time></small>${scheduleStatus}<div class="media-library-card-actions">${scheduleButton}<button class="btn btn-primary icon-btn media-add-button" type="button" data-action="library-associate" data-association-kind="asset" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Associar a uma playlist" aria-label="Associar a uma playlist">${icon('plus')}</button><button class="btn btn-ghost icon-btn media-edit-button" type="button" data-action="media-rename" title="Editar arquivo" aria-label="Editar arquivo"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 20 4.5-1 9.8-9.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/></svg></button><button class="btn btn-secondary icon-btn media-duplicate-button" type="button" data-action="media-duplicate" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Duplicar arquivo" aria-label="Duplicar arquivo">${icon('copy')}</button><button class="btn btn-danger icon-btn media-delete-button" type="button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo da biblioteca" aria-label="Excluir arquivo da biblioteca">${icon('trash')}</button></div></div></article>`;
+  return `<article class="media-library-card" draggable="true" data-media-library-asset data-asset-id="${escapeHtml(asset.id)}" data-asset-org-id="${escapeHtml(organizationId)}" data-asset-type="${escapeHtml(asset.media_type)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-asset-created-at="${escapeHtml(createdAt)}" data-asset-mime="${escapeHtml(asset.mime_type || '')}" data-asset-size="${Number(asset.size_bytes || 0)}" data-asset-width="${Number(asset.width || 0)}" data-asset-height="${Number(asset.height || 0)}" title="Arraste para uma pasta ou playlist"><div class="media-library-card-preview"><label class="media-card-select" title="Selecionar arquivo"><input type="checkbox" data-media-bulk-select value="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" aria-label="Selecionar ${escapeHtml(asset.original_filename)}"></label>${mediaPreviewButton(url, asset.media_type, asset.original_filename, thumbnailUrl, { eager: assetIndex < 8 })}</div><div class="media-library-card-body"><strong title="${escapeHtml(asset.original_filename)}">${escapeHtml(asset.original_filename)}</strong>${showOrganization && asset.organization_name ? `<small class="media-file-meta"><span class="media-meta-label">Empresa</span> ${escapeHtml(asset.organization_name)}</small>` : ''}<small class="media-file-meta"><span class="media-meta-label">${escapeHtml(mediaFileFormat(asset))}</span> · ${escapeHtml(mediaFileSize(asset))}</small><small class="media-file-meta"><span class="media-meta-label">Resolução</span> ${escapeHtml(mediaFileResolution(asset))}</small><small class="media-file-meta media-file-added"><span class="media-meta-label">Adicionado</span> <time datetime="${escapeHtml(createdAt)}">${escapeHtml(createdAt ? date(createdAt) : '—')}</time></small>${scheduleStatus}<div class="media-library-card-actions">${scheduleButton}<button class="btn btn-primary icon-btn media-add-button" type="button" data-action="library-associate" data-association-kind="asset" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Associar a uma playlist" aria-label="Associar a uma playlist">${icon('plus')}</button><button class="btn btn-ghost icon-btn media-edit-button" type="button" data-action="media-rename" title="Editar arquivo" aria-label="Editar arquivo"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 20 4.5-1 9.8-9.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/></svg></button><button class="btn btn-secondary icon-btn media-duplicate-button" type="button" data-action="media-duplicate" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" title="Duplicar arquivo" aria-label="Duplicar arquivo">${icon('copy')}</button><button class="btn btn-danger icon-btn media-delete-button" type="button" data-action="media-delete" data-asset-id="${escapeHtml(asset.id)}" data-org-id="${escapeHtml(organizationId)}" data-asset-name="${escapeHtml(asset.original_filename)}" data-playlist-references="${Number(asset.playlist_references || 0)}" title="Excluir arquivo da biblioteca" aria-label="Excluir arquivo da biblioteca">${icon('trash')}</button></div></div></article>`;
 }
 function mediaDeleteConfirmation(name, references) {
   const lang = currentLanguage();
@@ -4011,7 +4016,80 @@ playlistFolderMarkup = function playlistFolderMarkupWithCopyAction(entry, index,
   const copied = markup.replace(removeButton, `${copyButton} data-source-id="${escapeHtml(sourceId)}" data-instance-id="${escapeHtml(instanceId)}">${icon('copy')}</button>${removeButton}`);
   return copied;
 };
-async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) { if (!files?.length) return []; const selected = [...files]; const form = new FormData(); selected.forEach((file) => form.append('files', file)); if (folderId) form.append('folderId', folderId); const base = playlistBase(orgId); const response = await fetch(`${base}/media`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; } if (options.refresh !== false) { if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor(); else await renderView(); } return body.assets || []; }
+let uploadToastHideTimer = null;
+
+function renderUploadProgressToast(state) {
+  let toastEl = document.querySelector('[data-upload-progress-toast]');
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'upload-progress-toast';
+    toastEl.setAttribute('data-upload-progress-toast', '');
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toastEl);
+  }
+  clearTimeout(uploadToastHideTimer);
+  const pct = Math.max(0, Math.min(100, Math.round(Number(state.percent || 0))));
+  toastEl.classList.toggle('is-error', state.status === 'error');
+  toastEl.classList.toggle('is-done', state.status === 'done');
+  toastEl.hidden = false;
+  toastEl.innerHTML = `<div class="upload-progress-head"><strong>${escapeHtml(state.title || 'Enviando arquivos…')}</strong><span>${pct}%</span></div><div class="upload-progress-file">${escapeHtml(state.detail || '')}</div><div class="upload-progress-bar"><span style="width:${pct}%"></span></div>`;
+  translateNode(toastEl);
+  if (state.status === 'done' || state.status === 'error') {
+    uploadToastHideTimer = setTimeout(() => {
+      if (toastEl) toastEl.hidden = true;
+    }, state.status === 'error' ? 4200 : 2200);
+  }
+}
+
+async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) {
+  if (!files?.length) return [];
+  const selected = [...files];
+  const form = new FormData();
+  selected.forEach((file) => form.append('files', file));
+  if (folderId) form.append('folderId', folderId);
+  const base = playlistBase(orgId);
+  const summaryName = selected.length === 1 ? selected[0].name : `${selected.length} arquivos (${selected[0].name}…)`;
+  renderUploadProgressToast({ title: 'Enviando arquivos…', detail: summaryName, percent: 4, status: 'uploading' });
+  const body = await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${base}/media`);
+    xhr.withCredentials = true;
+    const headers = typeof tabRequestHeaders === 'function' ? tabRequestHeaders() : {};
+    Object.entries(headers).forEach(([k, v]) => { if (v !== undefined && v !== null) xhr.setRequestHeader(k, String(v)); });
+    xhr.upload.addEventListener('progress', (event) => {
+      if (!event.lengthComputable) return;
+      const pct = Math.min(96, Math.max(5, Math.round((event.loaded / event.total) * 100)));
+      renderUploadProgressToast({ title: 'Enviando arquivos…', detail: summaryName, percent: pct, status: 'uploading' });
+    });
+    xhr.addEventListener('load', () => {
+      let parsed = {};
+      try { parsed = JSON.parse(xhr.responseText || '{}'); } catch { parsed = {}; }
+      if (xhr.status < 200 || xhr.status >= 300 || parsed.success === false) {
+        const error = new Error(parsed.message || CLIENT_ERROR_MESSAGE);
+        error.status = xhr.status;
+        error.code = parsed.code;
+        error.detail = parsed.message;
+        renderUploadProgressToast({ title: 'Falha no envio', detail: error.message, percent: 100, status: 'error' });
+        reject(error);
+        return;
+      }
+      renderUploadProgressToast({ title: 'Envio concluído', detail: summaryName, percent: 100, status: 'done' });
+      resolve(parsed);
+    });
+    xhr.addEventListener('error', () => {
+      const error = new Error(CLIENT_ERROR_MESSAGE);
+      renderUploadProgressToast({ title: 'Falha no envio', detail: error.message, percent: 100, status: 'error' });
+      reject(error);
+    });
+    xhr.send(form);
+  });
+  if (options.refresh !== false) {
+    if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor();
+    else await renderView();
+  }
+  return body.assets || [];
+}
 async function uploadNewsLogo(file) { const form = new FormData(); form.append('file', file); const response = await fetch(tabUrl('/api/org/news/logo'), { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body.assets || []; }
 async function loadOrganizations() { const data = await requestCached('/api/org/children'); const canManage = state.user?.role === 'SUPER_ADMIN' || state.user?.organizationRole === 'ADMIN' || (state.user?.role === 'TENANT_ADMIN' && !state.user?.organizationRole); return `<div class="view-header"><div><h2>Empresas vinculadas</h2><p>Empresas vinculadas do seu escopo TecPlay</p></div><button class="btn btn-primary" data-action="new-organization">${icon('plus')}Nova empresa</button></div><section class="panel"><div class="panel-header"><h3>Empresas</h3><small>${countLabel(data.organizations.length, 'registro', 'registros')}</small></div>${data.organizations.length ? `<div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Licenças</th><th>Em uso</th><th>Usuários</th><th>Ações</th></tr></thead><tbody>${data.organizations.map((o) => `<tr><td><strong>${escapeHtml(o.name)}</strong><br>${badge(o.status)}</td><td>${o.total_licenses || 0}</td><td>${o.used_licenses || 0}</td><td>${o.users || 0}</td><td><div class="actions table-actions organization-actions"><button class="btn btn-secondary icon-btn" title="Abrir empresa" aria-label="Abrir empresa" data-action="organization-detail" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('folderOpen')}</button>${canManage ? `${o.status === 'SUSPENDED' ? `<button class="btn btn-secondary icon-btn" title="Reativar empresa" aria-label="Reativar empresa" data-action="reactivate-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('play')}</button>` : `<button class="btn btn-danger icon-btn" title="Suspender empresa" aria-label="Suspender empresa" data-action="suspend-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('pause')}</button>`}<button class="btn btn-ghost icon-btn" title="Editar empresa" aria-label="Editar empresa" data-action="edit-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('edit')}</button><button class="btn btn-danger icon-btn" title="Excluir empresa" aria-label="Excluir empresa" data-action="delete-organization" data-id="${o.id}" data-name="${escapeHtml(o.name)}">${icon('trash')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma empresa vinculada.</div>'}</section>`; }
 async function loadOrganizationDetail(orgId, orgName, tab='summary') { const data=await Promise.all([request(`/api/organizations/${orgId}/licenses`),request(`/api/organizations/${orgId}/users`),request(`/api/organizations/${orgId}/entitlements`),request(`/api/organizations/${orgId}/permissions`),request(`/api/organizations/${orgId}/audit`)]); const licenses=data[0].licenses, users=data[1].users, modules=data[2].entitlements, permissions=data[3].permissions, audit=data[4].audit; const moduleCatalog=['Imagem','Vídeo','Instagram','YouTube','Google Drive','TikTok','RSS','Relatórios']; const permissionCatalog=['conteúdo:visualizar','conteúdo:criar','conteúdo:editar','conteúdo:excluir','YouTube:visualizar','Instagram:visualizar','Drive:visualizar','usuários:visualizar','relatórios:visualizar','licenças:visualizar','telas:visualizar','Players:visualizar']; const moduleRows=moduleCatalog.map(feature=>modules.find(x=>x.feature===feature)||{feature,enabled:false}); const permissionRows=permissionCatalog.map(permission=>permissions.find(x=>x.permission===permission)||{permission,enabled:false}); const labels={summary:'Resumo',licenses:'Licenças',terminals:'Telas',players:'Players',users:'Usuários',modules:'Módulos',permissions:'Permissões',audit:'Auditoria'}; let body=''; if(tab==='licenses') body=licenseTable(licenses,false); else if(tab==='users') body='<div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.email)+'</td><td>'+escapeHtml(u.role)+'</td><td>'+badge(u.status)+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='modules') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+moduleRows.map(x=>detailRow(x.feature,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='permissions') body='<div class="actions"><button class="btn btn-secondary">Habilitar todos</button><button class="btn btn-ghost">Desabilitar todos</button></div><div class="detail-list">'+permissionRows.map(x=>detailRow(x.permission,badge(x.enabled?'ACTIVE':'SUSPENDED'))).join('')+'</div>'; else if(tab==='audit') body='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Entidade</th><th>Motivo</th></tr></thead><tbody>'+audit.map(a=>'<tr><td>'+date(a.created_at)+'</td><td>'+escapeHtml(a.action)+'</td><td>'+escapeHtml(a.entity_type)+'</td><td>'+escapeHtml(a.reason||'—')+'</td></tr>').join('')+'</tbody></table></div>'; else if(tab==='terminals'||tab==='players') body='<div class="empty">Nenhuma tela nesta empresa.</div>'; else body='<div class="cards">'+statCard('Licenças alocadas',licenses.length,'blue','licenses')+statCard('Disponíveis',licenses.filter(l=>l.status==='AVAILABLE').length,'green','overview')+statCard('Usuários',users.length,'purple','customers')+statCard('Players',0,'amber','terminals')+'</div>'; const nav=Object.keys(labels); return '<div class="view-header organization-detail-header"><div class="detail-title"><h2>'+escapeHtml(orgName)+'</h2><p>Empresa selecionada: '+escapeHtml(orgName)+' · escopo organizacional</p></div><button class="btn btn-ghost back-link organization-back-link" data-action="back-to-clients">← Voltar</button></div><div class="tabs">'+nav.map(x=>'<button class="btn '+(tab===x?'btn-primary':'btn-ghost')+'" data-action="organization-tab" data-id="'+orgId+'" data-name="'+escapeHtml(orgName)+'" data-tab="'+x+'">'+labels[x]+'</button>').join('')+'</div><section class="panel"><div class="panel-header"><h3>'+labels[tab]+'</h3></div>'+body+'</section>'; }
@@ -5395,6 +5473,35 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'library-associate') { event.preventDefault(); await openLibraryAssociationModal(target);
     } else if (action === 'media-asset-schedule') { await openMediaAssetSchedule(target);
     } else if (action === 'media-rename') { openMediaAssetRename(target);
+    } else if (action === 'media-bulk-clear') {
+      document.querySelectorAll('[data-media-bulk-select]:checked').forEach((input) => { input.checked = false; });
+      syncMediaBulkBar();
+    } else if (action === 'media-bulk-delete') {
+      const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
+      if (!checked.length) return;
+      const orgId = checked[0].dataset.orgId || playlistTargetOrg();
+      if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir os arquivos.', true); return; }
+      if (!confirm(`Excluir ${checked.length} arquivo${checked.length === 1 ? '' : 's'} selecionado${checked.length === 1 ? '' : 's'} da biblioteca?`)) return;
+      let deleted = 0; let skipped = 0;
+      for (const box of checked) {
+        const assetOrg = box.dataset.orgId || orgId;
+        const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(assetOrg)}` : playlistBase();
+        try {
+          await request(`${base}/media/${encodeURIComponent(box.value)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+          deleted += 1;
+        } catch {
+          skipped += 1;
+        }
+      }
+      toast(skipped ? `${deleted} excluído(s); ${skipped} protegido(s) por playlist/notícia.` : `${deleted} arquivo${deleted === 1 ? '' : 's'} excluído${deleted === 1 ? '' : 's'}.`, skipped > 0 && deleted === 0);
+      await renderView();
+    } else if (action === 'media-bulk-playlist') {
+      const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
+      if (!checked.length) return;
+      await openBulkMediaPlaylistModal(checked.map((box) => ({ id: box.value, organizationId: box.dataset.orgId || playlistTargetOrg(), name: box.dataset.assetName || 'Arquivo' })));
+    } else if (action === 'playlist-tv-preview') {
+      const editor = document.querySelector('[data-playlist-editor]');
+      if (editor) openPlaylistTvPreviewModal(editor);
     } else if (action === 'media-duplicate') { const orgId = target.dataset.orgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para duplicar o arquivo.', true); return; } const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : playlistBase(); await request(`${base}/media/${encodeURIComponent(target.dataset.assetId)}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); toast('Arquivo duplicado.'); await renderView();
     } else if (action === 'media-delete') { const orgId = target.dataset.orgId || playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para excluir o arquivo.', true); return; } const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : playlistBase(); const references = Number(target.dataset.playlistReferences || 0); const name = target.dataset.assetName || 'este arquivo'; if (!confirm(mediaDeleteConfirmation(name, references))) return; await request(`${base}/media/${encodeURIComponent(target.dataset.assetId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); toast('Arquivo excluído.'); await renderView();
     } else if (action === 'playlist-new') {
@@ -6583,6 +6690,17 @@ function syncPlaylistClearControl(scope = document) {
       actions.insertBefore(button, toggle);
     });
     framePanel.remove();
+  }
+  let tvPreview = actions.querySelector('[data-action="playlist-tv-preview"]');
+  if (!tvPreview) {
+    tvPreview = document.createElement('button');
+    tvPreview.type = 'button';
+    tvPreview.className = 'btn btn-secondary playlist-tv-preview-trigger';
+    tvPreview.dataset.action = 'playlist-tv-preview';
+    tvPreview.title = 'Pré-visualizar na TV';
+    tvPreview.setAttribute('aria-label', 'Pré-visualizar na TV');
+    tvPreview.innerHTML = `${icon('play')}<span>Prévia TV</span>`;
+    actions.insertBefore(tvPreview, toggle);
   }
   let clear = actions.querySelector('[data-action="playlist-clear"]');
   if (!clear) {
@@ -8547,6 +8665,173 @@ document.getElementById('content').addEventListener('click', async (event) => {
     }
   } catch (error) { toast(error.message, true); }
 });
+function syncMediaBulkBar(scope = document) {
+  const panel = scope.querySelector?.('[data-media-library-panel]') || document.querySelector('[data-media-library-panel]');
+  if (!panel) return;
+  const checkboxes = [...panel.querySelectorAll('[data-media-bulk-select]')];
+  let selectedCount = 0;
+  checkboxes.forEach((box) => {
+    const card = box.closest('.media-library-card');
+    if (card) card.classList.toggle('is-bulk-selected', box.checked);
+    if (box.checked) selectedCount += 1;
+  });
+  const bar = panel.querySelector('[data-media-bulk-bar]');
+  const countEl = panel.querySelector('[data-media-bulk-count]');
+  if (countEl) countEl.textContent = String(selectedCount);
+  if (bar) bar.hidden = selectedCount === 0;
+}
+
+async function openBulkMediaPlaylistModal(items = []) {
+  if (!items.length) return;
+  const scopedOrgId = items[0].organizationId || playlistTargetOrg();
+  if (state.user?.role === 'SUPER_ADMIN' && (!scopedOrgId || scopedOrgId === 'all')) {
+    toast('Selecione uma empresa para associar arquivos em lote.', true);
+    return;
+  }
+  const base = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(scopedOrgId)}` : playlistBase(scopedOrgId);
+  const { playlists = [] } = await request(`${base}/playlists`);
+  if (!playlists.length) { toast('Crie uma playlist antes de associar arquivos.', true); return; }
+  const playlistOptions = playlists.map((pl) => `<option value="${escapeHtml(pl.id)}">${escapeHtml(pl.name)}</option>`).join('');
+  openModal(`Adicionar ${items.length} arquivo${items.length === 1 ? '' : 's'} à playlist`, `<div class="field"><label>Playlist</label><select name="playlistId" data-bulk-playlist required>${playlistOptions}</select></div><div class="field"><label>Bloco de destino</label><select name="zoneId" data-bulk-zone required><option value="main">Bloco 1 (padrão)</option></select></div><div class="field"><label>Duração de imagens (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>`, 'Adicionar à playlist', async (form) => {
+    const playlistId = String(form.get('playlistId') || '');
+    const zoneId = String(form.get('zoneId') || 'main');
+    const durationSeconds = Number(form.get('durationSeconds') || 10);
+    const results = await Promise.allSettled(items.map((item) => request(`${base}/media/${encodeURIComponent(item.id)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId, zoneId, durationSeconds }) })));
+    const ok = results.filter((r) => r.status === 'fulfilled').length;
+    const fail = results.length - ok;
+    document.querySelectorAll('[data-media-bulk-select]:checked').forEach((box) => { box.checked = false; });
+    syncMediaBulkBar();
+    toast(fail ? `${ok} adicionado(s); ${fail} falhou/falharam.` : `${ok} arquivo${ok === 1 ? '' : 's'} adicionado${ok === 1 ? '' : 's'} à playlist.`, fail > 0 && ok === 0);
+  });
+  const modal = document.getElementById('activeModal');
+  const plSelect = modal?.querySelector('[data-bulk-playlist]');
+  const zSelect = modal?.querySelector('[data-bulk-zone]');
+  const loadZones = async () => {
+    if (!plSelect?.value || !zSelect) return;
+    try {
+      const { playlist } = await request(`${base}/playlists/${encodeURIComponent(plSelect.value)}`);
+      const frame = playlist?.frame || (playlist?.module_resources || []).find((r) => r.module_key === 'frame' && r.status === 'ACTIVE');
+      const zones = Array.isArray(frame?.config?.zones) ? frame.config.zones.filter((z) => z?.id && z.id !== 'footer') : [];
+      const list = zones.length ? zones : [{ id: 'main', label: 'Bloco 1' }];
+      zSelect.innerHTML = list.map((z, idx) => `<option value="${escapeHtml(z.id)}">${escapeHtml(/^bloco\s+\d+/i.test(z.label || '') ? z.label : `Bloco ${idx + 1}${z.label ? ` · ${z.label}` : ''}`)}</option>`).join('');
+    } catch {
+      zSelect.innerHTML = '<option value="main">Bloco 1 (padrão)</option>';
+    }
+  };
+  plSelect?.addEventListener('change', () => { void loadZones(); });
+  void loadZones();
+}
+
+function openPlaylistTvPreviewModal(editor) {
+  const frameConfig = currentPlaylistFrameResource?.config || {};
+  const orientation = frameConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const configuredZones = Array.isArray(frameConfig.zones) && frameConfig.zones.length
+    ? frameConfig.zones
+    : [{ id: 'main', label: 'Tela inteira', x: 0, y: 0, width: 100, height: 100 }];
+  const rows = [...editor.querySelectorAll('[data-playlist-item]:not([data-playlist-hidden-drive-item])')];
+  const entries = rows.map((row) => {
+    const trigger = row.querySelector('[data-media-url]');
+    const img = row.querySelector('img');
+    const url = trigger?.dataset.mediaUrl || img?.getAttribute('src') || '';
+    const mediaType = String(row.dataset.mediaType || 'IMAGE').toUpperCase();
+    const duration = Math.max(2, Number(row.querySelector('[data-playlist-duration]')?.value) || 8);
+    const name = row.querySelector('.playlist-item-main strong')?.textContent || 'Mídia';
+    const zoneId = row.dataset.zoneId || configuredZones.find((z) => z.id !== 'footer')?.id || 'main';
+    return { url, mediaType, duration, name, zoneId, thumb: img?.getAttribute('src') || url };
+  });
+  const playableZones = configuredZones.filter((z) => z.id !== 'footer');
+  const zoneQueues = new Map();
+  playableZones.forEach((zone, zIdx) => {
+    const own = entries.filter((item) => item.zoneId === zone.id);
+    zoneQueues.set(zone.id, own.length ? own : (zIdx === 0 && !entries.some((e) => e.zoneId !== 'main') ? entries : []));
+  });
+  const footer = frameConfig.footer || {};
+  const footerZone = configuredZones.find((z) => z.id === 'footer');
+  const now = new Date();
+  const weekdays = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const dateText = `${weekdays[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const footerWidgets = Array.isArray(footer.widgets) && footer.widgets.length ? footer.widgets : ['clock', 'quotes', 'weather', 'logo'];
+  const pillPref = footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${currentPlaylistFrameResource?.id || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })();
+  const footerHtml = (key) => {
+    if (key === 'clock') return `<span class="tv-footer-item tv-footer-clock"><strong>${hh}:${mm}</strong><small>${escapeHtml(dateText)}</small></span>`;
+    if (key === 'quotes') return `<span class="tv-footer-item tv-footer-quotes"><small>Dólar R$ 5,75</small><small>Euro R$ 6,20</small></span>`;
+    if (key === 'weather') return `<span class="tv-footer-item tv-footer-weather"><span>☀ 26°C</span><small>Seg · Ter</small></span>`;
+    if (key === 'logo') {
+      const logoSrc = footer.logoAssetId ? tabUrl(`${playlistBase()}/media/${encodeURIComponent(footer.logoAssetId)}/file`) : '';
+      return `<span class="tv-footer-item tv-footer-logo${pillPref ? ' is-logo-pill' : ''}">${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="Logo">` : '<strong>TECPLAY</strong>'}</span>`;
+    }
+    return '';
+  };
+  const zonesMarkup = configuredZones.map((zone) => {
+    const style = `left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%`;
+    if (zone.id === 'footer' && (footer.enabled || footerZone)) {
+      const bg = footer.backgroundColor || '#0F172A';
+      const tx = footer.textColor || '#FFFFFF';
+      const ac = footer.accentColor || '#2B6FD6';
+      return `<div class="tv-preview-zone tv-preview-zone--footer" style="${style};background:${escapeHtml(bg)};color:${escapeHtml(tx)};--tv-footer-accent:${escapeHtml(ac)}">${footerWidgets.map(footerHtml).join(`<i class="tv-footer-sep" aria-hidden="true"></i>`)}</div>`;
+    }
+    return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div><span class="tv-preview-zone-badge">${escapeHtml(zone.label || 'Bloco')}</span></div>`;
+  }).join('');
+  const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button></div><span class="tv-preview-status" data-tv-preview-status>Reproduzindo prévia</span></div></div>`;
+  infoModal('Prévia na TV', body, 'tv-preview-modal');
+  const modal = document.getElementById('activeModal');
+  if (!modal) return;
+  const cursors = new Map(playableZones.map((z) => [z.id, 0]));
+  let paused = false;
+  const renderSlots = () => {
+    const primaryZone = playableZones[0]?.id;
+    playableZones.forEach((zone) => {
+      const slot = modal.querySelector(`[data-tv-zone-media="${CSS.escape(zone.id)}"]`);
+      if (!slot) return;
+      const queue = zoneQueues.get(zone.id) || [];
+      if (!queue.length) {
+        slot.innerHTML = `<div class="tv-preview-empty">${escapeHtml(zone.label || 'Bloco')} · Sem mídias</div>`;
+        return;
+      }
+      const idx = (cursors.get(zone.id) || 0) % queue.length;
+      const item = queue[idx];
+      if (item.mediaType === 'VIDEO') {
+        slot.innerHTML = `<video src="${escapeHtml(item.url)}" autoplay muted playsinline loop></video><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
+      } else if (item.mediaType === 'AUDIO') {
+        slot.innerHTML = `<div class="tv-preview-empty">${icon('music')}<span>${escapeHtml(item.name)}</span></div>`;
+      } else {
+        slot.innerHTML = `<img src="${escapeHtml(item.url || item.thumb)}" alt="${escapeHtml(item.name)}"><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
+      }
+      if (zone.id === primaryZone) {
+        const status = modal.querySelector('[data-tv-preview-status]');
+        if (status) status.textContent = `${zone.label || 'Tela'}: ${item.name} (${idx + 1}/${queue.length})`;
+      }
+    });
+  };
+  const stepAll = (delta = 1) => {
+    playableZones.forEach((zone) => {
+      const queue = zoneQueues.get(zone.id) || [];
+      if (!queue.length) return;
+      const next = ((cursors.get(zone.id) || 0) + delta + queue.length) % queue.length;
+      cursors.set(zone.id, next);
+    });
+    renderSlots();
+  };
+  renderSlots();
+  const timer = window.setInterval(() => { if (!paused && document.body.contains(modal)) stepAll(1); }, 4000);
+  const cleanupObserver = new MutationObserver(() => {
+    if (!document.body.contains(modal)) { window.clearInterval(timer); cleanupObserver.disconnect(); }
+  });
+  cleanupObserver.observe(document.getElementById('modalRoot'), { childList: true });
+  modal.addEventListener('click', (event) => {
+    if (event.target.closest('[data-tv-preview-prev]')) { stepAll(-1); return; }
+    if (event.target.closest('[data-tv-preview-next]')) { stepAll(1); return; }
+    const toggleBtn = event.target.closest('[data-tv-preview-toggle]');
+    if (toggleBtn) {
+      paused = !paused;
+      toggleBtn.innerHTML = paused ? `${icon('play')}<span>Retomar</span>` : `${icon('pause')}<span>Pausar</span>`;
+      modal.querySelectorAll('video').forEach((v) => { if (paused) v.pause(); else v.play().catch(() => {}); });
+    }
+  });
+}
+
 const baseLoadMediaLibraryWithFilters = loadMediaLibrary;
 loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   const markup = await baseLoadMediaLibraryWithFilters();
@@ -8583,6 +8868,12 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   panel.querySelector('.media-library-toolbar')?.remove();
   const grid = panel.querySelector('.media-library-grid');
   if (grid) {
+    const bulkBar = document.createElement('div');
+    bulkBar.className = 'media-bulk-bar';
+    bulkBar.setAttribute('data-media-bulk-bar', '');
+    bulkBar.hidden = true;
+    bulkBar.innerHTML = `<span class="media-bulk-count"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions"><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>Adicionar à playlist</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div>`;
+    grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';
     empty.dataset.mediaLibraryFilterEmpty = '';
@@ -8608,6 +8899,7 @@ document.getElementById('content').addEventListener('click', (event) => {
   applyMediaLibraryFilters();
 });
 document.getElementById('content').addEventListener('change', (event) => {
+  if (event.target.matches('[data-media-bulk-select]')) { syncMediaBulkBar(); return; }
   const select = event.target.closest('[data-media-library-sort]');
   if (!select) return;
   state.mediaLibrarySort = select.value === 'oldest' ? 'oldest' : 'recent';
@@ -9338,7 +9630,10 @@ function frameLayoutZoneListMarkup(layout) {
   return (Array.isArray(layout?.zones) ? layout.zones : []).map((zone, index) => `<li><span>${index + 1}</span><strong>${escapeHtml(zone.label)}</strong></li>`).join('');
 }
 function frameCustomZonesMarkup(zones) {
-  return zones.map((zone, index) => `<article class="frame-custom-zone" data-frame-zone data-zone-id="${escapeHtml(zone.id)}"><div class="frame-custom-zone-heading"><strong>Região ${index + 1}</strong><button class="btn btn-ghost icon-btn" type="button" title="Remover região" aria-label="Remover região" data-action="frame-zone-remove" ${zones.length < 2 ? 'disabled' : ''}>${icon('trash')}</button></div><div class="frame-custom-zone-fields"><label>Nome<input data-zone-label maxlength="60" value="${escapeHtml(zone.label)}" required></label><label>Tipo<select data-zone-type><option value="media" ${zone.id !== 'footer' ? 'selected' : ''}>Área de mídia</option><option value="footer" ${zone.id === 'footer' ? 'selected' : ''}>Rodapé interativo</option></select></label><label>X (%)<input data-zone-x type="number" min="0" max="100" step="0.1" value="${zone.x}"></label><label>Y (%)<input data-zone-y type="number" min="0" max="100" step="0.1" value="${zone.y}"></label><label>Largura (%)<input data-zone-width type="number" min="4" max="100" step="0.1" value="${zone.width}"></label><label>Altura (%)<input data-zone-height type="number" min="4" max="100" step="0.1" value="${zone.height}"></label></div></article>`).join('');
+  return zones.map((zone, index) => {
+    const tone = zone.id === 'footer' ? 'footer' : (index % 4);
+    return `<article class="frame-custom-zone" data-frame-zone data-zone-id="${escapeHtml(zone.id)}" data-zone-tone="${tone}"><div class="frame-custom-zone-heading"><span class="frame-zone-badge">${index + 1}</span><strong>${escapeHtml(zone.label || `Região ${index + 1}`)}</strong><small class="frame-custom-zone-dims">${Math.round(zone.width)}% × ${Math.round(zone.height)}%</small><button class="btn btn-ghost icon-btn" type="button" title="Remover região" aria-label="Remover região" data-action="frame-zone-remove" ${zones.length < 2 ? 'disabled' : ''}>${icon('trash')}</button></div><div class="frame-custom-zone-fields"><label>Nome<input data-zone-label maxlength="60" value="${escapeHtml(zone.label)}" required></label><label>Tipo<select data-zone-type><option value="media" ${zone.id !== 'footer' ? 'selected' : ''}>Área de mídia</option><option value="footer" ${zone.id === 'footer' ? 'selected' : ''}>Rodapé interativo</option></select></label><label>X (%)<input data-zone-x type="number" min="0" max="100" step="0.1" value="${zone.x}"></label><label>Y (%)<input data-zone-y type="number" min="0" max="100" step="0.1" value="${zone.y}"></label><label>Largura (%)<input data-zone-width type="number" min="4" max="100" step="0.1" value="${zone.width}"></label><label>Altura (%)<input data-zone-height type="number" min="4" max="100" step="0.1" value="${zone.height}"></label></div></article>`;
+  }).join('');
 }
 const frameFooterPresetWidgets = Object.freeze({
   'broadcast-bar': ['clock', 'quotes', 'weather', 'logo'],
@@ -9355,7 +9650,7 @@ const frameFooterColorPresets = Object.freeze([
   { key: 'light', label: 'Claro', backgroundColor: '#F8FAFC', textColor: '#0F172A', accentColor: '#1F63C2' },
   { key: 'graphite', label: 'Grafite', backgroundColor: '#18181B', textColor: '#FAFAFA', accentColor: '#F59E0B' }
 ]);
-function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = []) {
+function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = [], resourceId = '') {
   const footer = config.footer || {};
   const selected = new Set(footer.widgets || frameFooterPresetWidgets[footer.templateKey || 'company-info']);
   const choices = [['logo', 'Logo da empresa', 'brand'], ['clock', 'Hora', 'clock'], ['weather', 'Previsão do tempo', 'weather'], ['quotes', 'Cotações monetárias', 'currency']];
@@ -9364,16 +9659,23 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const bg = footer.backgroundColor || '#0F172A';
   const tx = footer.textColor || '#FFFFFF';
   const ac = footer.accentColor || '#2B6FD6';
+  const logoPill = Boolean(footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${resourceId || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })());
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
     <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
       <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Arraste ou use as setas para reordenar</small></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
-      <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, 'Fino (12%)'], [14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
-      <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
-      <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
-      <fieldset class="frame-footer-colors"><legend>Identidade visual do rodapé</legend><div class="frame-footer-color-presets">${colorPresetsMarkup}</div><div class="frame-footer-color-inputs"><label>Fundo<span class="frame-footer-color-pick"><input name="footerBackground" type="color" value="${escapeHtml(bg)}"><code data-footer-color-hex="background">${escapeHtml(bg.toUpperCase())}</code></span></label><label>Texto<span class="frame-footer-color-pick"><input name="footerText" type="color" value="${escapeHtml(tx)}"><code data-footer-color-hex="text">${escapeHtml(tx.toUpperCase())}</code></span></label><label>Destaque<span class="frame-footer-color-pick"><input name="footerAccent" type="color" value="${escapeHtml(ac)}"><code data-footer-color-hex="accent">${escapeHtml(ac.toUpperCase())}</code></span></label></div><p class="frame-footer-contrast-warning" data-frame-footer-contrast-warning hidden></p></fieldset>
-      <fieldset class="frame-footer-quotes" data-footer-option-for="quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
+      <details class="frame-footer-group" open data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, altura na tela e elementos</small></summary><div class="frame-footer-group-body">
+        <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, 'Fino (12%)'], [14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
+        <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
+      </div></details>
+      <details class="frame-footer-group" data-footer-group="brand"><summary><strong>2. Marca e dados</strong><small>Logo, previsão do tempo, fuso horário e cotações</small></summary><div class="frame-footer-group-body">
+        <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-pill-toggle"><input type="checkbox" name="footerLogoPill" ${logoPill ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
+        <fieldset class="frame-footer-quotes" data-footer-option-for="quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
+      </div></details>
+      <details class="frame-footer-group" data-footer-group="colors"><summary><strong>3. Cores e contraste</strong><small>Paletas rápidas e verificação de leitura</small></summary><div class="frame-footer-group-body">
+        <fieldset class="frame-footer-colors"><legend>Identidade visual do rodapé</legend><div class="frame-footer-color-presets">${colorPresetsMarkup}</div><div class="frame-footer-color-inputs"><label>Fundo<span class="frame-footer-color-pick"><input name="footerBackground" type="color" value="${escapeHtml(bg)}"><code data-footer-color-hex="background">${escapeHtml(bg.toUpperCase())}</code></span></label><label>Texto<span class="frame-footer-color-pick"><input name="footerText" type="color" value="${escapeHtml(tx)}"><code data-footer-color-hex="text">${escapeHtml(tx.toUpperCase())}</code></span></label><label>Destaque<span class="frame-footer-color-pick"><input name="footerAccent" type="color" value="${escapeHtml(ac)}"><code data-footer-color-hex="accent">${escapeHtml(ac.toUpperCase())}</code></span></label></div><p class="frame-footer-contrast-warning" data-frame-footer-contrast-warning hidden></p></fieldset>
+      </div></details>
     </div>
     <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
   </section>`;
@@ -9423,7 +9725,7 @@ function techPlayModuleForm(module, resource = null, preferredType = '', frameLa
       : 'Associe a diagramação a uma playlist e escolha a região de cada mídia.';
     const layoutOrientation = (item) => (String(item?.orientation || '').toLowerCase() === 'portrait' || item?.aspectRatio === '9:16' || /portrait/.test(String(item?.key || '')) ? 'portrait' : 'landscape');
     const layoutHasFooter = (item) => (Array.isArray(item?.zones) ? item.zones : []).some((zone) => zone.id === 'footer');
-    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button><button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button></div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources)}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
+    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button><button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button></div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources, resource?.id || '')}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
   }
   return `<p class="muted-copy">Este cadastro pertence somente ao TecPlay e começa sem contas, referências ou arquivos importados.</p><div class="field"><label>Nome</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Nome para exibir no módulo"></div><div class="field"><label>Tipo</label><select name="resourceType" required>${typeOptions}</select></div><div class="field"><label>URL pública (opcional)</label><input name="url" type="url" maxlength="600" value="${escapeHtml(resource?.url || '')}" placeholder="https://..."></div><div class="field"><label>${escapeHtml(identifierLabel)}</label><input name="identifier" maxlength="180" value="${escapeHtml(resource?.identifier || '')}" placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>Orientação do conteúdo</label><select name="orientation"><option value="landscape" ${!['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Horizontal · paisagem</option><option value="portrait" ${['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Vertical · retrato</option></select><small class="muted-copy">O filtro da biblioteca usa este formato para separar os conteúdos.</small></div>`;
 }
@@ -9519,6 +9821,12 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const widgets = [...formElement.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip);
       if (footerEnabled && widgets.length === 0) throw new Error('Selecione pelo menos uma informação para exibir no rodapé.');
       const currencyPairs = [...formElement.querySelectorAll('[name="currencyPair"]:checked')].map((input) => input.value);
+      const logoAssetId = formElement.querySelector('[name="footerLogo"]')?.value || null;
+      const logoPill = formElement.querySelector('[name="footerLogoPill"]')?.checked === true;
+      try {
+        const pillKey = `tecplay-footer-pill:${resource?.id || logoAssetId || ''}`;
+        if (pillKey !== 'tecplay-footer-pill:') localStorage.setItem(pillKey, logoPill ? '1' : '0');
+      } catch {}
       body = {
         name: String(formElement.querySelector('[name="name"]')?.value || '').trim(),
         resourceType: 'layout',
@@ -9533,7 +9841,8 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
             backgroundColor: formElement.querySelector('[name="footerBackground"]')?.value || '#0F172A',
             textColor: formElement.querySelector('[name="footerText"]')?.value || '#FFFFFF',
             accentColor: formElement.querySelector('[name="footerAccent"]')?.value || '#2B6FD6',
-            logoAssetId: formElement.querySelector('[name="footerLogo"]')?.value || null,
+            logoAssetId,
+            logoPill,
             weatherResourceId: formElement.querySelector('[name="footerWeather"]')?.value || null,
             timezone: formElement.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
             widgets, currencyPairs
@@ -9637,8 +9946,15 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     };
     const syncZoneHighlight = () => {
       const index = drag?.index ?? (focusedZoneIndex >= 0 ? focusedZoneIndex : hoveredZoneIndex >= 0 ? hoveredZoneIndex : hoveredStageZoneIndex >= 0 ? hoveredStageZoneIndex : activeZoneIndex);
-      modal?.querySelectorAll('[data-frame-zone]').forEach((card, cardIndex) => card.classList.toggle('is-active', cardIndex === index));
-      modal?.querySelectorAll('[data-frame-zone-index]').forEach((zone) => zone.classList.toggle('is-active', Number(zone.dataset.frameZoneIndex) === index));
+      modal?.querySelectorAll('[data-frame-zone]').forEach((card, cardIndex) => {
+        card.classList.toggle('is-active', cardIndex === index);
+        card.classList.toggle('is-selected', cardIndex === activeZoneIndex);
+      });
+      modal?.querySelectorAll('[data-frame-zone-index]').forEach((zone) => {
+        const zIdx = Number(zone.dataset.frameZoneIndex);
+        zone.classList.toggle('is-active', zIdx === index);
+        zone.classList.toggle('is-selected', zIdx === activeZoneIndex);
+      });
     };
     modal?.addEventListener('pointerover', (event) => {
       if (drag) return;
@@ -9675,31 +9991,56 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       width: Number(card.querySelector('[data-zone-width]')?.value) || 4,
       height: Number(card.querySelector('[data-zone-height]')?.value) || 4
     }));
-    const footerPreviewState = () => {
+    const footerPreviewState = (preferredOrder = []) => {
       const footerEnabled = modal?.querySelector('[name="footerEnabled"]')?.checked === true;
       const checkedWidgets = [...(modal?.querySelectorAll('[name="footerWidget"]:checked') || [])].map((input) => input.value);
-      const widgetLabelsShort = { logo: 'Sua logo', clock: '12:45', weather: '26°C', quotes: currencyPreviewLabel(modal) || 'USD 5,40' };
+      const chipOrder = [...(modal?.querySelectorAll('[data-footer-widget-chip]') || [])].map((chip) => chip.dataset.footerWidgetChip);
+      const order = [...new Set([...preferredOrder, ...chipOrder, ...checkedWidgets])].filter((w) => checkedWidgets.includes(w));
+      const selectedLogoId = modal?.querySelector('[name="footerLogo"]')?.value || '';
+      const selectedLogoAsset = mediaAssets.find((asset) => asset.id === selectedLogoId);
+      const logoThumbUrl = selectedLogoAsset ? (selectedLogoAsset.thumbnail_url || selectedLogoAsset.url || '') : '';
+      const logoPill = modal?.querySelector('[name="footerLogoPill"]')?.checked === true;
+      const selectedWeatherOption = modal?.querySelector('[name="footerWeather"]')?.selectedOptions?.[0];
+      const weatherCity = modal?.querySelector('[name="footerWeather"]')?.value ? (selectedWeatherOption?.textContent || 'Clima') : '26°C';
+      const widgetLabelsShort = { logo: 'Sua logo', clock: '18:20', weather: weatherCity, quotes: currencyPreviewLabel(modal) || 'USD 5,75' };
       return {
         enabled: footerEnabled,
         backgroundColor: (modal?.querySelector('[name="footerBackground"]')?.value || '#0F172A').toUpperCase(),
         textColor: (modal?.querySelector('[name="footerText"]')?.value || '#FFFFFF').toUpperCase(),
         accentColor: (modal?.querySelector('[name="footerAccent"]')?.value || '#2B6FD6').toUpperCase(),
-        summary: checkedWidgets.map((w) => widgetLabelsShort[w] || w).join(' · ') || 'Rodapé'
+        logoThumbUrl,
+        logoPill,
+        widgets: order,
+        summary: order.map((w) => widgetLabelsShort[w] || w).join(' · ') || 'Rodapé'
       };
+    };
+    const footerBarPreviewInnerMarkup = (footerState) => {
+      const items = (footerState.widgets || []).map((key) => {
+        if (key === 'clock') return '<span class="frame-footer-stage-item"><strong>18:20</strong><small>Seg, 14/12</small></span>';
+        if (key === 'quotes') return `<span class="frame-footer-stage-item"><small>${escapeHtml(currencyPreviewLabel(modal) || 'USD 5,75 · EUR 6,20')}</small></span>`;
+        if (key === 'weather') return '<span class="frame-footer-stage-item"><small>☀ 26°C</small></span>';
+        if (key === 'logo') {
+          return `<span class="frame-footer-stage-item${footerState.logoPill ? ' is-logo-pill' : ''}">${footerState.logoThumbUrl ? `<img class="frame-footer-stage-logo" src="${escapeHtml(footerState.logoThumbUrl)}" alt="">` : '<small>LOGO</small>'}</span>`;
+        }
+        return '';
+      }).filter(Boolean);
+      if (!items.length) return escapeHtml(footerState.summary || 'Rodapé');
+      return `<span class="frame-footer-stage-bar">${items.join(`<i class="frame-footer-stage-sep" style="background:${escapeHtml(footerState.accentColor)}" aria-hidden="true"></i>`)}</span>`;
     };
     const stageZoneInnerMarkup = (zone, footerState) => {
       const handles = RESIZE_DIRS.map((dir) => `<i class="frame-zone-handle frame-zone-handle--${dir}${dir === 'se' ? ' frame-zone-resize-handle' : ''}" data-resize-dir="${dir}" aria-hidden="true"></i>`).join('');
       const dims = `<span class="frame-zone-dims">${Math.round(zone.width)}% × ${Math.round(zone.height)}%</span>`;
       if (zone.id === 'footer' && footerState.enabled) {
-        return `<span class="frame-footer-canvas-strip">${escapeHtml(footerState.summary)}</span>${dims}${handles}`;
+        return `<span class="frame-footer-canvas-strip">${footerBarPreviewInnerMarkup(footerState)}</span>${dims}${handles}`;
       }
       return `<strong class="frame-zone-title">${escapeHtml(zone.label)}</strong>${dims}${handles}`;
     };
     const stageZoneMarkup = (zone, index, footerState) => {
       const isFooter = zone.id === 'footer' && footerState.enabled;
+      const tone = zone.id === 'footer' ? 'footer' : (index % 4);
       const baseStyle = `left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%`;
       const style = isFooter ? `${baseStyle};background:${escapeHtml(footerState.backgroundColor)};color:${escapeHtml(footerState.textColor)};border-top:2px solid ${escapeHtml(footerState.accentColor)}` : baseStyle;
-      return `<div class="frame-layout-canvas-zone${isFooter ? ' is-footer-preview' : ''}" data-frame-zone-index="${index}" tabindex="0" role="group" aria-label="${escapeHtml(zone.label)}" style="${style}">${stageZoneInnerMarkup(zone, footerState)}</div>`;
+      return `<div class="frame-layout-canvas-zone${isFooter ? ' is-footer-preview' : ''}" data-frame-zone-index="${index}" data-zone-tone="${tone}" tabindex="0" role="group" aria-label="${escapeHtml(zone.label)}" style="${style}">${stageZoneInnerMarkup(zone, footerState)}</div>`;
     };
     const ensureSnapGuides = (stage) => {
       if (!stage.querySelector('[data-snap-guide-x]')) stage.insertAdjacentHTML('beforeend', '<span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span>');
@@ -9766,8 +10107,18 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       if (!modal) return;
       const footerEnabled = modal.querySelector('[name="footerEnabled"]')?.checked === true;
       const checkedWidgets = [...modal.querySelectorAll('[name="footerWidget"]:checked')].map((input) => input.value);
-      const footerState = footerPreviewState();
+      const footerState = footerPreviewState(preferredFooterOrder);
       const currentZones = collectZones();
+      const cards = [...modal.querySelectorAll('[data-frame-zone]')];
+      cards.forEach((card, idx) => {
+        const z = currentZones[idx];
+        if (!z) return;
+        const headingStrong = card.querySelector('.frame-custom-zone-heading strong');
+        const headingDims = card.querySelector('.frame-custom-zone-dims');
+        if (headingStrong) headingStrong.textContent = z.label || `Região ${idx + 1}`;
+        if (headingDims) headingDims.textContent = `${Math.round(z.width)}% × ${Math.round(z.height)}%`;
+        card.dataset.zoneTone = z.id === 'footer' ? 'footer' : String(idx % 4);
+      });
       const footerZone = currentZones.find((zone) => zone.id === 'footer');
       const footerWarning = modal.querySelector('[data-frame-footer-warning]');
       const footerFields = modal.querySelector('[data-frame-footer-fields]');
@@ -9795,7 +10146,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           if (isFooter && !strip) el.innerHTML = stageZoneInnerMarkup(zone, footerState);
           else if (!isFooter && !title) el.innerHTML = stageZoneInnerMarkup(zone, footerState);
           else {
-            if (strip) strip.textContent = footerState.summary;
+            if (strip) strip.innerHTML = footerBarPreviewInnerMarkup(footerState);
             if (title) title.textContent = zone.label;
             if (dims) dims.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
           }
@@ -9847,7 +10198,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         const icons = { logo: 'brand', clock: 'clock', weather: 'weather', quotes: 'currency' };
         chipList.innerHTML = order.map((widget, index) => {
           const visual = widget === 'logo' && logoThumbUrl
-            ? `<img class="frame-footer-preview-logo" src="${escapeHtml(logoThumbUrl)}" alt="">`
+            ? `<img class="frame-footer-preview-logo${footerState.logoPill ? ' is-logo-pill' : ''}" src="${escapeHtml(logoThumbUrl)}" alt="">`
             : icon(icons[widget], 'icon frame-footer-preview-icon');
           return `<div class="frame-footer-preview-widget" data-footer-widget-chip="${widget}" draggable="true" tabindex="0" role="listitem" aria-label="${escapeHtml(labels[widget])}; elemento ${index + 1}. Use as setas para reorganizar." title="Arraste ou use as setas para reorganizar"><span class="frame-footer-preview-grip" aria-hidden="true">⠿</span>${visual}<span class="frame-footer-preview-value">${escapeHtml(labels[widget])}</span><span class="frame-footer-chip-arrows"><button type="button" data-footer-move="left" data-widget="${widget}" ${index === 0 ? 'disabled' : ''} aria-label="Mover ${escapeHtml(labels[widget])} para esquerda">‹</button><button type="button" data-footer-move="right" data-widget="${widget}" ${index === order.length - 1 ? 'disabled' : ''} aria-label="Mover ${escapeHtml(labels[widget])} para direita">›</button></span></div>`;
         }).join('');
@@ -9962,6 +10313,15 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     modal?.addEventListener('click', (event) => {
       if (event.target.closest('[data-action="frame-zones-tidy"]')) { event.preventDefault(); tidyZonesWithoutOverlap(); return; }
       if (event.target.closest('[data-action="footer-logo-upload"]')) { event.preventDefault(); modal.querySelector('[data-footer-logo-file]')?.click(); return; }
+      const zoneCard = event.target.closest('[data-frame-zone]');
+      if (zoneCard && !event.target.closest('[data-action="frame-zone-remove"]')) {
+        const idx = [...zoneCard.parentElement.children].indexOf(zoneCard);
+        if (idx >= 0 && idx !== activeZoneIndex) {
+          activeZoneIndex = idx;
+          syncZoneHighlight();
+          updateHudAndOverlaps();
+        }
+      }
       const colorPreset = event.target.closest('[data-footer-color-preset]');
       if (colorPreset) {
         modal.querySelector('[name="footerBackground"]').value = colorPreset.dataset.bg;
@@ -10044,7 +10404,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           })
           .catch((error) => toast(error.message, true))
           .finally(() => { target.value = ''; });
-      } else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) {
+      } else if (target.matches('[name="footerWidget"], [name="footerLogo"], [name="footerLogoPill"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) {
         updateFramePreview();
       }
     });
@@ -10085,6 +10445,8 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           const input = card.querySelector(selector);
           if (input) input.value = roundHalf(value);
         }
+        const dimsEl = card.querySelector('.frame-custom-zone-dims');
+        if (dimsEl) dimsEl.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
       }
       const stageZone = stage?.querySelector(`[data-frame-zone-index="${index}"]`);
       if (stageZone) {
