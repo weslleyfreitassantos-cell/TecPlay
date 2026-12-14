@@ -15,6 +15,7 @@ module.exports = function register(ctx) {
     branding.favicon_url = assetUrl('favicon');
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
     branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
+    branding.domain_hostname = domain?.hostname || null;
     return ctx.ok(res, { branding });
   });
   ctx.app.get('/api/org/branding/:orgId/assets/:kind', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
@@ -47,6 +48,7 @@ module.exports = function register(ctx) {
     branding.favicon_url = assetUrl('favicon');
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
     branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
+    branding.domain_hostname = domain?.hostname || null;
     return ctx.ok(res, { branding });
   });
   ctx.app.get('/api/admin/organizations/:orgId/studio-branding/assets/:kind', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {

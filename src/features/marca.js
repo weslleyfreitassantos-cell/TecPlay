@@ -33,7 +33,7 @@ module.exports = function create(ctx) {
   }
 
   function defaultStudioSystemPalette() {
-    return { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
+    return { sharedPrimary: '#2B6FD6', sharedMenu: null, sharedCompanyActive: '#294B67', enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
   }
 
   function studioSystemPalette(value) {
@@ -50,6 +50,7 @@ module.exports = function create(ctx) {
       sharedPrimary: legacySharedBackground ? defaults.sharedPrimary : safeStudioColor(saved?.sharedPrimary, defaults.sharedPrimary),
       sharedBackground: validSharedBackground ? String(saved.sharedBackground).toUpperCase() : legacySharedBackground ? String(saved.sharedPrimary).toUpperCase() : null,
       sharedMenu: safeStudioColor(saved?.sharedMenu, null),
+      sharedCompanyActive: safeStudioColor(saved?.sharedCompanyActive, defaults.sharedCompanyActive),
       enabled: { dark: saved?.enabled?.dark !== false, light: saved?.enabled?.light !== false },
       ...Object.fromEntries(['dark', 'light'].map(theme => [theme, {
       primary: safeStudioColor(saved?.[theme]?.primary, defaults[theme].primary),
@@ -63,6 +64,7 @@ module.exports = function create(ctx) {
     for (const theme of ['dark', 'light']) for (const key of ['primary', 'secondary']) if (!/^#[0-9A-F]{6}$/i.test(String(value?.[theme]?.[key] || ''))) return null;
     if (value.sharedBackground != null && !/^#[0-9A-F]{6}$/i.test(String(value.sharedBackground))) return null;
     if (value.sharedMenu != null && !/^#[0-9A-F]{6}$/i.test(String(value.sharedMenu))) return null;
+    if (value.sharedCompanyActive != null && !/^#[0-9A-F]{6}$/i.test(String(value.sharedCompanyActive))) return null;
     return studioSystemPalette(value);
   }
 
@@ -81,7 +83,7 @@ module.exports = function create(ctx) {
   }
 
   function publicLoginTexts(row) {
-    return { card_corner: ctx.CARD_CORNERS.includes(row?.card_corner) ? row.card_corner : 'round', logo_size: ctx.LOGO_SIZES.includes(row?.logo_size) ? row.logo_size : 'medium', login_layout: ctx.LOGIN_LAYOUTS.includes(row?.login_layout) ? row.login_layout : 'CARD', login_title: row?.login_title || '', login_message: row?.login_message || '', support_email: row?.support_email || '', favicon: row?.favicon_data || '' };
+    return { card_corner: ctx.CARD_CORNERS.includes(row?.card_corner) ? row.card_corner : 'round', logo_size: ctx.LOGO_SIZES.includes(row?.logo_size) ? row.logo_size : 'medium', login_layout: ctx.LOGIN_LAYOUTS.includes(row?.login_layout) ? row.login_layout : 'CARD', login_title: row?.login_title || '', login_message: row?.login_message || '', support_email: row?.support_email || '', favicon: row?.favicon_data || '', show_login_language_picker: row?.show_login_language_picker !== 0 };
   }
 
   // Valida o formulário e devolve as colunas a gravar; o ícone é refeito como PNG 128x128.
@@ -94,6 +96,10 @@ module.exports = function create(ctx) {
     const supportEmail = String(body.supportEmail || '').trim().toLowerCase();
     if (supportEmail && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(supportEmail)) throw invalid('E-mail de suporte inválido.');
     const columns = { login_layout: layout, login_title: title || null, login_message: message || null, support_email: supportEmail || null };
+    if (body.showLanguagePicker !== undefined) {
+      if (typeof body.showLanguagePicker !== 'boolean') throw invalid('Opção de idiomas inválida.');
+      columns.show_login_language_picker = body.showLanguagePicker ? 1 : 0;
+    }
     for (const [field, column, allowed, label] of [['corner', 'card_corner', ctx.CARD_CORNERS, 'Formato dos cantos'], ['logoSize', 'logo_size', ctx.LOGO_SIZES, 'Tamanho da logo']]) {
       if (body[field] === undefined) continue;
       if (!allowed.includes(body[field])) throw invalid(`${label} inválido.`);
@@ -284,7 +290,7 @@ module.exports = function create(ctx) {
     const existing = await ctx.get(ctx.db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]);
     if (existing) return existing;
     const stamp = ctx.nowIso();
-    await ctx.run(ctx.db, `INSERT INTO organization_branding_settings (id,organization_id,updated_at) VALUES(?,?,?)`, [ctx.id(), org.id, stamp]);
+    await ctx.run(ctx.db, `INSERT OR IGNORE INTO organization_branding_settings (id,organization_id,updated_at) VALUES(?,?,?)`, [ctx.id(), org.id, stamp]);
     return ctx.get(ctx.db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]);
   }
 

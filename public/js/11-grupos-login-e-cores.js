@@ -219,7 +219,7 @@ function loginTextsMarkup(branding, inherited) {
   const value = (key) => escapeHtml(branding[key] || '');
   const select = (name, label, current, options) => `<div class="field"><label>${label}</label><select name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
   const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${theme.name}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${theme.name}</button>`).join('');
-  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Acesse o TecPlay para gerenciar suas telas e conteúdos." value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div><div class="field"><label>Ícone da aba do navegador</label><div class="login-icon-row"><img class="login-icon-preview" alt="Ícone atual" src="${value('favicon') || '/techplay-favicon.png'}"><input type="file" name="icon" accept="image/png,image/jpeg,image/webp">${branding.favicon ? '<button type="button" class="btn btn-ghost" data-login-icon-remove>Usar o padrão</button>' : ''}</div></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
+  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Acesse o TecPlay para gerenciar suas telas e conteúdos." value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div><div class="field"><label>Ícone da aba do navegador</label><div class="login-icon-row"><img class="login-icon-preview" alt="Ícone atual" src="${value('favicon') || '/techplay-favicon.png'}"><input type="file" name="icon" accept="image/png,image/jpeg,image/webp">${branding.favicon ? '<button type="button" class="btn btn-ghost" data-login-icon-remove>Usar o padrão</button>' : ''}</div></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
 async function syncLoginTextsPanel() {
@@ -259,6 +259,8 @@ function decorateLoginPreviews() {
     screen.dataset.logoSize = field('logoSize');
     const card = screen.querySelector('.studio-login-preview-card');
     if (!card) return;
+    const languages = card.querySelector('.studio-login-preview-languages');
+    if (languages) languages.hidden = section.querySelector('[name="showLanguagePicker"]')?.checked === false;
     card.querySelector('h4').textContent = field('title') || 'Entre na sua conta';
     card.querySelector('p:not(.studio-login-preview-support)').textContent = field('message') || 'Acesse o TecPlay para gerenciar suas telas e conteúdos.';
     let support = card.querySelector('.studio-login-preview-support');
@@ -311,6 +313,50 @@ for (const type of ['input', 'change']) {
     decorateLoginPreviews();
   });
 }
+let studioPreviewZoomTrigger = null;
+function openStudioPreviewZoom(preview) {
+  const device = preview.dataset.studioPreviewZoom === 'mobile' ? 'mobile' : 'desktop';
+  let dialog = document.getElementById('studioLoginPreviewZoom');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'studioLoginPreviewZoom';
+    dialog.className = 'studio-login-preview-zoom-dialog';
+    dialog.setAttribute('aria-labelledby', 'studioLoginPreviewZoomTitle');
+    dialog.innerHTML = `<div class="studio-login-preview-zoom-layout"><header><h2 id="studioLoginPreviewZoomTitle"></h2><button type="button" class="icon-btn" data-studio-preview-close aria-label="${escapeHtml(translateText('Fechar pré-visualização'))}">×</button></header><div class="studio-login-preview-zoom-stage" data-studio-preview-content></div></div>`;
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog || event.target.closest('[data-studio-preview-close]')) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      document.querySelector('[data-studio-preview-content]')?.replaceChildren();
+      if (studioPreviewZoomTrigger?.isConnected) studioPreviewZoomTrigger.focus();
+      studioPreviewZoomTrigger = null;
+    });
+    document.body.append(dialog);
+  }
+  studioPreviewZoomTrigger = preview;
+  dialog.querySelector('#studioLoginPreviewZoomTitle').textContent = `${translateText('Prévia ampliada')} — ${translateText(device === 'mobile' ? 'Mobile' : 'Desktop')}`;
+  const clone = preview.cloneNode(true);
+  clone.removeAttribute('data-studio-preview-zoom');
+  clone.removeAttribute('role');
+  clone.removeAttribute('tabindex');
+  clone.removeAttribute('aria-label');
+  clone.dataset.zoomDevice = device;
+  clone.classList.add('studio-login-preview-zoom-screen');
+  clone.querySelector('.studio-login-preview-card')?.style.setProperty('--studio-preview-scale', '1');
+  dialog.querySelector('[data-studio-preview-content]').replaceChildren(clone);
+  if (!dialog.open) dialog.showModal();
+  dialog.querySelector('[data-studio-preview-close]').focus();
+}
+document.getElementById('content').addEventListener('click', event => {
+  const preview = event.target.closest('[data-studio-preview-zoom]');
+  if (preview) openStudioPreviewZoom(preview);
+});
+document.getElementById('content').addEventListener('keydown', event => {
+  const preview = event.target.closest('[data-studio-preview-zoom]');
+  if (!preview || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  openStudioPreviewZoom(preview);
+});
 document.getElementById('content').addEventListener('click', (event) => {
   const theme = event.target.closest('[data-login-theme]');
   if (theme) { event.preventDefault(); applyLoginTheme(LOGIN_THEMES[Number(theme.dataset.loginTheme)]); return; }
@@ -327,7 +373,7 @@ async function saveLoginTexts() {
   const section = document.querySelector('.login-texts-section');
   if (!section?.querySelector('[name="layout"]') || section.querySelector('fieldset').disabled) return;
   const field = (name) => section.querySelector(`[name="${name}"]`).value;
-  const body = { layout: field('layout'), corner: field('corner'), logoSize: field('logoSize'), title: field('title'), message: field('message'), supportEmail: field('supportEmail') };
+  const body = { layout: field('layout'), corner: field('corner'), logoSize: field('logoSize'), title: field('title'), message: field('message'), supportEmail: field('supportEmail'), showLanguagePicker: section.querySelector('[name="showLanguagePicker"]').checked };
   const file = section.querySelector('[name="icon"]').files?.[0];
   if (file) body.favicon = await resizeIcon(file);
   else if (section.dataset.removeIcon) body.favicon = '';
@@ -346,22 +392,22 @@ document.addEventListener('click', (event) => {
     .catch((error) => toast(error.message, true));
 }, true);
 
-// Cores do sistema: paletas prontas, quatro cores e a faixa que mostra a combinação ao vivo.
+// Cores do sistema: paletas prontas, cinco cores e a faixa que mostra a combinação ao vivo.
 const SYSTEM_PALETTE_PRESETS = [
-  { name: 'TecPlay', primary: '#2B6FD6', secondary: null, background: null, menu: null },
-  { name: 'Grafite', primary: '#3B82F6', secondary: '#2563EB', background: '#101010', menu: '#0B0B0C' },
-  { name: 'Oceano', primary: '#0E7C9E', secondary: '#0891B2', background: '#062B36', menu: '#083848' },
-  { name: 'Floresta', primary: '#0F7A55', secondary: '#15803D', background: '#0A2A1E', menu: '#0B3325' },
-  { name: 'Vinho', primary: '#B4233A', secondary: '#BE3455', background: '#2A0A12', menu: '#3A0C18' },
-  { name: 'Violeta', primary: '#6D4AE0', secondary: '#8B5CF6', background: '#171033', menu: '#1D1442' },
-  { name: 'Claro Corporativo', primary: '#1F63C2', secondary: '#0284C7', background: '#F4F7FB', menu: '#102A43' },
-  { name: 'Âmbar Varejo', primary: '#D97706', secondary: '#F59E0B', background: '#1C140D', menu: '#271A0E' },
+  { name: 'TecPlay', primary: '#2B6FD6', secondary: null, background: null, menu: null, companyActive: '#294B67' },
+  { name: 'Grafite', primary: '#3B82F6', secondary: '#2563EB', background: '#101010', menu: '#0B0B0C', companyActive: '#292B32' },
+  { name: 'Oceano', primary: '#0E7C9E', secondary: '#0891B2', background: '#062B36', menu: '#083848', companyActive: '#15576D' },
+  { name: 'Floresta', primary: '#0F7A55', secondary: '#15803D', background: '#0A2A1E', menu: '#0B3325', companyActive: '#18543E' },
+  { name: 'Vinho', primary: '#B4233A', secondary: '#BE3455', background: '#2A0A12', menu: '#3A0C18', companyActive: '#652633' },
+  { name: 'Violeta', primary: '#6D4AE0', secondary: '#8B5CF6', background: '#171033', menu: '#1D1442', companyActive: '#3A306D' },
+  { name: 'Claro Corporativo', primary: '#1F63C2', secondary: '#0284C7', background: '#F4F7FB', menu: '#102A43', companyActive: '#1F4E79' },
+  { name: 'Âmbar Varejo', primary: '#D97706', secondary: '#F59E0B', background: '#1C140D', menu: '#271A0E', companyActive: '#75430B' },
 ];
 // Sem fundo próprio, cada tema usa as cores dele; com fundo, elas valem para os dois.
-function composeSystemPalette({ primary, secondary, background, menu }) {
+function composeSystemPalette({ primary, secondary, background, menu, companyActive }) {
   const custom = Boolean(background);
   const theme = (name) => ({ primary, secondary: secondary || DEFAULT_SYSTEM_PALETTE[name].secondary });
-  return { sharedPrimary: primary, sharedBackground: background || null, sharedMenu: menu || null, enabled: { dark: !custom, light: !custom }, dark: theme('dark'), light: theme('light') };
+  return { sharedPrimary: primary, sharedBackground: background || null, sharedMenu: menu || null, sharedCompanyActive: companyActive || '#294B67', enabled: { dark: !custom, light: !custom }, dark: theme('dark'), light: theme('light') };
 }
 function typedHexColor(value) {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(value || '').trim());
@@ -371,20 +417,21 @@ function typedHexColor(value) {
 const FONT_SIZES = [{ value: 1, label: 'Pequena' }, { value: 1.15, label: 'Padrão' }, { value: 1.3, label: 'Grande' }, { value: 1.45, label: 'Muito grande' }];
 const PALETTE_COLORS = [
   { key: 'primary', label: 'Principal', help: 'Botão principal, item ativo do menu e seleções' },
-  { key: 'secondary', label: 'Apoio', help: 'Botões secundários, links e avisos' },
+  { key: 'secondary', label: 'Apoio', help: 'Botões secundários, links e avisos; veja o efeito na prévia' },
   { key: 'background', label: 'Fundo', help: 'Páginas e quadros' },
   { key: 'menu', label: 'Menu', help: 'Menu lateral e barra superior' },
+  { key: 'companyActive', label: 'Empresa ativa', help: 'Cor do seletor da empresa ativa no topo e no menu lateral' },
 ];
 function currentPaletteChoice() {
   const draft = systemPaletteDraft || activeSystemPalette || DEFAULT_SYSTEM_PALETTE;
   const primary = draft.enabled?.dark === false ? draft.sharedPrimary : draft.dark?.primary;
   const secondary = draft.dark?.secondary;
-  return { primary: primary || DEFAULT_SYSTEM_PALETTE.sharedPrimary, secondary: secondary && secondary !== DEFAULT_SYSTEM_PALETTE.dark.secondary ? secondary : null, background: draft.sharedBackground || null, menu: draft.sharedMenu || null };
+  return { primary: primary || DEFAULT_SYSTEM_PALETTE.sharedPrimary, secondary: secondary && secondary !== DEFAULT_SYSTEM_PALETTE.dark.secondary ? secondary : null, background: draft.sharedBackground || null, menu: draft.sharedMenu || null, companyActive: draft.sharedCompanyActive || DEFAULT_SYSTEM_PALETTE.sharedCompanyActive };
 }
 function paletteShown(choice, key) {
   if (choice[key]) return choice[key];
   const light = document.documentElement.dataset.theme === 'light';
-  return { primary: DEFAULT_SYSTEM_PALETTE.sharedPrimary, secondary: DEFAULT_SYSTEM_PALETTE[light ? 'light' : 'dark'].secondary, background: light ? '#F1F2F3' : '#171717', menu: light ? '#14324B' : '#171717' }[key];
+  return { primary: DEFAULT_SYSTEM_PALETTE.sharedPrimary, secondary: DEFAULT_SYSTEM_PALETTE[light ? 'light' : 'dark'].secondary, background: light ? '#F1F2F3' : '#171717', menu: light ? '#14324B' : '#171717', companyActive: DEFAULT_SYSTEM_PALETTE.sharedCompanyActive }[key];
 }
 function paletteMockColors(choice, theme) {
   const dark = theme === 'dark';
@@ -393,12 +440,12 @@ function paletteMockColors(choice, theme) {
   const ratios = dark ? [0.68, 0.42] : [0.28, 0.16];
   const [background, surface] = choice.background ? bases.map((base, index) => systemSurfaceColor(base, choice.background, ratios[index])) : neutral;
   const menu = choice.menu || (dark ? '#171717' : '#16324F');
-  return { background, surface, text: studioContrastColor(surface), menu, menuText: studioContrastColor(menu), primary: choice.primary, secondary: choice.secondary || DEFAULT_SYSTEM_PALETTE[theme].secondary };
+  return { background, surface, text: studioContrastColor(surface), menu, menuText: studioContrastColor(menu), primary: choice.primary, secondary: choice.secondary || DEFAULT_SYSTEM_PALETTE[theme].secondary, companyActive: choice.companyActive || DEFAULT_SYSTEM_PALETTE.sharedCompanyActive };
 }
 function paletteMockMarkup(choice) {
   return ['dark', 'light'].map((theme) => {
     const c = paletteMockColors(choice, theme);
-    return `<div class="palette-mock"><small>${theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</small><div class="palette-mock-screen" style="background:${c.background};color:${c.text}"><div class="palette-mock-menu" style="background:${c.menu}"><i></i><i></i><i></i></div><div class="palette-mock-body"><strong>Visão Geral</strong><div class="palette-mock-card" style="background:${c.surface}"><span>Telas online</span><b>12</b></div><em style="background:${c.primary};color:${studioContrastColor(c.primary)}">Adicionar tela</em></div></div></div>`;
+    return `<div class="palette-mock"><small>${theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</small><div class="palette-mock-screen" style="background:${c.background};color:${c.text};--sample-secondary:${c.secondary};--sample-company-active:${c.companyActive}"><div class="palette-mock-menu" style="background:${c.menu}"><i></i><i></i><i></i></div><div class="palette-mock-body"><strong>Visão Geral</strong><div class="palette-mock-card" style="background:${c.surface}"><span>Telas online</span><b>12</b></div><em style="background:${c.primary};color:${studioContrastColor(c.primary)}">Adicionar tela</em><span class="palette-mock-secondary">Ação secundária</span><span class="palette-mock-company" style="color:${studioContrastColor(c.companyActive)}"><i>E</i> Empresa ativa · Ecovias</span></div></div></div>`;
   }).join('');
 }
 function paletteDots(preset) {
@@ -428,7 +475,7 @@ function refreshPaletteStudio() {
   }
   box.querySelectorAll('[data-palette-preset]').forEach((button) => {
     const preset = SYSTEM_PALETTE_PRESETS[Number(button.dataset.palettePreset)];
-    button.setAttribute('aria-pressed', String(['primary', 'secondary', 'background', 'menu'].every((key) => (preset[key] || null) === (choice[key] || null))));
+    button.setAttribute('aria-pressed', String(['primary', 'secondary', 'background', 'menu', 'companyActive'].every((key) => (preset[key] || null) === (choice[key] || null))));
   });
   box.querySelectorAll('[data-font-size]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.fontSize) === (systemPaletteDraft?.fontScale || 1.15))));
   box.querySelector('[data-palette-mocks]').innerHTML = paletteMockMarkup(choice);
@@ -540,7 +587,7 @@ function addLoginMediaSections(controls, textsSection, branding) {
     box.append(themes);
     controls.prepend(box);
   }
-  controls.prepend(media);
+  if (scope !== 'studio') controls.prepend(media);
 }
 // Enviar a logo recarrega a tela: o que ainda não foi salvo é guardado e devolvido.
 let loginDraft = null;

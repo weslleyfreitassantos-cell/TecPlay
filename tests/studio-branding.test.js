@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const vm = require('node:vm');
 const test = require('node:test');
 const sharp = require('sharp');
 const { createApp } = require('../src/server');
@@ -62,18 +63,57 @@ test('branding público tem fallback seguro e não expõe configurações admini
   try {
     const publicBranding = await s.api('/api/public/branding');
     assert.equal(publicBranding.status, 200);
-    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['card_corner', 'favicon', 'favicon_url', 'login_background', 'login_card_color', 'login_card_mode', 'login_layout', 'login_logo_url', 'login_message', 'login_title', 'logo_size', 'studio_logo_url', 'studio_primary_color', 'support_email', 'version']);
+    assert.deepEqual(Object.keys(publicBranding.body.branding).sort(), ['card_corner', 'favicon', 'favicon_url', 'login_background', 'login_card_color', 'login_card_mode', 'login_layout', 'login_logo_url', 'login_message', 'login_title', 'logo_size', 'show_login_language_picker', 'studio_logo_url', 'studio_primary_color', 'support_email', 'version']);
     assert.equal(publicBranding.body.branding.favicon_url, '/techplay-favicon.png?v=20261209');
     assert.equal(publicBranding.body.branding.login_logo_url, null);
     assert.equal(publicBranding.body.branding.studio_logo_url, null);
     assert.equal(publicBranding.body.branding.studio_primary_color, '#2B6FD6');
     assert.equal(publicBranding.body.branding.login_card_mode, 'TRANSPARENT');
     assert.equal(publicBranding.body.branding.login_card_color, '#E7EDF3');
+    assert.equal(publicBranding.body.branding.show_login_language_picker, true);
     assert.deepEqual(publicBranding.body.branding.login_background, { mode: 'SOLID', color: '#0A111E', color2: '#101114', direction: 'to right', overlay_opacity: 0.35, image_url: null });
     assert.equal((await s.api('/api/admin/studio-branding')).status, 401);
     await login(s, 'admin@cocacola.local');
     assert.equal((await s.api('/api/admin/studio-branding')).status, 403);
     assert.equal((await s.api('/api/public/branding/assets/login')).status, 404);
+  } finally { await s.close(); }
+});
+
+test('seletor de idioma do login é opcional e a preferência chega ao branding público', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const endpoint = '/api/admin/studio-branding/login-texts';
+    const options = { method: 'PUT', headers: { 'Content-Type': 'application/json' } };
+    const hidden = await s.api(endpoint, { ...options, body: JSON.stringify({ layout: 'CARD', showLanguagePicker: false }) });
+    assert.equal(hidden.status, 200, JSON.stringify(hidden.body));
+    assert.equal(hidden.body.show_login_language_picker, false);
+    assert.equal((await s.api('/api/public/branding')).body.branding.show_login_language_picker, false);
+
+    const invalid = await s.api(endpoint, { ...options, body: JSON.stringify({ layout: 'CARD', showLanguagePicker: 'false' }) });
+    assert.equal(invalid.status, 400);
+
+    const enabled = await s.api(endpoint, { ...options, body: JSON.stringify({ layout: 'CARD', showLanguagePicker: true }) });
+    assert.equal(enabled.status, 200, JSON.stringify(enabled.body));
+    assert.equal((await s.api('/api/public/branding')).body.branding.show_login_language_picker, true);
+  } finally { await s.close(); }
+});
+
+test('paleta persiste a cor do seletor de empresa ativa e recusa HEX inválido', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const endpoint = '/api/admin/studio-system-palette';
+    const defaults = await s.api(endpoint);
+    assert.equal(defaults.status, 200);
+    assert.equal(defaults.body.palette.sharedCompanyActive, '#294B67');
+    const palette = { ...defaults.body.palette, sharedCompanyActive: '#A03472' };
+    const saved = await s.api(endpoint, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palette }) });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.palette.sharedCompanyActive, '#A03472');
+    const invalid = await s.api(endpoint, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palette: { ...palette, sharedCompanyActive: 'rosa' } }) });
+    assert.equal(invalid.status, 400);
+    assert.equal((await s.api(endpoint)).body.palette.sharedCompanyActive, '#A03472');
   } finally { await s.close(); }
 });
 
@@ -272,6 +312,10 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /data-studio-login-card-transparent/);
   assert.match(appSource, /data-studio-login-card-color/);
   assert.match(appSource, /studio-login-device-previews/);
+  assert.match(appSource, /data-studio-preview-zoom="\$\{device\}" role="button" tabindex="0"/);
+  assert.match(appSource, /function openStudioPreviewZoom\(preview\)/);
+  assert.match(appSource, /dialog\.showModal\(\)/);
+  assert.match(appSource, /event\.key\)\) return/);
   assert.match(appSource, /Pré-visualização/);
   assert.match(appSource, /Cor do sistema interno/);
   assert.match(appSource, /Usada nos botões, seleções e destaques internos do Studio/);
@@ -292,6 +336,11 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /bindStudioBackgroundUpload/);
   assert.match(appSource, /URL\.createObjectURL\(file\)/);
   assert.match(appSource, /data-studio-background-dirty-state/);
+  assert.match(appSource, /async function refreshPersonalizationView\(\{ preserveBackgroundDraft = false \} = \{\}\)/);
+  assert.match(appSource, /const draft = preserveBackgroundDraft \? \{ values: studioBackgroundFormValues\(\), pendingImageFile: studioBackgroundPendingFile, dirty: studioBackgroundDirty \}/);
+  assert.match(appSource, /restoreStudioBackgroundDraft\(draft\)/);
+  assert.match(appSource, /set\('select\[data-studio-background-mode\]', values\.mode\)/);
+  assert.match(appSource, /await refreshPersonalizationView\(\{ preserveBackgroundDraft: true \}\)/);
   assert.match(appSource, /markStudioBackgroundDirty/);
   assert.match(appSource, /studio-primary-color/);
   assert.match(appSource, /linear-gradient\(\$\{direction\}/);
@@ -319,7 +368,13 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(cssSource, /input\[type="range"\].*width: 100%/);
   assert.match(cssSource, /body \{ margin: 0; min-width: 0;/);
   assert.match(cssSource, /studio-branding-actions.*gap:/);
+  assert.match(appSource, /if \(scope !== 'studio'\) controls\.prepend\(media\)/);
+  assert.match(cssSource, /studio-login-device-desktop \.studio-login-preview-card \{ width: min\(66%, 360px\)/);
+  assert.match(cssSource, /#content\[data-brand-tab="login"\] \.studio-login-editor-layout \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(cssSource, /#content\[data-brand-tab="login"\] \.studio-background-card > \.studio-branding-actions \{ order: 3/);
   assert.match(cssSource, /studio-background-card.*split-grid.*column-gap/);
+  assert.match(cssSource, /studio-login-preview-zoom-dialog/);
+  assert.match(cssSource, /studio-login-preview-zoom-screen\[data-zoom-device="mobile"\]/);
   assert.match(cssSource, /\.panel > \.split-grid \{ padding: 24px 26px; \}/);
   assert.match(cssSource, /\.wl-identity-panel \.split-grid \{ align-items: start; \}/);
   assert.match(cssSource, /\.wl-identity-panel \.split-grid > \.field \{ align-self: start; \}/);
@@ -354,9 +409,29 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   assert.match(appSource, /site_title: document\.querySelector\('\[data-tenant-site-title\]'\)\?\.value\.trim\(\)/);
   assert.match(appSource, /\[16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512\]/);
   assert.match(appSource, /class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview/);
+  assert.match(appSource, /branding\.domain_hostname[\s\S]*?data-tenant-domain-hostname/);
   assert.doesNotMatch(appSource, /class="tenant-favicon-tab-preview"><img[^<]*<span/);
   assert.match(cssSource, /\.tenant-logo-color-toggle > input\[type="checkbox"\] \{[^}]*width: 16px/);
   assert.match(cssSource, /\.tenant-favicon-tab-preview \{[^}]*width: fit-content/);
+});
+
+test('personalização abre o endereço publicado da empresa e não expõe domínio pendente', () => {
+  const appSource = readAppSource();
+  const definition = appSource.match(/function tenantBrandIdentityMarkup\(branding\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(definition, 'renderizador da identidade da empresa');
+  const render = vm.runInNewContext(`(${definition})`, {
+    brandingPreviewUrl: value => value || '',
+    escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
+    translateText: value => value,
+  });
+  const verified = render({ domain_hostname: 'unidade.exemplo.test', domain_status: 'VERIFIED' });
+  assert.match(verified, /href="https:\/\/unidade\.exemplo\.test\/"/);
+  assert.match(verified, /data-tenant-public-access-link[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  const pending = render({ domain_hostname: 'unidade.exemplo.test', domain_status: 'PENDING' });
+  assert.doesNotMatch(pending, /data-tenant-public-access-link/);
+  assert.match(pending, /DNS pendente/);
+  const unsafe = render({ domain_hostname: 'javascript:alert(1)', domain_status: 'VERIFIED' });
+  assert.doesNotMatch(unsafe, /data-tenant-public-access-link/);
 });
 
 test('Contorno do painel de fundo alinha com identidade da aba em telas largas', async () => {

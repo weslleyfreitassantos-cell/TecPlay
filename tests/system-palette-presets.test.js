@@ -5,7 +5,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 
 const app = readAppSource();
-const defaults = { sharedPrimary: '#2B6FD6', sharedMenu: null, enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
+const defaults = { sharedPrimary: '#2B6FD6', sharedMenu: null, sharedCompanyActive: '#294B67', enabled: { dark: true, light: true }, dark: { primary: '#2B6FD6', secondary: '#70C8F3' }, light: { primary: '#1F63C2', secondary: '#1379AC' } };
 const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
 const build = () => new Function('DEFAULT_SYSTEM_PALETTE', `
   ${slice('function withoutOldDefaultGreen(', 'function systemSurfaceColor(')}
@@ -21,6 +21,7 @@ test('cada paleta pronta continua igual depois de salva e lida de novo', () => {
     const read = normalizedSystemPalette(stored);
     assert.equal(read.sharedBackground, preset.background, preset.name);
     assert.equal(read.sharedMenu, preset.menu, preset.name);
+    assert.equal(read.sharedCompanyActive, preset.companyActive, preset.name);
     for (const theme of ['dark', 'light']) {
       const primary = read.enabled[theme] === false ? read.sharedPrimary : read[theme].primary;
       assert.equal(primary, preset.primary, `${preset.name} ${theme}`);
@@ -35,7 +36,7 @@ test('escolher só a cor principal não vira cor de fundo', () => {
   assert.equal(read.dark.primary, '#B4233A');
 });
 
-test('as quatro cores (principal, apoio, fundo e menu) são guardadas nas paletas', () => {
+test('as cinco cores (principal, apoio, fundo, menu e empresa ativa) são guardadas nas paletas', () => {
   const { SYSTEM_PALETTE_PRESETS, composeSystemPalette, normalizedSystemPalette } = build();
   for (const preset of SYSTEM_PALETTE_PRESETS.slice(1)) {
     assert.match(preset.secondary || '', /^#[0-9A-F]{6}$/i, preset.name);
@@ -45,6 +46,7 @@ test('as quatro cores (principal, apoio, fundo e menu) são guardadas nas paleta
   }
   const plain = composeSystemPalette({ primary: '#2B6FD6', secondary: null, background: null, menu: null });
   assert.deepEqual([plain.dark.secondary, plain.light.secondary], [defaults.dark.secondary, defaults.light.secondary], 'sem apoio escolhido, cada tema usa o seu');
+  assert.equal(plain.sharedCompanyActive, '#294B67', 'sem cor própria, usa o padrão atual do seletor de empresa');
 });
 
 test('o código da cor vale com ou sem #, e incompleto não muda nada', () => {
@@ -86,14 +88,17 @@ test('com fundo escolhido, mapa e gráfico do dashboard seguem a cor dos outros 
 
 test('a aba de cores mostra a miniatura da tela no escuro e no claro, com as cores escolhidas', () => {
   const markup = new Function('choice', `
-    const paletteMockColors = (value, theme) => ({ background: theme + '-fundo', surface: 's', text: 't', menu: value.menu, primary: value.primary });
+    const paletteMockColors = (value, theme) => ({ background: theme + '-fundo', surface: 's', text: 't', menu: value.menu, primary: value.primary, secondary: '#0284C7', companyActive: '#1F4E79' });
     const studioContrastColor = () => '#fff';
     ${slice('function paletteMockMarkup(', 'function paletteDots(')}
     return paletteMockMarkup(choice);
   `)({ primary: '#B4233A', menu: '#3A0C18' });
-  for (const part of ['Tema escuro', 'Tema claro', 'dark-fundo', 'light-fundo', '#B4233A', '#3A0C18', 'Adicionar tela']) assert.ok(markup.includes(part), part);
+  for (const part of ['Tema escuro', 'Tema claro', 'dark-fundo', 'light-fundo', '#B4233A', '#3A0C18', '#0284C7', '#1F4E79', 'Adicionar tela', 'Ação secundária', 'Empresa ativa']) assert.ok(markup.includes(part), part);
   assert.match(app, /data-palette-mocks><\/div>/);
   assert.match(app, /querySelector\('\[data-palette-mocks\]'\)\.innerHTML = paletteMockMarkup\(choice\)/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.topbar-division-picker[^\{]*\{[^}]*var\(--company-active-bg/);
+  assert.match(css, /\.palette-mock-secondary[^\{]*\{[^}]*var\(--sample-secondary/);
 });
 
 test('a tela Cores internas do sistema usa o mesmo painel de paletas e tamanho da fonte da Personalização', async () => {
@@ -105,6 +110,7 @@ test('a tela Cores internas do sistema usa o mesmo painel de paletas e tamanho d
     const normalizedSystemPalette = (v) => v || {};
     const applySystemPaletteForTheme = () => {};
     const escapeHtml = (v) => String(v);
+    const translateText = (v) => String(v);
     ${fnSource}
     return loadSystemColorsView();
   `)();

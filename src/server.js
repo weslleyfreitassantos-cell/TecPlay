@@ -612,8 +612,8 @@ async function createApp(options = {}) {
   require('./routes/11-dominios')(routeContext);
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
-    const domain = await get(db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
-    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name, resolved.branding.site_title) }, inheritance: await organizationBrandingInheritanceInfo(req) });
+    const domain = await get(db, 'SELECT hostname,status FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
+    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name, resolved.branding.site_title), domain_hostname: domain?.hostname || null, domain_status: domain?.status || null }, inheritance: await organizationBrandingInheritanceInfo(req) });
   });
   require('./routes/12-marca')(routeContext);
   for (const kind of ['login', 'studio']) {

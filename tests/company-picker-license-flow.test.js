@@ -2,6 +2,7 @@ const { readAppSource } = require('./support/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { test } = require('node:test');
 
 const app = readAppSource();
@@ -37,4 +38,17 @@ test('Relatórios têm seção própria; Loja e tema ficam no menu de perfil', (
   assert.match(app, /function filterCompanySwitcherOptions\(\)/);
   assert.doesNotMatch(app, /\.slice\(0, 5\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8'), /\.sidebar-collapsed \.sidebar \.sidebar-division-copy/);
+});
+
+test('troca de empresa mantém a marca e o endereço devolvidos pela empresa ativa', () => {
+  const definition = app.match(/function switchedCompanyBranding\(freshBranding, cachedBranding\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(definition, 'helper de mesclagem da marca da empresa');
+  const switchedCompanyBranding = vm.runInNewContext(`${definition}\nswitchedCompanyBranding`);
+  const result = switchedCompanyBranding(
+    { version: 'same-version', site_title: 'Filial', domain_hostname: 'filial.exemplo.test', login_logo_url: '/fresh-login.png' },
+    { version: 'same-version', site_title: 'Empresa anterior', domain_hostname: 'anterior.exemplo.test', login_logo_url: 'blob:cached-login' }
+  );
+  assert.equal(result.site_title, 'Filial');
+  assert.equal(result.domain_hostname, 'filial.exemplo.test');
+  assert.equal(result.login_logo_url, 'blob:cached-login');
 });

@@ -315,6 +315,89 @@ test('cadastro de domínio salva subdomínio e raiz e valida o DNS por tipo', as
   }
 });
 
+test('personalização e troca de empresa mostram o endereço da empresa ativa', async () => {
+  const app = await setup();
+  try {
+    const login = await app.api('tenant', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' })
+    });
+    assert.equal(login.status, 200);
+
+    const rootConfig = await app.api('tenant', '/api/studio/domain');
+    app.setCnameTarget(rootConfig.body.cname_target);
+    const rootSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'cocacola.exemplo.test', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(rootSave.status, 200);
+    const child = await app.api('tenant', '/api/org/children', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Unidade de teste' })
+    });
+    assert.equal(child.status, 200);
+    const switchedChild = await app.api('tenant', '/api/org/switch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId: child.body.organization.id })
+    });
+    assert.equal(switchedChild.status, 200);
+    const childConfig = await app.api('tenant', '/api/studio/domain');
+    app.setCnameTarget(childConfig.body.cname_target);
+    const childSave = await app.api('tenant', '/api/studio/domain', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname: 'unidade.exemplo.test', domain_type: 'SUBDOMAIN' })
+    });
+    assert.equal(childSave.status, 200);
+    const childBranding = await app.api('tenant', '/api/studio/branding');
+    assert.equal(childBranding.body.branding.domain_hostname, 'unidade.exemplo.test');
+    assert.equal(childBranding.body.branding.domain_status, 'PENDING');
+    assert.equal(childBranding.body.branding.site_title, 'Unidade');
+
+    const switchedRoot = await app.api('tenant', '/api/org/switch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId: switchedChild.body.user.organizationRootId })
+    });
+    assert.equal(switchedRoot.status, 200, JSON.stringify(switchedRoot.body));
+    assert.equal(switchedRoot.body.branding.domain_hostname, 'cocacola.exemplo.test');
+    assert.equal(switchedRoot.body.branding.domain_status, 'PENDING');
+    const rootBranding = await app.api('tenant', '/api/studio/branding');
+    assert.equal(rootBranding.body.branding.domain_hostname, 'cocacola.exemplo.test');
+  } finally {
+    await app.close();
+  }
+});
+
+test('troca de empresa não falha se a marca for inicializada em duas requisições simultâneas', async () => {
+  const app = await setup();
+  try {
+    const login = await app.api('tenant', '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' })
+    });
+    assert.equal(login.status, 200);
+    const child = await app.api('tenant', '/api/org/children', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Unidade para troca concorrente' })
+    });
+    assert.equal(child.status, 200);
+    const organizationId = child.body.organization.id;
+    await run(app.runtime.db, 'DELETE FROM organization_branding_settings WHERE organization_id=?', [organizationId]);
+
+    const [branding, switched] = await Promise.all([
+      app.api('tenant', `/api/org/branding/${organizationId}`),
+      app.api('tenant', '/api/org/switch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId })
+      })
+    ]);
+    assert.equal(branding.status, 200, JSON.stringify(branding.body));
+    assert.equal(switched.status, 200, JSON.stringify(switched.body));
+    assert.ok(await all(app.runtime.db, 'SELECT organization_id FROM organization_branding_settings WHERE organization_id=?', [organizationId]));
+  } finally {
+    await app.close();
+  }
+});
+
 test('assistente de domínio apresenta endereço, DNS, marca e revisão', async () => {
   const appSource = readAppSource();
   assert.ok(appSource.includes('PASSO ' + '$' + '{step + 1}/4'));

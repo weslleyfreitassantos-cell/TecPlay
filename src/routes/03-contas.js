@@ -37,7 +37,7 @@ module.exports = function register(ctx) {
     req.session.user.organizationName = target.name;
     req.session.user.organizationType = target.type;
     const resolved = await ctx.resolveOrganizationBranding(target.id);
-    const domain = await ctx.get(ctx.db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [target.id]);
+    const domain = await ctx.get(ctx.db, 'SELECT hostname,status FROM organization_domains WHERE organization_id=?', [target.id]);
     const branding = ctx.adminOrganizationBranding(resolved.branding, target.id);
     const assetUrl = kind => ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
       ? `/api/studio/branding/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}`
@@ -47,6 +47,8 @@ module.exports = function register(ctx) {
     branding.favicon_url = assetUrl('favicon');
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
     branding.site_title = ctx.brandingSiteTitle(domain?.hostname, target.name, resolved.branding.site_title);
+    branding.domain_hostname = domain?.hostname || null;
+    branding.domain_status = domain?.status || null;
     return ctx.ok(res, { user: req.session.user, branding });
   });
 
