@@ -802,6 +802,10 @@ function localizedText(portuguese, english, spanish) {
   ['1. Conteúdo e ordem', '1. Content & order', '1. Contenido y orden'], ['2. Marca e dados', '2. Brand & data', '2. Marca y datos'], ['3. Cores e contraste', '3. Colors & contrast', '3. Colores y contraste'],
   ['Fundo claro atrás da logo', 'Light pill behind logo', 'Fondo claro detrás del logo'],
   ['Excluir selecionados', 'Delete selected', 'Eliminar seleccionados'], ['Selecionados', 'Selected', 'Seleccionados'],
+  ['Mais fontes', 'More sources', 'Más fuentes'], ['Aplicar playlist', 'Apply playlist', 'Aplicar playlist'],
+  ['Enviar mídia', 'Upload media', 'Subir multimedia'], ['Ver telas offline', 'View offline screens', 'Ver pantallas offline'],
+  ['Telas selecionadas', 'Selected screens', 'Pantallas seleccionadas'], ['Playlist da tela atualizada.', 'Screen playlist updated.', 'Playlist de la pantalla actualizada.'],
+  ['Selecionar todas as telas', 'Select all screens', 'Seleccionar todas las pantallas'],
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
   ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
   ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
@@ -1661,14 +1665,20 @@ function contentsSourceTabsMarkup() {
 
 function programmingSourceTabsMarkup() {
   const playlistTab = `<button type="button" class="content-source-tab programming-back-tab" data-action="playlist-back" title="Voltar para playlists">${icon('arrowLeft')}<span>Voltar</span></button>`;
-  const sections = playlistContentSourceSections;
-  const sourceTabs = sections.map(([section, sourceLabel, iconName]) => {
+  const primaryKeys = new Set(['files', 'grouping', 'news', 'weather']);
+  const primarySections = playlistContentSourceSections.filter(([section]) => primaryKeys.has(section));
+  const secondarySections = playlistContentSourceSections.filter(([section]) => !primaryKeys.has(section));
+  const renderBtn = ([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Imagens e vídeos' : sourceLabel;
     const displayLabel = section === 'files' ? translateText(label) : label;
     const active = state.playlistLibrarySource === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-playlist-editor-source="${escapeHtml(section)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span${section === 'files' ? ' data-i18n-source="Imagens e vídeos"' : ''}>${escapeHtml(displayLabel)}</span></button>`;
-  }).join('');
-  return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${sourceTabs}</nav>`;
+  };
+  const activeSecondary = secondarySections.find(([section]) => state.playlistLibrarySource === section);
+  const moreMenu = secondarySections.length
+    ? `<details class="playlist-more-sources" data-playlist-more-sources><summary class="content-source-tab playlist-more-sources-trigger${activeSecondary ? ' active' : ''}" title="Mais fontes"><span>Mais fontes</span>${activeSecondary ? `<em class="playlist-more-active-tag">${escapeHtml(activeSecondary[1])}</em>` : ''}<span class="playlist-more-caret" aria-hidden="true">▾</span></summary><div class="playlist-more-sources-menu">${secondarySections.map(renderBtn).join('')}</div></details>`
+    : '';
+  return `<nav class="content-source-tabs programming-source-tabs" aria-label="Navegação e fontes de conteúdo da playlist">${playlistTab}${primarySections.map(renderBtn).join('')}${moreMenu}</nav>`;
 }
 
 function revealActiveContentSourceTab(scope = document) {
@@ -2192,6 +2202,7 @@ document.getElementById('content')?.addEventListener('click', (event) => {
     }
     const source = button.dataset.playlistEditorSource;
     if (!state.playlistId || (source !== 'files' && !Object.prototype.hasOwnProperty.call(playlistContextualSourceMeta, source))) return;
+    button.closest('[data-playlist-more-sources]')?.removeAttribute('open');
     state.playlistLibrarySource = source;
     state.playlistSection = source;
     state.playlistLibrarySearch = '';
@@ -2245,10 +2256,12 @@ function dashboardFleetPanel(analytics) {
   const missing = Math.max(0, total - located);
   const width = (count) => total ? `${Math.min(100, count / total * 100)}%` : '0%';
   const rows = [
-    ['Online', online, 'online'],
-    ['Offline', offline, 'offline'],
-    ['Suspensos', suspended, 'suspended'],
-  ].map(([label, count, tone]) => `<div class="dashboard-fleet-row"><span><i class="dashboard-fleet-dot is-${tone}"></i>${label}</span><strong>${count}</strong></div>`).join('');
+    ['Online', online, 'online', 'ONLINE'],
+    ['Offline', offline, 'offline', 'OFFLINE'],
+    ['Suspensos', suspended, 'suspended', ''],
+  ].map(([label, count, tone, filter]) => filter
+    ? `<button type="button" class="dashboard-fleet-row is-clickable" data-action="dashboard-filter-terminals" data-terminal-filter="${filter}"><span><i class="dashboard-fleet-dot is-${tone}"></i>${label}</span><strong>${count}</strong></button>`
+    : `<div class="dashboard-fleet-row"><span><i class="dashboard-fleet-dot is-${tone}"></i>${label}</span><strong>${count}</strong></div>`).join('');
   return `<section class="panel dashboard-overview-panel dashboard-fleet-panel"><div class="panel-header"><div><p class="eyebrow">REDE</p><h3>Saúde da frota</h3></div></div><div class="dashboard-fleet-total"><strong>${total}</strong><span>telas cadastradas</span></div><div class="dashboard-fleet-bar" role="img" aria-label="${online} online, ${offline} offline e ${suspended} suspensos"><span class="is-online" style="width:${width(online)}"></span><span class="is-offline" style="width:${width(offline)}"></span><span class="is-suspended" style="width:${width(suspended)}"></span></div><div class="dashboard-fleet-rows">${rows}</div><div class="dashboard-fleet-location"><span>Sem localização</span><strong>${missing}</strong></div></section>`;
 }
 
@@ -2266,9 +2279,19 @@ function dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTermi
 
 function dashboardQuickActions(admin) {
   const actions = admin
-    ? [['customers', 'customers', 'Empresas', 'Consultar empresas'], ['licenses', 'licenses', 'Licenças', 'Acompanhar uso e disponibilidade'], ['terminals', 'terminals', 'Telas', 'Consultar conexão dos players']]
-    : [['terminals', 'terminals', 'Telas', 'Acompanhar conexão e localização'], ['playlists', 'playlists', 'Playlists', 'Organizar o conteúdo dos players'], ['licenses', 'licenses', 'Licenças', 'Consultar as licenças da empresa']];
-  const rows = actions.map(([view, symbol, title, description]) => `<button class="dashboard-quick-action" type="button" data-view="${view}"><span class="dashboard-quick-action-icon">${icon(symbol)}</span><span><strong>${title}</strong><small>${description}</small></span></button>`).join('');
+    ? [
+      { view: 'customers', icon: 'customers', title: 'Empresas', description: 'Consultar empresas' },
+      { view: 'licenses', icon: 'licenses', title: 'Licenças', description: 'Acompanhar uso e disponibilidade' },
+      { view: 'terminals', icon: 'terminals', title: 'Telas', description: 'Consultar conexão dos players' },
+      { action: 'dashboard-filter-terminals', filter: 'OFFLINE', icon: 'wifiOff', title: 'Ver telas offline', description: 'Filtrar players desconectados' }
+    ]
+    : [
+      { action: 'dashboard-new-playlist', icon: 'plus', title: 'Nova playlist', description: 'Criar uma nova programação agora' },
+      { action: 'dashboard-upload-media', icon: 'upload', title: 'Enviar mídia', description: 'Subir imagens e vídeos para a biblioteca' },
+      { view: 'terminals', icon: 'terminals', title: 'Telas', description: 'Acompanhar conexão e localização' },
+      { view: 'playlists', icon: 'playlists', title: 'Playlists', description: 'Organizar o conteúdo dos players' }
+    ];
+  const rows = actions.map((item) => `<button class="dashboard-quick-action" type="button"${item.view ? ` data-view="${item.view}"` : ` data-action="${item.action}"`}${item.filter ? ` data-terminal-filter="${item.filter}"` : ''}><span class="dashboard-quick-action-icon">${icon(item.icon)}</span><span><strong>${item.title}</strong><small>${item.description}</small></span></button>`).join('');
   return `<section class="panel dashboard-overview-panel dashboard-quick-panel"><div class="panel-header"><div><p class="eyebrow">ATALHOS</p><h3>Ações rápidas</h3></div></div><div class="dashboard-quick-actions">${rows}</div></section>`;
 }
 function dashboardStoragePanel(summary) {
@@ -3057,12 +3080,40 @@ function terminalPreview(t) { const hasContent = Boolean(t.preview_asset_id && [
 function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
 function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL'; document.querySelectorAll('[data-terminal-filter]').forEach((button) => { const active = button.dataset.terminalFilter === selected; button.classList.toggle('is-selected', active); button.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('.terminal-table tbody tr').forEach((row) => { const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE'; row.hidden = selected !== 'ALL' && connection !== selected; }); }
-function terminalTable(terminals, admin) { if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.${admin ? '' : `<button class="btn btn-primary empty-action" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button>`}</div>`; return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th>Tela</th>${admin ? '<th>Empresa</th>' : ''}<th>Aparelho</th><th>Status</th><th>Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small><br><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`; }
+function syncTerminalBulkBar(scope = document) {
+  const panel = scope.querySelector?.('[data-terminal-bulk-bar]') ? scope : document;
+  const boxes = [...panel.querySelectorAll('[data-terminal-bulk-select]')];
+  let count = 0;
+  boxes.forEach((box) => {
+    box.closest('tr')?.classList.toggle('is-bulk-selected', box.checked);
+    if (box.checked) count += 1;
+  });
+  const allBox = panel.querySelector('[data-terminal-bulk-all]');
+  if (allBox) {
+    allBox.checked = boxes.length > 0 && count === boxes.length;
+    allBox.indeterminate = count > 0 && count < boxes.length;
+  }
+  const bar = panel.querySelector('[data-terminal-bulk-bar]');
+  const countEl = panel.querySelector('[data-terminal-bulk-count]');
+  if (countEl) countEl.textContent = String(count);
+  if (bar) bar.hidden = count === 0;
+}
+
+function terminalTable(terminals, admin, playlists = []) {
+  if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.${admin ? '' : `<button class="btn btn-primary empty-action" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button>`}</div>`;
+  const hasInline = !admin && Array.isArray(playlists) && playlists.length > 0;
+  const playlistOptions = (selectedId) => `<option value="">Nenhuma playlist</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}`;
+  const bulkBar = hasInline
+    ? `<div class="terminal-bulk-bar" data-terminal-bulk-bar hidden><span class="terminal-bulk-count"><strong data-terminal-bulk-count>0</strong> <span>Telas selecionadas</span></span><div class="terminal-bulk-actions"><select class="terminal-bulk-playlist" data-terminal-bulk-playlist aria-label="Playlist para telas selecionadas">${playlistOptions('')}</select><button type="button" class="btn btn-primary btn-sm" data-action="terminal-bulk-apply">${icon('playlists')}<span>Aplicar playlist</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="terminal-bulk-clear"><span>Limpar seleção</span></button></div></div>`
+    : '';
+  return `${bulkBar}<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr>${hasInline ? '<th class="terminal-select-col"><input type="checkbox" data-terminal-bulk-all aria-label="Selecionar todas as telas"></th>' : ''}<th>Prévia</th><th>Tela</th>${admin ? '<th>Empresa</th>' : ''}<th>Aparelho</th><th>Status</th><th>Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr>${hasInline ? `<td class="terminal-select-col" data-label="Selecionar"><input type="checkbox" data-terminal-bulk-select value="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}" aria-label="Selecionar ${escapeHtml(t.name)}"></td>` : ''}<td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small><br><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${hasInline ? `<select class="terminal-inline-playlist" data-terminal-inline-playlist data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}" aria-label="Playlist de ${escapeHtml(t.name)}">${playlistOptions(t.playlist_id || '')}</select>` : escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
 async function loadTerminals() {
   const admin = state.user.role === 'SUPER_ADMIN';
-  const [data, activationResult] = await Promise.all([
+  const [data, activationResult, playlistsResult] = await Promise.all([
     requestCached(admin ? '/api/admin/terminals' : '/api/studio/terminals'),
     requestCached(admin ? '/api/admin/activations' : '/api/studio/activations').then(value => ({ value })).catch(error => ({ error })),
+    admin ? Promise.resolve({ playlists: [] }) : requestCached('/api/org/playlists').catch(() => ({ playlists: [] }))
   ]);
   const pendingActivations = (activationResult.value?.activations || []).filter(item => item.status === 'PENDING');
   const activationPanel = activationResult.error
@@ -3070,7 +3121,7 @@ async function loadTerminals() {
     : pendingActivations.length
       ? `<section class="panel activation-requests-panel"><div class="panel-header"><div><h3>Solicitações de ativação</h3><small>Vincule as TVs que estão aguardando acesso.</small></div><small>${pendingActivations.length} pendentes</small></div>${activationTable(pendingActivations, admin)}</section>`
       : '';
-  return `<div class="view-header"><div><h2>Telas</h2><p>Equipamento, prévia de conteúdo e conectividade das telas</p></div><div class="actions"><button class="btn btn-primary terminal-panel-add-screen" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button></div></div><section class="panel"><div class="panel-header terminal-panel-header"><h3>Telas vinculadas</h3>${terminalStatusSummary(data.terminals)}</div>${terminalTable(data.terminals, admin)}</section>${activationPanel}`;
+  return `<div class="view-header"><div><h2>Telas</h2><p>Equipamento, prévia de conteúdo e conectividade das telas</p></div><div class="actions"><button class="btn btn-primary terminal-panel-add-screen" type="button" data-action="activate-screen">${icon('monitor')}<span>Adicionar tela</span></button></div></div><section class="panel"><div class="panel-header terminal-panel-header"><h3>Telas vinculadas</h3>${terminalStatusSummary(data.terminals)}</div>${terminalTable(data.terminals, admin, playlistsResult?.playlists || [])}</section>${activationPanel}`;
 }
 function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
 function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
@@ -4491,6 +4542,24 @@ document.getElementById('content').addEventListener('click', async (event) => {
     if (action === 'retry-view') { event.preventDefault(); void renderViewQueued(); return; }
     if (action === 'back-to-clients') { return clearOrganizationContext(); }
     if (action === 'terminal-filter') { applyTerminalFilter(target.dataset.terminalFilter); return; }
+    if (action === 'dashboard-new-playlist') {
+      state.programmingExpanded = true; state.contentsExpanded = false; state.view = 'playlists'; state.playlistSection = 'playlists'; state.playlistId = null;
+      await renderView();
+      document.querySelector('[data-action="playlist-new"]')?.click();
+      return;
+    }
+    if (action === 'dashboard-upload-media') {
+      state.contentsExpanded = true; state.programmingExpanded = false; state.view = 'contents'; state.contentSection = 'files';
+      await renderView();
+      document.querySelector('[data-action="media-open-upload"]')?.click();
+      return;
+    }
+    if (action === 'dashboard-filter-terminals') {
+      state.view = 'terminals';
+      await renderView();
+      applyTerminalFilter(target.dataset.terminalFilter || 'ALL');
+      return;
+    }
     if (action === 'organization-detail') {
       if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRootId && recordId) {
         const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: recordId }) });
@@ -5694,11 +5763,66 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const currentId = target.dataset.playlistId || '';
       const currentName = available.find((playlist) => playlist.id === currentId)?.name || 'Nenhuma playlist';
       openModal('Selecionar playlist', `<p class="muted-copy">Terminal: ${escapeHtml(target.closest('tr')?.querySelector('td strong')?.textContent || '')}</p><div class="field"><label>Playlist atual</label><strong class="modal-current-value">${escapeHtml(currentName)}</strong></div><div class="field"><label>Nova playlist</label><select name="playlistId"><option value="">Nenhuma playlist</option>${available.map((playlist) => `<option value="${escapeHtml(playlist.id)}" ${playlist.id === currentId ? 'selected' : ''}>${escapeHtml(playlist.name)}</option>`).join('')}</select></div>`, 'Aplicar', async (form) => { await request(`${base}/terminals/${target.dataset.id}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: form.get('playlistId') || null }) }); invalidateDashboardMap(); });
+    } else if (action === 'terminal-bulk-clear') {
+      document.querySelectorAll('[data-terminal-bulk-select]:checked, [data-terminal-bulk-all]').forEach((box) => { box.checked = false; });
+      syncTerminalBulkBar();
+    } else if (action === 'terminal-bulk-apply') {
+      const checked = [...document.querySelectorAll('[data-terminal-bulk-select]:checked')];
+      if (!checked.length) return;
+      const playlistId = document.querySelector('[data-terminal-bulk-playlist]')?.value || null;
+      const results = await Promise.allSettled(checked.map((box) => request(`/api/org/terminals/${encodeURIComponent(box.value)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) })));
+      const ok = results.filter((r) => r.status === 'fulfilled').length;
+      const fail = results.length - ok;
+      invalidateDashboardMap();
+      clearPreloadedRequestCache();
+      toast(fail ? `${ok} tela(s) atualizada(s); ${fail} falhou/falharam.` : `Playlist aplicada em ${ok} tela${ok === 1 ? '' : 's'}.`, fail > 0 && ok === 0);
+      await renderView();
     } else if (action === 'terminal-location') { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${target.dataset.id}` : `/api/studio/terminals/${target.dataset.id}`; const detail = await request(endpoint); const terminal = detail.terminal || {}; openModal('Definir localização', `<p class="muted-copy">Clique no mapa para marcar o ponto real da tela ou ajuste as coordenadas abaixo.</p><div class="field"><label>Nome/local</label><input name="locationLabel" value="${escapeHtml(terminal.location_label || '')}" placeholder="Recepção Matriz"></div><div class="split-grid"><div class="field"><label>Latitude</label><input name="latitude" type="number" step="0.000001" inputmode="decimal" min="-90" max="90" value="${escapeHtml(terminal.latitude ?? '')}" required></div><div class="field"><label>Longitude</label><input name="longitude" type="number" step="0.000001" inputmode="decimal" min="-180" max="180" value="${escapeHtml(terminal.longitude ?? '')}" required></div></div>`, 'Salvar localização', async (form) => { const orgId = target.dataset.orgId || state.user.organizationId; const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; await request(`${base}/terminals/${target.dataset.id}/location`, { method: 'PUT', body: JSON.stringify({ locationLabel: form.get('locationLabel'), latitude: form.get('latitude'), longitude: form.get('longitude') }) }); invalidateDashboardMap(); }); }
   } catch (error) { toast(error.message, true); }
 });
 document.getElementById('content').addEventListener('change', async (event) => { const input = event.target.closest('[data-media-library-upload]'); if (!input || !input.files?.length) return; const orgId = input.dataset.orgId || playlistTargetOrg(); try { if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.'); await uploadPlaylistFiles(input.files, orgId, state.mediaFolderId); toast('Arquivos enviados para a biblioteca.'); } catch (error) { toast(error.message, true); } finally { input.value = ''; } });
-document.getElementById('content').addEventListener('change', async (event) => { const organizationSelect = event.target.closest('[data-media-organization]'); if (!organizationSelect) return; state.playlistOrganizationId = organizationSelect.value; state.mediaFolderId = ''; await renderView(); });
+document.getElementById('content').addEventListener('change', async (event) => {
+  if (event.target.matches('[data-terminal-bulk-all]')) {
+    const checked = event.target.checked;
+    document.querySelectorAll('[data-terminal-bulk-select]').forEach((box) => {
+      if (!box.closest('tr')?.hidden) box.checked = checked;
+    });
+    syncTerminalBulkBar();
+    return;
+  }
+  if (event.target.matches('[data-terminal-bulk-select]')) {
+    syncTerminalBulkBar();
+    return;
+  }
+  const inlineSelect = event.target.closest('[data-terminal-inline-playlist]');
+  if (inlineSelect) {
+    const terminalId = inlineSelect.dataset.id;
+    const orgId = inlineSelect.dataset.orgId || state.user?.organizationId || '';
+    const base = state.user?.role === 'SUPER_ADMIN' && orgId ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org';
+    const playlistId = inlineSelect.value || null;
+    inlineSelect.disabled = true;
+    try {
+      await request(`${base}/terminals/${encodeURIComponent(terminalId)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) });
+      const row = inlineSelect.closest('tr');
+      const selectBtn = row?.querySelector('[data-action="terminal-playlist"]');
+      if (selectBtn) selectBtn.dataset.playlistId = playlistId || '';
+      const editBtn = row?.querySelector('[data-action="terminal-edit-playlist"]');
+      if (editBtn) {
+        editBtn.dataset.playlistId = playlistId || '';
+        editBtn.disabled = !playlistId;
+        editBtn.title = playlistId ? 'Editar playlist' : 'Nenhuma playlist vinculada';
+      }
+      invalidateDashboardMap();
+      clearPreloadedRequestCache();
+      toast('Playlist da tela atualizada.');
+    } catch (error) {
+      toast(error.message || 'Não foi possível atualizar a playlist da tela.', true);
+    } finally {
+      inlineSelect.disabled = false;
+    }
+    return;
+  }
+  const organizationSelect = event.target.closest('[data-media-organization]'); if (!organizationSelect) return; state.playlistOrganizationId = organizationSelect.value; state.mediaFolderId = ''; await renderView(); });
 function mediaOrganizationBase(orgId) { return state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; }
 async function moveMediaAssetToFolder(assetId, folderId, orgId) { const base = mediaOrganizationBase(orgId || playlistTargetOrg()); await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) }); }
 document.getElementById('content').addEventListener('change', async (event) => {
@@ -12606,6 +12730,8 @@ const SYSTEM_PALETTE_PRESETS = [
   { name: 'Floresta', primary: '#0F7A55', secondary: '#15803D', background: '#0A2A1E', menu: '#0B3325' },
   { name: 'Vinho', primary: '#B4233A', secondary: '#BE3455', background: '#2A0A12', menu: '#3A0C18' },
   { name: 'Violeta', primary: '#6D4AE0', secondary: '#8B5CF6', background: '#171033', menu: '#1D1442' },
+  { name: 'Claro Corporativo', primary: '#1F63C2', secondary: '#0284C7', background: '#F4F7FB', menu: '#102A43' },
+  { name: 'Âmbar Varejo', primary: '#D97706', secondary: '#F59E0B', background: '#1C140D', menu: '#271A0E' },
 ];
 // Sem fundo próprio, cada tema usa as cores dele; com fundo, elas valem para os dois.
 function composeSystemPalette({ primary, secondary, background, menu }) {

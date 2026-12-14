@@ -4491,3 +4491,28 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .frame-footer-stage-sep { width: 1.5px; height: 14px; border-radius: 2px; flex-shrink: 0; opacity: .9; }
 .frame-footer-stage-logo { max-height: 16px; max-width: 44px; object-fit: contain; display: block; }
 
+/* Onda 3 UI/UX: Telas inline/lote, atalhos clicáveis no Dashboard e menu "Mais fontes ▾" nas playlists. */
+.terminal-select-col { width: 34px; text-align: center; }
+.terminal-select-col input { width: 15px; height: 15px; accent-color: var(--brand-primary); cursor: pointer; }
+.terminal-inline-playlist { width: min(210px, 100%); min-height: 32px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: calc(12.5px * var(--font-scale)); }
+.terminal-inline-playlist:focus { outline: none; border-color: var(--brand-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 24%, transparent); }
+.terminal-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 12px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--brand-primary) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
+.terminal-bulk-bar[hidden] { display: none; }
+.terminal-bulk-count { display: inline-flex; align-items: center; gap: 6px; font-size: calc(13px * var(--font-scale)); color: var(--text); }
+.terminal-bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.terminal-bulk-playlist { min-height: 32px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: calc(12.5px * var(--font-scale)); }
+.terminal-table tbody tr.is-bulk-selected { background: color-mix(in srgb, var(--brand-primary) 8%, transparent); }
+
+.dashboard-fleet-row.is-clickable { width: 100%; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit; text-align: left; font-size: calc(12px * var(--font-scale)); transition: background .15s ease; }
+.dashboard-fleet-row.is-clickable:hover { background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2)); }
+
+.programming-source-tabs { flex-wrap: wrap; overflow: visible; row-gap: 6px; }
+.playlist-more-sources { position: relative; }
+.playlist-more-sources-trigger { list-style: none; user-select: none; cursor: pointer; }
+.playlist-more-sources-trigger::-webkit-details-marker { display: none; }
+.playlist-more-active-tag { font-style: normal; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface)); color: var(--text); font-size: calc(10.5px * var(--font-scale)); font-weight: 700; }
+.playlist-more-caret { font-size: calc(11px * var(--font-scale)); opacity: .78; }
+.playlist-more-sources-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; min-width: 230px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 42px rgba(8, 18, 32, .24); display: grid; gap: 4px; }
+.playlist-more-sources-menu .content-source-tab { width: 100%; justify-content: flex-start; border-radius: 8px; }
+
+
