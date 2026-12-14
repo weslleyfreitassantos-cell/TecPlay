@@ -2224,7 +2224,6 @@ function dashboardOnlineTerminalCount(analytics) {
 function dashboardMapPanel(map, totalTerminals) {
   const located = Number(map?.terminals?.length || 0);
   const missing = Math.max(0, Number(totalTerminals || 0) - located);
-  if (!located) return `<section class="panel dashboard-map-card dashboard-map-empty"><div class="panel-header dashboard-map-panel-header"><div class="dashboard-map-heading"><p class="eyebrow">REDE</p><h3>Mapa de telas</h3><small>Nenhuma tela com localização ainda.</small></div></div><div class="dashboard-map-empty-body"><p>${totalTerminals ? 'Informe onde cada tela está, pelo botão de localização em Telas, para vê-las no mapa.' : 'Assim que você adicionar uma tela e informar onde ela está, ela aparece aqui.'}</p><button class="btn btn-ghost" type="button" data-view="terminals">Ver telas</button></div></section>`;
   return `<section class="panel dashboard-map-card"><div class="panel-header dashboard-map-panel-header"><div class="dashboard-map-heading"><p class="eyebrow">REDE</p><h3>Mapa de telas</h3><small>Telas com coordenadas registradas</small></div><span class="dashboard-map-count">${located} ${located === 1 ? 'tela com localização' : 'telas com localização'}</span></div><div id="terminalMap" class="terminal-map terminal-map-dashboard" data-map-provider="MapLibre GL JS"><div class="map-loading" aria-label="Carregando mapa"></div></div><div class="dashboard-map-footer"><span>${missing} ${missing === 1 ? 'tela sem localização' : 'telas sem localização'}</span><button class="btn btn-ghost" type="button" data-view="terminals">Ver telas</button></div></section>`;
 }
 
@@ -2799,14 +2798,26 @@ function initDashboardWidgets() {
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
-      emptyOverlay.innerHTML = '<strong>Nenhuma tela no mapa</strong><span>Informe a localização de uma tela para vê-la aqui.</span>';
+      emptyOverlay.innerHTML = '<strong>Marcadores de demonstração</strong><span>Exemplo visual. Nenhuma tela com localização cadastrada.</span>';
       mapContainer.appendChild(emptyOverlay);
+      const showDemoMarkers = () => {
+        if (dashboardMapInstance !== map || mapContainer.dataset.demoMarkers === 'true') return;
+        const width = mapContainer.clientWidth, height = mapContainer.clientHeight;
+        if (!width || !height) { window.requestAnimationFrame(showDemoMarkers); return; }
+        mapContainer.dataset.demoMarkers = 'true';
+        const positions = [[.12,.18],[.24,.24],[.37,.14],[.49,.28],[.63,.16],[.76,.25],[.87,.14],[.16,.42],[.29,.39],[.43,.48],[.57,.39],[.72,.48],[.84,.41],[.10,.67],[.23,.72],[.36,.65],[.49,.78],[.62,.69],[.75,.75],[.87,.64]];
+        positions.forEach(([x,y], index) => {
+          const marker = new window.maplibregl.Marker({ color: '#328bd1' }).setLngLat(map.unproject([width*x, height*y])).setPopup(new window.maplibregl.Popup({ offset: 22 }).setText(`Player de demonstração ${index + 1} — localização simulada`)).addTo(map);
+          marker.getElement().setAttribute('aria-label', `Player de demonstração ${index + 1}, localização simulada`);
+        });
+      };
       if (!savedView) requestDashboardUserLocation().then((userLocation) => {
-        if (!userLocation || dashboardMapInstance !== map) return;
+        if (!userLocation || dashboardMapInstance !== map) { showDemoMarkers(); return; }
         const locationMarker = new window.maplibregl.Marker({ color: '#58b9ff' }).setLngLat(userLocation).setPopup(new window.maplibregl.Popup({ offset: 18 }).setHTML('<strong>Sua localização</strong><br><small>Localização aproximada deste navegador</small>')).addTo(map);
         map.easeTo({ center: userLocation, zoom: 14, duration: 900 });
+        map.once('moveend', showDemoMarkers);
         locationMarker.getElement().setAttribute('aria-label', 'Sua localização aproximada');
-      }).catch(() => {});
+      }).catch(showDemoMarkers); else showDemoMarkers();
     }
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');

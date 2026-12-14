@@ -17,11 +17,12 @@ test('gráfico de licenças usa linha e só aparece com mais de uma empresa', ()
   assert.match(app, /chartOrganizations\.length > 1 \?/);
 });
 
-test('sem telas com localização, o painel mostra um aviso curto em vez do mapa', () => {
+test('mapa aparece no painel mesmo sem telas com localização', () => {
   const panel = fn('dashboardMapPanel');
   const empty = panel({ terminals: [] }, 2);
-  assert.doesNotMatch(empty, /id="terminalMap"/);
-  assert.match(empty, /Nenhuma tela com localização/);
+  assert.match(empty, /id="terminalMap"/);
+  assert.match(empty, /0 telas com localização/);
+  assert.match(empty, /2 telas sem localização/);
   assert.match(empty, /data-view="terminals"/);
   assert.match(panel({ terminals: [{ id: 't1' }] }, 1), /id="terminalMap"/);
 });
