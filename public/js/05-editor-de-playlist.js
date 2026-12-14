@@ -1611,7 +1611,7 @@ function syncPlaylistClearControl(scope = document) {
   const selectedRows = playlistSelectableRows(editor).filter((row) => row.classList.contains('is-selected'));
   removeSelected.hidden = selectedRows.length === 0;
   removeSelected.disabled = selectedRows.length === 0;
-  const selectedLabel = `Excluir selecionados${selectedRows.length ? ` (${selectedRows.length})` : ''}`;
+  const selectedLabel = translateText(`Excluir selecionados${selectedRows.length ? ` (${selectedRows.length})` : ''}`);
   const selectedText = removeSelected.querySelector('span');
   if (selectedText && selectedText.textContent !== selectedLabel) selectedText.textContent = selectedLabel;
 

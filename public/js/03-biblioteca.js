@@ -348,7 +348,8 @@ function labelPlaylistToolbar(editor) {
     if (!text) return;
     let span = button.querySelector('.toolbar-label');
     if (!span) { span = document.createElement('span'); span.className = 'toolbar-label'; button.append(span); }
-    if (span.textContent !== text) span.textContent = text;
+    const shown = translateText(text);
+    if (span.textContent !== shown) span.textContent = shown;
   });
 }
 const playlistEditorHeaderObserver = new MutationObserver(() => syncPlaylistEditorHeaderActions(document.getElementById('content')));
