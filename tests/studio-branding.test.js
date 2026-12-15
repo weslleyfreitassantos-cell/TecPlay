@@ -512,3 +512,18 @@ test('cores do login ficam agrupadas em uma grade compacta', async () => {
   assert.match(app, /card\.querySelector\('\[data-tenant-login-color-grid\]'\)\?\.prepend\(wrapper\)/);
   assert.match(css, /\.studio-login-color-grid \{[^}]*grid-template-columns: repeat\(auto-fit,/);
 });
+
+test('link de recuperação abre o modo de e-mail e tem fonte compacta', async () => {
+  const html = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const css = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  const app = readAppSource();
+  assert.match(html, /id="forgotPasswordButton" data-auth-mode="forgot"/);
+  assert.match(app, /button\.dataset\.authMode === 'register'[\s\S]*?document\.getElementById\(focusTarget\)\?\.focus\(\)/);
+  assert.match(app, /request\('\/api\/auth\/password-reset\/request'/);
+  assert.match(css, /\.login-card \.auth-forgot button \{[^}]*font-size: calc\(12px/);
+});
+
+test('envio de recuperação não dispara autenticação de login', () => {
+  const app = readAppSource();
+  assert.match(app, /getElementById\('loginForm'\)\.addEventListener\('submit', async \(event\) => \{ if \(event\.currentTarget\.dataset\.authMode && event\.currentTarget\.dataset\.authMode !== 'login'\) return;/);
+});
