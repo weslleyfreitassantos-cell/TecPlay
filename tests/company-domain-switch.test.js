@@ -1,21 +1,13 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const vm = require('node:vm');
 const { test } = require('node:test');
 const { createApp } = require('../src/server');
 const { run } = require('../src/db');
 const { readAppSource } = require('./support/app-source');
 
-test('troca redireciona apenas para outro domínio HTTPS verificado', () => {
-  const source = readAppSource().match(/function companyDomainDestination\([\s\S]*?\n\}/)?.[0];
-  assert.ok(source);
-  const destination = vm.runInNewContext(`${source}\ncompanyDomainDestination`);
-  assert.equal(destination('filial.exemplo.com.br', 'VERIFIED', 'atual.exemplo.com.br'), 'https://filial.exemplo.com.br/?trocaEmpresa=1');
-  for (const host of ['filial.exemplo.com.br/path', 'evil.test@exemplo.com', '127.0.0.1', 'https://exemplo.com', '']) {
-    assert.equal(destination(host, 'VERIFIED', 'atual.exemplo.com.br'), null);
-  }
-  assert.equal(destination('filial.exemplo.com.br', 'PENDING', 'atual.exemplo.com.br'), null);
-  assert.equal(destination('FILIAL.EXEMPLO.COM.BR', 'VERIFIED', 'filial.exemplo.com.br'), null);
+test('a seleção de empresa permanece no domínio de acesso', () => {
+  const source = readAppSource();
+  assert.doesNotMatch(source, /openCompanyDomain|openSuperAdminCompanyDomain/);
 });
 
 test('destino autenticado respeita domínio verificado e árvore da conta', async () => {

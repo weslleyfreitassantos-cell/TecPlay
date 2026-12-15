@@ -81,7 +81,7 @@ document.addEventListener('click', async (event) => {
   const parentId = target.dataset.id; const parentName = target.dataset.name || '';
   try {
     const children = organizationChildrenCache.has(parentId) ? organizationChildrenCache.get(parentId) : (await request(`/api/admin/organizations/${encodeURIComponent(parentId)}/children`)).organizations || [];
-    if (!children.length) { if (await openSuperAdminCompanyDomain(parentId)) return; state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
+    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
     state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
   } catch (error) { toast(error.message, true); }
 }, true);
@@ -126,12 +126,10 @@ document.addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action="organization-child-select"], [data-action="organization-parent-select"]');
   if (!target) return;
   event.preventDefault(); event.stopImmediatePropagation();
-  try {
-    if (state.user?.role === 'SUPER_ADMIN' && await openSuperAdminCompanyDomain(target.dataset.id)) return;
-  } catch (error) { toast(error.message, true); return; }
   state.organizationId = target.dataset.id; state.organizationName = target.dataset.name || ''; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = state.organizationId;
   try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
-  void renderView();
+  await loadPublicBranding();
+  await renderView();
 }, true);
 
 
@@ -251,36 +249,6 @@ function switchedCompanyBranding(freshBranding, cachedBranding) {
   return branding;
 }
 
-function companyDomainDestination(hostname, status, currentHostname) {
-  const host = String(hostname || '').trim().toLowerCase();
-  const valid = host.length <= 253 && host.includes('.') && host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) && !/^\d+(?:\.\d+){3}$/.test(host);
-  if (String(status || '').toUpperCase() !== 'VERIFIED' || !valid || host === String(currentHostname || '').toLowerCase()) return null;
-  return `https://${host}/?trocaEmpresa=1`;
-}
-
-async function openCompanyDomain(hostname, status, organizationId) {
-  const destination = companyDomainDestination(hostname, status, window.location.hostname);
-  if (!destination) return false;
-  const handoff = await request('/api/auth/company-handoff', { method: 'POST', body: JSON.stringify({ organizationId }) });
-  if (!handoff.available) return false;
-  const target = new URL(destination);
-  if (target.hostname !== handoff.hostname || !handoff.code) throw new Error(CLIENT_ERROR_MESSAGE);
-  const form = document.createElement('form');
-  form.method = 'POST';
-  form.action = `https://${target.hostname}/api/auth/company-handoff/consume`;
-  const input = document.createElement('input');
-  input.type = 'hidden'; input.name = 'code'; input.value = handoff.code;
-  form.appendChild(input);
-  document.body.appendChild(form);
-  form.submit();
-  return true;
-}
-
-async function openSuperAdminCompanyDomain(organizationId) {
-  const { domain } = await request(`/api/admin/organizations/${encodeURIComponent(organizationId)}/domain`);
-  return openCompanyDomain(domain?.hostname, domain?.status, organizationId);
-}
-
 document.addEventListener('pointerdown', (event) => {
   const root = document.querySelector('[data-company-switcher]');
   if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
@@ -328,18 +296,14 @@ document.addEventListener('click', async (event) => {
     const name = target.dataset.name || 'Empresa';
     if (!id) return;
     if (action === 'company-switch-superadmin') {
-      if (await openSuperAdminCompanyDomain(id)) return;
-      const children = organizationChildrenCache.has(id)
-        ? organizationChildrenCache.get(id)
-        : ((await request(`/api/admin/organizations/${encodeURIComponent(id)}/children`)).organizations || []);
-      organizationChildrenCache.set(id, children);
       state.organizationId = id;
       state.organizationName = name;
-      state.organizationTab = children.length ? 'children' : 'summary';
+      try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
+      state.organizationTab = 'summary';
       state.organizationReturnView = 'organizations';
-      state.view = children.length ? 'organizations' : 'overview';
-      state.playlistOrganizationId = children.length ? null : id;
-      if (!children.length) resetDashboardMapState();
+      state.view = 'overview';
+      state.playlistOrganizationId = id;
+      resetDashboardMapState();
       await loadPublicBranding();
       await renderView();
       return;
@@ -348,7 +312,6 @@ document.addEventListener('click', async (event) => {
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
     saveTenantOrganizationPreference(state.user);
-    if (await openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status, id)) return;
     const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
     if (activeBranding) {
       applyCompanyStudioBranding(activeBranding);

@@ -402,7 +402,7 @@ test('logo interna prioriza a marca da empresa e ignora respostas de branding an
   assert.match(appSource, /let publicBrandingLoadGeneration = 0/);
   assert.match(appSource, /if \(generation !== publicBrandingLoadGeneration\) return studioBrandingData \|\| \{\}/);
   assert.match(appSource, /state\.user\?\.role === 'SUPER_ADMIN' && state\.organizationId[\s\S]*?\/api\/admin\/organizations\/\$\{encodeURIComponent\(state\.organizationId\)\}\/studio-branding/);
-  assert.match(appSource, /if \(!children\.length\) resetDashboardMapState\(\);\s+await loadPublicBranding\(\);/);
+  assert.match(appSource, /resetDashboardMapState\(\);\s+await loadPublicBranding\(\);/);
   assert.match(appSource, /showApp = async function showAppWithCompanyPicker\(\) \{\s+if \(state\.user\?\.role === 'SUPER_ADMIN'[\s\S]*?tecplay-scoped-organization-\$\{state\.user\.id\}[\s\S]*?const result = await baseShowAppWithCompanyPicker\(\);/);
 });
 
