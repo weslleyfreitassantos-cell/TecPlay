@@ -4736,3 +4736,27 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (hover: none), (pointer: coarse) {
   .studio-login-preview-screen:is([data-studio-preview-zoom], [data-tenant-preview-zoom])::after { opacity: .82; }
 }
+
+/* A logo é editada uma vez; as prévias mostram a aplicação. */
+.system-logo-control { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; min-width: 0; margin: 0 20px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.system-logo-control > div:first-child { display: grid; gap: 3px; }
+.system-logo-control small { color: var(--muted); }
+.system-logo-control .actions { margin: 0; gap: 8px; }
+.system-logo-control .studio-branding-state:empty { display: none; }
+.palette-mock-logo, .palette-mock-logo-fallback { display: block; width: 100%; max-width: 40px; height: 22px; object-fit: contain; }
+.palette-mock-logo-fallback { color: #fff; font-size: calc(9px * var(--font-scale)); font-weight: 700; line-height: 22px; text-align: center; }
+.studio-background-image-field { min-width: 0; }
+.studio-login-background-settings { display: flex; flex-direction: column; gap: 10px; }
+.studio-login-background-settings > h4 { margin: 0; }
+.studio-login-background-settings > .field:has([data-studio-background-mode], [data-tenant-background-mode]) { order: 1; }
+.studio-login-background-settings > .studio-background-image-field { order: 2; }
+.studio-login-background-settings > .studio-primary-color-field { order: 3; }
+.studio-login-background-settings > .studio-background-fields { order: 4; }
+.studio-login-editor-layout, .studio-login-preview-column, .studio-login-device, .studio-login-device-previews { min-width: 0; max-width: 100%; }
+.studio-login-preview-screen { box-sizing: border-box; overflow: hidden; isolation: isolate; background-origin: padding-box; background-clip: padding-box; background-position: center; background-repeat: no-repeat; }
+.studio-login-device-desktop .studio-login-preview-screen { width: 100%; }
+.studio-login-device-mobile .studio-login-preview-screen { max-width: 100%; }
+@media (max-width: 640px) {
+  .system-logo-control { margin-inline: 12px; }
+  .system-logo-control .actions { width: 100%; }
+}

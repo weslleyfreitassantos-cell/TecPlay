@@ -158,7 +158,7 @@ function tenantDomainWizardBody(step, target) {
     const brand = tenantBrandingData || {};
     const brandName = escapeHtml(state.user?.organizationName || state.user?.organizationRootName || 'Sua empresa');
     const platformSubdomain = type === 'SUBDOMAIN' && isTenantPlatformSubdomain(hostname);
-    const logo = brandingPreviewUrl(brand.login_logo_url) || brandingPreviewUrl(brand.studio_logo_url);
+    const logo = brandingPreviewUrl(brand.studio_logo_url) || brandingPreviewUrl(brand.login_logo_url);
     const color = escapeHtml(brand.studio_primary_color || '#2B6FD6');
     const inherited = Boolean(tenantBrandingInheritanceData?.inherited);
     const logoAction = inherited
@@ -299,7 +299,7 @@ async function loadTenantPersonalizationView() {
   const resumeDomain = tenantDomainWizard
     ? `<section class="panel tenant-domain-resume"><div><strong>Cadastro de domínio em andamento</strong><p>Você está na etapa “${domainStep}”. Salve os ajustes de marca e volte ao cadastro para continuar.</p></div><button class="btn btn-secondary" type="button" data-action="tenant-domain-resume">Voltar ao domínio</button></section>`
     : '';
-  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div>${resumeDomain}${tenantBrandingInheritanceMarkup(tenantBrandingInheritanceData)}<fieldset class="tenant-branding-fields" ${inherited ? 'disabled' : ''}><section class="studio-branding-grid">${tenantBrandingCard('login', 'Logo da tela de login', 'Imagem exibida na tela de acesso pelo domínio personalizado.', tenantBrandingData)}${tenantBrandingCard('studio', 'Logo interna do sistema', 'Imagem exibida dentro do Studio desta empresa.', tenantBrandingData)}${tenantBackgroundCard(tenantBrandingData)}</section></fieldset>${systemInternalColorCard()}`;
+  return `<div class="view-header"><div><h2>Personalização</h2><p>Personalize o login e a identidade visual exibidos no domínio da sua empresa.</p></div></div>${resumeDomain}${tenantBrandingInheritanceMarkup(tenantBrandingInheritanceData)}<fieldset class="tenant-branding-fields" ${inherited ? 'disabled' : ''}><section class="studio-branding-grid">${tenantBackgroundCard(tenantBrandingData)}</section></fieldset>${systemInternalColorCard(tenantBrandingData, 'tenant', inherited)}`;
 }
 function ensureTenantPrimaryColorControl() {
   const card = document.querySelector('[data-tenant-background-card]');
@@ -441,6 +441,8 @@ function bindTenantBackgroundControls() {
 }
 function stageTenantBackgroundFile(file) {
   if (!file) return;
+  const mode = document.querySelector('[data-tenant-background-mode]');
+  if (mode?.value === 'SOLID') { mode.value = 'IMAGE'; syncTenantBackgroundFields(); }
   if (tenantBackgroundPendingPreviewUrl) URL.revokeObjectURL(tenantBackgroundPendingPreviewUrl);
   tenantBackgroundPendingFile = file; tenantBackgroundPendingPreviewUrl = URL.createObjectURL(file);
   const fileName = document.querySelector('[data-tenant-background-file-name]');
@@ -460,9 +462,28 @@ function stageTenantFaviconFile(file) {
   if (label) label.childNodes[0].textContent = 'Favicon selecionado';
   markTenantBackgroundDirty(); syncTenantBackgroundPreview();
 }
-function refreshTenantPersonalizationView() {
+async function refreshTenantPersonalizationView({ preserveBackgroundDraft = false } = {}) {
   const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
-  return loadTenantPersonalizationView().then(html => { document.getElementById('content').innerHTML = html; ensureTenantPrimaryColorControl(); bindTenantBackgroundControls(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); });
+  const draft = preserveBackgroundDraft && tenantBackgroundDirty ? { values: tenantBackgroundFormValues(), image: tenantBackgroundPendingFile, favicon: tenantFaviconPendingFile } : null;
+  const html = await loadTenantPersonalizationView();
+  document.getElementById('content').innerHTML = html;
+  ensureTenantPrimaryColorControl();
+  bindTenantBackgroundControls();
+  if (draft) {
+    const set = (selector, value) => { const field = document.querySelector(selector); if (field && value != null) field.value = String(value); };
+    const v = draft.values;
+    for (const [selector, value] of [['[data-tenant-site-title]', v.site_title], ['[data-tenant-background-mode]', v.mode], ['[data-tenant-background-color]', v.color], ['[data-tenant-background-hex]', v.color], ['[data-tenant-background-color2]', v.color2], ['[data-tenant-background-hex2]', v.color2], ['[data-tenant-background-direction]', v.direction], ['[data-tenant-background-opacity]', v.overlay_opacity], ['[data-tenant-primary-color]', v.studio_primary_color], ['[data-tenant-primary-hex]', v.studio_primary_color], ['[data-tenant-login-card-color]', v.login_card_color], ['[data-tenant-login-card-hex]', v.login_card_color]]) set(selector, value);
+    const transparent = document.querySelector('[data-tenant-login-card-transparent]');
+    if (transparent) transparent.checked = v.login_card_mode === 'TRANSPARENT';
+    const tint = document.querySelector('[data-tenant-logo-color-enabled]');
+    if (tint) tint.checked = v.logo_color_enabled;
+    set('[data-tenant-logo-color]', v.logo_color); set('[data-tenant-logo-color-hex]', v.logo_color);
+    syncTenantBackgroundFields();
+    if (draft.image) stageTenantBackgroundFile(draft.image);
+    if (draft.favicon) stageTenantFaviconFile(draft.favicon);
+    markTenantBackgroundDirty(); syncTenantBackgroundPreview();
+  }
+  window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' }));
 }
 
 const baseSetHeaderWithTenantSections = setHeader;
@@ -578,7 +599,7 @@ document.getElementById('content').addEventListener('click', async event => {
     if (action.startsWith('tenant-branding-')) {
       const kind = target.dataset.kind;
       const endpoint = action === 'tenant-branding-save' ? `/api/studio/branding/${kind}/save` : action === 'tenant-branding-remove-background' ? `/api/studio/branding/${kind}/remove-background` : `/api/studio/branding/${kind}/use-original`;
-      await request(endpoint, { method: 'POST', body: action === 'tenant-branding-save' ? JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) : undefined }); toast('Logo atualizada.'); return await refreshTenantPersonalizationView();
+      await request(endpoint, { method: 'POST', body: action === 'tenant-branding-save' ? JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) : undefined }); toast('Logo atualizada.'); return await refreshTenantPersonalizationView({ preserveBackgroundDraft: true });
     }
     if (action === 'tenant-background-save') {
       target.disabled = true; const values = tenantBackgroundFormValues();
@@ -623,7 +644,7 @@ document.getElementById('content').addEventListener('change', async event => {
     try {
       const form = new FormData();
       form.append('file', wizardLogo.files[0]);
-      const response = await fetch('/api/studio/branding/login', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
+      const response = await fetch('/api/studio/branding/studio', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.');
       tenantBrandingData = body.branding || tenantBrandingData;
@@ -647,7 +668,7 @@ document.getElementById('content').addEventListener('change', async event => {
     return;
   }
   const logo = event.target.closest('[data-tenant-branding-upload]');
-  if (logo?.files?.[0]) { try { const form = new FormData(); form.append('file', logo.files[0]); const response = await fetch(`/api/studio/branding/${logo.dataset.tenantBrandingUpload}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.'); await refreshTenantPersonalizationView(); } catch (error) { toast(error.message, true); } return; }
+  if (logo?.files?.[0]) { try { const form = new FormData(); form.append('file', logo.files[0]); const response = await fetch(`/api/studio/branding/${logo.dataset.tenantBrandingUpload}`, { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao enviar a logo.'); await refreshTenantPersonalizationView({ preserveBackgroundDraft: true }); } catch (error) { toast(error.message, true); } return; }
   const background = event.target.closest('[data-tenant-background-upload]');
   if (background?.files?.[0]) { stageTenantBackgroundFile(background.files[0]); background.value = ''; }
 });

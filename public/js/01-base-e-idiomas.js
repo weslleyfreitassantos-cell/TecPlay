@@ -251,6 +251,7 @@ const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: '
 const LANGUAGE_LOCALES = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
+      'Logo do sistema': 'System logo', 'Usada no login e no menu do Studio.': 'Used on the sign-in screen and in the Studio menu.',
     'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
     'Tema claro': 'Light theme', 'Tema escuro': 'Dark theme', 'Mudar para tema claro': 'Switch to light theme', 'Mudar para tema escuro': 'Switch to dark theme',
     'Dashboard': 'Dashboard', 'Visão Geral': 'Dashboard', 'Controle de licenças e telas': 'License and device control', 'Empresas': 'Customers', 'Empresas e administradores': 'Companies and administrators', 'Configurações do usuário': 'User settings', 'Configurações do usuário salvas.': 'User settings saved.', 'CONTA': 'ACCOUNT', 'EMPRESA': 'COMPANY', 'Loja de módulos': 'Module store', 'Configurações': 'Settings',
@@ -294,6 +295,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Idioma': 'Language', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'TENANT ADMIN', 'Super administrador': 'Super administrator', 'Administrador': 'Administrator'
   },
   es: {
+      'Logo do sistema': 'Logo del sistema', 'Usada no login e no menu do Studio.': 'Se usa en el acceso y en el menú del Studio.',
     'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
     'Tema claro': 'Tema claro', 'Tema escuro': 'Tema oscuro', 'Mudar para tema claro': 'Cambiar a tema claro', 'Mudar para tema escuro': 'Cambiar a tema oscuro',
     'Dashboard': 'Panel', 'Visão Geral': 'Panel', 'Controle de licenças e telas': 'Control de licencias y dispositivos', 'Empresas': 'Empresas', 'Empresas e administradores': 'Empresas y administradores', 'Configurações do usuário': 'Configuración del usuario', 'Configurações do usuário salvas.': 'Configuración del usuario guardada.', 'CONTA': 'CUENTA', 'EMPRESA': 'EMPRESA', 'Loja de módulos': 'Tienda de módulos', 'Configurações': 'Configuración',

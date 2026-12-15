@@ -95,7 +95,7 @@ test('a aba de cores mostra a miniatura da tela no escuro e no claro, com as cor
   `)({ primary: '#B4233A', menu: '#3A0C18' });
   for (const part of ['Tema escuro', 'Tema claro', 'dark-fundo', 'light-fundo', '#B4233A', '#3A0C18', '#0284C7', '#1F4E79', 'Adicionar tela', 'Ação secundária', 'Empresa ativa']) assert.ok(markup.includes(part), part);
   assert.match(app, /data-palette-mocks><\/div>/);
-  assert.match(app, /querySelector\('\[data-palette-mocks\]'\)\.innerHTML = paletteMockMarkup\(choice\)/);
+  assert.match(app, /querySelector\('\[data-palette-mocks\]'\)\.innerHTML = paletteMockMarkup\(choice, state\.user/);
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.topbar-division-picker[^\{]*\{[^}]*var\(--company-active-bg/);
   assert.match(css, /\.palette-mock-secondary[^\{]*\{[^}]*var\(--sample-secondary/);
