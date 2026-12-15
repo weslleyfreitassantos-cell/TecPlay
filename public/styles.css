@@ -4895,3 +4895,31 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-preview-zoom-screen[data-zoom-device="mobile"][data-login-layout^="SPLIT"] {
   --preview-panel-width: 100%;
 }
+
+.organization-users-table th:last-child,
+.organization-users-table td:last-child {
+  text-align: center;
+  white-space: nowrap;
+  width: 1%;
+  padding-inline: 10px;
+}
+.organization-users-table td:last-child .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  height: 36px;
+  min-height: 36px;
+  box-sizing: border-box;
+  margin: 0 3px;
+}
+.organization-users-table td:last-child .icon-btn { width: 36px; padding: 0; }
+@media (max-width: 640px) {
+  #content .table-wrap > .organization-users-table td:last-child {
+    width: auto;
+    text-align: start;
+    padding-inline: 0;
+    white-space: normal;
+  }
+  #content .table-wrap > .organization-users-table td:last-child .btn { margin: 0 6px 6px 0; }
+}
