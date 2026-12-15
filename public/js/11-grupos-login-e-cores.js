@@ -605,9 +605,11 @@ function fitLoginPreview(screen) {
   const availableHeight = screen.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 2;
   const availableWidth = screen.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
   const height = Math.max(card.offsetHeight, card.scrollHeight);
-  const width = card.offsetWidth;
-  if (height > 0 && width > 0 && availableHeight > 0 && availableWidth > 0) {
-    card.style.setProperty('--studio-preview-scale', String(Math.min(1, availableHeight / height, availableWidth / width)));
+  const width = Math.max(card.offsetWidth, card.scrollWidth);
+  const split = String(screen.dataset.loginLayout || '').startsWith('SPLIT');
+  const panelWidth = split ? card.offsetWidth : availableWidth;
+  if (height > 0 && width > 0 && availableHeight > 0 && panelWidth > 0) {
+    card.style.setProperty('--studio-preview-scale', String(Math.min(1, availableHeight / height, panelWidth / width)));
   }
 }
 const loginPreviewResizeObserver = new ResizeObserver(entries => {

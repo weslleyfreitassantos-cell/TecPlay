@@ -4849,3 +4849,49 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .company-brand-avatar { overflow: hidden; }
 .company-brand-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 3px; box-sizing: border-box; }
+
+/* Split previews keep the panel full height and fit the form independently. */
+.studio-login-preview-screen[data-login-layout^="SPLIT"] {
+  --preview-panel-width: 25%;
+  position: relative;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+}
+.studio-login-preview-screen[data-login-layout^="SPLIT"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--preview-panel-width);
+  z-index: -1;
+  background: linear-gradient(145deg, rgba(255,255,255,.19), rgba(255,255,255,.075));
+  backdrop-filter: blur(14px) saturate(135%);
+  pointer-events: none;
+}
+.studio-login-preview-screen[data-login-layout="SPLIT_RIGHT"]::before { inset-inline-start: auto; inset-inline-end: 0; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"][data-login-card-mode="SOLID"]::before {
+  background: var(--studio-preview-card-color, #E7EDF3);
+  backdrop-filter: none;
+}
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card {
+  position: relative;
+  align-self: center;
+  justify-self: start;
+  width: var(--preview-panel-width);
+  height: max-content;
+  min-height: 0;
+  align-content: start;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform-origin: left center;
+}
+.studio-login-preview-screen[data-login-layout="SPLIT_RIGHT"] .studio-login-preview-card {
+  justify-self: end;
+  transform-origin: right center;
+}
+.studio-login-device-mobile .studio-login-preview-screen[data-login-layout^="SPLIT"],
+.studio-login-preview-zoom-screen[data-zoom-device="mobile"][data-login-layout^="SPLIT"] {
+  --preview-panel-width: 100%;
+}
