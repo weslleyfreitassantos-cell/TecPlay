@@ -162,6 +162,11 @@ function addZoneMaps(editor, playlist) {
 }
 
 // Textos, formato e ícone da aba escolhidos pela empresa (ou pelo Super Admin) para o login.
+function loginMessageForDisplay(value) {
+  const message = String(value || '').trim();
+  const normalized = message.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.!]+$/, '');
+  return /^(acesse o tec ?play para gerenciar suas telas e conteudos|access tec ?play to manage your screens and content|accede a tec ?play para administrar tus pantallas y contenidos)$/.test(normalized) ? '' : message;
+}
 function applyLoginTexts(branding) {
   const screen = document.getElementById('loginScreen');
   if (!screen) return;
@@ -171,7 +176,9 @@ function applyLoginTexts(branding) {
   const copy = screen.querySelector('.auth-login-copy');
   if (copy) {
     copy.querySelector('h1').textContent = branding.login_title || 'Entre na sua conta';
-    copy.querySelector('p').textContent = branding.login_message || 'Acesse o TecPlay para gerenciar suas telas e conteúdos.';
+    const message = copy.querySelector('p');
+    message.textContent = loginMessageForDisplay(branding.login_message);
+    message.hidden = !message.textContent;
   }
   let support = screen.querySelector('.login-support');
   if (!branding.support_email) { support?.remove(); return; }
@@ -202,7 +209,7 @@ function loginTextsMarkup(branding, inherited) {
   const value = (key) => escapeHtml(branding[key] || '');
   const select = (name, label, current, options) => `<div class="field"><label>${label}</label><select name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
   const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${theme.name}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${theme.name}</button>`).join('');
-  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Acesse o TecPlay para gerenciar suas telas e conteúdos." value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
+  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Mensagem opcional" value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
 async function syncLoginTextsPanel() {
@@ -245,7 +252,9 @@ function decorateLoginPreviews() {
     const languages = card.querySelector('.studio-login-preview-languages');
     if (languages) languages.hidden = section.querySelector('[name="showLanguagePicker"]')?.checked === false;
     card.querySelector('h4').textContent = field('title') || 'Entre na sua conta';
-    card.querySelector('p:not(.studio-login-preview-support)').textContent = field('message') || 'Acesse o TecPlay para gerenciar suas telas e conteúdos.';
+    const message = card.querySelector('p:not(.studio-login-preview-support)');
+    message.textContent = loginMessageForDisplay(field('message'));
+    message.hidden = !message.textContent;
     let support = card.querySelector('.studio-login-preview-support');
     if (!field('supportEmail')) { support?.remove(); return; }
     if (!support) { support = document.createElement('p'); support.className = 'studio-login-preview-support'; card.append(support); }

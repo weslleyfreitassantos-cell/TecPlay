@@ -4828,3 +4828,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
   font-weight: 600;
   line-height: 1.4;
 }
+
+/* Keep the login heading close to the email field when no message is configured. */
+.login-card .auth-login-copy h1 { margin: 4px 0 0; }
+.login-card .auth-login-copy + .auth-register-only.hidden { margin: 0; }
+.login-card #loginEmailField { margin-top: 8px; }
+.login-card .auth-login-copy p[hidden], .studio-login-preview-card p[hidden] { display: none !important; }
+.studio-login-preview-card h4 { margin-bottom: 2px; }

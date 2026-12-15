@@ -527,3 +527,12 @@ test('envio de recuperação não dispara autenticação de login', () => {
   const app = readAppSource();
   assert.match(app, /getElementById\('loginForm'\)\.addEventListener\('submit', async \(event\) => \{ if \(event\.currentTarget\.dataset\.authMode && event\.currentTarget\.dataset\.authMode !== 'login'\) return;/);
 });
+
+test('mensagem padrão do login é omitida e mensagens próprias são preservadas', () => {
+  const app = readAppSource();
+  const definition = app.match(/function loginMessageForDisplay\(value\) \{[\s\S]*?\n\}/)?.[0];
+  const display = vm.runInNewContext('(' + definition + ')');
+  assert.equal(display('Acesse o TecPlay para gerenciar suas telas e conteúdos.'), '');
+  assert.equal(display('Access TecPlay to manage your screens and content.'), '');
+  assert.equal(display('Acesso exclusivo da equipe'), 'Acesso exclusivo da equipe');
+});
