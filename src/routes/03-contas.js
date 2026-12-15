@@ -1,6 +1,69 @@
 // Rotas: contas (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const express = require('express');
+  const { createCompanyHandoff } = require('../shared/company-handoff');
+  const { isPlatformManagedSubdomain, isReservedPlatformSubdomain } = require('../shared/domains');
+  const handoff = createCompanyHandoff();
+
+  async function authorizedHandoffTarget(userId, sessionRole, organizationId) {
+    const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=?', [userId]);
+    if (!user || user.status !== 'ACTIVE' || user.role !== sessionRole) return null;
+    const domain = await ctx.get(ctx.db, `SELECT d.hostname,d.status,o.id,o.name,o.type
+      FROM organization_domains d JOIN organizations o ON o.id=d.organization_id
+      WHERE o.id=? AND o.status='ACTIVE'`, [organizationId]);
+    if (!domain || domain.status !== 'VERIFIED') return null;
+    const login = await ctx.resolveLoginSession(user);
+    if (!login || await ctx.isSuspendedOrganizationAccess(ctx.db, domain.id, user.customer_id)) return null;
+    if (user.role !== 'SUPER_ADMIN') {
+      const root = user.customer_id && `customer-${user.customer_id}`;
+      if (user.role !== 'TENANT_ADMIN' || !root || login.organizationRootId !== root || login.organizationRole !== 'ADMIN') return null;
+      const allowed = await ctx.get(ctx.db, `WITH RECURSIVE tree(id) AS (
+        SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL AND status='ACTIVE'
+        UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
+      ) SELECT id FROM tree WHERE id=?`, [root, domain.id]);
+      if (!allowed) return null;
+    }
+    return { user, domain, login };
+  }
+
+  ctx.app.post('/api/auth/company-handoff', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const session = req.session.user;
+    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    let origin;
+    try {
+      const parsed = new URL(req.get('origin'));
+      const host = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
+      if (!host || parsed.hostname !== host || !['http:', 'https:'].includes(parsed.protocol) ||
+          (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:')) throw new Error('origin');
+      origin = parsed.origin;
+    } catch (_) { return ctx.fail(res, 403, 'INVALID_ORIGIN', 'Origem inválida.'); }
+    const target = await authorizedHandoffTarget(session.id, session.role, ctx.clean(req.body?.organizationId, 100));
+    if (!target) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+    const hostname = ctx.normalizeDomainHostname(target.domain.hostname);
+    // Domínios externos podem estar sob controle de terceiros. A seleção permanece no Studio atual.
+    if (!isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) return ctx.ok(res, { available: false });
+    const ticket = handoff.issue({ userId: session.id, role: session.role, organizationId: target.domain.id, hostname, origin });
+    if (!ticket) return ctx.fail(res, 503, 'HANDOFF_BUSY', 'Tente novamente.');
+    return ctx.ok(res, { available: true, hostname, code: ticket.code });
+  });
+
+  ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
+    const ticket = handoff.consume(req.body?.code, hostname, req.get('origin'));
+    if (!ticket) return ctx.fail(res, 403, 'HANDOFF_INVALID', 'Troca expirada. Volte ao Studio e tente novamente.');
+    const target = await authorizedHandoffTarget(ticket.userId, ticket.role, ticket.organizationId);
+    if (!target || target.domain.hostname !== hostname || !isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) {
+      return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+    }
+    const { domain, login } = target;
+    const selected = { ...login, organizationId: domain.id, organizationName: domain.name, organizationType: domain.type };
+    if (!req.session.tabUsers || typeof req.session.tabUsers !== 'object' || Array.isArray(req.session.tabUsers)) req.session.tabUsers = {};
+    req.session.tabUsers[ticket.tabId] = selected;
+    return res.redirect(303, `/?trocaEmpresa=1&companyTab=${encodeURIComponent(ticket.tabId)}`);
+  });
   ctx.app.post('/api/org/users/:id/access-link', ctx.requireOrganizationRole('ADMIN'), async (req, res) => ctx.sendAccessLink(req, res, ctx.organizationId(req), req.params.id));
   ctx.app.post('/api/organizations/:orgId/users/:userId/access-link', ctx.requireManageableOrganizationAdmin(ctx.db), async (req, res) => ctx.sendAccessLink(req, res, req.params.orgId, req.params.userId));
   ctx.app.post('/api/auth/logout', (req, res) => ctx.clearTabSession(req, () => ctx.ok(res)));

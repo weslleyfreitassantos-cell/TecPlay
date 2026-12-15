@@ -1,6 +1,14 @@
 const TAB_SESSION_STORAGE_KEY = 'tecplay-tab-id';
 function readTabId() {
   try {
+    const url = new URL(window.location.href);
+    const handedTab = url.searchParams.get('companyTab');
+    if (handedTab && /^[A-Za-z0-9_-]{8,128}$/.test(handedTab)) {
+      sessionStorage.setItem(TAB_SESSION_STORAGE_KEY, handedTab);
+      url.searchParams.delete('companyTab');
+      window.history.replaceState(null, '', url);
+      return handedTab;
+    }
     let value = sessionStorage.getItem(TAB_SESSION_STORAGE_KEY);
     if (!value || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
       value = globalThis.crypto?.randomUUID?.() || `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;

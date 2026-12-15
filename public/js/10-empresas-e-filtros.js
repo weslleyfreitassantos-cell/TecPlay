@@ -258,16 +258,27 @@ function companyDomainDestination(hostname, status, currentHostname) {
   return `https://${host}/?trocaEmpresa=1`;
 }
 
-function openCompanyDomain(hostname, status) {
+async function openCompanyDomain(hostname, status, organizationId) {
   const destination = companyDomainDestination(hostname, status, window.location.hostname);
   if (!destination) return false;
-  window.location.assign(destination);
+  const handoff = await request('/api/auth/company-handoff', { method: 'POST', body: JSON.stringify({ organizationId }) });
+  if (!handoff.available) return false;
+  const target = new URL(destination);
+  if (target.hostname !== handoff.hostname || !handoff.code) throw new Error(CLIENT_ERROR_MESSAGE);
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `https://${target.hostname}/api/auth/company-handoff/consume`;
+  const input = document.createElement('input');
+  input.type = 'hidden'; input.name = 'code'; input.value = handoff.code;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
   return true;
 }
 
 async function openSuperAdminCompanyDomain(organizationId) {
   const { domain } = await request(`/api/admin/organizations/${encodeURIComponent(organizationId)}/domain`);
-  return openCompanyDomain(domain?.hostname, domain?.status);
+  return openCompanyDomain(domain?.hostname, domain?.status, organizationId);
 }
 
 document.addEventListener('pointerdown', (event) => {
@@ -337,7 +348,7 @@ document.addEventListener('click', async (event) => {
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
     saveTenantOrganizationPreference(state.user);
-    if (openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status)) return;
+    if (await openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status, id)) return;
     const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
     if (activeBranding) {
       applyCompanyStudioBranding(activeBranding);

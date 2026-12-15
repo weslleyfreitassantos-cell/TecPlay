@@ -422,7 +422,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
         const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: recordId }) });
         state.user = switched.user;
         saveTenantOrganizationPreference(state.user);
-        if (openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status)) return;
+        if (await openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status, recordId)) return;
         state.organizationId = null;
         state.organizationName = '';
         state.organizationTab = 'summary';
