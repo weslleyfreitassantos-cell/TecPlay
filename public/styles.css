@@ -4967,3 +4967,24 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > footer { font-size: calc(13px * var(--font-scale)); }
 .studio-login-device-mobile .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card,
 .studio-login-preview-zoom-screen[data-zoom-device="mobile"][data-login-layout^="SPLIT"] .studio-login-preview-card { width: 390px; padding: 24px; }
+
+.studio-login-customization { grid-column: 1 / -1; min-width: 0; }
+.studio-login-save-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.studio-login-save-footer .studio-background-state { margin: 0; }
+.studio-login-save-footer .studio-branding-actions { margin: 0; padding: 0; border: 0; }
+.studio-login-save-footer .btn { min-height: 40px; }
+.studio-login-save-footer .btn:disabled { opacity: .75; }
+@media (max-width: 600px) {
+  .studio-login-save-footer { flex-direction: column; align-items: stretch; padding: 14px 12px; }
+  .studio-login-save-footer .studio-branding-actions .btn { width: 100%; }
+}
