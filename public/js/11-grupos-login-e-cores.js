@@ -515,7 +515,9 @@ document.addEventListener('click', (event) => {
   refreshPaletteStudio();
 }, true);
 function paletteEndpoint() {
-  return state.user?.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+  if (state.user?.role === 'TENANT_ADMIN') return '/api/studio/system-palette';
+  if (state.user?.role === 'SUPER_ADMIN' && state.organizationId) return '/api/admin/organizations/' + encodeURIComponent(state.organizationId) + '/system-palette';
+  return '/api/admin/studio-system-palette';
 }
 async function savePalette() {
   const saved = await request(paletteEndpoint(), { method: 'PUT', body: JSON.stringify({ palette: systemPaletteDraft }) });

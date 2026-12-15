@@ -220,16 +220,25 @@ function updateDashboardChartTextColors() {
   chart.update('none');
 }
 function clearSystemPaletteOverrides() {
+  document.documentElement.style.removeProperty('--font-scale');
   const shell = document.getElementById('appShell');
   ['--brand-primary','--brand-primary-hover','--brand-contrast','--studio-primary','--company-active-bg','--company-active-text','--green','--green-soft','--focus-ring','--blue','--blue-soft','--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell?.style.removeProperty(name));
   ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => shell?.querySelector('.topbar')?.style.removeProperty(name));
   ['--bg','--surface','--surface-2','--surface-3','--text','--muted','--line','--line-strong','--control-bg'].forEach(name => document.documentElement.style.removeProperty(name));
 }
+let loadedSystemPaletteEndpoint = null;
 async function loadAndApplySystemPalette() {
   if (!state.user) return;
-  const endpoint = state.user.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+  const endpoint = paletteEndpoint();
+  if (loadedSystemPaletteEndpoint !== endpoint) {
+    loadedSystemPaletteEndpoint = endpoint;
+    activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE);
+    systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE);
+    applySystemPaletteForTheme();
+  }
   try {
     const data = await request(endpoint);
+    if (endpoint !== paletteEndpoint()) return;
     activeSystemPalette = normalizedSystemPalette(data.palette);
     systemPaletteDraft = structuredClone(activeSystemPalette);
     applySystemPaletteForTheme();
