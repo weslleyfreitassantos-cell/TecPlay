@@ -660,12 +660,7 @@ function scheduleStudioLoginPreviewFit() {
     document.querySelectorAll('[data-studio-login-preview], [data-tenant-login-preview]').forEach(screen => {
       const card = screen.querySelector('[data-studio-preview-card], [data-tenant-preview-card]');
       if (!card || !screen.clientWidth || !screen.clientHeight) return;
-      card.style.setProperty('--studio-preview-scale', '1');
-      const screenStyle = window.getComputedStyle(screen);
-      const availableWidth = screen.clientWidth - parseFloat(screenStyle.paddingLeft) - parseFloat(screenStyle.paddingRight);
-      const availableHeight = screen.clientHeight - parseFloat(screenStyle.paddingTop) - parseFloat(screenStyle.paddingBottom);
-      const scale = Math.min(1, availableWidth / card.offsetWidth, availableHeight / card.offsetHeight);
-      card.style.setProperty('--studio-preview-scale', String(scale));
+      fitLoginPreview(screen);
     });
   });
 }
