@@ -503,3 +503,12 @@ test('prévia da personalização possui rolagem independente em desktop', async
   assert.match(app, /class="studio-login-preview-column" tabindex="0"/);
   assert.match(css, /\.studio-background-card \.studio-login-preview-column \{[^}]*max-height: calc\(100dvh - 110px\);[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;/);
 });
+
+test('cores do login ficam agrupadas em uma grade compacta', async () => {
+  const app = readAppSource();
+  const css = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(app, /class="studio-login-color-grid" data-studio-login-color-grid/);
+  assert.match(app, /card\.querySelector\('\[data-studio-login-color-grid\]'\)\?\.prepend\(wrapper\)/);
+  assert.match(app, /card\.querySelector\('\[data-tenant-login-color-grid\]'\)\?\.prepend\(wrapper\)/);
+  assert.match(css, /\.studio-login-color-grid \{[^}]*grid-template-columns: repeat\(auto-fit,/);
+});

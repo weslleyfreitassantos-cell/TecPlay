@@ -324,7 +324,7 @@ function ensureTenantPrimaryColorControl() {
   const wrapper = document.createElement('div');
   wrapper.className = 'field studio-primary-color-field';
   wrapper.innerHTML = `<label for="tenant-primary-color">Cor de destaque da marca</label><div class="wl-color-control"><input id="tenant-primary-color" type="color" data-tenant-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-tenant-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor de destaque da marca"></div><small class="muted-copy">Usada na tela de acesso personalizada. Para mudar as cores da interface, use “Cores internas do sistema”.</small>`;
-  card.querySelector('[data-tenant-background-mode]')?.parentElement?.after(wrapper);
+  card.querySelector('[data-tenant-login-color-grid]')?.prepend(wrapper);
 }
 function tenantBackgroundFormValues() {
   return {
