@@ -311,6 +311,7 @@ function openStudioPreviewZoom(preview) {
     });
     dialog.addEventListener('close', () => {
       document.querySelector('[data-studio-preview-content]')?.replaceChildren();
+      observeLoginPreviews(document);
       if (studioPreviewZoomTrigger?.isConnected) studioPreviewZoomTrigger.focus();
       studioPreviewZoomTrigger = null;
     });
@@ -326,9 +327,10 @@ function openStudioPreviewZoom(preview) {
   clone.removeAttribute('aria-label');
   clone.dataset.zoomDevice = device;
   clone.classList.add('studio-login-preview-zoom-screen');
-  clone.querySelector('.studio-login-preview-card')?.style.setProperty('--studio-preview-scale', '1');
   dialog.querySelector('[data-studio-preview-content]').replaceChildren(clone);
   if (!dialog.open) dialog.showModal();
+  observeLoginPreviews(dialog);
+  fitLoginPreview(clone);
   dialog.querySelector('[data-studio-preview-close]').focus();
 }
 document.getElementById('content').addEventListener('click', event => {
@@ -583,3 +585,45 @@ document.addEventListener('change', (event) => {
   if (!document.querySelector('[data-action$="-background-save"]:not([disabled])')) return;
   loginDraft = { until: Date.now() + 20000, fields: Object.fromEntries([...controls.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
 }, true);
+
+// Fit the complete form inside each preview, including after text or size changes.
+function fitLoginPreview(screen) {
+  const card = screen?.querySelector('.studio-login-preview-card');
+  if (!card || !screen.clientHeight) return;
+  const style = getComputedStyle(screen);
+  const availableHeight = screen.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 2;
+  const availableWidth = screen.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+  const height = Math.max(card.offsetHeight, card.scrollHeight);
+  const width = card.offsetWidth;
+  if (height > 0 && width > 0 && availableHeight > 0 && availableWidth > 0) {
+    card.style.setProperty('--studio-preview-scale', String(Math.min(1, availableHeight / height, availableWidth / width)));
+  }
+}
+const loginPreviewResizeObserver = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const screen = entry.target.matches('.studio-login-preview-screen') ? entry.target : entry.target.closest('.studio-login-preview-screen');
+    if (screen) fitLoginPreview(screen);
+  }
+});
+const observedLoginPreviews = new Set();
+function observeLoginPreviews(root = document) {
+  for (const screen of root.querySelectorAll('.studio-login-preview-screen')) {
+    if (observedLoginPreviews.has(screen)) continue;
+    const card = screen.querySelector('.studio-login-preview-card');
+    if (!card) continue;
+    observedLoginPreviews.add(screen);
+    loginPreviewResizeObserver.observe(screen);
+    loginPreviewResizeObserver.observe(card);
+    fitLoginPreview(screen);
+  }
+  for (const screen of observedLoginPreviews) {
+    if (screen.isConnected) continue;
+    loginPreviewResizeObserver.unobserve(screen);
+    const card = screen.querySelector('.studio-login-preview-card');
+    if (card) loginPreviewResizeObserver.unobserve(card);
+    observedLoginPreviews.delete(screen);
+  }
+}
+new MutationObserver(() => observeLoginPreviews(document.getElementById('content')))
+  .observe(document.getElementById('content'), { childList: true, subtree: true });
+observeLoginPreviews(document);

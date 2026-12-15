@@ -1335,7 +1335,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .studio-login-preview-zoom-stage { display: grid; min-height: 0; flex: 1 1 auto; place-items: center; overflow: auto; padding: 20px; }
 .studio-login-preview-zoom-screen { width: min(100%, 1280px); height: auto; max-height: 100%; aspect-ratio: 16 / 9; padding: clamp(12px, 2vw, 28px); border-width: 7px; border-radius: 18px; cursor: auto !important; }
 .studio-login-preview-zoom-screen::after { display: none !important; }
-.studio-login-preview-zoom-screen .studio-login-preview-card { width: min(52%, 620px); gap: clamp(8px, 1.1vw, 16px); padding: clamp(20px, 2.5vw, 38px); --studio-preview-scale: 1 !important; }
+.studio-login-preview-zoom-screen .studio-login-preview-card { width: min(52%, 620px); gap: clamp(8px, 1.1vw, 16px); padding: clamp(20px, 2.5vw, 38px); }
 .studio-login-preview-zoom-screen .studio-login-preview-brand, .studio-login-preview-zoom-screen .studio-login-preview-brand > img, .studio-login-preview-zoom-screen .studio-login-preview-brand > strong { min-height: 74px; height: 74px; }
 .studio-login-preview-zoom-screen .studio-login-preview-card h4 { font-size: calc(20px * var(--font-scale)); }
 .studio-login-preview-zoom-screen .studio-login-preview-card p { font-size: calc(14px * var(--font-scale)); }
@@ -4759,4 +4759,12 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (max-width: 640px) {
   .system-logo-control { margin-inline: 12px; }
   .system-logo-control .actions { width: 100%; }
+}
+
+/* Keep the form centered while fitting the complete card in the preview. */
+.studio-login-preview-screen:not([data-login-layout^="SPLIT"]) .studio-login-preview-card {
+  align-self: center;
+  justify-self: center;
+  height: max-content;
+  min-height: 0;
 }
