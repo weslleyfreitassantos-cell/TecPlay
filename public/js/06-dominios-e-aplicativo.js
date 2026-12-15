@@ -252,8 +252,24 @@ async function loadTenantDomainView() {
 function tenantBrandingCard(kind, label, description, branding) {
   return studioBrandingCard(kind, label, description, branding).replaceAll('data-studio-branding-', 'data-tenant-branding-').replaceAll('data-action="studio-branding-', 'data-action="tenant-branding-');
 }
+function identityFileDescription(info, hasFile) {
+  if (!hasFile) return translateText('Nenhuma imagem selecionada.');
+  if (!info) return translateText('Imagem salva.');
+  return `${info.name} · ${info.format} · ${info.width} × ${info.height} px`;
+}
+function describeIdentityFile(element, file) {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  element.textContent = file.name;
+  image.onload = () => {
+    element.textContent = identityFileDescription({ name: file.name, format: (file.type.split('/')[1] || file.name.split('.').pop()).toUpperCase(), width: image.naturalWidth, height: image.naturalHeight }, true);
+    URL.revokeObjectURL(url);
+  };
+  image.onerror = () => URL.revokeObjectURL(url);
+  image.src = url;
+}
 function tenantBrandIdentityMarkup(branding) {
-  const favicon = brandingPreviewUrl(branding.favicon_url || branding.login_logo_url);
+  const favicon = brandingPreviewUrl(branding.favicon_url);
   const logoColorEnabled = /^#[0-9A-F]{6}$/i.test(branding.logo_color || '');
   const logoColor = logoColorEnabled ? branding.logo_color : '#0B4A78';
   const faviconLabel = branding.favicon_has_custom ? 'Trocar favicon' : 'Selecionar favicon';
@@ -267,7 +283,7 @@ function tenantBrandIdentityMarkup(branding) {
   const publicAccessLink = domainVerified
     ? `<a class="btn btn-secondary tenant-public-login-link" data-tenant-public-access-link href="https://${escapeHtml(verifiedDomain)}/" target="_blank" rel="noopener noreferrer">${translateText('Abrir página de acesso')}</a>`
     : '';
-  return `<section class="tenant-brand-identity"><div class="tenant-brand-identity-heading"><div><h4>${translateText('Identidade do sistema')}</h4><small>${translateText('Configure a logo do login e do menu, o favicon e o nome da aba.')}</small></div></div>${systemLogoControl(branding, 'tenant')}<div class="tenant-brand-identity-grid"><div class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview src="${escapeHtml(favicon || '/techplay-favicon.png') }" alt="Prévia do favicon"></div><div class="tenant-favicon-controls"><label class="btn btn-secondary tenant-favicon-upload">${faviconLabel}<input type="file" data-tenant-favicon-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-tenant-favicon-file-name>${branding.favicon_has_custom ? 'Favicon personalizado selecionado.' : 'Sem arquivo próprio; será usada a logo do login.'}</small><small class="muted-copy">Ícone preparado em alta resolução para a aba e atalhos.</small></div><div class="tenant-site-title-field"><div><strong>Nome da aba</strong><span class="tenant-auto-value" data-tenant-site-title-mode>${titleIsCustom ? 'Personalizado' : 'Automático'}</span></div><input type="text" data-tenant-site-title value="${escapeHtml(siteTitle)}" maxlength="80" aria-label="Nome da aba do navegador" placeholder="Nome da empresa ou do domínio"><small>Edite o texto que aparece ao lado do favicon; deixe vazio para usar o nome do domínio.</small><small class="muted-copy" data-tenant-domain-hostname>${escapeHtml(currentDomain)}</small>${publicAccessLink}</div><div class="tenant-logo-color-field"><label class="tenant-logo-color-toggle"><input type="checkbox" data-tenant-logo-color-enabled ${logoColorEnabled ? 'checked' : ''}><span><strong>Aplicar cor à logo</strong><small>A cor escolhida será aplicada no login, menu e favicon.</small></span></label><div class="wl-color-control"><input type="color" aria-label="Cor da logo" data-tenant-logo-color value="${escapeHtml(logoColor)}" ${logoColorEnabled ? '' : 'disabled'}><input class="wl-hex-input" type="text" data-tenant-logo-color-hex value="${escapeHtml(logoColor)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor da logo" ${logoColorEnabled ? '' : 'disabled'}></div><small class="muted-copy">Use uma logo com fundo transparente para aplicar a cor com precisão.</small></div></div></section>`;
+  return `<section class="tenant-brand-identity"><div class="tenant-brand-identity-heading"><div><h4>${translateText('Identidade do sistema')}</h4><small>${translateText('Configure a logo do login e do menu, o favicon e o nome da aba.')}</small></div></div><div class="tenant-brand-identity-grid"><section class="tenant-identity-asset"><strong>Favicon</strong><div class="tenant-identity-asset-body"><div class="tenant-favicon-tab-preview"><img data-tenant-favicon-preview src="${escapeHtml(favicon || '/techplay-favicon.png')}" alt="Prévia do favicon"></div><div class="tenant-favicon-controls"><label class="btn btn-secondary tenant-favicon-upload">${translateText(faviconLabel)}<input type="file" data-tenant-favicon-upload accept="image/png,image/jpeg,image/webp" hidden></label><small class="muted-copy" data-tenant-favicon-file-name>${escapeHtml(identityFileDescription(branding.favicon_file_info, branding.favicon_has_custom))}</small></div></div></section><section class="tenant-identity-asset"><strong>${translateText('Logo do sistema')}</strong><div class="tenant-identity-asset-body"><div class="tenant-favicon-tab-preview tenant-system-logo-preview">${branding.studio_logo_url ? `<img data-tenant-branding-preview src="${escapeHtml(brandingPreviewUrl(branding.studio_logo_url))}" alt="Logo do sistema">` : '<span>—</span>'}</div><div>${systemLogoControl(branding, 'tenant')}<small class="muted-copy" data-tenant-logo-file-name>${escapeHtml(identityFileDescription(branding.studio_logo_file_info, Boolean(branding.studio_logo_url)))}</small></div></div></section><div class="tenant-site-title-field"><div><strong>Nome da aba</strong><span class="tenant-auto-value" data-tenant-site-title-mode>${titleIsCustom ? 'Personalizado' : 'Automático'}</span></div><input type="text" data-tenant-site-title value="${escapeHtml(siteTitle)}" maxlength="80" aria-label="Nome da aba do navegador" placeholder="Nome da empresa ou do domínio"><small>Edite o texto que aparece ao lado do favicon; deixe vazio para usar o nome do domínio.</small><small class="muted-copy" data-tenant-domain-hostname>${escapeHtml(currentDomain)}</small>${publicAccessLink}</div><div class="tenant-logo-color-field"><label class="tenant-logo-color-toggle"><input type="checkbox" data-tenant-logo-color-enabled ${logoColorEnabled ? 'checked' : ''}><span><strong>Aplicar cor à logo</strong><small>A cor escolhida será aplicada no login e no menu. O favicon permanece independente.</small></span></label><div class="wl-color-control"><input type="color" aria-label="Cor da logo" data-tenant-logo-color value="${escapeHtml(logoColor)}" ${logoColorEnabled ? '' : 'disabled'}><input class="wl-hex-input" type="text" data-tenant-logo-color-hex value="${escapeHtml(logoColor)}" maxlength="7" inputmode="text" aria-label="Código hexadecimal da cor da logo" ${logoColorEnabled ? '' : 'disabled'}></div><small class="muted-copy">Use uma logo com fundo transparente para aplicar a cor com precisão.</small></div></div></section>`;
 }
 function tenantBackgroundCard(branding) {
   return studioBackgroundCard(branding, tenantBrandIdentityMarkup(branding)).replaceAll('data-studio-', 'data-tenant-').replaceAll('data-action="studio-background-', 'data-action="tenant-background-');
@@ -361,7 +377,7 @@ function syncTenantBackgroundPreview() {
 let tenantLogoTintFrame = 0;
 let tenantLogoTintPending = null;
 const TENANT_LOGO_PREVIEW_MAX_SIZE = 256;
-const TENANT_LOGO_PREVIEW_SELECTOR = '#content [data-tenant-favicon-preview], #content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content .brand-mock-logo img, #content [data-tenant-branding-preview], img[data-studio-logo="studio"]';
+const TENANT_LOGO_PREVIEW_SELECTOR = '#content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content .brand-mock-logo img, #content [data-tenant-branding-preview], img[data-studio-logo="studio"]';
 function scheduleTenantLogoPreviewTint(enabled, color) {
   tenantLogoTintPending = { enabled, color };
   if (tenantLogoTintFrame) return;
@@ -387,13 +403,16 @@ function scheduleTenantLogoPreviewTint(enabled, color) {
 const logoTintSources = new Map();
 function tintTenantPreviewImage(image, enabled, color) {
   if (!image) return;
-  const source = image.dataset.tenantTintSource || image.currentSrc || image.src;
+  const rawSource = image.dataset.tenantTintSource || image.currentSrc || image.src;
+  const sourceUrl = new URL(rawSource, window.location.href);
+  if (/^\/api\/(?:studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(sourceUrl.pathname)) sourceUrl.searchParams.set('original', '1');
+  const source = sourceUrl.href;
   if (!source) return;
   image.dataset.tenantTintSource = source;
   const generation = Number(image.dataset.tenantTintGeneration || 0) + 1;
   image.dataset.tenantTintGeneration = String(generation);
   if (!enabled || !/^#[0-9A-F]{6}$/i.test(color || '')) {
-    if (image.dataset.tenantTinted) image.src = source;
+    if (image.dataset.tenantTinted || image.src !== source) image.src = source;
     image.dataset.tenantTinted = '';
     image.dataset.tenantTintColor = '';
     return;
@@ -465,9 +484,9 @@ function stageTenantFaviconFile(file) {
   tenantFaviconPendingFile = file;
   tenantFaviconPendingPreviewUrl = URL.createObjectURL(file);
   const preview = document.querySelector('[data-tenant-favicon-preview]');
-  if (preview) { preview.dataset.tenantTintSource = tenantFaviconPendingPreviewUrl; preview.dataset.tenantTinted = ''; preview.dataset.tenantTintColor = ''; preview.src = tenantFaviconPendingPreviewUrl; }
+  if (preview) { preview.src = tenantFaviconPendingPreviewUrl; }
   const fileName = document.querySelector('[data-tenant-favicon-file-name]');
-  if (fileName) fileName.textContent = `Selecionado: ${file.name}`;
+  if (fileName) describeIdentityFile(fileName, file);
   const label = document.querySelector('.tenant-favicon-upload');
   if (label) label.childNodes[0].textContent = 'Favicon selecionado';
   markTenantBackgroundDirty(); syncTenantBackgroundPreview();

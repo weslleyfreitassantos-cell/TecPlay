@@ -173,7 +173,7 @@ module.exports = function create(ctx) {
   function organizationBrandingActivePath(row, kind, orgId) {
     if (!row) return null;
     if (kind === 'login-background') return ctx.organizationBrandingAssetPath(row.login_background_image_path, orgId);
-    if (kind === 'favicon') return ctx.organizationBrandingAssetPath(row.favicon_path, orgId) || organizationBrandingActivePath(row, 'studio', orgId) || organizationBrandingActivePath(row, 'login', orgId);
+    if (kind === 'favicon') return ctx.organizationBrandingAssetPath(row.favicon_path, orgId);
     const prefix = kind === 'login' ? 'login' : 'studio';
     const variant = row[`${prefix}_logo_active_variant`];
     if (variant === 'TRANSPARENT') return ctx.organizationBrandingAssetPath(row[`${prefix}_logo_processed_path`], orgId);
@@ -261,6 +261,8 @@ module.exports = function create(ctx) {
       studio_logo_url: organizationAdminBrandingUrl(row, 'studio', orgId),
       favicon_url: organizationAdminBrandingUrl(row, 'favicon', orgId),
       favicon_has_custom: Boolean(ctx.organizationBrandingAssetPath(row?.favicon_path, orgId)),
+      favicon_file_info: JSON.parse(row?.favicon_file_info || 'null'),
+      studio_logo_file_info: JSON.parse(row?.studio_logo_file_info || 'null'),
       login_background: { ...background, image_url: organizationAdminBrandingUrl(row, 'login-background', orgId) },
       login_logo_active_variant: row?.login_logo_active_variant || 'DEFAULT',
       login_logo_transparency_status: row?.login_logo_transparency_status || 'UNKNOWN',

@@ -585,6 +585,8 @@ async function migrateLegacy(db) {
   await addColumn('organization_branding_settings', 'favicon_path', 'TEXT');
   await addColumn('organization_branding_settings', 'site_title', 'TEXT');
   await addColumn('organization_branding_settings', 'logo_color', 'TEXT');
+  await addColumn('organization_branding_settings', 'studio_logo_file_info', 'TEXT');
+  await addColumn('organization_branding_settings', 'favicon_file_info', 'TEXT');
   // Textos, formato e ícone da aba na tela de login (plataforma e empresas).
   for (const table of ['studio_branding_settings', 'organization_branding_settings']) {
     await addColumn(table, 'login_layout', "TEXT NOT NULL DEFAULT 'CARD'");

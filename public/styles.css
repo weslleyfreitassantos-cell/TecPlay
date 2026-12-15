@@ -4768,3 +4768,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
   height: max-content;
   min-height: 0;
 }
+.tenant-brand-identity-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.tenant-identity-asset { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.tenant-identity-asset-body { display: flex; align-items: center; gap: 12px; margin-top: 8px; min-width: 0; }
+.tenant-identity-asset-body > div:last-child { min-width: 0; }
+.tenant-system-logo-preview { width: 92px; flex: 0 0 92px; }
+.tenant-system-logo-preview img { width: 76px; height: 48px; flex-basis: 76px; }
+.tenant-identity-asset .system-logo-control { margin: 0; padding: 0; border: 0; display: block; }
+.tenant-identity-asset .system-logo-control > div:first-child { display: none; }
+.tenant-identity-asset .system-logo-control .actions { justify-content: flex-start; }
+.tenant-identity-asset small { overflow-wrap: anywhere; }
+.tenant-site-title-field, .tenant-logo-color-field { grid-column: 1 / -1; }
+@media (max-width: 900px) { .tenant-brand-identity-grid { grid-template-columns: 1fr; } }

@@ -615,7 +615,17 @@ async function createApp(options = {}) {
   app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const domain = await get(db, 'SELECT hostname,status FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
-    return ok(res, { branding: { ...adminOrganizationBranding(resolved.branding, resolved.organization.id), site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name, resolved.branding.site_title), domain_hostname: domain?.hostname || null, domain_status: domain?.status || null }, inheritance: await organizationBrandingInheritanceInfo(req) });
+    const branding = adminOrganizationBranding(resolved.branding, resolved.organization.id);
+    for (const [field, kind] of [['studio_logo_file_info', 'studio'], ['favicon_file_info', 'favicon']]) {
+      if (branding[field]) continue;
+      const file = organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+      if (!file) continue;
+      try {
+        const meta = await sharp(file).metadata();
+        branding[field] = { name: 'Imagem salva', format: meta.format.toUpperCase(), width: meta.width, height: meta.height };
+      } catch (_) {}
+    }
+    return ok(res, { branding: { ...branding, site_title: brandingSiteTitle(domain?.hostname, req.whiteLabelOrganization.name, resolved.branding.site_title), domain_hostname: domain?.hostname || null, domain_status: domain?.status || null }, inheritance: await organizationBrandingInheritanceInfo(req) });
   });
   require('./routes/12-marca')(routeContext);
   for (const kind of ['login', 'studio']) {

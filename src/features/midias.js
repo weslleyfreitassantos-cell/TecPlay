@@ -338,7 +338,7 @@ module.exports = function create(ctx) {
   }
 
   async function sendOrganizationBrandingAsset(res, filePath, branding, kind, faviconSize = 512) {
-    const color = kind === 'login-background' ? null : branding?.logo_color;
+    const color = ['login', 'studio'].includes(kind) ? branding?.logo_color : null;
     let buffer = color ? await ctx.tintedBrandingImage(filePath, color, branding?.updated_at || '') : await ctx.fs.promises.readFile(filePath);
     if (kind === 'favicon') {
       buffer = await ctx.sharp(buffer).rotate().resize(faviconSize, faviconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
@@ -419,6 +419,7 @@ module.exports = function create(ctx) {
           updated_at=excluded.updated_at,
           updated_by_user_id=excluded.updated_by_user_id`,
       [current.id, org.id, originalPath, processedPath, 'ORIGINAL', analysis.status, analysis.confidence, ctx.nowIso(), req.session.user.id]);
+      if (prefix === 'studio') await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET studio_logo_file_info=? WHERE organization_id=?', [JSON.stringify({ name: ctx.path.basename(req.file.originalname || 'logo'), format: metadata.format.toUpperCase(), width: metadata.width, height: metadata.height }), org.id]);
       return ctx.ok(res, { branding: ctx.adminOrganizationBranding(await ctx.get(ctx.db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
     } catch (_) {
       await ctx.fs.promises.rm(originalPath, { force: true }).catch(() => {});

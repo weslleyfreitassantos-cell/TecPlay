@@ -14,7 +14,7 @@ module.exports = function register(ctx) {
       ctx.fs.mkdirSync(dir, { recursive: true });
       await ctx.sharp(req.file.buffer).rotate().resize(1024, 1024, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(faviconPath);
       await ctx.ensureOrganizationBranding(org);
-      await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET favicon_path=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [faviconPath, ctx.nowIso(), req.session.user.id, org.id]);
+      await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET favicon_path=?,favicon_file_info=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [faviconPath, JSON.stringify({ name: ctx.path.basename(req.file.originalname || 'favicon'), format: metadata.format.toUpperCase(), width: metadata.width, height: metadata.height }), ctx.nowIso(), req.session.user.id, org.id]);
       return ctx.ok(res, { branding: ctx.adminOrganizationBranding(await ctx.get(ctx.db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [org.id]), org.id) });
     } catch (_) {
       await ctx.fs.promises.rm(faviconPath, { force: true }).catch(() => {});
