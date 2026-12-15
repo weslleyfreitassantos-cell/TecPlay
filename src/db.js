@@ -42,6 +42,19 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_tokens(user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS company_handoffs (
+  code_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN','TENANT_ADMIN')),
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  hostname TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  tab_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  consumed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_company_handoffs_expiry ON company_handoffs(expires_at);
+
 CREATE TABLE IF NOT EXISTS licenses (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
