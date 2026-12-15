@@ -604,7 +604,7 @@ function ensureStudioPrimaryColorControl() {
   wrapper.className = 'field studio-primary-color-field';
   const value = studioBrandingData?.studio_primary_color || '#2B6FD6';
   wrapper.innerHTML = `<label for="studio-primary-color">Cor de destaque da marca</label><div class="wl-color-control"><input id="studio-primary-color" type="color" data-studio-primary-color value="${escapeHtml(value)}"><input class="wl-hex-input" type="text" data-studio-primary-hex value="${escapeHtml(value)}" maxlength="7" inputmode="text" aria-label="HEX da cor de destaque da marca"></div><small class="muted-copy">Usada na tela de acesso personalizada e nas prévias da marca. A interface do TecPlay mantém sua paleta própria.</small>`;
-  card.querySelector('[data-studio-background-mode]')?.parentElement?.after(wrapper);
+  card.querySelector('[data-studio-login-color-grid]')?.prepend(wrapper);
 }
 function stageStudioBackgroundFile(file) {
   if (!file || studioBackgroundPendingFile === file) return;
