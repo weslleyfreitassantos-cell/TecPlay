@@ -4824,7 +4824,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-color-grid .wl-hex-input { min-width: 0; width: 86px; padding-inline: 7px; }
 
 .login-card .auth-forgot button {
-  font-size: calc(12px * var(--font-scale, 1));
+  font-size: calc(12px * var(--font-scale));
   font-weight: 600;
   line-height: 1.4;
 }
