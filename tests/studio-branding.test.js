@@ -371,10 +371,11 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(cssSource, /input\[type="range"\].*width: 100%/);
   assert.match(cssSource, /body \{ margin: 0; min-width: 0;/);
   assert.match(cssSource, /studio-branding-actions.*gap:/);
-  assert.match(appSource, /if \(scope !== 'studio'\) controls\.prepend\(media\)/);
+  assert.doesNotMatch(appSource, /data-login-background-pick|login-media-section/);
+  assert.match(appSource, /\['identity', 'Identidade visual', '\.studio-branding-card'\]/);
   assert.match(cssSource, /studio-login-device-desktop \.studio-login-preview-card \{ width: min\(66%, 360px\)/);
-  assert.match(cssSource, /#content\[data-brand-tab="login"\] \.studio-login-editor-layout \{ grid-template-columns: minmax\(0, 1fr\); \}/);
-  assert.match(cssSource, /#content\[data-brand-tab="login"\] \.studio-background-card > \.studio-branding-actions \{ order: 3/);
+  assert.match(cssSource, /#content\[data-brand-tab="identity"\] \.studio-background-card \{ grid-column: 1 \/ -1; \}/);
+  assert.match(cssSource, /#content\[data-brand-tab="identity"\] \.studio-background-card > \.studio-branding-actions \{ order: 3/);
   assert.match(cssSource, /studio-background-card.*split-grid.*column-gap/);
   assert.match(cssSource, /studio-login-preview-zoom-dialog/);
   assert.match(cssSource, /studio-login-preview-zoom-screen\[data-zoom-device="mobile"\]/);

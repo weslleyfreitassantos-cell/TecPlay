@@ -81,7 +81,7 @@ document.addEventListener('click', async (event) => {
   const parentId = target.dataset.id; const parentName = target.dataset.name || '';
   try {
     const children = organizationChildrenCache.has(parentId) ? organizationChildrenCache.get(parentId) : (await request(`/api/admin/organizations/${encodeURIComponent(parentId)}/children`)).organizations || [];
-    if (!children.length) { state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
+    if (!children.length) { if (await openSuperAdminCompanyDomain(parentId)) return; state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = parentId; try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: parentId, name: parentName })); } catch (_) {} return void renderView(); }
     state.organizationId = parentId; state.organizationName = parentName; state.organizationTab = 'children'; state.view = 'organizations'; void renderView();
   } catch (error) { toast(error.message, true); }
 }, true);
@@ -118,7 +118,7 @@ function enhanceOrganizationUserModal() {
   form.querySelector('[name="password"]')?.closest('.field')?.before(field);
 }
 new MutationObserver(enhanceOrganizationUserModal).observe(document.body, { childList: true, subtree: true });
-document.addEventListener('click', (event) => {
+document.addEventListener('click', async (event) => {
   const back = event.target.closest('[data-action="organization-picker-back"]');
   if (back) {
     event.preventDefault(); event.stopImmediatePropagation(); state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} void renderViewQueued(); return;
@@ -126,6 +126,9 @@ document.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action="organization-child-select"], [data-action="organization-parent-select"]');
   if (!target) return;
   event.preventDefault(); event.stopImmediatePropagation();
+  try {
+    if (state.user?.role === 'SUPER_ADMIN' && await openSuperAdminCompanyDomain(target.dataset.id)) return;
+  } catch (error) { toast(error.message, true); return; }
   state.organizationId = target.dataset.id; state.organizationName = target.dataset.name || ''; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = state.organizationId;
   try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
   void renderView();
@@ -248,6 +251,25 @@ function switchedCompanyBranding(freshBranding, cachedBranding) {
   return branding;
 }
 
+function companyDomainDestination(hostname, status, currentHostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  const valid = host.length <= 253 && host.includes('.') && host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) && !/^\d+(?:\.\d+){3}$/.test(host);
+  if (String(status || '').toUpperCase() !== 'VERIFIED' || !valid || host === String(currentHostname || '').toLowerCase()) return null;
+  return `https://${host}/?trocaEmpresa=1`;
+}
+
+function openCompanyDomain(hostname, status) {
+  const destination = companyDomainDestination(hostname, status, window.location.hostname);
+  if (!destination) return false;
+  window.location.assign(destination);
+  return true;
+}
+
+async function openSuperAdminCompanyDomain(organizationId) {
+  const { domain } = await request(`/api/admin/organizations/${encodeURIComponent(organizationId)}/domain`);
+  return openCompanyDomain(domain?.hostname, domain?.status);
+}
+
 document.addEventListener('pointerdown', (event) => {
   const root = document.querySelector('[data-company-switcher]');
   if (!root?.classList.contains('is-open') || root.contains(event.target)) return;
@@ -295,6 +317,7 @@ document.addEventListener('click', async (event) => {
     const name = target.dataset.name || 'Empresa';
     if (!id) return;
     if (action === 'company-switch-superadmin') {
+      if (await openSuperAdminCompanyDomain(id)) return;
       const children = organizationChildrenCache.has(id)
         ? organizationChildrenCache.get(id)
         : ((await request(`/api/admin/organizations/${encodeURIComponent(id)}/children`)).organizations || []);
@@ -313,6 +336,8 @@ document.addEventListener('click', async (event) => {
     const cachedBranding = organizationBrandingCache.get(id);
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
+    saveTenantOrganizationPreference(state.user);
+    if (openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status)) return;
     const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
     if (activeBranding) {
       applyCompanyStudioBranding(activeBranding);
@@ -722,3 +747,49 @@ const contentOrientationObserver = new MutationObserver((records) => {
 });
 contentOrientationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
 syncContentOrientationFilters(document.getElementById('content'));
+
+// Keep the requested destination through login and OAuth redirects on this host.
+const companyDomainSelectionKey = 'tecplay-company-domain-selection';
+if (new URLSearchParams(window.location.search).get('trocaEmpresa') === '1') {
+  try { sessionStorage.setItem(companyDomainSelectionKey, '1'); } catch (_) {}
+}
+async function applyCompanyDomainSelection() {
+  let requested = new URLSearchParams(window.location.search).get('trocaEmpresa') === '1';
+  try { requested = requested || sessionStorage.getItem(companyDomainSelectionKey) === '1'; } catch (_) {}
+  if (!requested || !state.user) return false;
+  try {
+    const { organization } = await request('/api/auth/organization-for-host');
+    if (state.user.role === 'TENANT_ADMIN') {
+      const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: organization.id }) });
+      state.user = switched.user;
+      saveTenantOrganizationPreference(state.user);
+      state.organizationId = null;
+      state.organizationName = '';
+    } else if (state.user.role === 'SUPER_ADMIN') {
+      state.organizationId = organization.id;
+      state.organizationName = organization.name;
+      state.playlistOrganizationId = organization.id;
+      try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify(organization)); } catch (_) {}
+    }
+    state.view = 'overview';
+    try { sessionStorage.removeItem(companyDomainSelectionKey); } catch (_) {}
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('trocaEmpresa')) {
+      url.searchParams.delete('trocaEmpresa');
+      window.history.replaceState(null, '', url);
+    }
+    return false;
+  } catch (_) {
+    return true;
+  }
+}
+const showAppBeforeCompanyDomainSelection = showApp;
+showApp = async function showAppWithCompanyDomainSelection() {
+  const selectionFailed = await applyCompanyDomainSelection();
+  if (selectionFailed) {
+    await showLogin();
+    document.getElementById('loginError').textContent = translateText('Não foi possível trocar de empresa.');
+    return;
+  }
+  return showAppBeforeCompanyDomainSelection();
+};
