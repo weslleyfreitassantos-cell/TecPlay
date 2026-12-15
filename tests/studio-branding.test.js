@@ -306,7 +306,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /\/api\/public\/branding/);
   assert.match(appSource, /Logo da tela de login/);
   assert.match(appSource, /function applyFavicon/);
-  assert.match(appSource, /brandingPreviewUrl\(brand\.login_logo_url\) \|\| brandingPreviewUrl\(brand\.studio_logo_url\)/);
+  assert.match(appSource, /brandingPreviewUrl\(brand\.studio_logo_url\) \|\| brandingPreviewUrl\(brand\.login_logo_url\)/);
   assert.match(appSource, /Logo interna do sistema/);
   assert.match(appSource, /Background da tela de login/);
   assert.match(appSource, /data-studio-login-card-transparent/);
@@ -329,7 +329,11 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   assert.match(appSource, /value="SOLID"/);
   assert.match(appSource, /value="IMAGE"/);
   assert.match(appSource, /value="IMAGE_GRADIENT"/);
-  assert.match(appSource, /data-studio-background-fields="IMAGE IMAGE_GRADIENT"/);
+  assert.match(appSource, /class="studio-background-image-field"[\s\S]*?data-studio-background-upload/);
+  assert.match(appSource, /function systemLogoControl\(/);
+  assert.match(appSource, /systemInternalColorCard\(tenantBrandingData, 'tenant', inherited\)/);
+  assert.match(appSource, /mode\?\.value === 'SOLID'\) \{ mode\.value = 'IMAGE'/);
+  assert.match(cssSource, /\.studio-login-preview-screen \{[^}]*overflow: hidden/);
   assert.match(appSource, /fields\.hidden = !visible/);
   assert.match(appSource, /fields\.style\.display = visible \? 'block' : 'none'/);
   assert.match(appSource, /select\[data-studio-background-mode\]/);

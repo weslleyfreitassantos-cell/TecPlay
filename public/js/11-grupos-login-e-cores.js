@@ -443,10 +443,13 @@ function paletteMockColors(choice, theme) {
   const menu = choice.menu || (dark ? '#171717' : '#16324F');
   return { background, surface, text: studioContrastColor(surface), menu, menuText: studioContrastColor(menu), primary: choice.primary, secondary: choice.secondary || DEFAULT_SYSTEM_PALETTE[theme].secondary, companyActive: choice.companyActive || DEFAULT_SYSTEM_PALETTE.sharedCompanyActive };
 }
-function paletteMockMarkup(choice) {
+function paletteMockMarkup(choice, branding = {}) {
+  branding = branding || {};
+  const logo = (branding.studio_logo_url && brandingPreviewUrl(branding.studio_logo_url)) || (branding.login_logo_url && brandingPreviewUrl(branding.login_logo_url));
+  const logoPreview = logo ? `<img class="palette-mock-logo" src="${escapeHtml(logo)}" alt="">` : '<span class="palette-mock-logo-fallback">TecPlay</span>';
   return ['dark', 'light'].map((theme) => {
     const c = paletteMockColors(choice, theme);
-    return `<div class="palette-mock"><small>${theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</small><div class="palette-mock-screen" style="background:${c.background};color:${c.text};--sample-secondary:${c.secondary};--sample-company-active:${c.companyActive}"><div class="palette-mock-menu" style="background:${c.menu}"><i></i><i></i><i></i></div><div class="palette-mock-body"><strong>Visão Geral</strong><div class="palette-mock-card" style="background:${c.surface}"><span>Telas online</span><b>12</b></div><em style="background:${c.primary};color:${studioContrastColor(c.primary)}">Adicionar tela</em><span class="palette-mock-secondary">Ação secundária</span><span class="palette-mock-company" style="color:${studioContrastColor(c.companyActive)}"><i>E</i> Empresa ativa · Ecovias</span></div></div></div>`;
+    return `<div class="palette-mock"><small>${theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</small><div class="palette-mock-screen" style="background:${c.background};color:${c.text};--sample-secondary:${c.secondary};--sample-company-active:${c.companyActive}"><div class="palette-mock-menu" style="background:${c.menu}">${logoPreview}<i></i><i></i><i></i></div><div class="palette-mock-body"><strong>Visão Geral</strong><div class="palette-mock-card" style="background:${c.surface}"><span>Telas online</span><b>12</b></div><em style="background:${c.primary};color:${studioContrastColor(c.primary)}">Adicionar tela</em><span class="palette-mock-secondary">Ação secundária</span><span class="palette-mock-company" style="color:${studioContrastColor(c.companyActive)}"><i>E</i> Empresa ativa · Ecovias</span></div></div></div>`;
   }).join('');
 }
 function paletteDots(preset) {
@@ -479,7 +482,7 @@ function refreshPaletteStudio() {
     button.setAttribute('aria-pressed', String(['primary', 'secondary', 'background', 'menu', 'companyActive'].every((key) => (preset[key] || null) === (choice[key] || null))));
   });
   box.querySelectorAll('[data-font-size]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.fontSize) === (systemPaletteDraft?.fontScale || 1.15))));
-  box.querySelector('[data-palette-mocks]').innerHTML = paletteMockMarkup(choice);
+  box.querySelector('[data-palette-mocks]').innerHTML = paletteMockMarkup(choice, state.user?.role === 'TENANT_ADMIN' ? tenantBrandingData : studioBrandingData);
   const notice = box.querySelector('[data-palette-notice]');
   notice.textContent = paletteContrastNotice(choice);
   notice.hidden = !notice.textContent;

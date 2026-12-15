@@ -610,6 +610,8 @@ function ensureStudioPrimaryColorControl() {
 }
 function stageStudioBackgroundFile(file) {
   if (!file || studioBackgroundPendingFile === file) return;
+  const mode = document.querySelector('[data-studio-background-mode]');
+  if (mode?.value === 'SOLID') { mode.value = 'IMAGE'; syncStudioBackgroundFields(); }
   if (studioBackgroundPendingPreviewUrl) URL.revokeObjectURL(studioBackgroundPendingPreviewUrl);
   studioBackgroundPendingFile = file;
   studioBackgroundPendingPreviewUrl = URL.createObjectURL(file);
