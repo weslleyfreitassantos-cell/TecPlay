@@ -835,6 +835,7 @@ function localizedText(portuguese, english, spanish) {
   ['Buscar notícia', 'Search news', 'Buscar noticias'], ['Nova notícia', 'New story', 'Nueva noticia'], ['Nova previsão do tempo', 'New weather forecast', 'Nuevo pronóstico del tiempo'],
   ['Adicionar aeroporto', 'Add airport', 'Añadir aeropuerto'], ['Adicionar campeonato', 'Add championship', 'Añadir campeonato'],
   ['Adicionar cidade', 'Add city', 'Añadir ciudad'], ['Adicionar fonte RSS', 'Add RSS feed', 'Añadir fuente RSS'],
+  ['Adicionar aos favoritos', 'Add to favorites', 'Añadir a favoritos'], ['Remover dos favoritos', 'Remove from favorites', 'Quitar de favoritos'],
   ['Empresas', 'Companies', 'Empresas'], ['Buscar empresa', 'Search companies', 'Buscar empresas'], ['Empresa principal', 'Primary company', 'Empresa principal'],
   ['Empresa vinculada', 'Linked company', 'Empresa vinculada'], ['Atual', 'Current', 'Actual'], ['Empresa ativa', 'Active company', 'Empresa activa'],
   ['Empresa atual', 'Current company', 'Empresa actual'], ['Ir para todas as empresas', 'View all companies', 'Ver todas las empresas'],
