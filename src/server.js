@@ -292,6 +292,7 @@ async function createApp(options = {}) {
     get sendOrganizationBrandingAsset() { return sendOrganizationBrandingAsset; },
     get serializeBuildCreation() { return serializeBuildCreation; },
     get sessionOrganization() { return sessionOrganization; },
+    get resolveLoginSession() { return resolveLoginSession; },
     get sha256File() { return sha256File; },
     get sharp() { return sharp; },
     get slugify() { return slugify; },
@@ -410,7 +411,8 @@ async function createApp(options = {}) {
   // CSRF: alem do SameSite=Lax, escrita com sessao so e aceita da propria origem.
   app.use((req, res, next) => {
     const origin = req.get('origin');
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !origin || !req.session.user) return next();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !origin || !req.session.user ||
+        (req.method === 'POST' && req.path === '/api/auth/company-handoff/consume')) return next();
     let originHost = null;
     try { originHost = new URL(origin).host; } catch (_) { /* "null" e valores invalidos sao recusados */ }
     return originHost === req.get('host') ? next() : fail(res, 403, 'CROSS_ORIGIN_FORBIDDEN', 'Origem da requisição não permitida.');
