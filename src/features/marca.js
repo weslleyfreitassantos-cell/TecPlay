@@ -130,7 +130,7 @@ module.exports = function create(ctx) {
   function publicStudioBranding(row) {
     return {
       version: row?.updated_at || null,
-      login_logo_url: studioBrandingUrl(row, 'login'),
+      login_logo_url: studioBrandingUrl(row, 'studio') || studioBrandingUrl(row, 'login'),
       studio_logo_url: studioBrandingUrl(row, 'studio'),
       favicon_url: '/techplay-favicon.png?v=20261209',
       studio_primary_color: ctx.studioPrimaryOrDefault(row?.studio_primary_color),
@@ -144,6 +144,7 @@ module.exports = function create(ctx) {
   function adminStudioBranding(row) {
     return {
       ...publicStudioBranding(row),
+      login_logo_url: studioBrandingUrl(row, 'login'),
       login_logo_active_variant: row?.login_logo_active_variant || 'DEFAULT',
       login_logo_transparency_status: row?.login_logo_transparency_status || 'UNKNOWN',
       login_logo_transparency_confidence: row?.login_logo_transparency_confidence ?? null,
@@ -172,7 +173,7 @@ module.exports = function create(ctx) {
   function organizationBrandingActivePath(row, kind, orgId) {
     if (!row) return null;
     if (kind === 'login-background') return ctx.organizationBrandingAssetPath(row.login_background_image_path, orgId);
-    if (kind === 'favicon') return ctx.organizationBrandingAssetPath(row.favicon_path, orgId) || organizationBrandingActivePath(row, 'login', orgId);
+    if (kind === 'favicon') return ctx.organizationBrandingAssetPath(row.favicon_path, orgId) || organizationBrandingActivePath(row, 'studio', orgId) || organizationBrandingActivePath(row, 'login', orgId);
     const prefix = kind === 'login' ? 'login' : 'studio';
     const variant = row[`${prefix}_logo_active_variant`];
     if (variant === 'TRANSPARENT') return ctx.organizationBrandingAssetPath(row[`${prefix}_logo_processed_path`], orgId);
@@ -218,12 +219,7 @@ module.exports = function create(ctx) {
       if (transparent.status === 'REMOVABLE' && transparent.buffer) source = transparent.buffer;
     }
     const raw = await ctx.sharp(source).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const rgb = [0, 1, 2].map(index => parseInt(match[1].slice(index * 2, index * 2 + 2), 16));
-    for (let index = 0; index < raw.data.length; index += 4) {
-      raw.data[index] = rgb[0];
-      raw.data[index + 1] = rgb[1];
-      raw.data[index + 2] = rgb[2];
-    }
+    require('../../public/js/00-logo-tint').recolorLogoPixels(raw.data, color, raw.info.width, raw.info.height);
     const result = await ctx.sharp(raw.data, { raw: { width: raw.info.width, height: raw.info.height, channels: 4 } }).png().toBuffer();
     ctx.tintedBrandingImageCache.set(cacheKey, result);
     while (ctx.tintedBrandingImageCache.size > 16) ctx.tintedBrandingImageCache.delete(ctx.tintedBrandingImageCache.keys().next().value);
@@ -243,7 +239,7 @@ module.exports = function create(ctx) {
   function publicOrganizationBranding(row, orgId) {
     return {
       version: row?.updated_at || null,
-      login_logo_url: organizationBrandingUrl(row, 'login', orgId),
+      login_logo_url: organizationBrandingUrl(row, 'studio', orgId) || organizationBrandingUrl(row, 'login', orgId),
       studio_logo_url: organizationBrandingUrl(row, 'studio', orgId),
       favicon_url: organizationBrandingUrl(row, 'favicon', orgId),
       site_title: ctx.clean(row?.site_title, 80) || null,

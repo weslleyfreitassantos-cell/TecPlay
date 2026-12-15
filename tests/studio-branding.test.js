@@ -428,6 +428,7 @@ test('personalização abre o endereço publicado da empresa e não expõe domí
   const definition = appSource.match(/function tenantBrandIdentityMarkup\(branding\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(definition, 'renderizador da identidade da empresa');
   const render = vm.runInNewContext(`(${definition})`, {
+    systemLogoControl: () => '',
     brandingPreviewUrl: value => value || '',
     escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
     translateText: value => value,
