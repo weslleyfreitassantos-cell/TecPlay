@@ -4780,3 +4780,23 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .tenant-identity-asset small { overflow-wrap: anywhere; }
 .tenant-site-title-field, .tenant-logo-color-field { grid-column: 1 / -1; }
 @media (max-width: 900px) { .tenant-brand-identity-grid { grid-template-columns: 1fr; } }
+
+/* The preview and identity controls scroll independently on desktop. */
+@media (min-width: 1081px) {
+  .studio-background-card .studio-login-preview-column {
+    position: sticky;
+    top: 90px;
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    box-sizing: border-box;
+    scrollbar-gutter: stable;
+  }
+  .studio-login-preview-column:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+}

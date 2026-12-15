@@ -496,3 +496,10 @@ test('favicon independente da logo e cor da logo reversível', async () => {
     assert.deepEqual(restored.bytes, logo);
   } finally { await s.close(); }
 });
+
+test('prévia da personalização possui rolagem independente em desktop', async () => {
+  const css = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  const app = readAppSource();
+  assert.match(app, /class="studio-login-preview-column" tabindex="0"/);
+  assert.match(css, /\.studio-background-card \.studio-login-preview-column \{[^}]*max-height: calc\(100dvh - 110px\);[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;/);
+});
