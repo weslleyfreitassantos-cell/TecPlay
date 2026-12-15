@@ -186,23 +186,6 @@ function applyLoginTexts(branding) {
   support.replaceChildren('Precisa de ajuda? ', link);
 }
 
-function resizeIcon(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
-      const scale = Math.min(128 / image.width, 128 / image.height);
-      canvas.getContext('2d').drawImage(image, (128 - image.width * scale) / 2, (128 - image.height * scale) / 2, image.width * scale, image.height * scale);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/png'));
-    };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não foi possível ler a imagem.')); };
-    image.src = url;
-  });
-}
 function loginTextsEndpoint() {
   return state.user?.role === 'SUPER_ADMIN' ? { read: '/api/admin/studio-branding', write: '/api/admin/studio-branding/login-texts' } : { read: '/api/studio/branding', write: '/api/studio/branding/login-texts' };
 }
@@ -219,7 +202,7 @@ function loginTextsMarkup(branding, inherited) {
   const value = (key) => escapeHtml(branding[key] || '');
   const select = (name, label, current, options) => `<div class="field"><label>${label}</label><select name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
   const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${theme.name}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${theme.name}</button>`).join('');
-  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Acesse o TecPlay para gerenciar suas telas e conteúdos." value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div><div class="field"><label>Ícone da aba do navegador</label><div class="login-icon-row"><img class="login-icon-preview" alt="Ícone atual" src="${value('favicon') || '/techplay-favicon.png'}"><input type="file" name="icon" accept="image/png,image/jpeg,image/webp">${branding.favicon ? '<button type="button" class="btn btn-ghost" data-login-icon-remove>Usar o padrão</button>' : ''}</div></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
+  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Acesse o TecPlay para gerenciar suas telas e conteúdos." value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
 async function syncLoginTextsPanel() {
@@ -361,23 +344,13 @@ document.getElementById('content').addEventListener('keydown', event => {
 document.getElementById('content').addEventListener('click', (event) => {
   const theme = event.target.closest('[data-login-theme]');
   if (theme) { event.preventDefault(); applyLoginTheme(LOGIN_THEMES[Number(theme.dataset.loginTheme)]); return; }
-  if (event.target.closest('[data-login-icon-remove]')) {
-    event.preventDefault();
-    const section = event.target.closest('.login-texts-section');
-    section.dataset.removeIcon = '1';
-    section.querySelector('.login-icon-preview').src = '/techplay-favicon.png';
-    event.target.closest('[data-login-icon-remove]').remove();
-    markLoginDirty();
-  }
+
 });
 async function saveLoginTexts() {
   const section = document.querySelector('.login-texts-section');
   if (!section?.querySelector('[name="layout"]') || section.querySelector('fieldset').disabled) return;
   const field = (name) => section.querySelector(`[name="${name}"]`).value;
   const body = { layout: field('layout'), corner: field('corner'), logoSize: field('logoSize'), title: field('title'), message: field('message'), supportEmail: field('supportEmail'), showLanguagePicker: section.querySelector('[name="showLanguagePicker"]').checked };
-  const file = section.querySelector('[name="icon"]').files?.[0];
-  if (file) body.favicon = await resizeIcon(file);
-  else if (section.dataset.removeIcon) body.favicon = '';
   await request(loginTextsEndpoint().write, { method: 'PUT', body: JSON.stringify(body) });
 }
 // Um só "Salvar personalização": grava os textos antes das cores e do fundo.
