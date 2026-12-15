@@ -4835,3 +4835,14 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .login-card #loginEmailField { margin-top: 8px; }
 .login-card .auth-login-copy p[hidden], .studio-login-preview-card p[hidden] { display: none !important; }
 .studio-login-preview-card h4 { margin-bottom: 2px; }
+
+.company-switcher-row { display: flex; align-items: center; gap: 2px; }
+.company-switcher-row[hidden] { display: none; }
+.company-switcher-row .topbar-company-option { flex: 1 1 auto; width: auto; }
+.company-favorite-button { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.company-favorite-button svg { width: 18px; height: 18px; }
+.company-favorite-button:hover, .company-favorite-button:focus-visible { color: var(--brand-primary); border-color: var(--brand-primary); }
+.company-favorite-button.is-favorite { color: #ad7500; }
+.company-favorite-button.is-favorite svg { fill: #f6c34a; }
+.linked-company-cover .company-favorite-button { background: rgba(255,255,255,.9); color: #455566; }
+.linked-company-cover .company-favorite-button.is-favorite { color: #946500; }

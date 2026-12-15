@@ -170,6 +170,46 @@ async function removeScopedOrganizationUser(user) { const orgName = state.organi
 document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target) return; if (/^target-/.test(target.dataset.action)) state.organizationId = state.organizationId || state.user?.organizationId || ''; if (!state.organizationId) return; if (target.dataset.action === 'target-link-existing-user') { event.preventDefault(); event.stopImmediatePropagation(); openLinkExistingOrganizationUser(); } else if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha (opcional)</label><input name="password" type="password" minlength="8"><small class="muted-copy">Em branco, você recebe um link para a pessoa criar a própria senha.</small></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>', 'Criar', async (form) => { const created = await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); showAccessLink(created.accessPath); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } else if (target.dataset.action === 'target-delete-user') { event.preventDefault(); event.stopImmediatePropagation(); void removeScopedOrganizationUser({ id: target.dataset.id, name: target.dataset.name }); } }, true);
 loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost" data-action="user-access-link" data-id="${escapeHtml(user.id)}" data-org-id="${escapeHtml(orgId)}">Link de senha</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions"><button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
 function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
+function companyFavoritesKey() {
+  return 'tecplay-company-favorites:' + String(state.user?.id || '');
+}
+function companyFavorites() {
+  try { return new Set(JSON.parse(localStorage.getItem(companyFavoritesKey()) || '[]').map(String)); }
+  catch (_) { return new Set(); }
+}
+function companyFavoriteButton(id) {
+  const active = companyFavorites().has(String(id));
+  const label = active ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  return `<button type="button" class="company-favorite-button ${active ? 'is-favorite' : ''}" data-company-favorite="${escapeHtml(id)}" aria-pressed="${active}" title="${translateText(label)}" aria-label="${translateText(label)}">${icon('star')}</button>`;
+}
+function sortCompanyFavorites(items) {
+  const favorites = companyFavorites();
+  return [...items].sort((a, b) => Number(favorites.has(String(b.id))) - Number(favorites.has(String(a.id))) || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-company-favorite]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const favorites = companyFavorites();
+  const id = button.dataset.companyFavorite;
+  if (favorites.has(id)) favorites.delete(id); else favorites.add(id);
+  try { localStorage.setItem(companyFavoritesKey(), JSON.stringify([...favorites])); } catch (_) { return; }
+  const active = favorites.has(id);
+  button.classList.toggle('is-favorite', active);
+  button.setAttribute('aria-pressed', String(active));
+  button.title = translateText(active ? 'Remover dos favoritos' : 'Adicionar aos favoritos');
+  button.setAttribute('aria-label', button.title);
+  const row = button.closest('.company-switcher-row');
+  const card = button.closest('[data-company-card]');
+  const item = row || card;
+  const parent = item?.parentElement;
+  if (!parent) return;
+  const items = [...parent.querySelectorAll(row ? '.company-switcher-row' : '[data-company-card]')];
+  items.sort((a,b) => Number(favorites.has(b.dataset.companyId)) - Number(favorites.has(a.dataset.companyId)) || a.dataset.companyName.localeCompare(b.dataset.companyName, 'pt-BR'));
+  items.forEach(element => parent.appendChild(element));
+  button.focus({preventScroll:true});
+}, true);
 async function loadSamCompanySwitcherOptions() {
   const list = document.querySelector('[data-company-switcher-list]');
   if (!list || !state.user) return;
@@ -195,10 +235,9 @@ async function loadSamCompanySwitcherOptions() {
     const unique = organizations
       .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
       .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
-    const current = unique.find(organization => organization.current);
-    const others = unique.filter(organization => !organization.current).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    const ordered = sortCompanyFavorites(unique);
     if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN') unique.forEach(organization => { void preloadOrganizationBranding(organization.id); });
-    list.innerHTML = [...(current ? [current] : []), ...others].map(organization => `<button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(organization.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>`).join('');
+    list.innerHTML = ordered.map(organization => `<div class="company-switcher-row" data-company-id="${escapeHtml(organization.id)}" data-company-name="${escapeHtml(organization.name)}"><button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}"><span class="topbar-company-option-avatar">${escapeHtml(String(organization.name).charAt(0).toUpperCase())}</span><span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>${companyFavoriteButton(organization.id)}</div>`).join('');
     filterCompanySwitcherOptions();
   } catch (_) {
     list.innerHTML = '<p class="topbar-company-message">Não foi possível carregar as empresas agora.</p>';
@@ -216,6 +255,7 @@ function filterCompanySwitcherOptions() {
   options.forEach(option => {
     const matches = normalizeCompanySearch(option.dataset.name).includes(query);
     option.hidden = !matches;
+    if (option.closest('.company-switcher-row')) option.closest('.company-switcher-row').hidden = !matches;
     if (matches) visible += 1;
   });
   let empty = list.querySelector('[data-company-search-empty]');
