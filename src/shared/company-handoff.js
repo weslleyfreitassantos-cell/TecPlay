@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 
 // Tickets ficam no banco compartilhado para que qualquer instância do Studio
 // consiga consumi-los. O segredo bruto só existe no navegador e nunca é salvo.
-function createCompanyHandoff({ db, run, get, now = Date.now, ttl = 120_000, limit = 1000 } = {}) {
+function createCompanyHandoff({ db, run, get, now = Date.now, ttl = 10 * 60_000, limit = 1000 } = {}) {
   if (!db || typeof run !== 'function' || typeof get !== 'function') throw new TypeError('Company handoff requer banco e helpers run/get.');
 
   async function issue(data) {

@@ -23,9 +23,19 @@ test('handoff compartilhado entre instâncias expira, exige destino e origem e s
     const expired = await sourceInstance.issue(ticketData);
     time = 10;
     assert.equal(await destinationInstance.consume(expired.code, ticketData.hostname, ticketData.origin), null);
-    const stored = await get(runtime.db, 'SELECT code_hash FROM company_handoffs WHERE code_hash=?', [crypto.createHash('sha256').update(ticket.code).digest('hex')]);
-    assert.equal(stored.code_hash, crypto.createHash('sha256').update(ticket.code).digest('hex'));
-    assert.notEqual(stored.code_hash, ticket.code);
+
+    const defaultWindowSource = createCompanyHandoff({ db: runtime.db, run, get, now: () => time });
+    const defaultWindowTarget = createCompanyHandoff({ db: runtime.db, run, get, now: () => time });
+    const delayed = await defaultWindowSource.issue(ticketData);
+    const delayedHash = crypto.createHash('sha256').update(delayed.code).digest('hex');
+    const delayedRow = await get(runtime.db, 'SELECT expires_at AS expires FROM company_handoffs WHERE code_hash=?', [delayedHash]);
+    assert.equal(delayedRow.expires, time + 10 * 60_000);
+    time += 5 * 60_000;
+    assert.ok(await defaultWindowTarget.consume(delayed.code, ticketData.hostname, ticketData.origin));
+
+    const stored = await get(runtime.db, 'SELECT code_hash FROM company_handoffs WHERE code_hash=?', [delayedHash]);
+    assert.equal(stored.code_hash, delayedHash);
+    assert.notEqual(stored.code_hash, delayed.code);
   } finally {
     await runtime.close();
   }
