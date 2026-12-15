@@ -863,7 +863,10 @@ async function preloadOrganizationBranding(organizationId) {
   if (!id || organizationBrandingPrefetches.has(id)) return organizationBrandingPrefetches.get(id);
   const pending = (async () => {
     try {
-      const data = await request(`/api/org/branding/${encodeURIComponent(id)}`);
+      const endpoint = state.user?.role === 'SUPER_ADMIN'
+        ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
+        : `/api/org/branding/${encodeURIComponent(id)}`;
+      const data = await request(endpoint);
       const branding = data.branding || {};
       const previous = organizationBrandingCache.get(id);
       if (previous?.version && previous.version === branding.version) return previous;
