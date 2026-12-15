@@ -604,12 +604,18 @@ function fitLoginPreview(screen) {
   const style = getComputedStyle(screen);
   const availableHeight = screen.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 2;
   const availableWidth = screen.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+  const split = String(screen.dataset.loginLayout || '').startsWith('SPLIT');
+  if (split) {
+    const mobile = screen.dataset.zoomDevice === 'mobile' || Boolean(screen.closest('.studio-login-device-mobile'));
+    const viewportWidth = mobile ? 390 : 1920;
+    const scale = Math.min(screen.clientWidth / viewportWidth, availableHeight / Math.max(1, card.offsetHeight));
+    if (scale > 0) card.style.setProperty('--studio-preview-scale', String(scale));
+    return;
+  }
   const height = Math.max(card.offsetHeight, card.scrollHeight);
   const width = Math.max(card.offsetWidth, card.scrollWidth);
-  const split = String(screen.dataset.loginLayout || '').startsWith('SPLIT');
-  const panelWidth = split ? card.offsetWidth : availableWidth;
-  if (height > 0 && width > 0 && availableHeight > 0 && panelWidth > 0) {
-    card.style.setProperty('--studio-preview-scale', String(Math.min(1, availableHeight / height, panelWidth / width)));
+  if (height > 0 && width > 0 && availableHeight > 0 && availableWidth > 0) {
+    card.style.setProperty('--studio-preview-scale', String(Math.min(1, availableHeight / height, availableWidth / width)));
   }
 }
 const loginPreviewResizeObserver = new ResizeObserver(entries => {
