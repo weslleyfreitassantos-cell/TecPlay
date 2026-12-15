@@ -4,7 +4,7 @@ module.exports = function register(ctx) {
   const express = require('express');
   const { createCompanyHandoff } = require('../shared/company-handoff');
   const { isPlatformManagedSubdomain, isReservedPlatformSubdomain } = require('../shared/domains');
-  const handoff = createCompanyHandoff();
+  const handoff = createCompanyHandoff({ db: ctx.db, run: ctx.run, get: ctx.get });
 
   async function authorizedHandoffTarget(userId, sessionRole, organizationId) {
     const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=?', [userId]);
@@ -44,7 +44,7 @@ module.exports = function register(ctx) {
     const hostname = ctx.normalizeDomainHostname(target.domain.hostname);
     // Domínios externos podem estar sob controle de terceiros. A seleção permanece no Studio atual.
     if (!isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) return ctx.ok(res, { available: false });
-    const ticket = handoff.issue({ userId: session.id, role: session.role, organizationId: target.domain.id, hostname, origin });
+    const ticket = await handoff.issue({ userId: session.id, role: session.role, organizationId: target.domain.id, hostname, origin });
     if (!ticket) return ctx.fail(res, 503, 'HANDOFF_BUSY', 'Tente novamente.');
     return ctx.ok(res, { available: true, hostname, code: ticket.code });
   });
@@ -52,7 +52,7 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
-    const ticket = handoff.consume(req.body?.code, hostname, req.get('origin'));
+    const ticket = await handoff.consume(req.body?.code, hostname, req.get('origin'));
     if (!ticket) return ctx.fail(res, 403, 'HANDOFF_INVALID', 'Troca expirada. Volte ao Studio e tente novamente.');
     const target = await authorizedHandoffTarget(ticket.userId, ticket.role, ticket.organizationId);
     if (!target || target.domain.hostname !== hostname || !isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) {

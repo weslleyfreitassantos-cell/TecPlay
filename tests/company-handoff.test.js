@@ -3,20 +3,32 @@ const crypto = require('node:crypto');
 const { test } = require('node:test');
 const { createCompanyHandoff } = require('../src/shared/company-handoff');
 const { createApp } = require('../src/server');
-const { run } = require('../src/db');
+const { get, run } = require('../src/db');
 
-test('código expira, exige destino e origem e só pode ser usado uma vez', () => {
+test('handoff compartilhado entre instâncias expira, exige destino e origem e só pode ser usado uma vez', async () => {
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true, persistSessions: false });
   let time = 0;
-  const handoff = createCompanyHandoff({ now: () => time, ttl: 10, limit: 1 });
-  const ticket = handoff.issue({ hostname: 'filial.grupotec.dev.br', origin: 'https://central.grupotec.dev.br' });
-  assert.equal(handoff.issue({}), null);
-  assert.equal(handoff.consume(ticket.code, 'outro.grupotec.dev.br', 'https://central.grupotec.dev.br'), null);
-  assert.equal(handoff.consume(ticket.code, 'filial.grupotec.dev.br', 'https://outro.grupotec.dev.br'), null);
-  assert.ok(handoff.consume(ticket.code, 'filial.grupotec.dev.br', 'https://central.grupotec.dev.br'));
-  assert.equal(handoff.consume(ticket.code, 'filial.grupotec.dev.br', 'https://central.grupotec.dev.br'), null);
-  const expired = handoff.issue({ hostname: 'filial.grupotec.dev.br', origin: 'https://central.grupotec.dev.br' });
-  time = 10;
-  assert.equal(handoff.consume(expired.code, 'filial.grupotec.dev.br', 'https://central.grupotec.dev.br'), null);
+  const options = { db: runtime.db, run, get, now: () => time, ttl: 10 };
+  const sourceInstance = createCompanyHandoff(options);
+  const destinationInstance = createCompanyHandoff(options);
+  try {
+    const user = await get(runtime.db, "SELECT id,role FROM users WHERE email='admin@cocacola.local'");
+    const organization = await get(runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const ticketData = { userId: user.id, role: user.role, organizationId: organization.id, hostname: 'filial.grupotec.dev.br', origin: 'https://central.grupotec.dev.br' };
+    const ticket = await sourceInstance.issue(ticketData);
+    assert.equal(await destinationInstance.consume(ticket.code, 'outro.grupotec.dev.br', ticketData.origin), null);
+    assert.equal(await destinationInstance.consume(ticket.code, ticketData.hostname, 'https://outro.grupotec.dev.br'), null);
+    assert.ok(await destinationInstance.consume(ticket.code, ticketData.hostname, ticketData.origin));
+    assert.equal(await sourceInstance.consume(ticket.code, ticketData.hostname, ticketData.origin), null);
+    const expired = await sourceInstance.issue(ticketData);
+    time = 10;
+    assert.equal(await destinationInstance.consume(expired.code, ticketData.hostname, ticketData.origin), null);
+    const stored = await get(runtime.db, 'SELECT code_hash FROM company_handoffs WHERE code_hash=?', [crypto.createHash('sha256').update(ticket.code).digest('hex')]);
+    assert.equal(stored.code_hash, crypto.createHash('sha256').update(ticket.code).digest('hex'));
+    assert.notEqual(stored.code_hash, ticket.code);
+  } finally {
+    await runtime.close();
+  }
 });
 
 test('administradores entram no subdomínio autorizado sem senha e sem ampliar acesso', async () => {
