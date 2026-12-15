@@ -4181,16 +4181,12 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .branding-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
 .branding-tabs button { padding: 10px 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
 .branding-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--brand-primary); }
-#content[data-brand-tab="logos"] .studio-background-card, #content[data-brand-tab="logos"] .system-internal-color-card,
-#content[data-brand-tab="login"] .studio-branding-card:not(.studio-background-card), #content[data-brand-tab="login"] .system-internal-color-card,
+#content[data-brand-tab="identity"] .system-internal-color-card,
 #content[data-brand-tab="colors"] .tenant-branding-fields, #content[data-brand-tab="colors"] > .studio-branding-grid { display: none !important; }
 #content[data-brand-tab] .studio-branding-grid { margin-top: 0; }
-#content[data-brand-tab="login"] .studio-background-card { grid-column: 1 / -1; }
-#content[data-brand-tab="login"] .studio-login-editor-layout { grid-template-columns: minmax(0, 1fr); }
-#content[data-brand-tab="login"] .studio-login-preview-column { position: static; }
+#content[data-brand-tab="identity"] .studio-background-card { grid-column: 1 / -1; }
 #content[data-brand-tab] .tenant-branding-inheritance { padding: 12px 16px; margin-bottom: 12px; }
 #content[data-brand-tab] .studio-branding-card:not(.studio-background-card) .studio-branding-preview { min-height: 0; height: 130px; }
-#content[data-brand-tab="login"] .studio-background-card .studio-branding-actions { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0; z-index: 2; }
 /* Personalização compacta: cada aba cabe numa tela de 800 px. */
 #content[data-brand-tab] .tenant-branding-inheritance { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 #content[data-brand-tab] .tenant-branding-inheritance > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
@@ -4202,9 +4198,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content[data-brand-tab] .studio-branding-card:not(.studio-background-card) .studio-branding-actions { padding-block: 8px; }
 #content[data-brand-tab] .studio-login-simulation { min-height: 0; height: 90px; overflow: hidden; }
 /* Salvar após os ajustes da tela de login. */
-#content[data-brand-tab="login"] .studio-background-card { display: flex; flex-direction: column; }
-#content[data-brand-tab="login"] .studio-background-card > .studio-background-state { order: 2; margin-top: 16px; }
-#content[data-brand-tab="login"] .studio-background-card > .studio-branding-actions { order: 3; position: static; justify-content: flex-end; align-items: center; margin-top: 12px; border-top: 1px solid var(--line); padding: 14px 0 0; }
+#content[data-brand-tab="identity"] .studio-background-card { display: flex; flex-direction: column; }
+#content[data-brand-tab="identity"] .studio-background-card > .studio-background-state { order: 2; margin-top: 16px; }
+#content[data-brand-tab="identity"] .studio-background-card > .studio-branding-actions { order: 3; position: static; justify-content: flex-end; align-items: center; margin-top: 12px; border-top: 1px solid var(--line); padding: 14px 0 0; }
 #content .playlist-editor .playlist-region-panel-heading { flex-wrap: wrap; gap: 8px 16px; }
 .zone-fit { display: grid; flex: 1 1 260px; gap: 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .zone-fit select { width: 100%; }
@@ -4232,7 +4228,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .login-icon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .login-icon-preview { width: 36px; height: 36px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
 .login-texts-panel { margin-bottom: 16px; }
-#content[data-brand-tab="logos"] .login-texts-panel, #content[data-brand-tab="colors"] .login-texts-panel { display: none !important; }
+#content[data-brand-tab="colors"] .login-texts-panel { display: none !important; }
 .login-screen[data-login-layout="SPLIT_RIGHT"] { place-items: stretch end; padding: 0; }
 .login-screen[data-login-layout="SPLIT_RIGHT"] .login-card { width: min(480px, 100%); min-height: 100dvh; border: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: center; }
 .login-screen[data-login-layout="CARD"][data-card-corner="soft"] .login-card { border-radius: 12px; }
@@ -4261,15 +4257,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-device-mobile .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card { width: 100%; }
 @media (min-width: 1081px) { .studio-background-card { overflow: visible; } .studio-background-card .studio-login-preview-column { position: sticky; top: 90px; align-self: start; } }
 
-/* Aba de login: logo e fundo primeiro, depois temas, fundo, cartão e textos. */
+/* Identidade visual: temas, fundo, cartão e textos do login. */
 .studio-background-card .studio-login-editor-controls { display: flex; flex-direction: column; gap: 14px; }
-.login-media-section { order: 1; } .login-themes-section { order: 2; } .studio-login-background-settings { order: 3; } .studio-login-card-settings { order: 4; } .login-texts-section { order: 5; }
-.login-media-section, .login-themes-section { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
-.login-media-section h4, .login-themes-section h4 { margin: 0; }
-.login-media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-.login-media-tile { display: grid; gap: 8px; }
-.login-media-thumb { display: grid; place-items: center; height: 96px; border: 1px dashed var(--line); border-radius: 8px; overflow: hidden; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.login-media-thumb img { max-width: 100%; max-height: 96px; object-fit: contain; }
+.login-themes-section { order: 1; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.studio-login-background-settings { order: 2; } .studio-login-card-settings { order: 3; } .login-texts-section { order: 4; }
+.login-themes-section h4 { margin: 0; }
 /* Cores do sistema. */
 .palette-studio { display: grid; gap: 16px; }
 .system-internal-color-body > .palette-studio ~ * { display: none !important; }

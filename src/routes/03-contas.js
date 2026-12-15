@@ -28,6 +28,30 @@ module.exports = function register(ctx) {
     req.session.user = { ...ctx.publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationRootName: root?.name || null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
     return ctx.ok(res, { user: req.session.user });
   });
+  ctx.app.get('/api/auth/organization-for-host', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const session = req.session.user;
+    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    const user = await ctx.get(ctx.db, 'SELECT id,role,status,customer_id FROM users WHERE id=?', [session.id]);
+    if (!user || user.status !== 'ACTIVE' || user.role !== session.role) return ctx.fail(res, 403, 'FORBIDDEN', 'Acesso indisponível.');
+    const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
+    const target = hostname && await ctx.get(ctx.db, `SELECT o.id,o.name FROM organization_domains d
+      JOIN organizations o ON o.id=d.organization_id WHERE d.hostname=? AND d.status='VERIFIED' AND o.status='ACTIVE'`, [hostname]);
+    if (!target) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    if (user.role !== 'SUPER_ADMIN') {
+      if (user.role !== 'TENANT_ADMIN' || session.organizationRole !== 'ADMIN' || !user.customer_id || session.organizationRootId !== `customer-${user.customer_id}`) {
+        return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+      }
+      const membership = await ctx.get(ctx.db, `SELECT 1 FROM memberships WHERE user_id=? AND organization_id=? AND role='ADMIN'`, [user.id, session.organizationRootId]);
+      if (!membership) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+      const allowed = await ctx.get(ctx.db, `WITH RECURSIVE tree(id) AS (
+        SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL AND status='ACTIVE'
+        UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
+      ) SELECT id FROM tree WHERE id=?`, [session.organizationRootId, target.id]);
+      if (!allowed) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+    }
+    return ctx.ok(res, { organization: { id: target.id, name: target.name } });
+  });
   ctx.app.post('/api/org/switch', async (req, res) => {
     if (!req.session.user || req.session.user.role !== 'TENANT_ADMIN' || req.session.user.organizationRole !== 'ADMIN' || !req.session.user.organizationRootId) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Este usuário não pode trocar de empresa.');
     const targetId = ctx.clean(req.body.organizationId, 100);

@@ -864,6 +864,7 @@ function localizedText(portuguese, english, spanish) {
   ['Este link de recuperação expirou ou já foi usado. Solicite um novo link.', 'This password reset link has expired or was already used. Request a new link.', 'Este enlace para restablecer la contraseña caducó o ya se usó. Solicita uno nuevo.'],
   ['Não foi possível validar este link. Solicite um novo link de recuperação.', 'We could not verify this link. Request a new password reset link.', 'No se pudo verificar este enlace. Solicita uno nuevo para restablecer la contraseña.'],
   ['Logos', 'Logos', 'Logotipos'], ['Tela de login', 'Login screen', 'Pantalla de acceso'],
+  ['Não foi possível trocar de empresa.', 'Could not switch companies.', 'No se pudo cambiar de empresa.'],
   ['Cores do sistema', 'System colors', 'Colores del sistema'],
   ['Escolha uma paleta pronta, personalize as quatro cores do painel e ajuste o tamanho da fonte.', 'Choose a preset palette, customize the four dashboard colors, and adjust the font size.', 'Elige una paleta predefinida, personaliza los cuatro colores del panel y ajusta el tamaño de fuente.'],
   ['Botões, fundo, menu e tamanho da fonte. A tela de login não muda.', 'Buttons, background, sidebar, and font size. The login screen stays unchanged.', 'Botones, fondo, menú y tamaño de fuente. La pantalla de acceso no cambia.'],

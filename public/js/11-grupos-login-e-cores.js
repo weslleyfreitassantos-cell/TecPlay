@@ -61,9 +61,9 @@ document.getElementById('content').addEventListener('click', (event) => {
   openTerminalGroupEditor(trigger.dataset.action === 'terminal-group-edit' ? trigger.dataset.id : null).catch((error) => toast(error.message, true));
 });
 
-// Personalização: um assunto por vez (logos, tela de login, cores) em vez de uma página muito longa.
-let brandingTab = 'logos';
-const BRANDING_TABS = [['logos', 'Logos', '.studio-branding-card:not(.studio-background-card)'], ['login', 'Tela de login', '.studio-background-card'], ['colors', 'Cores do sistema', '.system-internal-color-card']];
+// Logos e ajustes do login ficam juntos na identidade visual.
+let brandingTab = 'identity';
+const BRANDING_TABS = [['identity', 'Identidade visual', '.studio-branding-card'], ['colors', 'Cores do sistema', '.system-internal-color-card']];
 function syncBrandingTabs() {
   const content = document.getElementById('content');
   if (!content.querySelector('.studio-branding-card')) {
@@ -77,7 +77,7 @@ function syncBrandingTabs() {
   const tabs = document.createElement('nav');
   tabs.className = 'branding-tabs';
   tabs.setAttribute('role', 'tablist');
-  tabs.innerHTML = available.map(([key, label]) => `<button type="button" role="tab" data-brand-tab-button="${key}" aria-selected="${key === brandingTab}">${label}</button>`).join('');
+  tabs.innerHTML = available.map(([key, label]) => `<button type="button" role="tab" data-brand-tab-button="${key}" aria-selected="${key === brandingTab}">${translateText(label)}</button>`).join('');
   const anchor = content.querySelector(':scope > .tenant-branding-inheritance') || content.querySelector(':scope > .wl-intro') || content.querySelector(':scope > .view-header');
   anchor.after(tabs);
 }
@@ -234,7 +234,7 @@ async function syncLoginTextsPanel() {
     const data = await request(loginTextsEndpoint().read);
     const inherited = Boolean(data.inheritance?.source_organization_id || data.inheritance?.sourceOrganizationId);
     section.innerHTML = loginTextsMarkup(data.branding || {}, inherited);
-    if (!inherited) addLoginMediaSections(controls, section, data.branding || {});
+    if (!inherited) arrangeLoginThemes(controls, section);
     restoreLoginDraft(controls);
     decorateLoginPreviews();
   } catch (error) {
@@ -569,15 +569,7 @@ document.getElementById('content').addEventListener('input', (event) => {
 });
 
 function loginScope() { return document.querySelector('[data-action="studio-background-save"]') ? 'studio' : 'tenant'; }
-function addLoginMediaSections(controls, textsSection, branding) {
-  if (controls.querySelector('.login-media-section')) return;
-  const scope = loginScope();
-  const logo = branding.login_logo_url ? `<img src="${escapeHtml(brandingPreviewUrl(branding.login_logo_url))}" alt="Logo atual">` : '<span>Padrão TecPlay</span>';
-  const imageUrl = branding.login_background?.image_url;
-  const image = imageUrl ? `<img src="${escapeHtml(brandingPreviewUrl(imageUrl))}" alt="Imagem de fundo atual">` : '<span>Sem imagem</span>';
-  const media = document.createElement('section');
-  media.className = 'login-media-section';
-  media.innerHTML = `<h4>Logo e imagem de fundo</h4><div class="login-media-grid"><div class="login-media-tile"><strong>Logo</strong><div class="login-media-thumb">${logo}</div><label class="btn btn-secondary">${icon('upload')}<span>${branding.login_logo_url ? 'Trocar logo' : 'Enviar logo'}</span><input type="file" data-${scope}-branding-upload="login" accept="image/png,image/jpeg,image/webp" hidden></label></div><div class="login-media-tile"><strong>Imagem de fundo</strong><div class="login-media-thumb">${image}</div><button type="button" class="btn btn-secondary" data-login-background-pick>${icon('upload')}<span>${imageUrl ? 'Trocar imagem' : 'Escolher imagem'}</span></button></div></div><small class="muted-copy">A logo é salva assim que enviada. A imagem de fundo é salva em "Salvar personalização".</small>`;
+function arrangeLoginThemes(controls, textsSection) {
   const themes = textsSection.querySelector('.login-themes');
   if (themes) {
     const box = document.createElement('section');
@@ -588,7 +580,6 @@ function addLoginMediaSections(controls, textsSection, branding) {
     box.append(themes);
     controls.prepend(box);
   }
-  if (scope !== 'studio') controls.prepend(media);
 }
 // Enviar a logo recarrega a tela: o que ainda não foi salvo é guardado e devolvido.
 let loginDraft = null;
@@ -609,22 +600,10 @@ function restoreLoginDraft(controls) {
   refreshLoginPreview();
 }
 document.addEventListener('change', (event) => {
-  const input = event.target.closest?.('.login-media-section input[type="file"]');
+  const input = event.target.closest?.('[data-studio-branding-upload], [data-tenant-branding-upload]');
   if (!input?.files?.[0]) return;
-  const controls = input.closest('.studio-login-editor-controls');
+  const controls = document.querySelector('.studio-login-editor-controls');
+  if (!controls) return;
   if (!document.querySelector('[data-action$="-background-save"]:not([disabled])')) return;
   loginDraft = { until: Date.now() + 20000, fields: Object.fromEntries([...controls.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
 }, true);
-document.getElementById('content').addEventListener('click', (event) => {
-  if (!event.target.closest('[data-login-background-pick]')) return;
-  event.preventDefault();
-  const scope = loginScope();
-  const mode = document.querySelector(`select[data-${scope}-background-mode]`);
-  if (mode && !String(mode.value).startsWith('IMAGE')) {
-    mode.value = 'IMAGE';
-    mode.dispatchEvent(new Event('change', { bubbles: true }));
-    markLoginDirty();
-    refreshLoginPreview();
-  }
-  document.querySelector(`[data-${scope}-background-upload]`)?.click();
-});

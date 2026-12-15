@@ -421,6 +421,8 @@ document.getElementById('content').addEventListener('click', async (event) => {
       if (state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRootId && recordId) {
         const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: recordId }) });
         state.user = switched.user;
+        saveTenantOrganizationPreference(state.user);
+        if (openCompanyDomain(switched.branding?.domain_hostname, switched.branding?.domain_status)) return;
         state.organizationId = null;
         state.organizationName = '';
         state.organizationTab = 'summary';
@@ -432,6 +434,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
         await loadPublicBranding();
         await renderView();
       } else if (state.user?.role === 'SUPER_ADMIN' && recordId) {
+        if (await openSuperAdminCompanyDomain(recordId)) return;
         state.organizationId = recordId;
         state.organizationName = target.dataset.name || '';
         try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id: state.organizationId, name: state.organizationName })); } catch (_) {}
