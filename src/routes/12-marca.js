@@ -63,6 +63,21 @@ module.exports = function register(ctx) {
     try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await ctx.sendOrganizationBrandingAsset(res, filePath, req.query.original === '1' ? { ...resolved.branding, logo_color: null } : resolved.branding, kind, ctx.requestedFaviconSize(req)); }
     catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
+  ctx.app.get('/api/admin/organizations/:orgId/system-palette', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res);
+    if (!org || res.headersSent) return;
+    const row = await ctx.ensureOrganizationBranding(org);
+    return ctx.ok(res, { palette: ctx.studioSystemPalette(row.system_palette_json) });
+  });
+  ctx.app.put('/api/admin/organizations/:orgId/system-palette', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res);
+    if (!org || res.headersSent) return;
+    const palette = ctx.requestedStudioSystemPalette(req.body?.palette);
+    if (!palette) return ctx.fail(res, 400, 'INVALID_SYSTEM_PALETTE', 'Informe cores HEX válidas para os temas claro e escuro.');
+    await ctx.ensureOrganizationBranding(org);
+    await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET system_palette_json=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [JSON.stringify(palette), ctx.nowIso(), req.session.user.id, org.id]);
+    return ctx.ok(res, { palette });
+  });
   ctx.app.get('/api/studio/system-palette', ctx.requireTenantOrganizationAdmin, async (req, res) => {
     const row = await ctx.ensureOrganizationBranding(req.whiteLabelOrganization);
     return ctx.ok(res, { palette: ctx.studioSystemPalette(row.system_palette_json) });

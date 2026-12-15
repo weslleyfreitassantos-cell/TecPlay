@@ -536,3 +536,22 @@ test('mensagem padrão do login é omitida e mensagens próprias são preservada
   assert.equal(display('Access TecPlay to manage your screens and content.'), '');
   assert.equal(display('Acesso exclusivo da equipe'), 'Acesso exclusivo da equipe');
 });
+
+test('tamanho da fonte é isolado por empresa também para Super Admin', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const root = await get(s.runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const child = 'linked-font-test';
+    await run(s.runtime.db, "INSERT INTO organizations (id,name,parent_organization_id,type,status,created_at,updated_at) VALUES (?,?,?,'LINKED','ACTIVE',?,?)", [child, 'Santa Lúcia', root.id, new Date().toISOString(), new Date().toISOString()]);
+    const endpoint = id => '/api/admin/organizations/' + encodeURIComponent(id) + '/system-palette';
+    const initial = await s.api(endpoint(root.id));
+    assert.equal(initial.status, 200);
+    const save = async (id, fontScale) => s.api(endpoint(id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palette: { ...initial.body.palette, fontScale } }) });
+    assert.equal((await save(root.id, 1.45)).status, 200);
+    assert.equal((await save(child, 1)).status, 200);
+    assert.equal((await s.api(endpoint(root.id))).body.palette.fontScale, 1.45);
+    assert.equal((await s.api(endpoint(child))).body.palette.fontScale, 1);
+    assert.equal((await s.api('/api/admin/studio-system-palette')).body.palette.fontScale, undefined);
+  } finally { await s.close(); }
+});
