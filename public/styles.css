@@ -4955,15 +4955,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-brand { min-height: 150px; margin: 0 0 12px; }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-brand > img,
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-brand > strong { width: 90%; max-width: 300px; height: 150px; }
-.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card h4 { font-size: 24px; margin: 0; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card h4 { font-size: calc(24px * var(--font-scale)); margin: 0; }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card p,
-.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > label { font-size: 14px; margin: 0; }
-.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-input { min-height: 46px; padding: 10px 12px; font-size: 14px; border-radius: 8px; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > label { font-size: calc(14px * var(--font-scale)); margin: 0; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-input { min-height: 46px; padding: 10px 12px; font-size: calc(14px * var(--font-scale)); border-radius: 8px; }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-submit,
-.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-google { min-height: 42px; padding: 10px; font-size: 14px; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-google { min-height: 42px; padding: 10px; font-size: calc(14px * var(--font-scale)); }
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-divider,
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > .studio-login-preview-social-note,
 .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > .studio-login-preview-forgot,
-.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > footer { font-size: 13px; }
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card > footer { font-size: calc(13px * var(--font-scale)); }
 .studio-login-device-mobile .studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card,
 .studio-login-preview-zoom-screen[data-zoom-device="mobile"][data-login-layout^="SPLIT"] .studio-login-preview-card { width: 390px; padding: 24px; }
