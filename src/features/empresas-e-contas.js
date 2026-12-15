@@ -35,7 +35,7 @@ module.exports = function create(ctx) {
         brandingRow = resolved.branding;
         const brandOrgId = resolved.organization.id;
         branding = ctx.publicOrganizationBranding(brandingRow, brandOrgId);
-        logoPath = ctx.organizationBrandingActivePath(brandingRow, 'login', brandOrgId);
+        logoPath = ctx.organizationBrandingActivePath(brandingRow, 'studio', brandOrgId) || ctx.organizationBrandingActivePath(brandingRow, 'login', brandOrgId);
         backgroundPath = ctx.organizationBrandingActivePath(brandingRow, 'login-background', brandOrgId);
         brandName = org.name || 'Tec Play';
         accentColor = ctx.safeStudioColor(brandingRow?.studio_primary_color, '#2B83DB');
@@ -60,7 +60,7 @@ module.exports = function create(ctx) {
     if (!['login', 'login-background'].includes(kind)) return null;
     if (reset.organization_id) {
       const resolved = await ctx.resolveOrganizationBranding(reset.organization_id);
-      const asset = ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+      const asset = (kind === 'login' && ctx.organizationBrandingActivePath(resolved.branding, 'studio', resolved.organization.id)) || ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
       if (asset) return asset;
     } else {
       const branding = await ctx.get(ctx.db, 'SELECT * FROM studio_branding_settings WHERE id=1');

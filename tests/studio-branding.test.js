@@ -429,6 +429,7 @@ test('personalização abre o endereço publicado da empresa e não expõe domí
   assert.ok(definition, 'renderizador da identidade da empresa');
   const render = vm.runInNewContext(`(${definition})`, {
     systemLogoControl: () => '',
+    identityFileDescription: () => '',
     brandingPreviewUrl: value => value || '',
     escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
     translateText: value => value,
@@ -460,4 +461,38 @@ test('Prévia da cor da logo agrupa atualizações e limita processamento para m
   assert.match(appSource, /function syncSavedInternalLogoColor\(\)[\s\S]*scheduleTenantLogoPreviewTint/);
   assert.match(appSource, /state\.view !== 'tenant-personalization'\) syncSavedInternalLogoColor\(\)/);
   assert.doesNotMatch(appSource, /1200 \/ Math\.max\(image\.naturalWidth, image\.naturalHeight\)/);
+});
+
+test('favicon independente da logo e cor da logo reversível', async () => {
+  const s = await setup();
+  try {
+    await login(s, 'admin@cocacola.local');
+    const logo = await sharp({ create: { width: 80, height: 40, channels: 4, background: { r: 20, g: 80, b: 180, alpha: 0.8 } } }).png().toBuffer();
+    const icon = await sharp({ create: { width: 30, height: 50, channels: 4, background: { r: 220, g: 40, b: 30, alpha: 1 } } }).png().toBuffer();
+    async function uploadTenant(kind, bytes, name) {
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: 'image/png' }), name);
+      return s.api('/api/studio/branding/' + kind, { method: 'POST', body: form });
+    }
+    const uploaded = await uploadTenant('studio', logo, 'logo.png');
+    assert.equal(uploaded.status, 200);
+    assert.equal(uploaded.body.branding.favicon_url, null);
+    assert.deepEqual(uploaded.body.branding.studio_logo_file_info, { name: 'logo.png', format: 'PNG', width: 80, height: 40 });
+    const favicon = await uploadTenant('favicon', icon, 'icon.png');
+    assert.equal(favicon.status, 200);
+    assert.deepEqual(favicon.body.branding.favicon_file_info, { name: 'icon.png', format: 'PNG', width: 30, height: 50 });
+    const before = await s.api(favicon.body.branding.favicon_url + '&size=64');
+    const save = enabled => s.api('/api/studio/branding/login-background', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'SOLID', logo_color_enabled: enabled, logo_color: '#00FF00' })
+    });
+    assert.equal((await save(true)).status, 200);
+    const colored = await s.api('/api/studio/branding/assets/favicon?size=64');
+    assert.deepEqual(colored.bytes, before.bytes);
+    const original = await s.api('/api/studio/branding/assets/studio?original=1');
+    assert.deepEqual(original.bytes, logo);
+    assert.equal((await save(false)).status, 200);
+    const restored = await s.api('/api/studio/branding/assets/studio');
+    assert.deepEqual(restored.bytes, logo);
+  } finally { await s.close(); }
 });
