@@ -4260,7 +4260,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 /* Identidade visual: temas, fundo, cartão e textos do login. */
 .studio-background-card .studio-login-editor-controls { display: flex; flex-direction: column; gap: 14px; }
 .login-themes-section { order: 1; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
-.studio-login-background-settings { order: 2; } .studio-login-card-settings { order: 3; } .login-texts-section { order: 4; }
+.studio-login-card-settings { order: 2; } .studio-login-background-settings { order: 3; } .login-texts-section { order: 5; }
 .login-themes-section h4 { margin: 0; }
 /* Cores do sistema. */
 .palette-studio { display: grid; gap: 16px; }
