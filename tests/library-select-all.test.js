@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { readAppSource } = require('./support/app-source');
 
-test('a barra de mídia oferece seleção em lote sem associação à playlist', () => {
+test('a barra de mídia oferece seleção em lote com associação à playlist', () => {
   const app = readAppSource();
   const bar = app.match(/bulkBar\.innerHTML = [^\n]+/)?.[0] || '';
   assert.match(bar, /media-bulk-select-all/);
   assert.match(bar, /media-bulk-folder/);
-  assert.doesNotMatch(bar, /media-bulk-playlist/);
+  assert.match(bar, /media-bulk-playlist/);
   assert.match(app, /action === 'media-bulk-select-all'[\s\S]*?closest\('\[data-media-library-asset\]'\)\?\.hidden/);
   assert.match(app, /data-action="library-associate" data-association-kind="asset"/);
   assert.match(app, /\['Selecionar todos', 'Select all', 'Seleccionar todos'\]/);

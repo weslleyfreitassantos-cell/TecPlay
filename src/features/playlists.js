@@ -517,6 +517,7 @@ module.exports = function create(ctx) {
     const existingItem = await ctx.get(ctx.db, 'SELECT id,zone_id FROM playlist_items WHERE playlist_id=? AND media_asset_id=?', [playlistId, asset.id]);
     const zoneId = await ctx.playlistTargetZoneId(orgId, playlistId, req.body.zoneId || req.body.zone_id);
     if (existingItem) {
+      if (req.body.preserveExisting === true) return ctx.ok(res, { attached: false, alreadyAttached: true, playlistId, assetId: asset.id, zoneId: existingItem.zone_id });
       if (existingItem.zone_id !== zoneId) {
         const stamp = ctx.nowIso();
         await ctx.run(ctx.db, 'UPDATE playlist_items SET zone_id=?,updated_at=? WHERE id=? AND playlist_id=?', [zoneId, stamp, existingItem.id, playlistId]);
