@@ -4772,6 +4772,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-background-settings > .studio-background-image-field { order: 2; }
 .studio-login-background-settings > .studio-primary-color-field { order: 3; }
 .studio-login-background-settings > .studio-background-fields { order: 4; }
+.studio-login-background-settings > .studio-login-colors { order: 3; margin-top: 4px; }
 .studio-login-editor-layout, .studio-login-preview-column, .studio-login-device, .studio-login-device-previews { min-width: 0; max-width: 100%; }
 .studio-login-preview-screen { box-sizing: border-box; overflow: hidden; isolation: isolate; background-origin: padding-box; background-clip: padding-box; background-position: center; background-repeat: no-repeat; }
 .studio-login-device-desktop .studio-login-preview-screen { width: 100%; }
