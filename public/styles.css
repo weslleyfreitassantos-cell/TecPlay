@@ -1428,7 +1428,7 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .tenant-logo-color-field > small { grid-column: 1 / -1; }
 @media (max-width: 600px) { .tenant-brand-identity-grid { grid-template-columns: 1fr; } .tenant-logo-color-field { grid-template-columns: minmax(0, 1fr); } .tenant-logo-color-field > .wl-color-control { grid-column: 1; grid-row: auto; } }
 @media (max-width: 1080px) { .studio-login-editor-layout { grid-template-columns: 1fr; } .tenant-branding-fields .studio-login-editor-layout { align-items: start; } .tenant-branding-fields .studio-login-editor-controls { grid-template-rows: auto; } .tenant-branding-fields .studio-login-background-settings { height: auto; } .studio-login-device-previews { grid-template-columns: minmax(0,1fr) minmax(155px,.42fr); } }
-@media (max-width: 640px) { .studio-background-card .studio-login-preview-column .login-texts-section { padding: 14px; } .studio-background-card .studio-login-preview-column .login-texts-section fieldset { grid-template-columns: 1fr; } .studio-background-card .studio-login-preview-column .login-texts-section fieldset > h4, .studio-background-card .studio-login-preview-column .login-texts-section .login-language-picker-toggle, .studio-background-card .studio-login-preview-column .login-texts-section .field:has(select[name="layout"]), .studio-background-card .studio-login-preview-column .login-texts-section .field:has([name="supportEmail"]) { grid-column: 1; } }
+@media (max-width: 640px) { .studio-background-card .studio-login-editor-controls .login-texts-section { padding: 14px; } .studio-background-card .studio-login-editor-controls .login-texts-section fieldset { grid-template-columns: 1fr; } .studio-background-card .studio-login-editor-controls .login-texts-section fieldset > h4, .studio-background-card .studio-login-editor-controls .login-texts-section .login-language-picker-toggle, .studio-background-card .studio-login-editor-controls .login-texts-section .field:has(select[name="layout"]), .studio-background-card .studio-login-editor-controls .login-texts-section .field:has([name="supportEmail"]) { grid-column: 1; } }
 @media (max-width: 600px) { .studio-login-editor-layout { padding: 14px 12px 0; gap: 14px; } .studio-login-preview-column { padding: 12px; } .studio-login-device-previews { grid-template-columns: 1fr; } .studio-login-device-mobile .studio-login-preview-screen { width: min(100%, 220px); } .studio-background-card > .studio-background-state, .studio-background-card > .studio-branding-actions { margin-left: 12px; margin-right: 12px; } }
 
 /* NeoNews visual language: neutral dark surfaces and restrained light cards. */
@@ -4308,15 +4308,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .studio-login-card-settings { order: 2; } .studio-login-background-settings { order: 3; }
 .login-themes-section h4 { margin: 0; }
 .studio-background-card .studio-login-preview-column { display: flex; flex-direction: column; gap: 14px; }
-.studio-background-card .studio-login-preview-column .login-texts-section { box-sizing: border-box; width: 100%; margin-top: 2px; padding: 18px; }
-.studio-background-card .studio-login-preview-column .login-texts-section fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: start; }
-.studio-background-card .studio-login-preview-column .login-texts-section fieldset > h4,
-.studio-background-card .studio-login-preview-column .login-texts-section .login-language-picker-toggle { grid-column: 1 / -1; }
-.studio-background-card .studio-login-preview-column .login-texts-section .field { min-width: 0; margin: 0; }
-.studio-background-card .studio-login-preview-column .login-texts-section .field:has(select[name="layout"]) { grid-column: 1 / -1; }
-.studio-background-card .studio-login-preview-column .login-texts-section .field:has(select[name="corner"]),
-.studio-background-card .studio-login-preview-column .login-texts-section .field:has(select[name="logoSize"]) { grid-column: span 1; }
-.studio-background-card .studio-login-preview-column .login-texts-section .field:has([name="supportEmail"]) { grid-column: 1 / -1; padding-bottom: 4px; }
+.studio-background-card .studio-login-editor-controls .login-texts-section { box-sizing: border-box; width: 100%; margin-top: 2px; padding: 18px; }
+.studio-background-card .studio-login-editor-controls .login-texts-section fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: start; }
+.studio-background-card .studio-login-editor-controls .login-texts-section fieldset > h4,
+.studio-background-card .studio-login-editor-controls .login-texts-section .login-language-picker-toggle { grid-column: 1 / -1; }
+.studio-background-card .studio-login-editor-controls .login-texts-section .field { min-width: 0; margin: 0; }
+.studio-background-card .studio-login-editor-controls .login-texts-section .field:has(select[name="layout"]) { grid-column: 1 / -1; }
+.studio-background-card .studio-login-editor-controls .login-texts-section .field:has(select[name="corner"]),
+.studio-background-card .studio-login-editor-controls .login-texts-section .field:has(select[name="logoSize"]) { grid-column: span 1; }
+.studio-background-card .studio-login-editor-controls .login-texts-section .field:has([name="supportEmail"]) { grid-column: 1 / -1; padding-bottom: 4px; }
 /* Cores do sistema. */
 .palette-studio { display: grid; gap: 16px; }
 .system-internal-color-body > .palette-studio ~ * { display: none !important; }
@@ -5096,3 +5096,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .studio-login-save-footer { flex-direction: column; align-items: stretch; padding: 14px 12px; }
   .studio-login-save-footer .studio-branding-actions .btn { width: 100%; }
 }
+
+/* Login form controls. */
+.studio-background-card .studio-login-editor-controls .login-texts-section { order: 5; min-width: 0; }
