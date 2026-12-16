@@ -584,37 +584,11 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const currentId = target.dataset.playlistId || '';
       const currentName = available.find((playlist) => playlist.id === currentId)?.name || 'Nenhuma playlist';
       openModal('Selecionar playlist', `<p class="muted-copy">Terminal: ${escapeHtml(target.closest('tr')?.querySelector('td strong')?.textContent || '')}</p><div class="field"><label>Playlist atual</label><strong class="modal-current-value">${escapeHtml(currentName)}</strong></div><div class="field"><label>Nova playlist</label><select name="playlistId"><option value="">Nenhuma playlist</option>${available.map((playlist) => `<option value="${escapeHtml(playlist.id)}" ${playlist.id === currentId ? 'selected' : ''}>${escapeHtml(playlist.name)}</option>`).join('')}</select></div>`, 'Aplicar', async (form) => { await request(`${base}/terminals/${target.dataset.id}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId: form.get('playlistId') || null }) }); invalidateDashboardMap(); });
-    } else if (action === 'terminal-bulk-clear') {
-      document.querySelectorAll('[data-terminal-bulk-select]:checked, [data-terminal-bulk-all]').forEach((box) => { box.checked = false; });
-      syncTerminalBulkBar();
-    } else if (action === 'terminal-bulk-apply') {
-      const checked = [...document.querySelectorAll('[data-terminal-bulk-select]:checked')];
-      if (!checked.length) return;
-      const playlistId = document.querySelector('[data-terminal-bulk-playlist]')?.value || null;
-      const results = await Promise.allSettled(checked.map((box) => request(`/api/org/terminals/${encodeURIComponent(box.value)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) })));
-      const ok = results.filter((r) => r.status === 'fulfilled').length;
-      const fail = results.length - ok;
-      invalidateDashboardMap();
-      clearPreloadedRequestCache();
-      toast(fail ? `${ok} tela(s) atualizada(s); ${fail} falhou/falharam.` : `Playlist aplicada em ${ok} tela${ok === 1 ? '' : 's'}.`, fail > 0 && ok === 0);
-      await renderView();
     } else if (action === 'terminal-location') { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${target.dataset.id}` : `/api/studio/terminals/${target.dataset.id}`; const detail = await request(endpoint); const terminal = detail.terminal || {}; openModal('Definir localização', `<p class="muted-copy">Clique no mapa para marcar o ponto real da tela ou ajuste as coordenadas abaixo.</p><div class="field"><label>Nome/local</label><input name="locationLabel" value="${escapeHtml(terminal.location_label || '')}" placeholder="Recepção Matriz"></div><div class="split-grid"><div class="field"><label>Latitude</label><input name="latitude" type="number" step="0.000001" inputmode="decimal" min="-90" max="90" value="${escapeHtml(terminal.latitude ?? '')}" required></div><div class="field"><label>Longitude</label><input name="longitude" type="number" step="0.000001" inputmode="decimal" min="-180" max="180" value="${escapeHtml(terminal.longitude ?? '')}" required></div></div>`, 'Salvar localização', async (form) => { const orgId = target.dataset.orgId || state.user.organizationId; const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; await request(`${base}/terminals/${target.dataset.id}/location`, { method: 'PUT', body: JSON.stringify({ locationLabel: form.get('locationLabel'), latitude: form.get('latitude'), longitude: form.get('longitude') }) }); invalidateDashboardMap(); }); }
   } catch (error) { toast(error.message, true); }
 });
 document.getElementById('content').addEventListener('change', async (event) => { const input = event.target.closest('[data-media-library-upload]'); if (!input || !input.files?.length) return; const orgId = input.dataset.orgId || playlistTargetOrg(); try { if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) throw new Error('Selecione uma empresa antes de enviar arquivos.'); await uploadPlaylistFiles(input.files, orgId, state.mediaFolderId); toast('Arquivos enviados para a biblioteca.'); } catch (error) { toast(error.message, true); } finally { input.value = ''; } });
 document.getElementById('content').addEventListener('change', async (event) => {
-  if (event.target.matches('[data-terminal-bulk-all]')) {
-    const checked = event.target.checked;
-    document.querySelectorAll('[data-terminal-bulk-select]').forEach((box) => {
-      if (!box.closest('tr')?.hidden) box.checked = checked;
-    });
-    syncTerminalBulkBar();
-    return;
-  }
-  if (event.target.matches('[data-terminal-bulk-select]')) {
-    syncTerminalBulkBar();
-    return;
-  }
   const inlineSelect = event.target.closest('[data-terminal-inline-playlist]');
   if (inlineSelect) {
     const terminalId = inlineSelect.dataset.id;
