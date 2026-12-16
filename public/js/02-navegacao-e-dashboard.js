@@ -1125,7 +1125,6 @@ let dashboardMapRoot = null;
 const dashboardMapWarmups = new Map();
 const dashboardMapWarmupInstances = new Map();
 let dashboardMapStyleWarmup = null;
-let loginMapPreloadStarted = false;
 const dashboardMapDefaultCenter = [-54.5, -14.2];
 const dashboardDemoTerminalLocations = [[-60.02, -3.1], [-60.67, 2.82], [-51.07, 0.03], [-48.5, -1.45], [-63.9, -8.76], [-67.81, -9.97], [-48.33, -10.18], [-44.3, -2.53], [-42.8, -5.09], [-38.54, -3.72], [-35.21, -5.79], [-34.88, -8.05], [-35.74, -9.65], [-38.5, -12.97], [-47.88, -15.79], [-49.26, -16.68], [-43.94, -19.92], [-40.31, -20.32], [-43.2, -22.91], [-46.63, -23.55], [-49.27, -25.43], [-48.55, -27.59], [-51.23, -30.03], [-54.62, -20.47], [-56.1, -15.6], [-52.33, -31.77]];
 function dashboardMapStyleUrl() { return window.TECPLAY_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty'; }
@@ -1134,8 +1133,11 @@ function preloadDashboardMapStyle() {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   dashboardMapStyleWarmup = fetch(dashboardMapStyleUrl(), { mode: 'cors', credentials: 'same-origin', cache: 'force-cache', signal: controller.signal })
-    .then((response) => response.ok ? response.json() : null)
-    .catch(() => null)
+    .then((response) => {
+      if (!response.ok) throw new Error('Não foi possível carregar o estilo do mapa.');
+      return response.json();
+    })
+    .catch(() => { dashboardMapStyleWarmup = null; return null; })
     .finally(() => window.clearTimeout(timeout));
   return dashboardMapStyleWarmup;
 }
@@ -1147,13 +1149,13 @@ function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
   return { center, zoom, key: `${center[0].toFixed(4)}:${center[1].toFixed(4)}:${zoom}` };
 }
 function preloadDashboardMap(points = [], preferredCenter = null) {
-  if (!window.maplibregl) return Promise.resolve(false);
   const { center, zoom, key } = dashboardMapWarmupTarget(points, preferredCenter);
   if (dashboardMapWarmupInstances.has(key)) return Promise.resolve(true);
   if (dashboardMapWarmups.has(key)) return dashboardMapWarmups.get(key);
-  const warmup = Promise.resolve(preloadDashboardMapStyle()).then(() => new Promise((resolve) => {
+  const warmup = Promise.all([ensureDashboardMapLibrary(), preloadDashboardMapStyle()]).then(() => new Promise((resolve) => {
+    if (!window.maplibregl) { resolve(false); return; }
     const host = document.createElement('div');
-    host.id = 'terminalMap';
+    host.id = 'terminalMapWarmup';
     host.className = 'terminal-map terminal-map-dashboard';
     host.setAttribute('aria-hidden', 'true');
     Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: '720px', height: '480px', opacity: '0', pointerEvents: 'none' });
@@ -1178,7 +1180,9 @@ function preloadDashboardMap(points = [], preferredCenter = null) {
     } catch (_) {
       finish(false);
     }
-  }));
+  })).catch(() => false).finally(() => {
+    if (!dashboardMapWarmupInstances.has(key)) dashboardMapWarmups.delete(key);
+  });
   dashboardMapWarmups.set(key, warmup);
   return warmup;
 }
@@ -1190,9 +1194,12 @@ function takeDashboardMapWarmup(points = [], preferredCenter = null) {
   return warmup;
 }
 function preloadLoginMap() {
-  if (loginMapPreloadStarted) return;
-  loginMapPreloadStarted = true;
-  void preloadDashboardMap();
+  const mapData = state.user
+    ? loadDashboardMap(state.user.role === 'SUPER_ADMIN').catch(() => null)
+    : Promise.resolve(null);
+  return Promise.all([ensureDashboardMapLibrary(), preloadDashboardMapStyle(), mapData])
+    .then(([, , map]) => preloadDashboardMap(map?.terminals || []))
+    .catch(() => false);
 }
 function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
@@ -1270,11 +1277,17 @@ function ensureDashboardChartLibrary() {
 function ensureDashboardMapLibrary() {
   if (window.maplibregl) return Promise.resolve();
   if (!dashboardMapLibraryPromise) {
-    const stylesheet = document.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
-    document.head.append(stylesheet);
-    dashboardMapLibraryPromise = loadDashboardScript('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js');
+    if (!document.querySelector('[data-dashboard-map-stylesheet]')) {
+      const stylesheet = document.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+      stylesheet.dataset.dashboardMapStylesheet = 'true';
+      document.head.append(stylesheet);
+    }
+    dashboardMapLibraryPromise = loadDashboardScript('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js').catch((error) => {
+      dashboardMapLibraryPromise = null;
+      throw error;
+    });
   }
   return dashboardMapLibraryPromise;
 }
@@ -1317,6 +1330,7 @@ function initDashboardWidgets() {
     let map;
     if (preloaded) {
       preloaded.root.style.cssText = '';
+      preloaded.root.id = 'terminalMap';
       preloaded.root.removeAttribute('aria-hidden');
       root.replaceWith(preloaded.root);
       dashboardMapRoot = preloaded.root;
