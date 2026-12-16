@@ -4167,7 +4167,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content .playlist-editor [data-playlist-item] { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; height: auto !important; }
 #content .playlist-editor [data-playlist-item] .playlist-item-primary { display: flex; flex: 1 1 260px; align-items: center; gap: 10px; min-width: 0; }
 #content .playlist-editor [data-playlist-item] .playlist-item-main { display: grid; flex: 1 1 auto; justify-items: start; gap: 2px; min-width: 0; }
-#content .playlist-editor [data-playlist-item] .playlist-item-controls { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; padding: 0; border: 0; }
+#content .playlist-editor [data-playlist-item] .playlist-item-controls { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; padding: 0 12px 0 0; border: 0; }
 #content .playlist-editor [data-playlist-item] .playlist-item-actions { display: flex; flex-wrap: nowrap; gap: 4px; }
 /* Regiões da tela dividida em cima, lado a lado; a lista ocupa a largura toda. */
 #content .playlist-editor .playlist-region-groups { grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
