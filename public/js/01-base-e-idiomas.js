@@ -721,7 +721,7 @@ function localizedText(portuguese, english, spanish) {
   ['Selecione uma empresa para enviar arquivos.', 'Select a company to upload files.', 'Selecciona una empresa para subir archivos.'],
   ['Nova pasta', 'New folder', 'Nueva carpeta'], ['Pesquisar por pasta', 'Search folders', 'Buscar carpetas'],
   ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
-  ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
+  ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Visualização', 'Preview', 'Vista previa'], ['Ações secundárias', 'Secondary actions', 'Acciones secundarias'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
   ['Pesquisar item da playlist', 'Search playlist items', 'Buscar elementos de la playlist'], ['Pesquisar playlist', 'Search playlists', 'Buscar playlists'],
   ['Todos', 'All', 'Todos'], ['Horizontal', 'Landscape', 'Apaisado'], ['Vertical', 'Portrait', 'Vertical'],
   ['Horizontal · paisagem', 'Landscape · landscape', 'Horizontal · apaisado'], ['Vertical · retrato', 'Portrait · portrait', 'Vertical · retrato'],
