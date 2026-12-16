@@ -922,7 +922,7 @@ showApp = async function showAppWithOrientationFilterPreferences() {
 const baseApplyPlaylistLibrarySearchWithOrientation = applyPlaylistLibrarySearch;
 applyPlaylistLibrarySearch = function applyPlaylistLibrarySearchWithOrientation(scope = document) { baseApplyPlaylistLibrarySearchWithOrientation(scope); applyContentOrientation('files', scope); };
 const baseApplyMediaLibraryFiltersWithOrientation = applyMediaLibraryFilters;
-applyMediaLibraryFilters = function applyMediaLibraryFiltersWithOrientation(scope = document) { baseApplyMediaLibraryFiltersWithOrientation(scope); applyContentOrientation('files', scope); };
+applyMediaLibraryFilters = function applyMediaLibraryFiltersWithOrientation(scope = document) { baseApplyMediaLibraryFiltersWithOrientation(scope); applyContentOrientation('files', scope); syncMediaBulkBar(scope); };
 const baseApplyGoogleDriveSearchWithOrientation = applyGoogleDriveSearch;
 applyGoogleDriveSearch = function applyGoogleDriveSearchWithOrientation(scope = document) { baseApplyGoogleDriveSearchWithOrientation(scope); applyContentOrientation('drive', scope); };
 const baseNewsCardMarkupWithOrientation = newsCardMarkup;

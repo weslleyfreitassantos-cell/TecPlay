@@ -359,6 +359,12 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'library-associate') { event.preventDefault(); await openLibraryAssociationModal(target);
     } else if (action === 'media-asset-schedule') { await openMediaAssetSchedule(target);
     } else if (action === 'media-rename') { openMediaAssetRename(target);
+    } else if (action === 'media-bulk-select-all') {
+      const panel = target.closest('[data-media-library-panel]');
+      panel?.querySelectorAll('[data-media-bulk-select]').forEach((input) => {
+        if (!input.closest('[data-media-library-asset]')?.hidden) input.checked = true;
+      });
+      syncMediaBulkBar(panel || document);
     } else if (action === 'media-bulk-clear') {
       document.querySelectorAll('[data-media-bulk-select]:checked').forEach((input) => { input.checked = false; });
       syncMediaBulkBar();
