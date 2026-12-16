@@ -163,6 +163,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .app-shell.company-picker-mode { grid-template-columns: 250px minmax(0, 1fr); }
 .app-shell.sidebar-collapsed.company-picker-mode { grid-template-columns: 78px minmax(0, 1fr); }
 .company-picker-mode .sidebar { display: flex; gap: 12px; padding-top: 14px; }
+.company-picker-mode .sidebar-menu-search { display: none; }
 .company-picker-mode .topbar { display: flex; min-height: 74px; padding-inline: 28px; }
 .company-picker-mode .topbar-company-switcher, .company-picker-mode .topbar-page-heading { display: none; }
 .company-picker-mode .topbar .user-tools { flex: 0 0 auto; justify-content: flex-end; margin-left: auto; }
