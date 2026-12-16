@@ -221,7 +221,7 @@ async function syncLoginTextsPanel() {
   loginTextsPending = true;
   const section = document.createElement('section');
   section.className = 'login-texts-section';
-  preview.append(section);
+  controls.append(section);
   try {
     const data = await request(loginTextsEndpoint().read);
     const inherited = Boolean(data.inheritance?.source_organization_id || data.inheritance?.sourceOrganizationId);
