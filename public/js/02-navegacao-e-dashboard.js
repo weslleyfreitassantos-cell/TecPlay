@@ -871,9 +871,12 @@ async function preloadOrganizationBranding(organizationId, force = false) {
       const data = await request(endpoint);
       const branding = data.branding || {};
       const previous = organizationBrandingCache.get(id);
-      if (previous?.version && previous.version === branding.version) return previous;
+      if (previous?.version && previous.version === branding.version && (previous.objectUrls?.length || !branding.studio_logo_url)) return previous;
       const objectUrls = [];
       const images = [];
+      let avatarImage = null;
+      const ownerId = state.user?.id;
+      const hadStudioLogo = Boolean(branding.studio_logo_url);
       const loadAsset = async (key, size = null) => {
         const source = brandingAssetRequestUrl(branding[key]);
         if (!source) return;
@@ -887,6 +890,7 @@ async function preloadOrganizationBranding(organizationId, force = false) {
         image.src = objectUrl;
         try { await image.decode(); } catch (_) {}
         images.push(image);
+        if (key === 'studio_logo_url') avatarImage = image;
         branding[key] = objectUrl;
       };
       await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url')]);
@@ -896,8 +900,13 @@ async function preloadOrganizationBranding(organizationId, force = false) {
         else releasePreviousUrls();
       }
       if (generation !== systemWarmGeneration || !state.user) { objectUrls.forEach(url => URL.revokeObjectURL(url)); return null; }
+      if (String(state.user?.id) === String(ownerId)) {
+        if (avatarImage) rememberCompanyAvatar(id, branding.version, avatarImage);
+        else if (!hadStudioLogo) forgetCompanyAvatar(id);
+      }
       const entry = { ...branding, objectUrls, images };
       organizationBrandingCache.set(id, entry);
+      if (String(state.organizationId || state.user?.organizationId || '') === id) syncActiveCompanySwitcherAvatar(entry);
       return entry;
     } catch (_) { return null; }
     finally { if (generation === systemWarmGeneration) organizationBrandingPrefetches.delete(id); }

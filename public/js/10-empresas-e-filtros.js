@@ -10,6 +10,7 @@ showApp = async function showAppWithCompanyPicker() {
     } catch (_) { /* a failed optional lookup must not block login */ }
   }
   document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
+  syncActiveCompanySwitcherAvatar();
   const result = await baseShowAppWithCompanyPicker();
   refreshUserProfileHeader();
   return result;
@@ -172,10 +173,68 @@ async function removeScopedOrganizationUser(user) { const orgName = state.organi
 document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target) return; if (/^target-/.test(target.dataset.action)) state.organizationId = state.organizationId || state.user?.organizationId || ''; if (!state.organizationId) return; if (target.dataset.action === 'target-link-existing-user') { event.preventDefault(); event.stopImmediatePropagation(); openLinkExistingOrganizationUser(); } else if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>E-mail</label><input name="email" type="email" required></div><div class="field"><label>Senha (opcional)</label><input name="password" type="password" minlength="8"><small class="muted-copy">Em branco, você recebe um link para a pessoa criar a própria senha.</small></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>', 'Criar', async (form) => { const created = await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); showAccessLink(created.accessPath); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } else if (target.dataset.action === 'target-delete-user') { event.preventDefault(); event.stopImmediatePropagation(); void removeScopedOrganizationUser({ id: target.dataset.id, name: target.dataset.name }); } }, true);
 loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost" data-action="user-access-link" data-id="${escapeHtml(user.id)}" data-org-id="${escapeHtml(orgId)}">Link de senha</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions"><button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
 function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
+// Only restore a logo after the current session identifies the user and company.
+const COMPANY_AVATAR_STORAGE_PREFIX = 'tecplay-company-avatar:v1:';
+const companyAvatarRequests = new WeakMap();
+function companyAvatarStorageKey(id, userId = state.user?.id) {
+  return userId && id ? COMPANY_AVATAR_STORAGE_PREFIX + encodeURIComponent(userId) + ':' + encodeURIComponent(id) : '';
+}
+function readCompanyAvatar(id) {
+  const key = companyAvatarStorageKey(id);
+  if (!key) return null;
+  try {
+    const entry = JSON.parse(localStorage.getItem(key) || 'null');
+    return entry?.src?.startsWith('data:image/png;base64,') ? entry : null;
+  } catch (_) { return null; }
+}
+function forgetCompanyAvatar(id) {
+  const key = companyAvatarStorageKey(id);
+  if (key) try { localStorage.removeItem(key); } catch (_) {}
+}
+function rememberCompanyAvatar(id, version, image) {
+  const key = companyAvatarStorageKey(id);
+  if (!key || !image?.naturalWidth || !image.naturalHeight) return;
+  try {
+    const scale = Math.min(1, 96 / image.naturalWidth, 96 / image.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const entry = JSON.stringify({ version: version || '', src: canvas.toDataURL('image/png'), saved: Date.now() });
+    try { localStorage.setItem(key, entry); }
+    catch (_) {
+      // Bound storage to this user's logos and retain the most recent entries.
+      const prefix = COMPANY_AVATAR_STORAGE_PREFIX + encodeURIComponent(state.user.id) + ':';
+      const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix) && k !== key);
+      keys.sort((a, b) => {
+        try { return (JSON.parse(localStorage.getItem(a))?.saved || 0) - (JSON.parse(localStorage.getItem(b))?.saved || 0); }
+        catch (_) { return 0; }
+      });
+      for (const old of keys) {
+        localStorage.removeItem(old);
+        try { localStorage.setItem(key, entry); return; } catch (_) {}
+      }
+    }
+  } catch (_) { /* Storage may be disabled or full. */ }
+}
+function clearRememberedCompanyAvatars(userId) {
+  if (!userId) return;
+  try {
+    const prefix = COMPANY_AVATAR_STORAGE_PREFIX + encodeURIComponent(userId) + ':';
+    Object.keys(localStorage).filter(key => key.startsWith(prefix)).forEach(key => localStorage.removeItem(key));
+  } catch (_) {}
+}
+function companyAvatarSource(id, branding = organizationBrandingCache.get(id)) {
+  const saved = readCompanyAvatar(id);
+  if (saved && (!branding || (branding.studio_logo_url && (!branding.version || saved.version === branding.version)))) return saved.src;
+  return branding?.studio_logo_url || '';
+}
 function companyAvatarMarkup(organization, className) {
   const id = String(organization.id || '');
   const initial = String(organization.name || '').trim().charAt(0).toUpperCase();
-  const source = organizationBrandingCache.get(id)?.studio_logo_url;
+  const source = companyAvatarSource(id);
   return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="">` : escapeHtml(initial)}</span>`;
 }
 function companyLogoContrastTone(image) {
@@ -204,16 +263,25 @@ function companyLogoContrastTone(image) {
   } catch (_) { return ''; }
 }
 function showCompanyAvatarLogo(avatar, source) {
+  if (!source) return;
+  if (avatar.querySelector('img')?.getAttribute('src') === source) { companyAvatarRequests.delete(avatar); return; }
+  if (companyAvatarRequests.get(avatar) === source) return;
+  companyAvatarRequests.set(avatar, source);
+  const companyId = avatar.dataset.companyAvatar;
   const image = new Image();
   image.alt = '';
-  image.addEventListener('load', () => applyCompanyAvatarContrast(avatar, image), { once: true });
+  image.addEventListener('load', () => {
+    if (companyAvatarRequests.get(avatar) !== source || avatar.dataset.companyAvatar !== companyId) return;
+    companyAvatarRequests.delete(avatar);
+    avatar.replaceChildren(image);
+    applyCompanyAvatarContrast(avatar, image);
+  }, { once: true });
   image.addEventListener('error', () => {
-    if (!avatar.contains(image)) return;
-    delete avatar.dataset.logoTone;
-    avatar.textContent = avatar.dataset.initial || '';
+    if (companyAvatarRequests.get(avatar) !== source) return;
+    companyAvatarRequests.delete(avatar);
+    if (!avatar.querySelector('img')) avatar.textContent = avatar.dataset.initial || '';
   }, { once: true });
   image.src = source;
-  avatar.replaceChildren(image);
 }
 function syncActiveCompanySwitcherAvatar(brandingOverride = null) {
   const avatar = document.querySelector('#companySwitcherTrigger [data-company-avatar]');
@@ -225,7 +293,13 @@ function syncActiveCompanySwitcherAvatar(brandingOverride = null) {
   avatar.dataset.companyAvatar = id;
   avatar.dataset.initial = initial;
   const branding = brandingOverride || organizationBrandingCache.get(id);
-  const source = String(branding?.studio_logo_url || '');
+  const source = companyAvatarSource(id, branding);
+  if (previousId !== id) {
+    companyAvatarRequests.delete(avatar);
+    delete avatar.dataset.brandingRequestedId;
+    delete avatar.dataset.logoTone;
+    avatar.textContent = initial;
+  }
   if (source) {
     const currentImage = avatar.querySelector('img');
     if (currentImage?.getAttribute('src') === source) {
@@ -236,20 +310,21 @@ function syncActiveCompanySwitcherAvatar(brandingOverride = null) {
       return;
     }
     delete avatar.dataset.logoTone;
-    avatar.dataset.brandingRequestedId = id;
     showCompanyAvatarLogo(avatar, source);
-    return;
   }
-  if (previousId !== id || avatar.querySelector('img')) {
+  if (source && branding && organizationBrandingCache.has(id)) return;
+  if (!source && (previousId !== id || avatar.querySelector('img'))) {
     delete avatar.dataset.logoTone;
     avatar.textContent = initial;
-  } else if (!avatar.textContent.trim()) avatar.textContent = initial;
+  } else if (!source && !avatar.textContent.trim()) avatar.textContent = initial;
   if (!id || avatar.dataset.brandingRequestedId === id) return;
   avatar.dataset.brandingRequestedId = id;
   void preloadOrganizationBranding(id).then((loaded) => {
-    if (!loaded?.studio_logo_url || !avatar.isConnected || avatar.dataset.companyAvatar !== id) return;
+    if (!loaded) { delete avatar.dataset.brandingRequestedId; return; }
+    if (!avatar.isConnected || avatar.dataset.companyAvatar !== id) return;
     if (String(state.organizationId || state.user?.organizationId || '') !== id) return;
-    showCompanyAvatarLogo(avatar, loaded.studio_logo_url);
+    if (!loaded.studio_logo_url) { delete avatar.dataset.logoTone; avatar.textContent = initial; return; }
+    showCompanyAvatarLogo(avatar, companyAvatarSource(id, loaded));
   });
 }
 function applyCompanyAvatarContrast(avatar, image) {
@@ -265,7 +340,7 @@ function preloadCompanyAvatars(organizations) {
     if (!branding?.studio_logo_url) return;
     document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
       if (avatar.dataset.companyAvatar !== id) return;
-      const source = branding.studio_logo_url;
+      const source = companyAvatarSource(id, branding);
       const currentImage = avatar.querySelector('img');
       if (currentImage?.getAttribute('src') === source) {
         if (!avatar.dataset.logoTone) {
