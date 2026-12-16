@@ -17,12 +17,12 @@ test('a barra de mídia oferece seleção em lote sem associação à playlist',
 test('a barra considera os arquivos visíveis e mantém a contagem da seleção', () => {
   const app = readAppSource();
   const source = app.slice(app.indexOf('function syncMediaBulkBar('), app.indexOf('async function openBulkMediaPlaylistModal('));
-  const render = vm.runInNewContext(source + '; syncMediaBulkBar');
+  const render = vm.runInNewContext(source + '; syncMediaBulkBar', { translateText: value => value });
   const boxes = [false, true, false].map((hidden, i) => ({
     checked: i === 0,
     closest: selector => selector === '[data-media-library-asset]' ? { hidden } : { classList: { toggle() {} } }
   }));
-  const count = {}, countGroup = {}, actions = {}, select = {};
+  const count = {}, countGroup = {}, actions = {}, label = {}, select = { setAttribute(name, value) { this[name] = value; }, querySelector: () => label };
   const bar = { querySelector: s => ({ '.media-bulk-count': countGroup, '.media-bulk-actions': actions, '[data-action="media-bulk-select-all"]': select })[s] };
   const panel = {
     matches: () => true,
@@ -35,7 +35,8 @@ test('a barra considera os arquivos visíveis e mantém a contagem da seleção'
   assert.equal(bar.hidden, false);
   boxes[2].checked = true;
   render(panel);
-  assert.equal(select.disabled, true);
+  assert.equal(select.disabled, false);
+  assert.equal(label.textContent, 'Desmarcar todos');
   assert.equal(count.textContent, '2');
   boxes.forEach(box => { box.checked = false; });
   render(panel);
