@@ -628,14 +628,14 @@ document.getElementById('content').addEventListener('click', async event => {
     if (action.startsWith('tenant-branding-')) {
       const kind = target.dataset.kind;
       const endpoint = action === 'tenant-branding-save' ? `/api/studio/branding/${kind}/save` : action === 'tenant-branding-remove-background' ? `/api/studio/branding/${kind}/remove-background` : `/api/studio/branding/${kind}/use-original`;
-      await request(endpoint, { method: 'POST', body: action === 'tenant-branding-save' ? JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) : undefined }); toast('Logo atualizada.'); return await refreshTenantPersonalizationView({ preserveBackgroundDraft: true });
+      await request(endpoint, { method: 'POST', body: action === 'tenant-branding-save' ? JSON.stringify({ variant: target.dataset.variant || 'ORIGINAL' }) : undefined }); toast('Logo atualizada.'); await refreshTenantPersonalizationView({ preserveBackgroundDraft: true }); void window.refreshCompanyAvatarBranding?.(activeTenantDomainOrganizationId()); return;
     }
     if (action === 'tenant-background-save') {
       target.disabled = true; const values = tenantBackgroundFormValues();
       if (tenantBackgroundPendingFile) { const form = new FormData(); form.append('file', tenantBackgroundPendingFile); form.append('mode', values.mode); const response = await fetch('/api/studio/branding/login-background', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao salvar a imagem de fundo.'); }
       await request('/api/studio/branding/login-background', { method: 'PUT', body: JSON.stringify(values) });
       if (tenantFaviconPendingFile) { const form = new FormData(); form.append('file', tenantFaviconPendingFile); const response = await fetch('/api/studio/branding/favicon', { method: 'POST', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) throw new Error(body.message || 'Falha ao salvar o favicon.'); }
-      toast('Personalização salva.'); return await refreshTenantPersonalizationView();
+      toast('Personalização salva.'); await refreshTenantPersonalizationView(); void window.refreshCompanyAvatarBranding?.(activeTenantDomainOrganizationId()); return;
     }
     if (action === 'tenant-background-remove') {
       target.disabled = true;
