@@ -1878,7 +1878,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-folder-card-copy { display: grid; gap: 4px; min-width: 0; }
 .media-folder-card-copy strong { overflow: hidden; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .media-folder-card-copy small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.media-folder-card-chevron { margin-left: auto; color: var(--muted); font-size: 22px; }
+.media-folder-card-chevron { margin-left: auto; color: var(--muted); font-size: calc(22px * var(--font-scale)); }
 .media-folder-card-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 0 7px; border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .media-folder-card-actions .folder-action-button { width: 30px; height: 30px; }
 .media-folder-open-view { display: flex; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface)); }
