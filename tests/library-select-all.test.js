@@ -32,6 +32,7 @@ test('a barra considera os arquivos visíveis e mantém a contagem da seleção'
   render(panel);
   assert.equal(count.textContent, '1');
   assert.equal(select.disabled, false);
+  assert.equal(bar.hidden, false);
   boxes[2].checked = true;
   render(panel);
   assert.equal(select.disabled, true);
@@ -39,5 +40,5 @@ test('a barra considera os arquivos visíveis e mantém a contagem da seleção'
   boxes.forEach(box => { box.checked = false; });
   render(panel);
   assert.equal(actions.hidden, true);
-  assert.equal(bar.hidden, false);
+  assert.equal(bar.hidden, true);
 });

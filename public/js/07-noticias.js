@@ -1100,7 +1100,7 @@ function syncMediaBulkBar(scope = document) {
   if (countEl) countEl.textContent = String(selectedCount);
   const visible = checkboxes.filter(box => !box.closest('[data-media-library-asset]')?.hidden);
   if (bar) {
-    bar.hidden = visible.length === 0 && selectedCount === 0;
+    bar.hidden = selectedCount === 0;
     const count = bar.querySelector('.media-bulk-count');
     const actions = bar.querySelector('.media-bulk-actions');
     const selectAll = bar.querySelector('[data-action="media-bulk-select-all"]');
