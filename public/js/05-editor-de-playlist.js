@@ -1631,7 +1631,7 @@ function syncPlaylistClearControl(scope = document) {
       button.title = label;
       button.setAttribute('aria-label', label);
       if (!detach) button.innerHTML = icon('monitor');
-      actions.insertBefore(button, toggle);
+      actions.prepend(button);
     });
     framePanel.remove();
   }
@@ -1644,7 +1644,7 @@ function syncPlaylistClearControl(scope = document) {
     tvPreview.title = 'Pré-visualizar na TV';
     tvPreview.setAttribute('aria-label', 'Pré-visualizar na TV');
     tvPreview.innerHTML = `${icon('play')}<span>Prévia TV</span>`;
-    actions.insertBefore(tvPreview, toggle);
+    actions.prepend(tvPreview);
   }
   let clear = actions.querySelector('[data-action="playlist-clear"]');
   if (!clear) {
@@ -1675,6 +1675,35 @@ function syncPlaylistClearControl(scope = document) {
   const selectedLabel = translateText(`Excluir selecionados${selectedRows.length ? ` (${selectedRows.length})` : ''}`);
   const selectedText = removeSelected.querySelector('span');
   if (selectedText && selectedText.textContent !== selectedLabel) selectedText.textContent = selectedLabel;
+
+  const groupToolbarActions = (key, label, selectors) => {
+    let group = actions.querySelector(`[data-playlist-toolbar-group="${key}"]`);
+    if (!group) {
+      group = document.createElement('div');
+      group.className = 'playlist-toolbar-group';
+      group.dataset.playlistToolbarGroup = key;
+      const caption = document.createElement('span');
+      caption.className = 'playlist-toolbar-group-label';
+      caption.textContent = translateText(label);
+      group.append(caption);
+      actions.append(group);
+    }
+    for (const selector of selectors) {
+      const button = actions.querySelector(selector);
+      if (button && button.parentElement !== group) group.append(button);
+    }
+  };
+  groupToolbarActions('preview', 'Visualização', ['[data-action="techplay-module-new"]', '[data-action="techplay-module-edit"]', '[data-action="techplay-module-detach"]', '[data-action="playlist-tv-preview"]']);
+  groupToolbarActions('secondary', 'Ações secundárias', ['[data-action="playlist-toggle-mode"]', '[data-action="playlist-clear"]', '[data-action="playlist-remove-selected"]']);
+  const back = editor.previousElementSibling?.querySelector('[data-action="playlist-back"]');
+  const secondary = actions.querySelector('[data-playlist-toolbar-group="secondary"]');
+  if (back && secondary) {
+    back.title = translateText('Voltar');
+    back.setAttribute('aria-label', back.title);
+    back.classList.add('playlist-toolbar-close');
+    back.innerHTML = icon('close');
+    secondary.append(back);
+  }
 
   const nameField = editor.querySelector('.playlist-name-field');
   if (nameField) {
