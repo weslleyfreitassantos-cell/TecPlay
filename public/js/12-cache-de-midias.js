@@ -82,6 +82,9 @@ function warmSystemMediaAssets(assets = []) {
 }
 function scheduleIdleMapLibrary() {
   const run = () => {
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      void navigator.serviceWorker.register('/media-cache-sw.js').catch(() => {});
+    }
     void ensureDashboardMapLibrary().catch(() => {});
     void preloadDashboardMapStyle();
     const image = new Image();
