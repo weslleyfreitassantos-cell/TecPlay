@@ -3220,7 +3220,7 @@ details { interpolate-size: allow-keywords; }
 .content-source-tab:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 
 .playlist-grouping-library { align-content: start; }
-.playlist-grouping-library .playlist-source-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.playlist-grouping-library .playlist-source-heading { display: flex; align-items: center; justify-content: flex-start; gap: 14px; }
 .playlist-grouping-list { display: grid; gap: 10px; min-width: 0; }
 .playlist-grouping-card { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); transition: border-color .16s ease, background-color .16s ease, transform .16s ease; cursor: grab; }
 .playlist-grouping-card:hover { border-color: color-mix(in srgb, var(--brand-primary) 52%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface-2)); }
