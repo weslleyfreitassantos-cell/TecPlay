@@ -5251,7 +5251,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content .playlist-editor .playlist-toolbar-group > .btn { white-space: nowrap; }
 #content .playlist-editor .playlist-toolbar-group > .playlist-tv-preview-trigger { width: 36px; padding: 0; }
 #content .playlist-editor .playlist-toolbar-group > .playlist-tv-preview-trigger > span { display: none; }
-#content .playlist-editor .playlist-toolbar-group > .playlist-toolbar-close { padding: 0; }
+#content .playlist-editor .playlist-toolbar-row [data-playlist-toolbar-group="secondary"] {
+  gap: 8px; padding: 8px 12px;
+}
 @container (max-width: 680px) {
   #content .playlist-editor .playlist-toolbar-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #content .playlist-editor .playlist-toolbar-row .playlist-name-field { grid-column: 1 / -1; }
