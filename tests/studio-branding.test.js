@@ -452,6 +452,18 @@ test('Contorno do painel de fundo alinha com identidade da aba em telas largas',
   assert.match(cssSource, /@media \(max-width: 1080px\)[^\n]*\.tenant-branding-fields \.studio-login-background-settings \{ height: auto; \}/);
 });
 
+test('card das cores fica contornado logo abaixo das opções da imagem de fundo', async () => {
+  const appSource = readAppSource();
+  const imageHint = appSource.indexOf('Imagens grandes são ajustadas automaticamente sem distorção.');
+  const colorsCard = appSource.indexOf('<section class="studio-login-colors">');
+  const gradientControls = appSource.indexOf('data-studio-background-fields="IMAGE_GRADIENT"');
+  assert.ok(imageHint >= 0 && imageHint < colorsCard && colorsCard < gradientControls);
+
+  const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(cssSource, /\.studio-login-editor-controls \.studio-login-colors \{[^}]*padding: 14px 16px;[^}]*border: 1px solid var\(--line\);/);
+  assert.match(cssSource, /\.studio-login-background-settings > \.studio-login-colors \{ order: 3; margin-top: 4px; \}/);
+});
+
 test('Prévia da cor da logo agrupa atualizações e limita processamento para mobile', async () => {
   const appSource = readAppSource();
   assert.match(appSource, /const TENANT_LOGO_PREVIEW_MAX_SIZE = 256/);
