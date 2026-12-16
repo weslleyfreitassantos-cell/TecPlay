@@ -41,7 +41,7 @@ renderView = async function renderViewWithPickerShell() {
 };
 function profileStorageKey() { return `tecplay-profile-${state.user?.id || state.user?.email || 'current'}`; }
 function readUserProfile() { const serverProfile = state.user ? { name: state.user.name || '', avatar: state.user.avatar || '' } : {}; try { const local = JSON.parse(localStorage.getItem(profileStorageKey()) || sessionStorage.getItem(profileStorageKey()) || '{}'); return { ...local, ...serverProfile, avatar: serverProfile.avatar || local.avatar || '' }; } catch (_) { return serverProfile; } }
-function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || ''; if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } if (state.user && profile.avatar && !state.user.avatar && !state.user._profileMigrated) { state.user._profileMigrated = true; void request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name || state.user.name || 'Usuário', avatar: profile.avatar }) }).then((result) => { if (result.user) state.user = result.user; }).catch(() => {}); } }
+function refreshUserProfileHeader() { const profile = readUserProfile(); const name = String(profile.name || state.user?.name || '').trim(); const avatar = document.querySelector('[data-user-avatar]'); const nameNode = document.getElementById('userName'); const companyNode = document.querySelector('[data-division-current]'); if (nameNode) nameNode.textContent = name; if (companyNode) companyNode.textContent = state.organizationName || state.user?.organizationName || ''; syncActiveCompanySwitcherAvatar(); if (avatar) { avatar.textContent = name ? name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() : 'DL'; avatar.style.backgroundImage = profile.avatar ? `url("${profile.avatar}")` : ''; avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'top center'; avatar.style.color = profile.avatar ? 'transparent' : ''; } if (state.user && profile.avatar && !state.user.avatar && !state.user._profileMigrated) { state.user._profileMigrated = true; void request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name || state.user.name || 'Usuário', avatar: profile.avatar }) }).then((result) => { if (result.user) state.user = result.user; }).catch(() => {}); } }
 function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Configurações do usuário', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar configurações', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); const savedUser = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name, avatar }) }); state.user = savedUser.user || { ...state.user, name, avatar }; try { localStorage.setItem(profileStorageKey(), JSON.stringify({ name, avatar })); } catch (_) {} refreshUserProfileHeader(); toast('Configurações do usuário salvas.'); }); }
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
@@ -214,6 +214,43 @@ function showCompanyAvatarLogo(avatar, source) {
   }, { once: true });
   image.src = source;
   avatar.replaceChildren(image);
+}
+function syncActiveCompanySwitcherAvatar(brandingOverride = null) {
+  const avatar = document.querySelector('#companySwitcherTrigger [data-company-avatar]');
+  if (!avatar) return;
+  const id = String(state.organizationId || state.user?.organizationId || '');
+  const name = String(state.organizationName || state.user?.organizationName || '').trim();
+  const previousId = avatar.dataset.companyAvatar || '';
+  const initial = name.charAt(0).toUpperCase() || 'E';
+  avatar.dataset.companyAvatar = id;
+  avatar.dataset.initial = initial;
+  const branding = brandingOverride || organizationBrandingCache.get(id);
+  const source = String(branding?.studio_logo_url || '');
+  if (source) {
+    const currentImage = avatar.querySelector('img');
+    if (currentImage?.getAttribute('src') === source) {
+      if (!avatar.dataset.logoTone) {
+        if (currentImage.complete && currentImage.naturalWidth) applyCompanyAvatarContrast(avatar, currentImage);
+        else currentImage.addEventListener('load', () => applyCompanyAvatarContrast(avatar, currentImage), { once: true });
+      }
+      return;
+    }
+    delete avatar.dataset.logoTone;
+    avatar.dataset.brandingRequestedId = id;
+    showCompanyAvatarLogo(avatar, source);
+    return;
+  }
+  if (previousId !== id || avatar.querySelector('img')) {
+    delete avatar.dataset.logoTone;
+    avatar.textContent = initial;
+  } else if (!avatar.textContent.trim()) avatar.textContent = initial;
+  if (!id || avatar.dataset.brandingRequestedId === id) return;
+  avatar.dataset.brandingRequestedId = id;
+  void preloadOrganizationBranding(id).then((loaded) => {
+    if (!loaded?.studio_logo_url || !avatar.isConnected || avatar.dataset.companyAvatar !== id) return;
+    if (String(state.organizationId || state.user?.organizationId || '') !== id) return;
+    showCompanyAvatarLogo(avatar, loaded.studio_logo_url);
+  });
 }
 function applyCompanyAvatarContrast(avatar, image) {
   if (!avatar.isConnected || !avatar.contains(image)) return;
@@ -449,9 +486,17 @@ document.addEventListener('click', async (event) => {
     saveTenantOrganizationPreference(state.user);
     const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
     if (activeBranding) {
+      const previousBranding = organizationBrandingCache.get(id);
+      organizationBrandingCache.set(id, activeBranding);
+      if (previousBranding?.objectUrls?.length && previousBranding !== activeBranding) window.setTimeout(() => previousBranding.objectUrls.forEach(url => URL.revokeObjectURL(url)), 30000);
+      syncActiveCompanySwitcherAvatar(activeBranding);
       applyCompanyStudioBranding(activeBranding);
       if (!cachedBranding?.version || cachedBranding.version !== switched.branding?.version) void preloadOrganizationBranding(id);
-    } else await loadPublicBranding();
+    } else {
+      await loadPublicBranding();
+      const activeBrandingFallback = await preloadOrganizationBranding(id);
+      syncActiveCompanySwitcherAvatar(activeBrandingFallback);
+    }
     await loadAndApplySystemPalette();
     saveTenantOrganizationPreference(state.user);
     state.organizationId = null;
