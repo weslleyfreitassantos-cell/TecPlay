@@ -6,7 +6,7 @@ const { test } = require('node:test');
 
 const app = readAppSource();
 
-test('a mídia da playlist ganha o botão de agendamento no HTML que as camadas anteriores produzem', () => {
+test('a mídia da playlist mantém o agendamento sem o indicador redundante', () => {
   const start = app.indexOf('const playlistItemMarkupBeforeSchedule');
   const end = app.indexOf('\n};\n', start) + 4;
   // formato real: atributo vazio serializado e legenda com title
@@ -15,5 +15,5 @@ test('a mídia da playlist ganha o botão de agendamento no HTML que as camadas 
   const markup = build(() => rendered, (value) => String(value).replace(/"/g, '&quot;'), () => '<button class="playlist-item-schedule"></button>');
   const html = markup({ id: 'i1', playlist_id: 'p1', schedule: { days: [1] } }, 0, 1);
   assert.match(html, /data-playlist-item data-item-id="i1" data-schedule="\{&quot;days&quot;:\[1\]\}" data-media-id="m1"/);
-  assert.match(html, /<\/small><button class="playlist-item-schedule">/);
+  assert.doesNotMatch(html, /playlist-item-schedule|Sempre/);
 });
