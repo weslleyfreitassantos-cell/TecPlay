@@ -694,6 +694,13 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .terminal-actions.table-actions { min-width: 0; width: 100%; flex-wrap: nowrap; justify-content: center; gap: 8px; padding: 2px 0; }
 .terminal-actions.table-actions .icon-btn { padding: 8px; }
 .terminal-table th:last-child, .terminal-table td:last-child { text-align: center; }
+.terminal-table tbody td[data-label="Prévia"],
+.terminal-table tbody td[data-label="Tela"],
+.terminal-table tbody td[data-label="Aparelho"],
+.terminal-table tbody td[data-label="Status"],
+.terminal-table tbody td[data-label="Playlist"],
+.terminal-table tbody td[data-label="Ações"] { vertical-align: middle; }
+.terminal-table tbody td[data-label="Playlist"] { text-align: center; }
 .terminal-panel-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 18px; }
 .terminal-panel-header h3 { justify-self: start; }
 .terminal-panel-header .terminal-status-summary { justify-self: center; gap: 24px; padding: 0; border: 0; }
@@ -4528,7 +4535,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 /* Onda 3 UI/UX: Telas inline/lote, atalhos clicáveis no Dashboard e menu "Mais fontes ▾" nas playlists. */
 .terminal-select-col { width: 34px; text-align: center; }
 .terminal-select-col input { width: 15px; height: 15px; accent-color: var(--brand-primary); cursor: pointer; }
-.terminal-inline-playlist { width: min(210px, 100%); min-height: 32px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: calc(12.5px * var(--font-scale)); }
+.terminal-inline-playlist { display: block; width: min(180px, 100%); min-height: 32px; margin-inline: auto; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: calc(12.5px * var(--font-scale)); }
 .terminal-inline-playlist:focus { outline: none; border-color: var(--brand-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 24%, transparent); }
 .terminal-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 12px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--brand-primary) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
 .terminal-bulk-bar[hidden] { display: none; }
