@@ -5184,7 +5184,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content .media-library-panel .media-folder-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 270px));
   gap: 10px;
-  margin: 14px var(--space-6);
+  margin: 28px var(--space-6) 14px;
 }
 #content .media-library-panel .media-folder-card-open { min-height: 68px; padding: 8px 10px; gap: 8px; }
 #content .media-library-panel .media-folder-card-open > .icon { width: 26px; height: 26px; flex-basis: 26px; }
