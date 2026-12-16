@@ -194,6 +194,33 @@ function preloadCompanyAvatars(organizations) {
     });
   });
 }
+async function refreshCompanyAvatarBranding(organizationId) {
+  const id = String(organizationId || '');
+  if (!id) return;
+  const previous = organizationBrandingCache.get(id);
+  organizationBrandingCache.delete(id);
+  const branding = await preloadOrganizationBranding(id);
+  const source = branding?.studio_logo_url || '';
+  const avatars = [...document.querySelectorAll('[data-company-avatar]')];
+  const activeAvatar = document.querySelector('#companySwitcherTrigger [data-company-avatar]');
+  const activeId = String(state.organizationId || state.user?.organizationId || '');
+  if (activeAvatar && activeId === id) {
+    activeAvatar.dataset.companyAvatar = id;
+    activeAvatar.dataset.initial = String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase();
+    avatars.push(activeAvatar);
+  }
+  avatars.forEach(avatar => {
+    if (avatar.dataset.companyAvatar !== id) return;
+    if (!source) { avatar.textContent = avatar.dataset.initial || ''; return; }
+    const image = document.createElement('img');
+    image.alt = '';
+    image.addEventListener('error', () => { if (avatar.contains(image)) avatar.textContent = avatar.dataset.initial || ''; }, { once: true });
+    image.src = source;
+    avatar.replaceChildren(image);
+  });
+  if (previous?.objectUrls?.length) window.setTimeout(() => previous.objectUrls.forEach(url => URL.revokeObjectURL(url)), 30000);
+}
+window.refreshCompanyAvatarBranding = refreshCompanyAvatarBranding;
 function companyFavoritesKey() {
   return 'tecplay-company-favorites:' + String(state.user?.id || '');
 }
