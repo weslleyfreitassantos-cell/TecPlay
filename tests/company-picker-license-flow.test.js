@@ -52,3 +52,13 @@ test('troca de empresa mantém a marca e o endereço devolvidos pela empresa ati
   assert.equal(result.domain_hostname, 'filial.exemplo.test');
   assert.equal(result.login_logo_url, 'blob:cached-login');
 });
+
+test('avatar do seletor é sincronizado com a logo da empresa ativa', () => {
+  const sync = app.match(/function syncActiveCompanySwitcherAvatar\(brandingOverride = null\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const header = app.match(/function refreshUserProfileHeader\(\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(sync, /state\.organizationId \|\| state\.user\?\.organizationId/);
+  assert.match(sync, /organizationBrandingCache\.get\(id\)/);
+  assert.match(sync, /showCompanyAvatarLogo\(avatar, source\)/);
+  assert.match(header, /syncActiveCompanySwitcherAvatar\(\)/);
+  assert.match(app, /organizationBrandingCache\.set\(id, activeBranding\);[\s\S]*?syncActiveCompanySwitcherAvatar\(activeBranding\)/);
+});
