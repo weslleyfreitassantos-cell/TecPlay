@@ -1462,7 +1462,7 @@ async function addPlaylistSequenceBlock(editor) {
   if (!groups) return;
   const currentZones = [...groups.querySelectorAll('[data-playlist-region]')];
   const sequenceMode = editor.dataset.playlistSequenceMode === 'true';
-  if (currentZones.length >= 12) return toast('A playlist pode ter até 12 blocos.', true);
+  if (currentZones.length >= 12) { toast('A playlist pode ter até 12 blocos.', true); return false; }
   const nextCount = sequenceMode ? currentZones.length + 1 : 2;
   const zones = playlistSequenceZones(nextCount);
   try {
@@ -1473,8 +1473,11 @@ async function addPlaylistSequenceBlock(editor) {
     clearPreloadedRequestCache();
     await refreshPlaylistEditor();
     document.querySelector(`[data-playlist-editor] [data-action="playlist-region-select"][data-zone-id="sequence-${nextCount}"]`)?.click();
+    toast('Bloco adicionado à playlist.');
+    return true;
   } catch (error) {
     toast(error.message || 'Não foi possível adicionar o bloco.', true);
+    return false;
   }
 }
 async function removePlaylistSequenceBlock(editor, zoneId) {
