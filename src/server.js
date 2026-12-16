@@ -446,7 +446,17 @@ async function createApp(options = {}) {
     } catch (error) { return next(error); }
   });
   app.get('/app.js', serveAppBundle);
-  app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+  app.use(express.static(PUBLIC_DIR, {
+    extensions: ['html'],
+    setHeaders(res, file) {
+      const relative = path.relative(PUBLIC_DIR, file).replace(/\\/g, '/');
+      if (/^vendor\/maplibre-4\.7\.1\/maplibre-gl\.(js|css)$/.test(relative)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (relative === 'brazil-map.svg') {
+        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      }
+    }
+  }));
   app.locals.db = db;
   let buildCreationLock = Promise.resolve();
 

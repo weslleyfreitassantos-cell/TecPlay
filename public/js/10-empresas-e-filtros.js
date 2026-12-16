@@ -259,7 +259,7 @@ function applyCompanyAvatarContrast(avatar, image) {
 }
 function preloadCompanyAvatars(organizations) {
   if (!(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN'))) return;
-  organizations.forEach(async organization => {
+  organizations.forEach(organization => queueSystemWarmTask(async () => {
     const id = String(organization.id || '');
     const branding = await preloadOrganizationBranding(id);
     if (!branding?.studio_logo_url) return;
@@ -276,7 +276,7 @@ function preloadCompanyAvatars(organizations) {
       }
       showCompanyAvatarLogo(avatar, source);
     });
-  });
+  }, true));
 }
 async function refreshCompanyAvatarBranding(organizationId) {
   const id = String(organizationId || '');
@@ -367,7 +367,6 @@ async function loadSamCompanySwitcherOptions() {
       .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
       .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
     const ordered = sortCompanyFavorites(unique);
-    if (state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN') unique.forEach(organization => { void preloadOrganizationBranding(organization.id); });
     list.innerHTML = ordered.map(organization => `<div class="company-switcher-row" data-company-id="${escapeHtml(organization.id)}" data-company-name="${escapeHtml(organization.name)}"><button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}">${companyAvatarMarkup(organization, 'topbar-company-option-avatar')}<span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>${companyFavoriteButton(organization.id)}</div>`).join('');
     filterCompanySwitcherOptions();
     preloadCompanyAvatars(ordered);
@@ -491,7 +490,7 @@ document.addEventListener('click', async (event) => {
       if (previousBranding?.objectUrls?.length && previousBranding !== activeBranding) window.setTimeout(() => previousBranding.objectUrls.forEach(url => URL.revokeObjectURL(url)), 30000);
       syncActiveCompanySwitcherAvatar(activeBranding);
       applyCompanyStudioBranding(activeBranding);
-      if (!cachedBranding?.version || cachedBranding.version !== switched.branding?.version) void preloadOrganizationBranding(id);
+      if (!cachedBranding?.version || cachedBranding.version !== switched.branding?.version) void preloadOrganizationBranding(id, true);
     } else {
       await loadPublicBranding();
       const activeBrandingFallback = await preloadOrganizationBranding(id);

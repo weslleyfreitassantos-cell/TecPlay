@@ -721,6 +721,6 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.terminal-table thead \{ display: none; \}/);
   assert.match(styles, /\.dashboard-map-card > \.panel-header/);
   assert.match(styles, /\.map-empty-overlay[^\n]*backdrop-filter/);
-  assert.match(app, /maplibre-gl@4\.7\.1/);
+  assert.match(app, /\/vendor\/maplibre-4\.7\.1\/maplibre-gl\.js/);
   assert.match(app, /chart\.umd\.min\.js/);
 });
