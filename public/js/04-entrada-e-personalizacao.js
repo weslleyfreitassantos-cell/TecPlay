@@ -67,7 +67,7 @@ async function renderView() {
                   : state.view === 'licenses' ? await loadLicenses()
                     : state.view === 'terminals' ? await loadTerminals()
                       : state.view === 'news' ? newsViewShellMarkup()
-                        : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : await loadProgrammingPlaceholder(state.contentSection)
+                        : state.view === 'contents' ? state.contentSection === 'files' ? await loadMediaLibrary() : state.contentSection === 'grouping' ? await loadContentGroupings() : await loadProgrammingPlaceholder(state.contentSection)
                           : state.view === 'playlists' ? (state.playlistId ? await loadPlaylistEditor(state.playlistId, playlistTargetOrg()) : state.playlistSection === 'external' ? loadProgrammingPlaceholder(state.playlistSection) : await loadPlaylists())
                             : state.view === 'activations' ? await loadTerminals()
                                   : state.view === 'personalization' ? await loadPersonalizationView()

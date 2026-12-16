@@ -480,8 +480,8 @@ document.getElementById('content').addEventListener('click', async (event) => {
      } else if (action === 'playlist-grouping-new') { openPlaylistGroupingEditor();
      } else if (action === 'playlist-grouping-edit') { openPlaylistGroupingEditor(target.dataset.groupingId || '');
      } else if (action === 'playlist-grouping-add') { await addPlaylistGroupingToPlaylist(target.dataset.groupingId);
-     } else if (action === 'playlist-grouping-copy') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlist-groupings/${encodeURIComponent(target.dataset.groupingId)}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); const response = await request(`${base}/playlist-groupings`); state.playlistGroupings = response.groupings || []; await refreshPlaylistEditor(); toast('Agrupamento copiado.');
-     } else if (action === 'playlist-grouping-delete') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; if (!confirm('Excluir este agrupamento? Ele também será removido dos blocos de playlist em que foi usado. Os arquivos continuam na biblioteca.')) return; const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlist-groupings/${encodeURIComponent(target.dataset.groupingId)}`, { method: 'DELETE' }); state.playlistGroupings = (state.playlistGroupings || []).filter((group) => group.id !== target.dataset.groupingId); await refreshPlaylistEditor(); toast('Agrupamento excluído.');
+     } else if (action === 'playlist-grouping-copy') { const orgId = groupingManagementOrgId(); if (!orgId) return; const base = playlistBase(orgId); await request(`${base}/playlist-groupings/${encodeURIComponent(target.dataset.groupingId)}/duplicate`, { method: 'POST', body: JSON.stringify({}) }); const response = await request(`${base}/playlist-groupings`); state.playlistGroupings = response.groupings || []; await refreshGroupingManagement(); toast('Agrupamento copiado.');
+     } else if (action === 'playlist-grouping-delete') { const orgId = groupingManagementOrgId(); if (!orgId) return; if (!confirm('Excluir este agrupamento? Ele também será removido dos blocos de playlist em que foi usado. Os arquivos continuam na biblioteca.')) return; const base = playlistBase(orgId); await request(`${base}/playlist-groupings/${encodeURIComponent(target.dataset.groupingId)}`, { method: 'DELETE' }); state.playlistGroupings = (state.playlistGroupings || []).filter((group) => group.id !== target.dataset.groupingId); await refreshGroupingManagement(); toast('Agrupamento excluído.');
      } else if (action === 'playlist-edit-item') { openPlaylistItemEditor(target);
      } else if (action === 'playlist-edit-folder') { openPlaylistFolderEditor(target);
      } else if (action === 'playlist-copy-folder') { const editor = document.querySelector('[data-playlist-editor]'); if (!editor || !target.dataset.instanceId) return; const folder = target.closest('[data-playlist-folder-item]'); if (folder?.dataset.playlistIsGrouping === '1') { await addPlaylistGroupingToPlaylist(String(target.dataset.sourceId || folder.dataset.sourceId).replace(/^LOCAL_GROUPING:/, ''), editor); } else { await request(`/api/org/google-drive/playlist-instances/${encodeURIComponent(target.dataset.instanceId)}/copy`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) }); await refreshPlaylistEditor(); toast('Cópia da pasta criada na playlist.'); }
@@ -1065,9 +1065,44 @@ function playlistGroupingLibraryMarkup(groupings = []) {
   return `<section class="playlist-context-source playlist-grouping-library" data-playlist-context-source="grouping"><div class="playlist-source-heading"><div><h3>Agrupamentos</h3><small>Crie pastas de mídia e arraste-as para um bloco da playlist.</small></div><button type="button" class="btn btn-secondary" data-action="playlist-grouping-new">${icon('plus')}<span>Novo agrupamento</span></button></div><div class="playlist-grouping-list">${cards || '<div class="playlist-source-empty"><div class="playlist-source-empty-icon">' + icon('folderTree') + '</div><strong>Nenhum agrupamento criado</strong><span>Crie uma pasta e adicione imagens ou vídeos para começar.</span></div>'}</div><small class="playlist-grouping-drop-hint">Arraste um agrupamento para os itens da playlist ou use o botão +.</small></section>`;
 }
 
+function groupingManagementOrgId() {
+  if (state.view === 'contents' && state.contentSection === 'grouping') return state.groupingOrganizationId || '';
+  return document.querySelector('[data-playlist-editor]')?.dataset.orgId || '';
+}
+
+async function refreshGroupingManagement() {
+  if (state.view === 'contents' && state.contentSection === 'grouping') await renderView();
+  else await refreshPlaylistEditor();
+}
+
+async function loadContentGroupings() {
+  const { orgId, customers } = await libraryOrganizationContext();
+  const organizations = customers.map((customer) => ({ id: `customer-${customer.id}`, name: customer.name }));
+  if (orgId && orgId !== 'all' && !organizations.some((org) => org.id === orgId)) {
+    organizations.push({ id: orgId, name: state.organizationName || state.user.organizationName || orgId });
+  }
+  const selected = state.organizationId || (orgId !== 'all' ? orgId : organizations.find((org) => org.id === state.groupingOrganizationId)?.id || organizations[0]?.id);
+  state.groupingOrganizationId = selected || '';
+  const header = `<div class="view-header"><div><h2>${escapeHtml(translateText('Agrupamento'))}</h2><p>${escapeHtml(translateText('Pastas de mídia da empresa para usar nas playlists'))}</p></div></div>`;
+  if (!selected) return `${header}<section class="panel"><div class="empty">${escapeHtml(translateText('Nenhuma empresa disponível.'))}</div></section>`;
+  const base = playlistBase(selected);
+  const [groups, media] = await Promise.all([requestCached(`${base}/playlist-groupings`), requestCached(`${base}/media?includeFolders=1`)]);
+  state.playlistGroupings = groups.groupings || [];
+  state.playlistGroupingAssets = (media.assets || []).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
+  const selector = !state.organizationId && organizations.length > 1 ? `<div class="field"><label>${escapeHtml(translateText('Empresa'))}<select data-grouping-organization>${organizations.map((org) => `<option value="${escapeHtml(org.id)}" ${org.id === selected ? 'selected' : ''}>${escapeHtml(org.name)}</option>`).join('')}</select></label></div>` : '';
+  return `${header}<section class="panel">${selector}${playlistGroupingLibraryMarkup(state.playlistGroupings)}</section>`;
+}
+
+document.getElementById('content').addEventListener('change', (event) => {
+  if (!event.target.matches('[data-grouping-organization]')) return;
+  state.groupingOrganizationId = event.target.value;
+  state.playlistOrganizationId = event.target.value;
+  void renderView();
+});
+
 function openPlaylistGroupingEditor(groupingId = '') {
-  const editor = document.querySelector('[data-playlist-editor]');
-  if (!editor) return;
+  const orgId = groupingManagementOrgId();
+  if (!orgId) return;
   const group = (state.playlistGroupings || []).find((item) => item.id === groupingId);
   const selected = new Set((group?.items || []).map((item) => item.media_asset_id));
   const assets = (state.playlistGroupingAssets || []).filter((asset) => ['IMAGE', 'VIDEO'].includes(asset.media_type));
@@ -1076,9 +1111,9 @@ function openPlaylistGroupingEditor(groupingId = '') {
   openModal(group ? 'Editar agrupamento' : 'Novo agrupamento', body, group ? 'Salvar alterações' : 'Criar agrupamento', async (form) => {
     const ids = [...form.getAll('assetId')].map(String);
     const uploads = form.getAll('uploadFiles').filter((file) => file instanceof File && file.size > 0);
-    const uploaded = uploads.length ? await uploadPlaylistFiles(uploads, editor.dataset.orgId, '', { refresh: false }) : [];
+    const uploaded = uploads.length ? await uploadPlaylistFiles(uploads, orgId, '', { refresh: false }) : [];
     const itemIds = [...new Set([...ids, ...uploaded.filter((asset) => ['IMAGE', 'VIDEO'].includes(asset.media_type)).map((asset) => asset.id)])];
-    const base = playlistBase(editor.dataset.orgId);
+    const base = playlistBase(orgId);
     const path = group ? `${base}/playlist-groupings/${encodeURIComponent(group.id)}` : `${base}/playlist-groupings`;
     await request(path, { method: group ? 'PATCH' : 'POST', body: JSON.stringify({ name: form.get('name'), defaultDurationSeconds: form.get('defaultDurationSeconds'), items: itemIds }) });
     const response = await request(`${base}/playlist-groupings`);
