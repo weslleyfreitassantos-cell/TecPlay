@@ -858,9 +858,11 @@ function brandingAssetRequestUrl(url) {
   if (/^\/api\/(?:studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
   return value;
 }
-async function preloadOrganizationBranding(organizationId) {
+async function preloadOrganizationBranding(organizationId, force = false) {
   const id = String(organizationId || '');
+  if (!force && organizationBrandingCache.has(id)) return organizationBrandingCache.get(id);
   if (!id || organizationBrandingPrefetches.has(id)) return organizationBrandingPrefetches.get(id);
+  const generation = systemWarmGeneration;
   const pending = (async () => {
     try {
       const endpoint = state.user?.role === 'SUPER_ADMIN'
@@ -871,6 +873,7 @@ async function preloadOrganizationBranding(organizationId) {
       const previous = organizationBrandingCache.get(id);
       if (previous?.version && previous.version === branding.version) return previous;
       const objectUrls = [];
+      const images = [];
       const loadAsset = async (key, size = null) => {
         const source = brandingAssetRequestUrl(branding[key]);
         if (!source) return;
@@ -880,6 +883,10 @@ async function preloadOrganizationBranding(organizationId) {
         if (!response.ok) return;
         const objectUrl = URL.createObjectURL(await response.blob());
         objectUrls.push(objectUrl);
+        const image = new Image();
+        image.src = objectUrl;
+        try { await image.decode(); } catch (_) {}
+        images.push(image);
         branding[key] = objectUrl;
       };
       await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url')]);
@@ -888,11 +895,12 @@ async function preloadOrganizationBranding(organizationId) {
         if (studioBrandingData === previous) window.setTimeout(() => { if (studioBrandingData !== previous) releasePreviousUrls(); }, 30000);
         else releasePreviousUrls();
       }
-      const entry = { ...branding, objectUrls };
+      if (generation !== systemWarmGeneration || !state.user) { objectUrls.forEach(url => URL.revokeObjectURL(url)); return null; }
+      const entry = { ...branding, objectUrls, images };
       organizationBrandingCache.set(id, entry);
       return entry;
     } catch (_) { return null; }
-    finally { organizationBrandingPrefetches.delete(id); }
+    finally { if (generation === systemWarmGeneration) organizationBrandingPrefetches.delete(id); }
   })();
   organizationBrandingPrefetches.set(id, pending);
   return pending;
@@ -1280,11 +1288,11 @@ function ensureDashboardMapLibrary() {
     if (!document.querySelector('[data-dashboard-map-stylesheet]')) {
       const stylesheet = document.createElement('link');
       stylesheet.rel = 'stylesheet';
-      stylesheet.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+      stylesheet.href = '/vendor/maplibre-4.7.1/maplibre-gl.css';
       stylesheet.dataset.dashboardMapStylesheet = 'true';
       document.head.append(stylesheet);
     }
-    dashboardMapLibraryPromise = loadDashboardScript('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js').catch((error) => {
+    dashboardMapLibraryPromise = loadDashboardScript('/vendor/maplibre-4.7.1/maplibre-gl.js').catch((error) => {
       dashboardMapLibraryPromise = null;
       throw error;
     });

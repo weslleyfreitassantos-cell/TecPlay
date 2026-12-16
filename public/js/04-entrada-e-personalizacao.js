@@ -784,6 +784,8 @@ function setAuthMode(mode) {
 }
 
 async function showLogin() {
+  clearSystemMediaWarmup();
+  scheduleIdleMapLibrary();
   state.user = null;
   const appShell = document.getElementById('appShell');
   const loginScreen = document.getElementById('loginScreen');
@@ -852,6 +854,7 @@ async function showApp() {
   appShell.classList.add('hidden');
   loginScreen.classList.add('hidden', 'branding-pending');
   void preloadLoginMap();
+  scheduleSystemMediaWarmup();
   await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
   updateSystemColorsEntry();
   document.getElementById('userName').textContent = state.user.name;
@@ -1056,7 +1059,7 @@ async function bootstrap() {
   if (new URLSearchParams(location.search).has('reset_password')) { await showLogin(); return; }
   try { const data = await request('/api/auth/me'); if (data.user) { state.user = await restoreTenantOrganizationPreference(data.user); await showApp(); } else await showLogin(); } catch (_) { await showLogin(); }
 }
-bootstrap();
+queueMicrotask(bootstrap);
 
 // Keep APK generation as one idempotent UI action. This wrapper is installed
 // once, outside the rerendered HTML, so polling never adds another listener.
