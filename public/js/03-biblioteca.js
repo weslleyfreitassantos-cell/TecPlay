@@ -324,7 +324,8 @@ function labelPlaylistToolbar(editor) {
     const label = button.getAttribute('aria-label') || '';
     const text = label === 'Configurar diagramação' ? 'Diagramação' : label === 'Esvaziar playlist' ? 'Esvaziar' : label.startsWith('Modo de reprodução: ') ? label.slice('Modo de reprodução: '.length) : '';
     if (!text) return;
-    let span = button.querySelector('.toolbar-label');
+    let span = button.querySelector('.toolbar-label') || button.querySelector(':scope > span');
+    if (span) span.classList.add('toolbar-label');
     if (!span) { span = document.createElement('span'); span.className = 'toolbar-label'; button.append(span); }
     const shown = translateText(text);
     if (span.textContent !== shown) span.textContent = shown;

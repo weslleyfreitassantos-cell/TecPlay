@@ -5231,6 +5231,36 @@ button, a, input, select, textarea { touch-action: manipulation; }
   #content .playlist-editor .playlist-sequence-groups .playlist-region-nav { grid-template-columns: minmax(0, 1fr); }
   #content .playlist-editor .playlist-toolbar-row .playlist-items-heading-actions { justify-content: flex-start; }
 }
+/* Nome e grupos ocupam a mesma linha enquanto houver espaço no editor. */
+#content .playlist-editor .playlist-items-panel { container-type: inline-size; }
+#content .playlist-editor .playlist-toolbar-row {
+  display: grid; grid-template-columns: minmax(150px, 1fr) auto auto;
+  align-items: end; gap: 12px; margin: 0 0 14px;
+}
+#content .playlist-editor .playlist-toolbar-row .playlist-name-field {
+  width: 100%; max-width: none; min-width: 0; margin: 0;
+}
+#content .playlist-editor .playlist-toolbar-row .playlist-items-heading-actions {
+  display: contents; width: auto; height: auto; margin: 0;
+}
+#content .playlist-editor .playlist-toolbar-row .playlist-toolbar-group {
+  display: flex; flex-wrap: wrap; align-items: center; align-self: end;
+  gap: 6px; padding: 7px 9px;
+}
+#content .playlist-editor .playlist-toolbar-group-label { flex: 1 0 100%; white-space: nowrap; }
+#content .playlist-editor .playlist-toolbar-group > .btn { white-space: nowrap; }
+#content .playlist-editor .playlist-toolbar-group > .playlist-tv-preview-trigger { width: 36px; padding: 0; }
+#content .playlist-editor .playlist-toolbar-group > .playlist-tv-preview-trigger > span { display: none; }
+#content .playlist-editor .playlist-toolbar-group > .playlist-toolbar-close { padding: 0; }
+@container (max-width: 680px) {
+  #content .playlist-editor .playlist-toolbar-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #content .playlist-editor .playlist-toolbar-row .playlist-name-field { grid-column: 1 / -1; }
+  #content .playlist-editor .playlist-toolbar-row .playlist-toolbar-group { justify-content: start; }
+}
+@container (max-width: 460px) {
+  #content .playlist-editor .playlist-toolbar-row { grid-template-columns: minmax(0, 1fr); }
+  #content .playlist-editor .playlist-toolbar-row .playlist-toolbar-group { display: flex; flex-wrap: wrap; }
+}
 @media (max-width: 640px) {
   #content .media-library-panel > .panel-header,
   #content .media-library-panel .media-library-filter-bar,
