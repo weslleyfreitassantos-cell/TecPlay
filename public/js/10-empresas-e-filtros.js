@@ -795,7 +795,7 @@ function applyContentOrientation(key, scope = document) {
   };
   const cards = [...scope.querySelectorAll(selectors[key] || '')];
   cards.forEach((card) => {
-    const type = key === 'files' && card.matches('[data-media-library-asset]')
+    const type = key === 'files'
       ? mediaLibraryAssetType(card)
       : String(card.dataset.assetType || card.dataset.fileType || '').toUpperCase();
     const visualType = key === 'files' || key === 'drive' ? ['IMAGE', 'VIDEO'].includes(type) : true;
@@ -806,8 +806,9 @@ function applyContentOrientation(key, scope = document) {
       const isPlaylistAsset = card.matches('[data-playlist-library-asset]');
       const mediaType = isPlaylistAsset ? state.playlistLibraryTypeFilter : state.mediaTypeFilter;
       const normalizedMediaType = ['IMAGE', 'VIDEO', 'AUDIO'].includes(mediaType) ? mediaType : 'ALL';
-      const mediaPanel = card.closest('[data-media-library-panel]');
-      const query = normalizeSearch(mediaPanel?.querySelector('[data-media-library-search]')?.value || '');
+      const searchScope = card.closest(isPlaylistAsset ? '[data-playlist-editor]' : '[data-media-library-panel]');
+      const searchSelector = isPlaylistAsset ? '[data-playlist-library-search]' : '[data-media-library-search]';
+      const query = normalizeSearch(searchScope?.querySelector(searchSelector)?.value || '');
       const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
       const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
       matchesWithType = matches && typeMatches && searchMatches;
@@ -831,14 +832,16 @@ function applyContentOrientation(key, scope = document) {
     if (empty) empty.classList.toggle('hidden', visible !== 0 || sources.length === 0);
   }
   if (key === 'files') {
-    scope.querySelectorAll('[data-media-library-panel]').forEach((panel) => {
+    const mediaPanels = scope.matches?.('[data-media-library-panel]') ? [scope] : scope.querySelectorAll('[data-media-library-panel]');
+    mediaPanels.forEach((panel) => {
       const visible = [...panel.querySelectorAll('[data-media-library-asset]')].filter((card) => !card.hidden).length;
       const count = panel.querySelector('[data-media-library-count]');
       if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
       const empty = panel.querySelector('[data-media-library-filter-empty]');
       if (empty) empty.hidden = visible !== 0;
     });
-    scope.querySelectorAll('[data-playlist-editor]').forEach((editor) => {
+    const editors = scope.matches?.('[data-playlist-editor]') ? [scope] : scope.querySelectorAll('[data-playlist-editor]');
+    editors.forEach((editor) => {
       const visible = [...editor.querySelectorAll('[data-playlist-library-asset]')].filter((card) => !card.hidden).length;
       const count = editor.querySelector('[data-playlist-library-count]');
       if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`;
