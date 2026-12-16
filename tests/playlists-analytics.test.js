@@ -589,12 +589,11 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /lineDataset\(translateText\('Contratadas'\)/);
   assert.match(app, /lineDataset\(translateText\('Utilizadas'\)/);
   assert.match(app, /lineDataset\(translateText\('Disponíveis'\)/);
-  assert.match(app, /-38\.5016, -12\.9777/);
-  assert.match(app, /navigator\.geolocation/);
-  assert.match(app, /enableHighAccuracy: true/);
-  assert.match(app, /maximumAge: 0/);
+  assert.match(app, /dashboardDemoTerminalLocations/);
+  assert.match(app, /\[-74\.2, -34\.1\]/);
+  assert.match(app, /\[-34\.6, 5\.5\]/);
   assert.match(app, /Nenhuma tela com localização cadastrada/);
-  assert.match(app, /points\.length > 1 \? 4 : 14/);
+  assert.match(app, /points\.length > 1 \? 4 : points\.length === 1 \? 14 : 3\.15/);
   assert.match(app, /maxZoom: 20/);
   assert.match(app, /map\.addControl\(new window\.maplibregl\.NavigationControl\(\{ showCompass: true \}\), 'top-right'\)/);
   assert.match(app, /step="0\.000001"/);
