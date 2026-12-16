@@ -1704,6 +1704,16 @@ function syncPlaylistClearControl(scope = document) {
     back.innerHTML = icon('close');
     secondary.append(back);
   }
+  if (secondary && !secondary.querySelector('.playlist-toolbar-close')) {
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn btn-ghost playlist-toolbar-close';
+    close.dataset.action = 'playlist-back';
+    close.title = translateText('Voltar');
+    close.setAttribute('aria-label', close.title);
+    close.innerHTML = icon('close');
+    secondary.append(close);
+  }
 
   const nameField = editor.querySelector('.playlist-name-field');
   if (nameField) {
