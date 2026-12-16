@@ -376,6 +376,26 @@ document.getElementById('logoutBtn').addEventListener('click', async () => { sav
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
 document.getElementById('content').addEventListener('input', (event) => { const playlistItemSearch = event.target.closest('[data-playlist-item-search]'); if (playlistItemSearch) { state.playlistItemSearch = playlistItemSearch.value; applyPlaylistItemSearch(); return; } const googleDriveSearch = event.target.closest('[data-google-drive-search]'); if (googleDriveSearch) { state.googleDriveSearch = googleDriveSearch.value; applyGoogleDriveSearch(googleDriveSearch.closest('[data-google-drive-view], [data-google-drive-context-body]') || document); } });
+function refreshStudioFileSearch(input) {
+  if (input.matches('[data-playlist-library-search]')) {
+    state.playlistLibrarySearch = input.value;
+    applyPlaylistLibrarySearch(input.closest('[data-playlist-editor]') || document);
+  } else if (input.matches('[data-media-library-search]')) {
+    state.mediaSearch = input.value;
+    applyMediaLibraryFilters(input.closest('[data-media-library-panel]') || document);
+  } else if (input.matches('[data-playlist-item-search]')) {
+    state.playlistItemSearch = input.value;
+    applyPlaylistItemSearch(input.closest('[data-playlist-editor]') || document);
+  }
+}
+document.getElementById('content').addEventListener('search', (event) => {
+  if (event.target.matches('[data-playlist-library-search], [data-media-library-search], [data-playlist-item-search]')) refreshStudioFileSearch(event.target);
+});
+document.getElementById('content').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.target.matches('[data-playlist-library-search], [data-media-library-search], [data-playlist-item-search]')) return;
+  event.preventDefault();
+  refreshStudioFileSearch(event.target);
+});
 document.getElementById('content').addEventListener('change', (event) => { const sort = event.target.closest('[data-playlist-library-sort]'); if (!sort) return; state.playlistLibrarySort = ['recent', 'oldest', 'largest', 'smallest'].includes(sort.value) ? sort.value : 'recent'; applyPlaylistLibrarySearch(sort.closest('[data-playlist-editor]') || document); });
 document.getElementById('content').addEventListener('click', (event) => {
   const row = event.target.closest('.content-report-filter-row');
