@@ -3220,7 +3220,9 @@ details { interpolate-size: allow-keywords; }
 .content-source-tab:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 
 .playlist-grouping-library { align-content: start; }
-.playlist-grouping-library .playlist-source-heading { display: flex; align-items: center; justify-content: flex-start; gap: 14px; }
+.playlist-grouping-library .playlist-source-heading { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 12px; padding: 14px 16px 0; }
+.playlist-grouping-library .playlist-source-heading > .content-orientation-filter { margin-left: auto; }
+.playlist-grouping-library .playlist-grouping-list { padding-inline: 16px; }
 .playlist-grouping-list { display: grid; gap: 10px; min-width: 0; }
 .playlist-grouping-card { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); transition: border-color .16s ease, background-color .16s ease, transform .16s ease; cursor: grab; }
 .playlist-grouping-card:hover { border-color: color-mix(in srgb, var(--brand-primary) 52%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface-2)); }
@@ -3243,7 +3245,7 @@ details { interpolate-size: allow-keywords; }
 .playlist-grouping-asset-option strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12px * var(--font-scale)); }
 .playlist-grouping-item .playlist-folder-icon { color: #2f80e7; }
 .playlist-editor[data-playlist-library-source="grouping"] .playlist-library-column { min-width: 0; }
-@media (max-width: 650px) { .playlist-grouping-card { grid-template-columns: 36px minmax(0,1fr); } .playlist-grouping-card-icon { width: 36px; height: 36px; } .playlist-grouping-card-actions { grid-column: 1 / -1; justify-content: flex-end; } .playlist-grouping-library .playlist-source-heading { flex-direction: column; } }
+@media (max-width: 650px) { .playlist-grouping-card { grid-template-columns: 36px minmax(0,1fr); } .playlist-grouping-card-icon { width: 36px; height: 36px; } .playlist-grouping-card-actions { grid-column: 1 / -1; justify-content: flex-end; } .playlist-grouping-library .playlist-source-heading > .content-orientation-filter { margin-left: 0; } }
 @media (max-width: 700px) {
   .content-source-tabs { gap: 6px; margin-bottom: 10px; padding-inline: 1px; }
   .content-source-tab { min-height: 36px; padding: 7px 10px; }
