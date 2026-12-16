@@ -851,6 +851,7 @@ async function showApp() {
   const loginScreen = document.getElementById('loginScreen');
   appShell.classList.add('hidden');
   loginScreen.classList.add('hidden', 'branding-pending');
+  void preloadLoginMap();
   await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
   updateSystemColorsEntry();
   document.getElementById('userName').textContent = state.user.name;
