@@ -1235,9 +1235,27 @@ function renderDashboard(data, analytics, map, admin) {
     ? `${dashboardMetricCard('Empresas ativas', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'usedLicenses', 'Em telas ativas')}${dashboardMetricCard('Telas online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} ${totalTerminals === 1 ? 'cadastrada' : 'cadastradas'}`)}`
     : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'usedLicenses', 'Em telas ativas')}${dashboardMetricCard('Telas online', onlineTerminals, 'green', 'terminals', `${totalTerminals} ${totalTerminals === 1 ? 'cadastrada' : 'cadastradas'}`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
   const chartOrganizations = analytics?.organizations?.length ? analytics.organizations : [{ name: data.customer?.name || 'Minha empresa', licenses, used_licenses: usedLicenses }];
-  const adminChart = chartOrganizations.length > 1 ? `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">LICENÇAS</p><h3>Licenças por empresa</h3><small>Dados atuais da operação</small></div></div>${chartOrganizations.length ? '<div class="dashboard-chart-plot"><canvas id="dashboardChart" role="img" aria-label="Licenças por empresa"></canvas></div>' : '<div class="empty compact-empty">Nenhuma empresa com licenças para exibir.</div>'}</section>` : '';
+  const adminChart = chartOrganizations.length > 1 ? dashboardLicenseComparison(chartOrganizations) : '';
   const rail = `${dashboardStoragePanel(data.summary)}${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}`;
   return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div>${dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTerminals })}<div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}`;
+}
+function dashboardLicenseComparison(organizations) {
+  const rows = organizations.map((item) => {
+    const contracted = Math.max(0, Number(item.licenses) || 0);
+    const used = Math.max(0, Number(item.used_licenses) || 0);
+    return { name: item.name, contracted, used, available: Math.max(0, contracted - used) };
+  });
+  const peak = Math.max(1, ...rows.map((row) => row.used + row.available));
+  const step = Math.max(1, Math.ceil(peak / 5));
+  const maximum = Math.ceil(peak / step) * step;
+  const ticks = Array.from({ length: maximum / step + 1 }, (_, index) => index * step);
+  const label = (text) => escapeHtml(translateText(text));
+  return `<section class="panel dashboard-chart-card"><div class="panel-header"><div><p class="eyebrow">${label('LICENÇAS')}</p><h3>${label('Licenças por empresa')}</h3><small>${label('Cada barra representa uma empresa. O total contratado é dividido entre licenças utilizadas e disponíveis.')}</small></div></div>
+    <div class="dashboard-license-chart">
+      <div class="dashboard-license-legend"><span><i class="license-used"></i>${label('Utilizadas')}</span><span><i class="license-available"></i>${label('Disponíveis')}</span></div>
+      <div class="dashboard-license-axis"><span>${label('Empresa')}</span><div><small>${label('Quantidade de licenças')}</small><div class="dashboard-license-ticks">${ticks.map((tick) => `<span>${tick}</span>`).join('')}</div></div></div>
+      <ul class="dashboard-license-rows">${rows.map((row) => `<li class="dashboard-license-row"><strong>${escapeHtml(row.name || '')}</strong><div class="dashboard-license-plot"><div class="dashboard-license-track" aria-hidden="true"><span class="license-used" style="width:${row.used / maximum * 100}%"></span><span class="license-available" style="width:${row.available / maximum * 100}%"></span></div><div class="dashboard-license-values"><span>${label('Contratadas')}: <b>${row.contracted}</b></span><span>${label('Utilizadas')}: <b>${row.used}</b></span><span>${label('Disponíveis')}: <b>${row.available}</b></span></div></div></li>`).join('')}</ul>
+    </div></section>`;
 }
 function renderAdminOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, true); }
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
@@ -1265,7 +1283,6 @@ async function loadOverview() {
   }).catch((error) => console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error));
   return html;
 }
-let dashboardChartLibraryPromise = null;
 let dashboardMapLibraryPromise = null;
 function loadDashboardScript(src) {
   return new Promise((resolve, reject) => {
@@ -1276,11 +1293,6 @@ function loadDashboardScript(src) {
     script.onerror = () => reject(new Error(`Não foi possível carregar ${src}`));
     document.head.append(script);
   });
-}
-function ensureDashboardChartLibrary() {
-  if (window.Chart) return Promise.resolve();
-  if (!dashboardChartLibraryPromise) dashboardChartLibraryPromise = loadDashboardScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js');
-  return dashboardChartLibraryPromise;
 }
 function ensureDashboardMapLibrary() {
   if (window.maplibregl) return Promise.resolve();
@@ -1301,32 +1313,6 @@ function ensureDashboardMapLibrary() {
 }
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
-  const chart = document.getElementById('dashboardChart'); const organizations = dashboardWidgetData.analytics?.organizations || [];
-  if (chart && window.Chart && organizations.length) {
-    if (window.__tecPlayDashboardChart) window.__tecPlayDashboardChart.destroy();
-    const chartContext = chart.getContext('2d');
-    const areaGradient = (topColor, bottomColor) => { const gradient = chartContext.createLinearGradient(0, 0, 0, 320); gradient.addColorStop(0, topColor); gradient.addColorStop(1, bottomColor); return gradient; };
-    const lineDataset = (label, values, color, fill) => ({ label, data: values, borderColor: color, backgroundColor: fill, borderWidth: 3, pointRadius: 4, pointHoverRadius: 7, pointBackgroundColor: color, pointBorderColor: '#0a111e', pointBorderWidth: 2, fill: true, tension: .42, cubicInterpolationMode: 'monotone' });
-    const chartStyles = getComputedStyle(document.documentElement);
-    const chartTextColor = chartStyles.getPropertyValue('--text').trim() || '#163247';
-    const chartMutedColor = chartStyles.getPropertyValue('--muted').trim() || '#587487';
-    const chartHeading = chart.closest('.dashboard-chart-card')?.querySelector('h3') || chart;
-    const chartHeadingStyle = getComputedStyle(chartHeading);
-    const chartFont = {
-      family: chartHeadingStyle.fontFamily || getComputedStyle(chart).fontFamily || 'system-ui, sans-serif',
-      size: Math.max(14, Number.parseFloat(chartHeadingStyle.fontSize) || 16),
-      weight: '500',
-      lineHeight: 1.5
-    };
-    window.__tecPlayDashboardChart = new Chart(chart, { type: 'line', data: { labels: organizations.map((item) => item.name), datasets: [lineDataset(translateText('Contratadas'), organizations.map((item) => Number(item.licenses || 0)), '#58b9ff', areaGradient('rgba(88,185,255,.24)', 'rgba(88,185,255,0)')), lineDataset(translateText('Utilizadas'), organizations.map((item) => Number(item.used_licenses || 0)), '#2bd576', areaGradient('rgba(43,213,118,.2)', 'rgba(43,213,118,0)')), lineDataset(translateText('Disponíveis'), organizations.map((item) => Math.max(0, Number(item.licenses || 0) - Number(item.used_licenses || 0))), '#f6bd4f', areaGradient('rgba(246,189,79,.18)', 'rgba(246,189,79,0)'))] }, options: { responsive: true, maintainAspectRatio: false, font: chartFont, animation: { duration: 1400, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { color: chartMutedColor, padding: 8, font: { ...chartFont, weight: '500' } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: chartMutedColor, precision: 0, padding: 8, font: { ...chartFont, weight: '500' } }, title: { display: false, text: translateText('Licenças'), color: chartMutedColor }, grid: { color: 'rgba(135,164,198,.12)' } } }, plugins: { legend: { labels: { color: chartTextColor, font: { ...chartFont, weight: '600' }, usePointStyle: true, pointStyle: 'line', padding: 22 } }, tooltip: { mode: 'index', intersect: false, titleFont: { ...chartFont, weight: '700' }, bodyFont: chartFont } } } });
-  }
-  if (chart && window.Chart && document.fonts) {
-    const instance = window.__tecPlayDashboardChart;
-    void document.fonts.ready.then(() => { if (instance && instance === window.__tecPlayDashboardChart && instance.canvas?.isConnected) instance.update('none'); });
-  }
-  if (chart && !window.Chart && organizations.length) {
-    void ensureDashboardChartLibrary().then(() => { if (state.view === 'overview') initDashboardWidgets(); }).catch((error) => console.warn('[TechPlay] Gráfico indisponível.', error));
-  }
   const root = document.getElementById('terminalMap'); if (!root) return;
   if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
     if (root !== dashboardMapRoot) root.replaceWith(dashboardMapRoot);

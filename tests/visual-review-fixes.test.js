@@ -12,10 +12,10 @@ test('elemento com o atributo hidden some mesmo quando é botão', () => {
   assert.match(css, /^\[hidden\] \{ display: none !important; \}$/m);
 });
 
-test('gráfico de licenças usa linha e só aparece com mais de uma empresa', () => {
-  assert.match(app, /type: 'line'/);
-  assert.doesNotMatch(app, /type: 'bar'/);
-  assert.match(app, /chartOrganizations\.length > 1 \?/);
+test('gráfico de licenças compara empresas sem ligar categorias', () => {
+  assert.match(app, /function dashboardLicenseComparison/);
+  assert.match(app, /dashboard-license-track/);
+  assert.match(app, /chartOrganizations[.]length > 1 [ ?]/);
 });
 
 test('mapa aparece no painel mesmo sem telas com localização', () => {
