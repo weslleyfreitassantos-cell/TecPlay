@@ -1282,12 +1282,19 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   filterBar.className = 'media-library-filter-bar';
   filterBar.innerHTML = '<label class="media-library-search"><span>Pesquisar arquivo</span><input type="search" data-media-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo" value="' + escapeHtml(state.mediaSearch) + '"></label><label class="media-library-sort"><span>Ordenar por envio</span><select data-media-library-sort aria-label="Ordenar arquivos por data de envio"><option value="recent" ' + (state.mediaLibrarySort === 'recent' ? 'selected' : '') + '>Mais recentes</option><option value="oldest" ' + (state.mediaLibrarySort === 'oldest' ? 'selected' : '') + '>Mais antigos</option></select></label><div class="media-library-type-filters" role="group" aria-label="Filtrar arquivos">' + MEDIA_LIBRARY_FILTERS.map((filter) => '<button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="' + filter.value + '" aria-pressed="false">' + filter.label + '</button>').join('') + '</div>';
   panelHeader?.after(filterBar);
-  if (folderBar) filterBar.after(folderBar);
   const typeFilters = filterBar.querySelector('.media-library-type-filters');
   const viewModes = panel.querySelector('.media-view-modes');
   const panelTools = panelHeader?.querySelector('.media-library-panel-tools');
-  if (typeFilters && panelTools) panelTools.prepend(typeFilters);
-  if (viewModes && panelTools) panelTools.appendChild(viewModes);
+  const controlRow = document.createElement('div');
+  controlRow.className = 'media-library-control-row';
+  const filters = document.createElement('div');
+  filters.className = 'media-library-inline-filters';
+  if (typeFilters) filters.append(typeFilters);
+  controlRow.append(filters);
+  if (panelTools) controlRow.append(panelTools);
+  if (viewModes && panelHeader) panelHeader.append(viewModes);
+  filterBar.after(controlRow);
+  if (folderBar) controlRow.after(folderBar);
   panel.querySelector('.media-library-toolbar')?.remove();
   const grid = panel.querySelector('.media-library-grid');
   if (grid) {

@@ -886,10 +886,8 @@ function syncContentOrientationFilters(scope = document) {
     target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key, target));
   };
   scope.querySelectorAll('.media-library-panel').forEach((panel) => {
-    const tools = panel.querySelector('.media-library-panel-tools');
-    if (!tools) return;
-    let filters = tools.querySelector('.media-library-inline-filters');
-    if (!filters) { filters = document.createElement('div'); filters.className = 'media-library-inline-filters'; tools.prepend(filters); }
+    const filters = panel.querySelector('.media-library-inline-filters');
+    if (!filters) return;
     panel.querySelectorAll('.media-library-type-filters').forEach((typeFilters) => typeFilters.remove());
     const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
     orientationFilter?.remove();
