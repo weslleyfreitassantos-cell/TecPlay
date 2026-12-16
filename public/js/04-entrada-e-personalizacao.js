@@ -915,20 +915,6 @@ document.getElementById('loginForm')?.addEventListener('click', (event) => {
 });
 // Agendamento por mídia: datas, dias da semana e horário (avaliados no app de TV).
 const SCHEDULE_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-function scheduleSummary(schedule) {
-  if (!schedule) return 'Sempre';
-  const day = (value) => value.split('-').reverse().slice(0, 2).join('/');
-  const parts = [];
-  if (schedule.startDate && schedule.endDate) parts.push(`${day(schedule.startDate)} a ${day(schedule.endDate)}`);
-  else if (schedule.startDate) parts.push(`de ${day(schedule.startDate)}`);
-  else if (schedule.endDate) parts.push(`até ${day(schedule.endDate)}`);
-  if (schedule.days?.length) parts.push(schedule.days.map((value) => SCHEDULE_DAYS[value]).join(', '));
-  if (schedule.startTime || schedule.endTime) parts.push(`${schedule.startTime || '00:00'}–${schedule.endTime || '24:00'}`);
-  return parts.join(' · ') || 'Sempre';
-}
-function scheduleButtonMarkup(schedule) {
-  return `<button type="button" class="playlist-item-schedule${schedule ? ' is-scheduled' : ''}" data-action="playlist-schedule-item" title="Quando exibir">${icon('clock')}<span>${escapeHtml(scheduleSummary(schedule))}</span></button>`;
-}
 function scheduleForm(schedule = {}) {
   const value = (key) => escapeHtml(schedule?.[key] || '');
   const days = SCHEDULE_DAYS.map((label, day) => `<label class="schedule-day"><input type="checkbox" name="days" value="${day}" ${schedule?.days?.includes(day) ? 'checked' : ''}><span>${label}</span></label>`).join('');
@@ -964,7 +950,6 @@ document.getElementById('content').addEventListener('click', (event) => {
       if (target) {
         target.dataset.itemId = itemId;
         target.dataset.schedule = JSON.stringify(schedule);
-        target.querySelector('.playlist-item-schedule')?.replaceWith(document.createRange().createContextualFragment(scheduleButtonMarkup(schedule)));
       }
       toast('Agendamento salvo.');
     } catch (error) { toast(error.message, true); return false; }
@@ -973,8 +958,7 @@ document.getElementById('content').addEventListener('click', (event) => {
 const playlistItemMarkupBeforeSchedule = playlistItemMarkup;
 playlistItemMarkup = function playlistItemMarkupWithSchedule(item, index, total) {
   return playlistItemMarkupBeforeSchedule(item, index, total)
-    .replace(/data-playlist-item(="")?(?=[\s>])/, `data-playlist-item data-item-id="${escapeHtml(item.playlist_id ? item.id : '')}" data-schedule="${escapeHtml(JSON.stringify(item.schedule || null))}"`)
-    .replace(/(<small class="playlist-item-meta"[^>]*>[\s\S]*?<\/small>)/, `$1${scheduleButtonMarkup(item.schedule || null)}`);
+    .replace(/data-playlist-item(="")?(?=[\s>])/, `data-playlist-item data-item-id="${escapeHtml(item.playlist_id ? item.id : '')}" data-schedule="${escapeHtml(JSON.stringify(item.schedule || null))}"`);
 };
 // A logo é salva assim que a imagem fica pronta; resta um só "Salvar" na personalização.
 let pendingLogoSave = null;
