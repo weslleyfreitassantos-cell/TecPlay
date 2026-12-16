@@ -309,6 +309,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .linked-company-badge { padding: 5px 9px; border-radius: 8px; color: #087a7a; background: #e3ffff; font-size: calc(11px * var(--font-scale)); font-weight: 750; }
 .linked-company-body { position: relative; padding: 34px 18px 18px; }
 .linked-company-avatar { position: absolute; top: -28px; left: 18px; display: grid; place-items: center; width: 56px; height: 56px; border: 4px solid var(--surface); border-radius: 12px; color: #159b82; background: #fff; font-size: calc(22px * var(--font-scale)); font-weight: 800; box-shadow: 0 7px 16px rgba(0,0,0,.16); }
+.company-brand-avatar[data-logo-tone="light"] { color: #fff; background: #263746; }
+.company-brand-avatar[data-logo-tone="dark"] { color: #172b3a; background: #f1f4f7; }
 .linked-company-body h3 { margin: 0 0 6px; font-size: calc(16px * var(--font-scale)); }
 .linked-company-body p { margin: 0; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .linked-company-meta { display: flex; gap: 10px; margin-top: 12px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
