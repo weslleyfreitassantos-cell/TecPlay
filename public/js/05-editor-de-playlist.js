@@ -1695,26 +1695,6 @@ function syncPlaylistClearControl(scope = document) {
   };
   groupToolbarActions('preview', 'Visualização', ['[data-action="techplay-module-new"]', '[data-action="techplay-module-edit"]', '[data-action="techplay-module-detach"]', '[data-action="playlist-tv-preview"]']);
   groupToolbarActions('secondary', 'Ações secundárias', ['[data-action="playlist-toggle-mode"]', '[data-action="playlist-clear"]', '[data-action="playlist-remove-selected"]']);
-  const back = editor.previousElementSibling?.querySelector('[data-action="playlist-back"]');
-  const secondary = actions.querySelector('[data-playlist-toolbar-group="secondary"]');
-  if (back && secondary) {
-    back.title = translateText('Voltar');
-    back.setAttribute('aria-label', back.title);
-    back.classList.add('playlist-toolbar-close');
-    back.innerHTML = icon('close');
-    secondary.append(back);
-  }
-  if (secondary && !secondary.querySelector('.playlist-toolbar-close')) {
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'btn btn-ghost playlist-toolbar-close';
-    close.dataset.action = 'playlist-back';
-    close.title = translateText('Voltar');
-    close.setAttribute('aria-label', close.title);
-    close.innerHTML = icon('close');
-    secondary.append(close);
-  }
-
   const nameField = editor.querySelector('.playlist-name-field');
   if (nameField) {
     let toolbar = editor.querySelector('.playlist-toolbar-row');
