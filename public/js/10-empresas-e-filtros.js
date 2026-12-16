@@ -34,6 +34,8 @@ renderView = async function renderViewWithPickerShell() {
   document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
   const renderGeneration = activeRenderGeneration;
   const result = await baseRenderViewWithPickerShell();
+  const linkedCards = document.querySelectorAll('.linked-company-card [data-company-avatar]');
+  if (linkedCards.length) preloadCompanyAvatars([...linkedCards].map(avatar => ({ id: avatar.dataset.companyAvatar })));
   if (renderGeneration === renderViewGeneration && typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader();
   return result;
 };
@@ -72,7 +74,7 @@ async function loadOrganizationChildrenPicker() {
   const childOrganizations = data.organizations || [];
   if (!cachedOrganizations) organizationChildrenCache.set(state.organizationId, childOrganizations);
   const organizations = [{ id: state.organizationId, name: state.organizationName || 'Empresa', isParent: true }, ...childOrganizations];
-  return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta empresa.</p></div><div class="view-actions"><button type="button" class="btn btn-ghost" data-action="organization-picker-back">← Voltar</button></div></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const initial = escapeHtml((organization.name || 'E').trim().charAt(0).toUpperCase()); const action = organization.isParent ? 'organization-parent-select' : 'organization-child-select'; const label = organization.isParent ? 'Empresa' : 'Subempresa'; return `<article class="linked-company-card"><div class="linked-company-cover"><span class="linked-company-badge">${label}</span></div><div class="linked-company-body"><span class="linked-company-avatar">${initial}</span><h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}">Selecionar empresa</button></div></article>`; }).join('')}</div></div>`;
+  return `<div class="linked-companies-page"><div class="view-header"><div><h2>Escolha uma empresa</h2><p>Selecione a empresa que você deseja administrar nesta empresa.</p></div><div class="view-actions"><button type="button" class="btn btn-ghost" data-action="organization-picker-back">← Voltar</button></div></div><div class="linked-companies-grid">${organizations.map((organization) => { const name = escapeHtml(organization.name || 'Empresa'); const action = organization.isParent ? 'organization-parent-select' : 'organization-child-select'; const label = organization.isParent ? 'Empresa' : 'Subempresa'; return `<article class="linked-company-card"><div class="linked-company-cover"><span class="linked-company-badge">${label}</span></div><div class="linked-company-body">${companyAvatarMarkup(organization, 'linked-company-avatar')}<h3>${name}</h3><p>BR&nbsp;&nbsp;Brasil</p><div class="linked-company-meta"><span>● Ativa</span><span>${organization.total_licenses || 0} licenças</span></div><button type="button" class="btn btn-secondary" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${name}">Selecionar empresa</button></div></article>`; }).join('')}</div></div>`;
 }
 document.addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action="organization-detail"]');
@@ -176,6 +178,48 @@ function companyAvatarMarkup(organization, className) {
   const source = organizationBrandingCache.get(id)?.studio_logo_url;
   return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="">` : escapeHtml(initial)}</span>`;
 }
+function companyLogoContrastTone(image) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 48;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return '';
+    context.clearRect(0, 0, 48, 48);
+    context.drawImage(image, 0, 0, 48, 48);
+    const pixels = context.getImageData(0, 0, 48, 48).data;
+    let count = 0, brightness = 0, lightPixels = 0, darkPixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 96) continue;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      brightness += luminance;
+      count++;
+      if (luminance >= 0.72) lightPixels++;
+      else if (luminance <= 0.28) darkPixels++;
+    }
+    if (!count) return '';
+    if (lightPixels / count >= 0.4) return 'light';
+    if (darkPixels / count >= 0.4) return 'dark';
+    return brightness / count >= 0.52 ? 'light' : 'dark';
+  } catch (_) { return ''; }
+}
+function showCompanyAvatarLogo(avatar, source) {
+  const image = new Image();
+  image.alt = '';
+  image.addEventListener('load', () => applyCompanyAvatarContrast(avatar, image), { once: true });
+  image.addEventListener('error', () => {
+    if (!avatar.contains(image)) return;
+    delete avatar.dataset.logoTone;
+    avatar.textContent = avatar.dataset.initial || '';
+  }, { once: true });
+  image.src = source;
+  avatar.replaceChildren(image);
+}
+function applyCompanyAvatarContrast(avatar, image) {
+  if (!avatar.isConnected || !avatar.contains(image)) return;
+  const tone = companyLogoContrastTone(image);
+  if (tone) avatar.dataset.logoTone = tone;
+}
 function preloadCompanyAvatars(organizations) {
   if (!(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN'))) return;
   organizations.forEach(async organization => {
@@ -185,12 +229,15 @@ function preloadCompanyAvatars(organizations) {
     document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
       if (avatar.dataset.companyAvatar !== id) return;
       const source = branding.studio_logo_url;
-      if (avatar.querySelector('img')?.getAttribute('src') === source) return;
-      const image = document.createElement('img');
-      image.alt = '';
-      image.addEventListener('error', () => { if (avatar.contains(image)) avatar.textContent = avatar.dataset.initial; }, { once: true });
-      image.src = source;
-      avatar.replaceChildren(image);
+      const currentImage = avatar.querySelector('img');
+      if (currentImage?.getAttribute('src') === source) {
+        if (!avatar.dataset.logoTone) {
+          if (currentImage.complete && currentImage.naturalWidth) applyCompanyAvatarContrast(avatar, currentImage);
+          else currentImage.addEventListener('load', () => applyCompanyAvatarContrast(avatar, currentImage), { once: true });
+        }
+        return;
+      }
+      showCompanyAvatarLogo(avatar, source);
     });
   });
 }
@@ -211,12 +258,8 @@ async function refreshCompanyAvatarBranding(organizationId) {
   }
   avatars.forEach(avatar => {
     if (avatar.dataset.companyAvatar !== id) return;
-    if (!source) { avatar.textContent = avatar.dataset.initial || ''; return; }
-    const image = document.createElement('img');
-    image.alt = '';
-    image.addEventListener('error', () => { if (avatar.contains(image)) avatar.textContent = avatar.dataset.initial || ''; }, { once: true });
-    image.src = source;
-    avatar.replaceChildren(image);
+    if (!source) { delete avatar.dataset.logoTone; avatar.textContent = avatar.dataset.initial || ''; return; }
+    showCompanyAvatarLogo(avatar, source);
   });
   if (previous?.objectUrls?.length) window.setTimeout(() => previous.objectUrls.forEach(url => URL.revokeObjectURL(url)), 30000);
 }
