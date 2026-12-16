@@ -700,14 +700,12 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .terminal-table tbody td[data-label="Status"],
 .terminal-table tbody td[data-label="Playlist"],
 .terminal-table tbody td[data-label="Ações"] { vertical-align: middle; }
-.terminal-table thead th.terminal-col-screen,
-.terminal-table thead th.terminal-col-device,
-.terminal-table thead th.terminal-col-status,
-.terminal-table thead th.terminal-col-playlist,
-.terminal-table tbody td[data-label="Tela"],
-.terminal-table tbody td[data-label="Aparelho"],
-.terminal-table tbody td[data-label="Status"],
-.terminal-table tbody td[data-label="Playlist"] { text-align: center; }
+@media (min-width: 1101px) {
+  .terminal-table thead th,
+  .terminal-table tbody td { text-align: center; }
+  .terminal-table .terminal-preview { margin-inline: auto; }
+  .terminal-table .terminal-preview > small { text-align: center; }
+}
 .terminal-panel-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 18px; }
 .terminal-panel-header h3 { justify-self: start; }
 .terminal-panel-header .terminal-status-summary { justify-self: center; gap: 24px; padding: 0; border: 0; }
