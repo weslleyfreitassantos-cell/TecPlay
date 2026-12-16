@@ -699,7 +699,7 @@ test('Informações externas mantém a gestão de fontes RSS', () => {
 test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {
   assert.match(appSource, /function contentsSourceTabsMarkup\(\)/);
   assert.match(appSource, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
-  assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
+  assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : state\.contentSection === 'grouping' \? await loadContentGroupings\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
   assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
   assert.match(appSource, /key === 'reports' \? reportSubnavMarkup\(\) : groupItems\.map\(renderButton\)\.join\(''\)/);
