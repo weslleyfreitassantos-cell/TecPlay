@@ -341,7 +341,7 @@ module.exports = function create(ctx) {
     const color = ['login', 'studio'].includes(kind) ? branding?.logo_color : null;
     let buffer = color ? await ctx.tintedBrandingImage(filePath, color, branding?.updated_at || '') : await ctx.fs.promises.readFile(filePath);
     if (kind === 'favicon') {
-      buffer = await ctx.sharp(buffer).rotate().resize(faviconSize, faviconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
+      buffer = await ctx.sharp(buffer).rotate().trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 }).resize(faviconSize, faviconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
       res.type('png');
     } else if (color) res.type('png');
     else res.type(ctx.path.extname(filePath).slice(1));
