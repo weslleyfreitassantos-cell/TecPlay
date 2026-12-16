@@ -826,6 +826,7 @@ function localizedText(portuguese, english, spanish) {
   ['1. Conteúdo e ordem', '1. Content & order', '1. Contenido y orden'], ['2. Marca e dados', '2. Brand & data', '2. Marca y datos'], ['3. Cores e contraste', '3. Colors & contrast', '3. Colores y contraste'],
   ['Fundo claro atrás da logo', 'Light pill behind logo', 'Fondo claro detrás del logo'],
   ['Excluir selecionados', 'Delete selected', 'Eliminar seleccionados'], ['Selecionados', 'Selected', 'Seleccionados'],
+  ['Selecionar todos', 'Select all', 'Seleccionar todos'],
   ['Mais fontes', 'More sources', 'Más fuentes'], ['Aplicar playlist', 'Apply playlist', 'Aplicar playlist'],
   ['Enviar mídia', 'Upload media', 'Subir multimedia'], ['Ver telas offline', 'View offline screens', 'Ver pantallas offline'],
   ['Telas selecionadas', 'Selected screens', 'Pantallas seleccionadas'], ['Playlist da tela atualizada.', 'Screen playlist updated.', 'Playlist de la pantalla actualizada.'],

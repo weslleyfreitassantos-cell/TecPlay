@@ -1086,7 +1086,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
   } catch (error) { toast(error.message, true); }
 });
 function syncMediaBulkBar(scope = document) {
-  const panel = scope.querySelector?.('[data-media-library-panel]') || document.querySelector('[data-media-library-panel]');
+  const panel = scope.matches?.('[data-media-library-panel]') ? scope : scope.querySelector?.('[data-media-library-panel]') || document.querySelector('[data-media-library-panel]');
   if (!panel) return;
   const checkboxes = [...panel.querySelectorAll('[data-media-bulk-select]')];
   let selectedCount = 0;
@@ -1098,7 +1098,16 @@ function syncMediaBulkBar(scope = document) {
   const bar = panel.querySelector('[data-media-bulk-bar]');
   const countEl = panel.querySelector('[data-media-bulk-count]');
   if (countEl) countEl.textContent = String(selectedCount);
-  if (bar) bar.hidden = selectedCount === 0;
+  const visible = checkboxes.filter(box => !box.closest('[data-media-library-asset]')?.hidden);
+  if (bar) {
+    bar.hidden = visible.length === 0 && selectedCount === 0;
+    const count = bar.querySelector('.media-bulk-count');
+    const actions = bar.querySelector('.media-bulk-actions');
+    const selectAll = bar.querySelector('[data-action="media-bulk-select-all"]');
+    if (count) count.hidden = selectedCount === 0;
+    if (actions) actions.hidden = selectedCount === 0;
+    if (selectAll) selectAll.disabled = !visible.length || visible.every(box => box.checked);
+  }
 }
 
 async function openBulkMediaPlaylistModal(items = []) {
@@ -1282,7 +1291,7 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     bulkBar.className = 'media-bulk-bar';
     bulkBar.setAttribute('data-media-bulk-bar', '');
     bulkBar.hidden = true;
-    bulkBar.innerHTML = `<span class="media-bulk-count"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions"><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>Adicionar à playlist</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div>`;
+    bulkBar.innerHTML = `<span class="media-bulk-count" hidden><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button>`;
     grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';
@@ -1292,6 +1301,7 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     grid.after(empty);
   }
   applyMediaLibraryFilters(panel);
+  syncMediaBulkBar(panel);
   return root.innerHTML;
 };
 
