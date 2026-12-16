@@ -1116,43 +1116,62 @@ function syncMediaBulkBar(scope = document) {
 
 async function openBulkMediaPlaylistModal(items = []) {
   if (!items.length) return;
-  const scopedOrgId = items[0].organizationId || playlistTargetOrg();
-  if (state.user?.role === 'SUPER_ADMIN' && (!scopedOrgId || scopedOrgId === 'all')) {
-    toast('Selecione uma empresa para associar arquivos em lote.', true);
+  const orgIds = [...new Set(items.map(item => String(item.organizationId || '')).filter(Boolean))];
+  if (orgIds.length !== 1 || orgIds[0] === 'all') {
+    toast(translateText('Selecione arquivos de uma mesma empresa para associar às playlists.'), true);
     return;
   }
-  const base = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(scopedOrgId)}` : playlistBase(scopedOrgId);
+  const base = mediaOrganizationBase(orgIds[0]);
   const { playlists = [] } = await request(`${base}/playlists`);
-  if (!playlists.length) { toast('Crie uma playlist antes de associar arquivos.', true); return; }
-  const playlistOptions = playlists.map((pl) => `<option value="${escapeHtml(pl.id)}">${escapeHtml(pl.name)}</option>`).join('');
-  openModal(`Adicionar ${items.length} arquivo${items.length === 1 ? '' : 's'} à playlist`, `<div class="field"><label>Playlist</label><select name="playlistId" data-bulk-playlist required>${playlistOptions}</select></div><div class="field"><label>Bloco de destino</label><select name="zoneId" data-bulk-zone required><option value="main">Bloco 1 (padrão)</option></select></div><div class="field"><label>Duração de imagens (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>`, 'Adicionar à playlist', async (form) => {
-    const playlistId = String(form.get('playlistId') || '');
-    const zoneId = String(form.get('zoneId') || 'main');
-    const durationSeconds = Number(form.get('durationSeconds') || 10);
-    const results = await Promise.allSettled(items.map((item) => request(`${base}/media/${encodeURIComponent(item.id)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId, zoneId, durationSeconds }) })));
-    const ok = results.filter((r) => r.status === 'fulfilled').length;
-    const fail = results.length - ok;
-    document.querySelectorAll('[data-media-bulk-select]:checked').forEach((box) => { box.checked = false; });
-    syncMediaBulkBar();
-    toast(fail ? `${ok} adicionado(s); ${fail} falhou/falharam.` : `${ok} arquivo${ok === 1 ? '' : 's'} adicionado${ok === 1 ? '' : 's'} à playlist.`, fail > 0 && ok === 0);
+  if (!playlists.length) { toast(translateText('Crie uma playlist antes de associar arquivos.'), true); return; }
+  const options = playlists.map((pl, index) => `<label class="library-association-playlist-option"><input type="checkbox" name="playlistKeys" value="${index}" data-bulk-playlist-check> <span>${escapeHtml(pl.name)}</span></label>`).join('');
+  openModal(translateText('Adicionar à playlist'), `<p class="muted-copy">${items.length} ${escapeHtml(translateText('arquivos selecionados'))}</p><div class="field library-association-multiple"><label><input type="checkbox" data-bulk-playlist-all> ${escapeHtml(translateText('Selecionar todas as playlists'))}</label><div class="library-association-playlist-list">${options}</div><small>${escapeHtml(translateText('As playlists marcadas receberão o conteúdo no Bloco 1.'))}</small></div><div class="field" data-bulk-single-zone hidden><label>${escapeHtml(translateText('Bloco de destino'))}</label><select name="zoneId" data-bulk-zone><option value="main">${escapeHtml(translateText('Bloco 1 (padrão)'))}</option></select></div><div class="field"><label>${escapeHtml(translateText('Duração de imagens (segundos)'))}</label><input name="durationSeconds" type="number" min="1" max="86400" value="10" required></div>`, translateText('Adicionar à playlist'), async (form) => {
+    const destinations = form.getAll('playlistKeys').map(key => playlists[Number(key)]).filter(Boolean);
+    if (!destinations.length) { toast(translateText('Selecione pelo menos uma playlist.'), true); return false; }
+    const durationSeconds = Number(form.get('durationSeconds'));
+    let added = 0, existing = 0, failed = 0;
+    for (const playlist of destinations) {
+      for (const item of items) {
+        try {
+          const result = await request(`${base}/media/${encodeURIComponent(item.id)}/add-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: playlist.id, zoneId: destinations.length === 1 ? (form.get('zoneId') || 'main') : 'main', durationSeconds, preserveExisting: true }) });
+          if (result.alreadyAttached) existing++; else added++;
+        } catch { failed++; }
+      }
+    }
+    if (!failed) {
+      document.querySelectorAll('[data-media-bulk-select]:checked').forEach(box => { box.checked = false; });
+      syncMediaBulkBar();
+    }
+    toast(`${translateText('Associações concluídas')}: ${added}; ${translateText('Já associados')}: ${existing}; ${translateText('Falhas')}: ${failed}.`, failed > 0);
+    if (failed) return false;
   });
   const modal = document.getElementById('activeModal');
-  const plSelect = modal?.querySelector('[data-bulk-playlist]');
-  const zSelect = modal?.querySelector('[data-bulk-zone]');
-  const loadZones = async () => {
-    if (!plSelect?.value || !zSelect) return;
-    try {
-      const { playlist } = await request(`${base}/playlists/${encodeURIComponent(plSelect.value)}`);
-      const frame = playlist?.frame || (playlist?.module_resources || []).find((r) => r.module_key === 'frame' && r.status === 'ACTIVE');
-      const zones = Array.isArray(frame?.config?.zones) ? frame.config.zones.filter((z) => z?.id && z.id !== 'footer') : [];
-      const list = zones.length ? zones : [{ id: 'main', label: 'Bloco 1' }];
-      zSelect.innerHTML = list.map((z, idx) => `<option value="${escapeHtml(z.id)}">${escapeHtml(/^bloco\s+\d+/i.test(z.label || '') ? z.label : `Bloco ${idx + 1}${z.label ? ` · ${z.label}` : ''}`)}</option>`).join('');
-    } catch {
-      zSelect.innerHTML = '<option value="main">Bloco 1 (padrão)</option>';
-    }
+  const all = modal?.querySelector('[data-bulk-playlist-all]');
+  const checks = [...(modal?.querySelectorAll('[data-bulk-playlist-check]') || [])];
+  const zoneField = modal?.querySelector('[data-bulk-single-zone]');
+  const zoneSelect = modal?.querySelector('[data-bulk-zone]');
+  let zoneRequest = 0;
+  const sync = () => {
+    if (!all) return;
+    const count = checks.filter(check => check.checked).length;
+    all.checked = count === checks.length;
+    all.indeterminate = count > 0 && count < checks.length;
+    const current = ++zoneRequest;
+    if (!zoneField || !zoneSelect) return;
+    zoneField.hidden = count !== 1;
+    zoneSelect.innerHTML = `<option value="main">${escapeHtml(translateText('Bloco 1 (padrão)'))}</option>`;
+    if (count !== 1) return;
+    const playlist = playlists[Number(checks.find(check => check.checked).value)];
+    zoneSelect.disabled = true;
+    void request(`${base}/playlists/${encodeURIComponent(playlist.id)}`).then(({ playlist: detail }) => {
+      if (current !== zoneRequest) return;
+      const frame = detail?.frame || (detail?.module_resources || []).find(resource => resource.module_key === 'frame' && resource.status === 'ACTIVE');
+      const zones = (Array.isArray(frame?.config?.zones) ? frame.config.zones : []).filter(zone => zone?.id && String(zone.id).toLowerCase() !== 'footer');
+      if (zones.length) zoneSelect.innerHTML = zones.map((zone, index) => `<option value="${escapeHtml(zone.id)}">${escapeHtml(translateText(`Bloco ${index + 1}`))}${zone.label && !/^bloco\s+\d+$/i.test(zone.label) ? ` · ${escapeHtml(zone.label)}` : ''}</option>`).join('');
+    }).catch(error => { if (current === zoneRequest) toast(error.message, true); }).finally(() => { if (current === zoneRequest) zoneSelect.disabled = false; });
   };
-  plSelect?.addEventListener('change', () => { void loadZones(); });
-  void loadZones();
+  all?.addEventListener('change', () => { checks.forEach(check => { check.checked = all.checked; }); sync(); });
+  checks.forEach(check => check.addEventListener('change', sync));
 }
 
 function openPlaylistTvPreviewModal(editor) {
@@ -1302,7 +1321,7 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     bulkBar.className = 'media-bulk-bar';
     bulkBar.setAttribute('data-media-bulk-bar', '');
     bulkBar.hidden = true;
-    bulkBar.innerHTML = `<span class="media-bulk-count" aria-live="polite"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button></div>`;
+    bulkBar.innerHTML = `<span class="media-bulk-count" aria-live="polite"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>${escapeHtml(translateText('Adicionar à playlist'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button></div>`;
     grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';
