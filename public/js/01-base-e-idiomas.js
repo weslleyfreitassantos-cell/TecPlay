@@ -205,19 +205,6 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
     ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => topbar?.style.removeProperty(name));
   }
   applySystemBackgroundForTheme(theme);
-  updateDashboardChartTextColors();
-}
-function updateDashboardChartTextColors() {
-  const chart = window.__tecPlayDashboardChart;
-  if (!chart) return;
-  const styles = getComputedStyle(document.documentElement);
-  const textColor = styles.getPropertyValue('--text').trim() || '#163247';
-  const mutedColor = styles.getPropertyValue('--muted').trim() || '#587487';
-  chart.options.scales.x.ticks.color = mutedColor;
-  chart.options.scales.y.ticks.color = mutedColor;
-  chart.options.scales.y.title.color = mutedColor;
-  chart.options.plugins.legend.labels.color = textColor;
-  chart.update('none');
 }
 function clearSystemPaletteOverrides() {
   document.documentElement.style.removeProperty('--font-scale');
@@ -525,6 +512,8 @@ function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_S
   ['Prontas para editar e publicar', 'Ready to edit and publish', 'Listas para editar y publicar'],
   ['LICENÇAS', 'LICENSES', 'LICENCIAS'],
   ['Licenças por empresa', 'Licenses by customer', 'Licencias por cliente'],
+  ['Cada barra representa uma empresa. O total contratado é dividido entre licenças utilizadas e disponíveis.', 'Each bar represents a company. The contracted total is split into used and available licenses.', 'Cada barra representa una empresa. El total contratado se divide entre licencias utilizadas y disponibles.'],
+  ['Quantidade de licenças', 'Number of licenses', 'Cantidad de licencias'],
   ['Dados atuais da operação', 'Current operation data', 'Datos actuales de la operación'],
   ['Nenhuma empresa com licenças para exibir.', 'No customers with licenses to display.', 'No hay clientes con licencias para mostrar.'],
   ['Abrir prévia ampliada', 'Open enlarged preview', 'Abrir vista previa ampliada'],

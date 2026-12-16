@@ -360,7 +360,7 @@ test('Super Admin pode copiar mídia para playlist de outra empresa e tenant nã
   assert.equal(result.status, 403);
 }));
 
-test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scoped', () => {
+test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e endpoints scoped', () => {
   const app = readAppSource();
   const server = readServerSource();
   const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
@@ -585,10 +585,9 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(app, /class="actions terminal-actions table-actions"/);
   assert.match(app, /title="Definir localização" aria-label="Definir localização"/);
   assert.match(app, /class="terminal-ip"/);
-  assert.match(app, /type: 'line'/);
-  assert.match(app, /lineDataset\(translateText\('Contratadas'\)/);
-  assert.match(app, /lineDataset\(translateText\('Utilizadas'\)/);
-  assert.match(app, /lineDataset\(translateText\('Disponíveis'\)/);
+  assert.match(app, /function dashboardLicenseComparison/);
+  assert.match(app, /dashboard-license-track/);
+  assert.match(app, /dashboard-license-values/);
   assert.match(app, /dashboardDemoTerminalLocations/);
   assert.match(app, /\[-74\.2, -34\.1\]/);
   assert.match(app, /\[-34\.6, 5\.5\]/);
@@ -722,5 +721,5 @@ test('UI de playlists declara drag and drop, Chart.js, MapLibre e endpoints scop
   assert.match(styles, /\.dashboard-map-card > \.panel-header/);
   assert.match(styles, /\.map-empty-overlay[^\n]*backdrop-filter/);
   assert.match(app, /\/vendor\/maplibre-4\.7\.1\/maplibre-gl\.js/);
-  assert.match(app, /chart\.umd\.min\.js/);
+  assert.match(app, /dashboard-license-chart/);
 });
