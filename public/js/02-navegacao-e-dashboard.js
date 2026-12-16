@@ -1125,10 +1125,9 @@ let dashboardMapRoot = null;
 const dashboardMapWarmups = new Map();
 const dashboardMapWarmupInstances = new Map();
 let dashboardMapStyleWarmup = null;
-let dashboardUserLocation = null;
-let dashboardUserLocationRequest = null;
 let loginMapPreloadStarted = false;
-const dashboardMapDefaultCenter = [-38.5016, -12.9777];
+const dashboardMapDefaultCenter = [-54.5, -14.2];
+const dashboardDemoTerminalLocations = [[-60.02, -3.1], [-60.67, 2.82], [-51.07, 0.03], [-48.5, -1.45], [-63.9, -8.76], [-67.81, -9.97], [-48.33, -10.18], [-44.3, -2.53], [-42.8, -5.09], [-38.54, -3.72], [-35.21, -5.79], [-34.88, -8.05], [-35.74, -9.65], [-38.5, -12.97], [-47.88, -15.79], [-49.26, -16.68], [-43.94, -19.92], [-40.31, -20.32], [-43.2, -22.91], [-46.63, -23.55], [-49.27, -25.43], [-48.55, -27.59], [-51.23, -30.03], [-54.62, -20.47], [-56.1, -15.6], [-52.33, -31.77]];
 function dashboardMapStyleUrl() { return window.TECPLAY_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty'; }
 function preloadDashboardMapStyle() {
   if (dashboardMapStyleWarmup) return dashboardMapStyleWarmup;
@@ -1144,7 +1143,7 @@ function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
   const validPoints = (points || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const firstPoint = validPoints[0];
   const center = preferredCenter?.length === 2 ? [Number(preferredCenter[0]), Number(preferredCenter[1])] : firstPoint ? [Number(firstPoint.longitude), Number(firstPoint.latitude)] : dashboardMapDefaultCenter;
-  const zoom = validPoints.length > 1 ? 4 : 14;
+  const zoom = validPoints.length > 1 ? 4 : validPoints.length === 1 ? 14 : 3.15;
   return { center, zoom, key: `${center[0].toFixed(4)}:${center[1].toFixed(4)}:${zoom}` };
 }
 function preloadDashboardMap(points = [], preferredCenter = null) {
@@ -1190,27 +1189,10 @@ function takeDashboardMapWarmup(points = [], preferredCenter = null) {
   dashboardMapWarmupInstances.delete(key);
   return warmup;
 }
-function requestDashboardUserLocation() {
-  if (dashboardUserLocation) return Promise.resolve(dashboardUserLocation);
-  if (dashboardUserLocationRequest) return dashboardUserLocationRequest;
-  dashboardUserLocationRequest = new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition((position) => {
-      const location = [Number(position.coords.longitude), Number(position.coords.latitude)];
-      if (location.every(Number.isFinite) && location[0] >= -180 && location[0] <= 180 && location[1] >= -90 && location[1] <= 90) {
-        dashboardUserLocation = location;
-        return resolve(location);
-      }
-      resolve(null);
-    }, () => resolve(null), { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
-  });
-  return dashboardUserLocationRequest;
-}
 function preloadLoginMap() {
   if (loginMapPreloadStarted) return;
   loginMapPreloadStarted = true;
   void preloadDashboardMap();
-  void requestDashboardUserLocation().then((location) => location ? preloadDashboardMap([], location) : null);
 }
 function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
@@ -1263,7 +1245,7 @@ async function loadOverview() {
     disposeDashboardMap();
     const total = Number(analytics?.summary?.terminals ?? analytics?.summary?.total_terminals ?? data.summary?.total_terminals ?? 0);
     previousPanel.outerHTML = dashboardMapPanel(map, total);
-    void preloadDashboardMap(map?.terminals || [], map?.terminals?.length ? null : dashboardUserLocation);
+    void preloadDashboardMap(map?.terminals || []);
     window.requestAnimationFrame(initDashboardWidgets);
   }).catch((error) => console.warn('[TechPlay] Mapa indisponível; exibindo o painel sem mapa.', error));
   return html;
@@ -1328,10 +1310,10 @@ function initDashboardWidgets() {
     return;
   }
   try {
-    const savedView = dashboardMapViewState.center && !dashboardMapShouldFit && points.length ? dashboardMapViewState : null;
+    const savedView = dashboardMapViewState.center && !dashboardMapShouldFit ? dashboardMapViewState : null;
     const center = savedView?.center || (points.length ? [Number(points[0].longitude), Number(points[0].latitude)] : dashboardMapDefaultCenter);
-    const zoom = savedView?.zoom || (points.length > 1 ? 4 : 14);
-    const preloaded = !savedView ? takeDashboardMapWarmup(points, points.length ? null : dashboardUserLocation) : null;
+    const zoom = savedView?.zoom || (points.length > 1 ? 4 : points.length === 1 ? 14 : 3.15);
+    const preloaded = !savedView ? takeDashboardMapWarmup(points) : null;
     let map;
     if (preloaded) {
       preloaded.root.style.cssText = '';
@@ -1362,26 +1344,35 @@ function initDashboardWidgets() {
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
-      emptyOverlay.innerHTML = '<strong>Marcadores de demonstração</strong><span>Exemplo visual. Nenhuma tela com localização cadastrada.</span>';
+      const overlayTitle = document.createElement('strong');
+      overlayTitle.textContent = translateText('Marcadores de demonstração');
+      const overlayDescription = document.createElement('span');
+      overlayDescription.textContent = translateText('Exemplo visual. Nenhuma tela com localização cadastrada.');
+      emptyOverlay.replaceChildren(overlayTitle, overlayDescription);
       mapContainer.appendChild(emptyOverlay);
       const showDemoMarkers = () => {
         if (dashboardMapInstance !== map || mapContainer.dataset.demoMarkers === 'true') return;
-        const width = mapContainer.clientWidth, height = mapContainer.clientHeight;
-        if (!width || !height) { window.requestAnimationFrame(showDemoMarkers); return; }
         mapContainer.dataset.demoMarkers = 'true';
-        const positions = [[.12,.18],[.24,.24],[.37,.14],[.49,.28],[.63,.16],[.76,.25],[.87,.14],[.16,.42],[.29,.39],[.43,.48],[.57,.39],[.72,.48],[.84,.41],[.10,.67],[.23,.72],[.36,.65],[.49,.78],[.62,.69],[.75,.75],[.87,.64]];
-        positions.forEach(([x,y], index) => {
-          const marker = new window.maplibregl.Marker({ color: '#328bd1' }).setLngLat(map.unproject([width*x, height*y])).setPopup(new window.maplibregl.Popup({ offset: 22 }).setText(`Player de demonstração ${index + 1} — localização simulada`)).addTo(map);
-          marker.getElement().setAttribute('aria-label', `Player de demonstração ${index + 1}, localização simulada`);
+        dashboardDemoTerminalLocations.forEach(([longitude, latitude], index) => {
+          const marker = new window.maplibregl.Marker({ color: '#328bd1' })
+            .setLngLat([longitude, latitude])
+            .setPopup(new window.maplibregl.Popup({ offset: 22 }).setText(translateText('Player de demonstração ' + (index + 1) + ', localização simulada')))
+            .addTo(map);
+          marker.getElement().setAttribute('aria-label', translateText('Player de demonstração ' + (index + 1) + ', localização simulada'));
         });
       };
-      if (!savedView) requestDashboardUserLocation().then((userLocation) => {
-        if (!userLocation || dashboardMapInstance !== map) { showDemoMarkers(); return; }
-        const locationMarker = new window.maplibregl.Marker({ color: '#58b9ff' }).setLngLat(userLocation).setPopup(new window.maplibregl.Popup({ offset: 18 }).setHTML('<strong>Sua localização</strong><br><small>Localização aproximada deste navegador</small>')).addTo(map);
-        map.easeTo({ center: userLocation, zoom: 14, duration: 900 });
-        map.once('moveend', showDemoMarkers);
-        locationMarker.getElement().setAttribute('aria-label', 'Sua localização aproximada');
-      }).catch(showDemoMarkers); else showDemoMarkers();
+      showDemoMarkers();
+      if (!savedView) {
+        const fitBrazil = () => {
+          if (dashboardMapInstance !== map) return;
+          map.fitBounds(new window.maplibregl.LngLatBounds([-74.2, -34.1], [-34.6, 5.5]), {
+            padding: { top: 56, right: 56, bottom: 56, left: 56 },
+            maxZoom: 3.15,
+            duration: 0
+          });
+        };
+        if (map.loaded()) fitBrazil(); else map.once('load', fitBrazil);
+      }
     }
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
@@ -1391,3 +1382,4 @@ function initDashboardWidgets() {
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }
 }
+
