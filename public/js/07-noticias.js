@@ -1264,16 +1264,6 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   if (count) count.dataset.mediaLibraryCount = '';
   const panelHeader = panel.querySelector('.panel-header');
   let folderBar = panel.querySelector('.media-folder-bar');
-  folderBar?.querySelector('[data-folder-id=""]')?.remove();
-  if (folderBar && state.mediaFolderId) {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'folder-chip media-folder-clear';
-    back.dataset.action = 'media-folder-select';
-    back.dataset.folderId = '';
-    back.innerHTML = `${icon('arrowLeft')}<span>Biblioteca</span>`;
-    folderBar.prepend(back);
-  }
   if (folderBar && !folderBar.children.length) { folderBar.remove(); folderBar = null; }
   const filterBar = document.createElement('div');
   filterBar.className = 'media-library-filter-bar';
@@ -1292,7 +1282,7 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     bulkBar.className = 'media-bulk-bar';
     bulkBar.setAttribute('data-media-bulk-bar', '');
     bulkBar.hidden = true;
-    bulkBar.innerHTML = `<span class="media-bulk-count"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions"><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>Adicionar à playlist</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div>`;
+    bulkBar.innerHTML = `<span class="media-bulk-count"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions"><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>Adicionar à playlist</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div>`;
     grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';

@@ -118,6 +118,37 @@ async function openMediaAssetPlaylistModal(target) {
   organizationSelect?.addEventListener('change', syncPlaylists);
   syncPlaylists();
 }
+function mediaFolderPathLabel(folder, folders) {
+  const byId = new Map((folders || []).map((item) => [item.id, item]));
+  const names = [];
+  const seen = new Set();
+  let current = folder;
+  while (current && !seen.has(current.id)) { names.unshift(current.name); seen.add(current.id); current = byId.get(current.parent_id); }
+  return names.join(' / ');
+}
+async function openBulkMediaFolderModal(items = []) {
+  if (!items.length) return;
+  const organizationIds = [...new Set(items.map((item) => String(item.organizationId || '')).filter(Boolean))];
+  if (organizationIds.length !== 1 || !organizationIds[0] || organizationIds[0] === 'all') {
+    toast(translateText('Selecione arquivos de uma mesma empresa para colocá-los juntos em uma pasta.'), true);
+    return;
+  }
+  const orgId = organizationIds[0];
+  const base = mediaOrganizationBase(orgId);
+  const { folders = [] } = await request(`${base}/media/folders`);
+  if (!folders.length) { toast(translateText('Crie uma pasta antes de organizar arquivos.'), true); return; }
+  const options = folders.map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(mediaFolderPathLabel(folder, folders))}</option>`).join('');
+  openModal(`${translateText('Organizar')} ${items.length} ${translateText(items.length === 1 ? 'arquivo' : 'arquivos')} ${translateText('em uma pasta')}`, `<p class="muted-copy">${escapeHtml(translateText('Os arquivos selecionados serão movidos para a pasta escolhida.'))}</p><div class="field"><label>${escapeHtml(translateText('Pasta de destino'))}</label><select name="folderId" required><option value="">${escapeHtml(translateText('Selecione a pasta'))}</option>${options}</select></div>`, translateText('Mover arquivos'), async (form) => {
+    const folderId = String(form.get('folderId') || '');
+    if (!folders.some((folder) => folder.id === folderId)) throw new Error(translateText('Selecione uma pasta.'));
+    const results = await Promise.allSettled(items.map((item) => request(`${base}/media/${encodeURIComponent(item.id)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId }) })));
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+    document.querySelectorAll('[data-media-bulk-select]:checked').forEach((box) => { box.checked = false; });
+    syncMediaBulkBar();
+    toast(failed ? `${succeeded} ${translateText('movidos para a pasta')}; ${failed} ${translateText('falharam')}.` : `${succeeded} ${translateText('arquivos movidos para a pasta')} “${mediaFolderPathLabel(folders.find((folder) => folder.id === folderId), folders)}”.`, failed > 0 && succeeded === 0);
+  });
+}
 async function openLibraryAssociationModal(target) {
   const kind = target.dataset.associationKind;
   const resourceId = target.dataset.resourceId || target.dataset.groupingId || target.dataset.sourceId || target.dataset.assetId;
@@ -138,20 +169,36 @@ async function openLibraryAssociationModal(target) {
     catalogs = [{ id: scopedOrgId, name: state.organizationName || state.user?.organizationName || 'Empresa ativa', base, playlists: result.playlists || [] }];
   }
   const available = catalogs.filter((organization) => organization.playlists.length);
-  if (!available.length) { toast('Crie uma playlist antes de associar este conteúdo.', true); return; }
-  const defaultOrgId = available.find((organization) => organization.id === scopedOrgId)?.id || available[0].id;
+  let folders = [];
+  if (kind === 'asset' && scopedOrgId) {
+    const folderBase = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(scopedOrgId)}` : playlistBase(scopedOrgId);
+    folders = (await request(`${folderBase}/media/folders`)).folders || [];
+  }
+  if (!available.length && !folders.length) { toast(kind === 'asset' ? 'Crie uma playlist ou pasta antes de associar este arquivo.' : 'Crie uma playlist antes de associar este conteúdo.', true); return; }
+  const defaultOrgId = available.find((organization) => organization.id === scopedOrgId)?.id || available[0]?.id || scopedOrgId || folders[0]?.organization_id || '';
   const orgField = catalogs.length > 1
     ? `<div class="field"><label>Empresa</label><select name="targetOrganizationId" data-library-association-organization required>${available.map((organization) => `<option value="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId ? 'selected' : ''}>${escapeHtml(organization.name)}</option>`).join('')}</select></div>`
     : '';
   const playlistOptions = available.flatMap((organization) => organization.playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-organization-id="${escapeHtml(organization.id)}" ${organization.id === defaultOrgId && playlist.id === organization.playlists[0].id ? 'selected' : ''}>${catalogs.length > 1 ? `${escapeHtml(organization.name)} · ` : ''}${escapeHtml(playlist.name)}</option>`)).join('');
   const destinations = available.flatMap((organization) => organization.playlists.map((playlist) => ({ organization, playlist })));
   const multiPlaylistOptions = destinations.map(({ organization, playlist }, index) => `<label class="library-association-playlist-option" data-library-association-option data-organization-id="${escapeHtml(organization.id)}"><input type="checkbox" name="playlistKeys" value="${index}" data-library-association-checkbox><span>${catalogs.length > 1 ? `<small>${escapeHtml(organization.name)}</small>` : ''}<strong>${escapeHtml(playlist.name)}</strong></span></label>`).join('');
+  const folderOptions = folders.map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(mediaFolderPathLabel(folder, folders))}</option>`).join('');
   const zoneField = `<div class="field"><label>Bloco de destino</label><select name="zoneId" data-library-association-zone required><option value="main">Bloco 1 (padrão)</option></select><small>O conteúdo será colocado no primeiro bloco por padrão; escolha outro se quiser.</small></div>`;
   const durationField = kind === 'asset' ? `<div class="field"><label>Duração da imagem (segundos)</label><input name="durationSeconds" type="number" min="1" max="86400" value="10"></div>` : '';
   const singlePlaylistField = `<div data-library-association-single><div class="field"><label>Playlist</label><select name="playlistId" data-library-association-playlist required>${playlistOptions}</select></div>${zoneField}</div>`;
   const multiplePlaylistsField = `<div class="field library-association-multiple" data-library-association-multiple hidden><div class="library-association-select-all"><label><input type="checkbox" data-library-association-select-all aria-label="Selecionar todas as playlists da empresa selecionada"> <span>Selecionar todas as playlists</span></label><small>As playlists marcadas receberão o conteúdo no Bloco 1.</small></div><div class="library-association-playlist-list" data-library-association-list role="group" aria-label="Playlists para associação">${multiPlaylistOptions}</div></div>`;
-  const modeField = `<div class="field library-association-mode"><span>Destino</span><label><input type="checkbox" data-library-association-multiple-toggle> <span>Selecionar várias playlists</span></label></div>`;
-  openModal('Associar à playlist', `${orgField}${modeField}${singlePlaylistField}${multiplePlaylistsField}${durationField}`, 'Associar', async (form) => {
+  const modeField = available.length ? `<div class="field library-association-mode"><span>${escapeHtml(translateText('Destino'))}</span><label><input type="checkbox" data-library-association-multiple-toggle> <span>${escapeHtml(translateText('Selecionar várias playlists'))}</span></label></div>` : '';
+  const destinationSelect = kind === 'asset' && folders.length ? `<div class="field"><label>${escapeHtml(translateText('Adicionar em'))}</label><select name="associationDestination" data-library-association-destination><option value="playlist" ${available.length ? '' : 'disabled'}>${escapeHtml(translateText('Playlist'))}</option><option value="folder" ${available.length ? '' : 'selected'}>${escapeHtml(translateText('Pasta da biblioteca'))}</option></select></div>` : '';
+  const playlistDestination = `<div data-library-playlist-destination>${modeField}${singlePlaylistField}${multiplePlaylistsField}${durationField}</div>`;
+  const folderDestination = kind === 'asset' && folders.length ? `<div data-library-folder-destination hidden><div class="field"><label>${escapeHtml(translateText('Pasta'))}</label><select name="folderId" data-library-folder-select><option value="">${escapeHtml(translateText('Selecione a pasta'))}</option>${folderOptions}</select></div><small class="muted-copy">${escapeHtml(translateText('O arquivo será movido para a pasta selecionada.'))}</small></div>` : '';
+  openModal(kind === 'asset' ? 'Associar conteúdo' : 'Associar à playlist', `${orgField}${destinationSelect}${playlistDestination}${folderDestination}`, kind === 'asset' ? 'Associar' : 'Associar', async (form) => {
+    if (kind === 'asset' && form.get('associationDestination') === 'folder') {
+      const folder = folders.find((entry) => entry.id === form.get('folderId'));
+      if (!folder) { toast('Selecione uma pasta.', true); return false; }
+      await moveMediaAssetToFolder(resourceId, folder.id, folder.organization_id || scopedOrgId);
+      toast(`${translateText('Arquivo movido para a pasta')} “${folder.name}”.`);
+      return;
+    }
     const multiple = document.querySelector('[data-library-association-multiple-toggle]')?.checked;
     const selectedDestinations = multiple
       ? form.getAll('playlistKeys').map((key) => destinations[Number(key)]).filter(Boolean)
@@ -197,15 +244,25 @@ async function openLibraryAssociationModal(target) {
   const multipleToggle = document.querySelector('[data-library-association-multiple-toggle]');
   const multipleField = document.querySelector('[data-library-association-multiple]');
   const singleField = document.querySelector('[data-library-association-single]');
+  const destinationField = document.querySelector('[data-library-playlist-destination]');
+  const folderDestinationField = document.querySelector('[data-library-folder-destination]');
+  const destinationSelectEl = document.querySelector('[data-library-association-destination]');
+  const folderSelectEl = document.querySelector('[data-library-folder-select]');
   const selectAll = document.querySelector('[data-library-association-select-all]');
   const multiCheckboxes = [...(multipleField?.querySelectorAll('[data-library-association-checkbox]') || [])];
   const syncAssociationMode = () => {
-    const multiple = Boolean(multipleToggle?.checked);
-    if (multipleField) multipleField.hidden = !multiple;
-    if (singleField) singleField.hidden = multiple;
-    if (playlistSelect) playlistSelect.required = !multiple;
-    if (zoneSelect) zoneSelect.required = !multiple;
-    syncPlaylists();
+    const folderMode = destinationSelectEl?.value === 'folder';
+    const multiple = !folderMode && Boolean(multipleToggle?.checked);
+    if (destinationField) destinationField.hidden = folderMode;
+    if (folderDestinationField) folderDestinationField.hidden = !folderMode;
+    if (multipleField) multipleField.hidden = folderMode || !multiple;
+    if (singleField) singleField.hidden = folderMode || multiple;
+    if (playlistSelect) playlistSelect.required = !folderMode && !multiple;
+    if (zoneSelect) zoneSelect.required = !folderMode && !multiple;
+    if (folderSelectEl) folderSelectEl.required = folderMode;
+    if (multipleToggle) multipleToggle.disabled = folderMode;
+    if (folderMode && multipleToggle) multipleToggle.checked = false;
+    if (!folderMode) syncPlaylists();
   };
   const syncSelectAll = () => {
     const visible = multiCheckboxes.filter((checkbox) => !checkbox.closest('[data-library-association-option]')?.hidden);
@@ -252,6 +309,7 @@ async function openLibraryAssociationModal(target) {
   organizationSelect?.addEventListener('change', syncPlaylists);
   playlistSelect?.addEventListener('change', () => { void loadPlaylistZones(); });
   multipleToggle?.addEventListener('change', syncAssociationMode);
+  destinationSelectEl?.addEventListener('change', syncAssociationMode);
   selectAll?.addEventListener('change', () => { multiCheckboxes.filter((checkbox) => !checkbox.closest('[data-library-association-option]')?.hidden).forEach((checkbox) => { checkbox.checked = selectAll.checked; }); syncSelectAll(); });
   multiCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', syncSelectAll));
   syncAssociationMode();
@@ -296,7 +354,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       await renderView();
     } else if (action === 'media-view-mode') { if (['large', 'small', 'list'].includes(target.dataset.mode)) { state.mediaViewMode = target.dataset.mode; persistMediaViewMode(state.mediaViewMode); await renderView(); }
      } else if (action === 'playlist-library-type-filter') { const filter = String(target.dataset.playlistLibraryTypeFilter || '').toUpperCase(); state.playlistLibraryTypeFilter = ['ALL', 'IMAGE', 'VIDEO'].includes(filter) ? filter : 'ALL'; applyPlaylistLibrarySearch(target.closest('[data-playlist-editor]') || document);
-    } else if (action === 'media-create-folder') { if (state.user.role === 'SUPER_ADMIN' && playlistTargetOrg() === 'all') { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', '<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" placeholder="Campanhas de verão"></div>', 'Criar pasta', async (form) => { const base = playlistBase(); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name') }) }); toast('Pasta criada.'); });
+     } else if (action === 'media-create-folder') { const activeFolderOrgId = document.querySelector('.media-folder-open-view')?.dataset.folderOrgId || ''; const folderOrganizationId = state.user.role === 'SUPER_ADMIN' ? (activeFolderOrgId || playlistTargetOrg()) : playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!folderOrganizationId || folderOrganizationId === 'all')) { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', `<div class="field"><label>${escapeHtml(translateText('Nome da pasta'))}</label><input name="name" required maxlength="120" placeholder="${escapeHtml(translateText('Ex.: Campanhas de verão'))}"></div>${state.mediaFolderId ? `<small class="muted-copy">${escapeHtml(translateText('A nova pasta será criada dentro de'))} ${escapeHtml(document.querySelector('.media-folder-open-view strong')?.textContent || '')}.</small>` : ''}`, translateText('Criar pasta'), async (form) => { const base = mediaOrganizationBase(folderOrganizationId); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), parentId: state.mediaFolderId || null }) }); toast(translateText('Pasta criada.')); });
      } else if (action === 'media-add-to-playlist') { await openMediaAssetPlaylistModal(target);
     } else if (action === 'library-associate') { event.preventDefault(); await openLibraryAssociationModal(target);
     } else if (action === 'media-asset-schedule') { await openMediaAssetSchedule(target);
@@ -327,6 +385,10 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
       if (!checked.length) return;
       await openBulkMediaPlaylistModal(checked.map((box) => ({ id: box.value, organizationId: box.dataset.orgId || playlistTargetOrg(), name: box.dataset.assetName || 'Arquivo' })));
+    } else if (action === 'media-bulk-folder') {
+      const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
+      if (!checked.length) return;
+      await openBulkMediaFolderModal(checked.map((box) => ({ id: box.value, organizationId: box.dataset.orgId || playlistTargetOrg(), name: box.dataset.assetName || 'Arquivo' })));
     } else if (action === 'playlist-tv-preview') {
       const editor = document.querySelector('[data-playlist-editor]');
       if (editor) openPlaylistTvPreviewModal(editor);
