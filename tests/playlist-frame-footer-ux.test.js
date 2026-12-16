@@ -25,6 +25,16 @@ test('Nova playlist oferece modo de reprodução, descrição opcional e formato
   assert.match(styles, /\.playlist-mode-segmented/);
 });
 
+test('estado vazio de playlists mantém a orientação e usa somente o botão do cabeçalho', () => {
+  const start = app.indexOf('function playlistTable(');
+  const end = app.indexOf('\n', start);
+  const emptyState = app.slice(start, end);
+  assert.match(emptyState, /Nenhuma playlist criada ainda\./);
+  assert.match(emptyState, /Crie uma playlist para começar a programar as telas\./);
+  assert.doesNotMatch(emptyState, /data-action="playlist-new"|empty-action/);
+  assert.match(app, /class="btn btn-primary playlist-editor-header-action" data-action="playlist-new"/);
+});
+
 test('Diagramação unificada traz palco sempre visível, 8 alças, guias, encaixe sem sobrepor e rodapé integrado', () => {
   // Abas trocam modelos prontos e rodapé; o palco (frame-custom-editor) nunca é escondido por elas.
   const tabsCode = app.slice(app.indexOf('function syncFrameEditorTabs('), app.indexOf('\n}\n', app.indexOf('function syncFrameEditorTabs(')));
