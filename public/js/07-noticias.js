@@ -1101,12 +1101,16 @@ function syncMediaBulkBar(scope = document) {
   const visible = checkboxes.filter(box => !box.closest('[data-media-library-asset]')?.hidden);
   if (bar) {
     bar.hidden = selectedCount === 0;
-    const count = bar.querySelector('.media-bulk-count');
     const actions = bar.querySelector('.media-bulk-actions');
     const selectAll = bar.querySelector('[data-action="media-bulk-select-all"]');
-    if (count) count.hidden = selectedCount === 0;
     if (actions) actions.hidden = selectedCount === 0;
-    if (selectAll) selectAll.disabled = !visible.length || visible.every(box => box.checked);
+    if (selectAll) {
+      const allSelected = visible.length > 0 && visible.every(box => box.checked);
+      selectAll.disabled = !visible.length;
+      selectAll.setAttribute('aria-pressed', String(allSelected));
+      const label = selectAll.querySelector('span');
+      if (label) label.textContent = translateText(allSelected ? 'Desmarcar todos' : 'Selecionar todos');
+    }
   }
 }
 
@@ -1291,7 +1295,7 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     bulkBar.className = 'media-bulk-bar';
     bulkBar.setAttribute('data-media-bulk-bar', '');
     bulkBar.hidden = true;
-    bulkBar.innerHTML = `<span class="media-bulk-count" hidden><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button><button type="button" class="btn btn-ghost btn-sm" data-action="media-bulk-clear"><span>Limpar seleção</span></button></div><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button>`;
+    bulkBar.innerHTML = `<span class="media-bulk-count" aria-live="polite"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button></div>`;
     grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';
