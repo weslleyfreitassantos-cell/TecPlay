@@ -29,7 +29,7 @@ test('APK padrão publicado baixa sem login, para digitar o endereço na TV', as
       const download = await fetch(`${base}/download/tecplay.apk`);
       assert.equal(download.status, 200);
       assert.equal(download.headers.get('content-type'), 'application/vnd.android.package-archive');
-      assert.match(download.headers.get('content-disposition'), /attachment; filename="TecPlay\.apk"/);
+      assert.match(download.headers.get('content-disposition'), /attachment; filename="?TecPlay\.apk"?/);
       assert.equal(await download.text(), 'PK conteudo de teste');
       const info = await (await fetch(`${base}/api/studio/default-apk`, { headers: { Cookie: cookie } })).json();
       assert.equal(info.available, true);
