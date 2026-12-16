@@ -4449,8 +4449,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .playlist-save-status.is-error .playlist-save-dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
 @keyframes pulseSaveDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
 
-.playlist-duration-video.is-natural > input,
-.playlist-duration-video.is-natural > span,
 .playlist-duration-video.is-natural > .playlist-duration-reset { display: none; }
 .playlist-duration-video:not(.is-natural) > .playlist-duration-natural { display: none; }
 .playlist-duration-natural { padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--brand-primary) 42%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); color: var(--text); font-size: calc(11px * var(--font-scale)); font-weight: 700; cursor: pointer; }

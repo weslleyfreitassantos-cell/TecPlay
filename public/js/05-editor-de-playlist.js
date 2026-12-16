@@ -533,7 +533,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const input = wrap?.querySelector('[data-playlist-duration]');
       if (!wrap || !input) return;
       wrap.classList.add('is-natural');
-      input.value = '-1';
+      input.value = '';
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else if (action === 'playlist-quick-add') {
       const row = target.closest('[data-playlist-library-asset]');
