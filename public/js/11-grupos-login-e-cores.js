@@ -214,18 +214,20 @@ function loginTextsMarkup(branding, inherited) {
 let loginTextsPending = false;
 async function syncLoginTextsPanel() {
   const content = document.getElementById('content');
-  const controls = content.querySelector('.studio-background-card .studio-login-editor-controls');
-  if (!controls || controls.querySelector('.login-texts-section') || loginTextsPending) return;
+  const editor = content.querySelector('.studio-background-card .studio-login-editor-layout');
+  const controls = editor?.querySelector('.studio-login-editor-controls');
+  const preview = editor?.querySelector('.studio-login-preview-column');
+  if (!controls || !preview || editor.querySelector('.login-texts-section') || loginTextsPending) return;
   loginTextsPending = true;
   const section = document.createElement('section');
   section.className = 'login-texts-section';
-  controls.prepend(section);
+  preview.append(section);
   try {
     const data = await request(loginTextsEndpoint().read);
     const inherited = Boolean(data.inheritance?.source_organization_id || data.inheritance?.sourceOrganizationId);
     section.innerHTML = loginTextsMarkup(data.branding || {}, inherited);
     if (!inherited) arrangeLoginThemes(controls, section);
-    restoreLoginDraft(controls);
+    restoreLoginDraft(editor);
     decorateLoginPreviews();
   } catch (error) {
     section.remove();
@@ -591,10 +593,10 @@ function restoreLoginDraft(controls) {
 document.addEventListener('change', (event) => {
   const input = event.target.closest?.('[data-studio-branding-upload], [data-tenant-branding-upload]');
   if (!input?.files?.[0]) return;
-  const controls = document.querySelector('.studio-login-editor-controls');
-  if (!controls) return;
+  const editor = document.querySelector('.studio-login-editor-layout');
+  if (!editor) return;
   if (!document.querySelector('[data-action$="-background-save"]:not([disabled])')) return;
-  loginDraft = { until: Date.now() + 20000, fields: Object.fromEntries([...controls.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
+  loginDraft = { until: Date.now() + 20000, fields: Object.fromEntries([...editor.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
 }, true);
 
 // Fit the complete form inside each preview, including after text or size changes.
