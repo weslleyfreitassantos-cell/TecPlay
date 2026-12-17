@@ -40,6 +40,7 @@ async function request(path, options = {}) {
   return body;
 }
 function toast(message, isError = false) {
+  if (message === 'Envio cancelado.') return;
   if (!isError && state.organizationId && state.organizationTab === 'white-label') return;
   const node = document.getElementById('toast');
   if (!node) return;

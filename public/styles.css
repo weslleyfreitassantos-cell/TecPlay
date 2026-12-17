@@ -5281,3 +5281,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .playlist-header-save { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .playlist-save-status.is-dirty { color: var(--text); border-color: var(--line); }
 .playlist-save-status.is-dirty .playlist-save-dot { background: var(--amber, #d99b32); }
+.upload-cancel-button { margin-top: 8px; padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.upload-cancel-button[hidden] { display: none !important; }

@@ -61,6 +61,12 @@ module.exports = function registerChunkUploads(ctx, base, middleware, organizati
     await fs.promises.rename(temp, path.join(upload.dir, String(index) + '.part'));
     return ctx.ok(res, { part: index });
   });
+  ctx.app.delete(base + '/:uploadId', ...middleware, async (req, res) => {
+    const upload = await locate(req, res); if (!upload) return;
+    if (finishing.has(upload.id)) return fail(res, 409, 'UPLOAD_BUSY', 'Envio em processamento.');
+    await fs.promises.rm(upload.dir, { recursive: true, force: true });
+    return ctx.ok(res, { cancelled: true });
+  });
   ctx.app.post(base + '/:uploadId/complete', ...middleware, async (req, res) => {
     const upload = await locate(req, res); if (!upload) return;
     if (finishing.has(upload.id)) return fail(res, 409, 'UPLOAD_BUSY', 'Envio em processamento.');
