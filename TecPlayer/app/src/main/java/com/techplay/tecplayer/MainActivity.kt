@@ -61,8 +61,9 @@ class MainActivity : Activity() {
     private var remoteEnabled = false
     private var remotePollInFlight = false
     private var remoteEndpointAvailable = true
+    private var lastManifestSyncMs = 0L
     private val remoteMenu by lazy {
-        RemoteMenu(this, { remoteSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
+        RemoteMenu(this, { menuSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
             { value ->
                 prefs.edit().putFloat("local_brightness", value).apply()
                 val attributes = window.attributes
@@ -73,7 +74,9 @@ class MainActivity : Activity() {
             { value ->
                 prefs.edit().putInt("local_orientation", value).apply()
                 requestedOrientation = if (value == -1) prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) else value
-            })
+            },
+            { if (heartbeatStarted) refreshManifest() else pollActivation() },
+            { if (currentItems.isNotEmpty() || currentFrame != null) playCurrentItem() })
     }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -97,6 +100,16 @@ class MainActivity : Activity() {
     }
     private fun remoteSnapshot() = remoteDiagnostics.snapshot(isPlayingMedia || currentStage != null,
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+
+    private fun menuSnapshot(): JSONObject {
+        val zones = currentFrame?.optJSONArray("zones")
+        return remoteSnapshot()
+            .put("itemCount", currentItems.size)
+            .put("itemPosition", if (currentItems.isEmpty()) 0 else currentItemIndex + 1)
+            .put("zoneCount", zones?.length() ?: if (currentItems.isEmpty()) 0 else 1)
+            .put("playlistVersion", currentPlaylistVersion ?: "")
+            .put("lastSyncMs", lastManifestSyncMs)
+    }
 
     private fun pollRemoteTools() {
         if (!remoteEndpointAvailable || remotePollInFlight) return
@@ -333,6 +346,7 @@ class MainActivity : Activity() {
         apiRequest("GET", "/api/player/manifest/$deviceUuid", null,
             onSuccess = { response ->
                 manifestRequestInFlight = false
+                lastManifestSyncMs = System.currentTimeMillis()
                 val manifest = response.optJSONObject("manifest")
                 applyManifest(manifest)
                 keepOfflineCopy(manifest)
