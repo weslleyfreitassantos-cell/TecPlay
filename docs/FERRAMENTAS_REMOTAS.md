@@ -19,3 +19,14 @@ O acesso padrão oferece `list_screens` e `get_screen_diagnostics` (`screen_id`)
 O transporte responde JSON e funciona sem sessão de servidor. Clientes de navegador exigem que a origem exata seja incluída em `TECPLAY_MCP_ALLOWED_ORIGINS`, separada por vírgulas. Clientes locais sem cabeçalho Origin não precisam dessa configuração.
 
 Atualize primeiro o servidor e depois o APK. Players antigos continuam a reproduzir, mas não respondem aos diagnósticos. A validação de toque e controle físico depende de um dispositivo Android autorizado.
+
+### Operações adicionais
+
+- Consulta e busca: `get_campaign`, `search_media`, `list_groups`, `list_frames`.
+- Programação: `save_group`, `attach_group`, `schedule_item`, `schedule_campaign`.
+- Diagramação: `create_frame`, `attach_frame`, `move_item_to_frame`, `add_frame_block`, `set_frame_fit`.
+- Prévia e publicação: `campaign_preview_link` retorna um caminho que exige sessão autorizada no Studio. `preview_publication` mostra a atribuição atual. `publish_batch` exige `confirm: true` e permissão de publicação. Repetir a mesma atribuição não publica novamente.
+- Versões: `list_versions` e `restore_version` usam instantâneos de campanhas simples anteriores a alterações feitas pelo MCP. Campanhas com módulos, agrupamentos, frames ou horários não são restauradas por esse mecanismo.
+- Com a permissão de relatórios, `playback_report`, `screen_health`, `screen_locations` e `remote_logs` consultam dados da empresa. A localização disponível no legado é manual; histórico GPS não está disponível.
+
+Em **Restringir ferramentas por token**, selecione ferramentas individuais além das permissões de grupo. As duas restrições se combinam. O servidor registra o nome da ferramenta chamada na auditoria sem registrar os argumentos. A busca usa nome, tipo e duração; a biblioteca legada não possui tags pesquisáveis.

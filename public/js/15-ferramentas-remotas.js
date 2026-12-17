@@ -70,9 +70,13 @@ function openRemoteTools(orgId, screenId) {
     <section data-remote-panel="overview"><p data-remote-summary></p><button type="button" data-remote-toggle></button><div class="remote-metrics" data-remote-metrics></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-    <section data-remote-panel="mcp" hidden><p>${tr('O token acessa apenas a empresa selecionada.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <section data-remote-panel="mcp" hidden><p>${tr('O token acessa apenas a empresa selecionada.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
       <label class="remote-scope"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
       <label class="remote-scope"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
+        <label class="remote-scope"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
+        <details><summary>${tr('Restringir ferramentas por token')}</summary>
+          <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
+          <div data-remote-catalog></div></details>
       <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
       <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div><div data-remote-tokens></div></section>
     <p data-remote-error role="alert"></p>`;
@@ -118,6 +122,12 @@ function openRemoteTools(orgId, screenId) {
     try {
       const data = await request(base + '/agent-token');
       if (closed) return;
+      const catalog = q('[data-remote-catalog]');
+      if (!catalog.childElementCount) for (const name of data.toolCatalog || []) {
+        const label = document.createElement('label'), input = document.createElement('input');
+        label.className = 'remote-scope'; input.type = 'checkbox'; input.value = name;
+        label.append(input, document.createTextNode(name)); catalog.append(label);
+      }
       const list = q('[data-remote-tokens]'); list.replaceChildren();
       for (const token of data.tokens || []) {
         const row = document.createElement('p'), button = document.createElement('button');
@@ -138,7 +148,10 @@ function openRemoteTools(orgId, screenId) {
         const scopes = ['read'];
         if (q('[data-remote-write]').checked) scopes.push('campaigns:write');
         if (q('[data-remote-publish]').checked) scopes.push('campaigns:publish');
-        const data = await post(base + '/agent-token', { scopes });
+          if (q('[data-remote-insights]').checked) scopes.push('insights:read');
+          const tools = q('[data-remote-restrict]').checked
+            ? [...dialog.querySelectorAll('[data-remote-catalog] input:checked')].map(input => input.value) : undefined;
+          const data = await post(base + '/agent-token', { scopes, tools });
         if (closed) return;
         q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
       } else if (target.hasAttribute('data-remote-copy')) await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);

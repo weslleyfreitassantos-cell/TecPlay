@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { get, all, run, nowIso } = require('./db');
 const { requireActiveOrganization } = require('./shared/access-control');
 const { definitions: campaignTools, scopesOf, campaignActor, executeCampaign } = require('./mcp-campaigns');
+const operations = require('./mcp-operations');
 
 const COMMANDS = Object.freeze(['status', 'memory', 'storage', 'network', 'refresh']);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -33,6 +34,48 @@ function sameOrigin(req) {
 }
 function registerRemoteTools(ctx) {
   const { app, db } = ctx;
+  const { mediaStoragePath, isRemoteMediaAsset } = require('./shared/media-files');
+  const fs = require('node:fs'), path = require('node:path');
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const previewBase = '/api/organizations/:orgId/mcp-preview/:campaignId';
+  const previewAccess = (req, res, next) => {
+    if (req.session?.user?.role !== 'SUPER_ADMIN' && req.session?.user && ctx.organizationId(req) === req.params.orgId)
+      return ctx.playlistViewer(req, res, next);
+    return ctx.organizationPathMiddleware()(req, res, next);
+  };
+  app.get(previewBase, previewAccess, async (req, res) => {
+    const { orgId, campaignId } = req.params;
+    const p = await ctx.playlistDetail(orgId, campaignId);
+    if (!p) return rejectPreview(res);
+    const prefix = '/api/organizations/' + encodeURIComponent(orgId) + '/mcp-preview/' + encodeURIComponent(campaignId) + '/media/';
+    const media = i => {
+      const src = prefix + encodeURIComponent(i.media_asset_id);
+      const label = escapeHtml(i.original_filename);
+      return i.source_type !== 'UPLOAD' ? '<p>' + label + ' · prévia remota indisponível</p>' :
+        i.media_type === 'IMAGE' ? '<img src="' + src + '" alt="' + label + '">' :
+        i.media_type === 'VIDEO' ? '<video controls preload="metadata" src="' + src + '"></video>' :
+        i.media_type === 'AUDIO' ? '<audio controls src="' + src + '"></audio>' : '<p>' + label + '</p>';
+    };
+    const zones = p.frame?.config?.zones || [];
+    const frame = zones.length ? '<section class="frame">' + zones.filter(z => [z.x,z.y,z.width,z.height].every(n => Number.isFinite(n) && n >= 0 && n <= 100)).map(z => {
+      const item = p.items.find(i => (i.zone_id || 'main') === z.id);
+      return '<div class="zone" style="left:' + z.x + '%;top:' + z.y + '%;width:' + z.width + '%;height:' + z.height + '%">' + (item ? media(item) : escapeHtml(z.label)) + '</div>';
+    }).join('') + '</section>' : '';
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+    return res.type('html').send('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Prévia da campanha</title><style>body{font:16px system-ui;background:#eef2f6;color:#16324b;margin:2rem}main{max-width:1000px;margin:auto}img,video{max-width:100%;max-height:300px;object-fit:contain}.frame{position:relative;aspect-ratio:16/9;background:#142639;overflow:hidden}.zone{position:absolute;overflow:hidden;display:grid;place-items:center;color:white;border:1px solid #64748b}.zone img,.zone video{width:100%;height:100%;object-fit:contain}li{margin:1rem 0}</style><main><h1>' + escapeHtml(p.name) + '</h1><p>Prévia visual · a programação determina a reprodução efetiva.</p>' + frame + '<ol>' + p.items.map(i => '<li>' + media(i) + '<p>' + escapeHtml(i.original_filename) + '</p></li>').join('') + '</ol></main></html>');
+  });
+  function rejectPreview(res) { return res.status(404).end(); }
+  app.get(previewBase + '/media/:assetId', previewAccess, async (req, res) => {
+    const asset = await get(db, `SELECT m.* FROM media_assets m JOIN playlist_items i ON i.media_asset_id=m.id
+      JOIN playlists p ON p.id=i.playlist_id WHERE m.id=? AND m.organization_id=? AND p.id=? AND p.organization_id=? LIMIT 1`,
+      [req.params.assetId, req.params.orgId, req.params.campaignId, req.params.orgId]);
+    if (!asset || isRemoteMediaAsset(asset)) return rejectPreview(res);
+    const file = mediaStoragePath(asset.storage_key);
+    if (!file || !fs.existsSync(file)) return rejectPreview(res);
+    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) });
+  });
   const limit = rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: true, legacyHeaders: false });
   const deviceIngressLimit = rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: true, legacyHeaders: false });
   const deviceLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false,
@@ -142,21 +185,25 @@ function registerRemoteTools(ctx) {
   });
   app.post(base + '/agent-token', admin, async (req, res) => {
     const requested = req.body?.scopes ?? ['read'];
-    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish'].includes(s)) ||
+    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish','insights:read'].includes(s)) ||
       (requested.includes('campaigns:publish') && !requested.includes('campaigns:write'))) return reject(res, 400, 'INVALID_SCOPES');
     const scopes = [...new Set(['read', ...requested])];
-    if (scopes.includes('campaigns:write') && !await campaignActor(db, req.session.user.id, req.params.orgId))
+    const selected = req.body?.tools ?? null;
+    const catalog = [...tools, ...campaignTools, ...operations.definitions].map(t => t.name);
+    if (selected !== null && (!Array.isArray(selected) || !selected.length || selected.some(t => !catalog.includes(t))))
+      return reject(res, 400, 'INVALID_TOOLS');
+    if ((scopes.includes('campaigns:write') || scopes.includes('insights:read')) && !await campaignActor(db, req.session.user.id, req.params.orgId))
       return reject(res, 403, 'CAMPAIGN_PERMISSION_REQUIRED');
     const token = 'tp_mcp_' + crypto.randomBytes(32).toString('base64url'), id = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 90 * 86400_000).toISOString();
-    await run(db, 'INSERT INTO remote_agent_tokens(id,organization_id,token_hash,scopes_json,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?)',
-      [id, req.params.orgId, hash(token), JSON.stringify(scopes), req.session.user.id, nowIso(), expiresAt]);
+    await run(db, 'INSERT INTO remote_agent_tokens(id,organization_id,token_hash,scopes_json,tools_json,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)',
+      [id, req.params.orgId, hash(token), JSON.stringify(scopes), selected ? JSON.stringify([...new Set(selected)]) : null, req.session.user.id, nowIso(), expiresAt]);
     await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', req.params.orgId, 'REMOTE_AGENT_TOKEN_CREATED', null, { id, scopes });
     return res.set('Cache-Control', 'no-store').json({ success: true, token, id, expiresAt, scopes });
   });
   app.get(base + '/agent-token', admin, async (req, res) => {
-    const tokens = await all(db, 'SELECT id,created_at,expires_at,scopes_json FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
-    return res.set('Cache-Control', 'no-store').json({ tokens });
+    const tokens = await all(db, 'SELECT id,created_at,expires_at,scopes_json,tools_json FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
+    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, ...campaignTools, ...operations.definitions].map(t => t.name) });
   });
   app.post(base + '/agent-token/:id/revoke', admin, async (req, res) => {
     const result = await run(db, 'UPDATE remote_agent_tokens SET revoked_at=? WHERE id=? AND organization_id=? AND revoked_at IS NULL', [nowIso(), req.params.id, req.params.orgId]);
@@ -184,13 +231,22 @@ function registerRemoteTools(ctx) {
   app.post('/api/mcp', limit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const match = /^Bearer (tp_mcp_[A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '');
-    const token = match && await get(db, `SELECT a.organization_id,a.created_by,a.scopes_json FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
+    const token = match && await get(db, `SELECT a.organization_id,a.created_by,a.scopes_json,a.tools_json FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
       WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`, [hash(match[1]), nowIso()]);
     if (!token) return reject(res, 401, 'AGENT_AUTH_REQUIRED');
     const scopes = scopesOf(token.scopes_json);
-    const actor = scopes.includes('campaigns:write') ? await campaignActor(db, token.created_by, token.organization_id) : null;
-    const canPublish = !!actor && scopes.includes('campaigns:publish');
-    const availableTools = [...tools, ...(actor ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : [])];
+    const actor = scopes.some(s => ['campaigns:write','insights:read'].includes(s)) ? await campaignActor(db, token.created_by, token.organization_id) : null;
+    const canWrite = !!actor && scopes.includes('campaigns:write');
+    const canPublish = canWrite && scopes.includes('campaigns:publish');
+    let availableTools = [...tools, ...(canWrite ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : []),
+      ...operations.definitions.filter(t => t.scope === 'read' || (t.scope === 'write' && canWrite) ||
+        (t.scope === 'publish' && canPublish) || (t.scope === 'insights' && actor && scopes.includes('insights:read')))
+        .map(({ scope, ...definition }) => definition)];
+    if (token.tools_json) {
+      let selected = [];
+      try { selected = JSON.parse(token.tools_json); } catch { /* fail closed */ }
+      availableTools = availableTools.filter(t => Array.isArray(selected) && selected.includes(t.name));
+    }
     const body = req.body || {}, id = body.id ?? null;
     const error = (code, message) => res.json({ jsonrpc: '2.0', id, error: { code, message } });
     if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') return error(-32600, 'Invalid Request');
@@ -205,8 +261,15 @@ function registerRemoteTools(ctx) {
       const name = body.params?.name, args = body.params?.arguments || {};
       if (!availableTools.some(t => t.name === name)) return error(-32602, 'Unknown or unauthorized tool');
       if (!args || typeof args !== 'object' || Array.isArray(args)) return error(-32602, 'Invalid arguments');
+      await ctx.audit(db, token.created_by, null, 'ORGANIZATION', token.organization_id, 'MCP_TOOL_CALLED', null, { tool: name });
       let data;
-      if (campaignTools.some(t => t.name === name)) {
+      if (operations.definitions.some(t => t.name === name)) {
+        try { data = await operations.execute(ctx, name, args, token.organization_id, actor, canPublish); }
+        catch (failure) {
+          return res.json({ jsonrpc: '2.0', id, result: { isError: true,
+            content: [{ type: 'text', text: failure.toolCode || 'OPERATION_FAILED' }] } });
+        }
+      } else if (campaignTools.some(t => t.name === name)) {
         try { data = await executeCampaign(ctx, name, args, token.organization_id, actor, canPublish); }
         catch (failure) {
           return res.json({ jsonrpc: '2.0', id, result: { isError: true,

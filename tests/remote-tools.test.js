@@ -71,7 +71,9 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
       origin: 'https://evil.example', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).status, 403);
     assert.equal((await api('/api/mcp', { session: false })).status, 405);
     assert.equal((await mcp('initialize', { protocolVersion: '2025-06-18' })).body.result.serverInfo.name, 'tecplay');
-    assert.equal((await mcp('tools/list')).body.result.tools.length, 2);
+    const readTools = (await mcp('tools/list')).body.result.tools.map(t => t.name);
+    assert.ok(readTools.includes('list_screens') && readTools.includes('preview_publication'));
+    assert.ok(!readTools.includes('publish_batch') && !readTools.includes('screen_locations'));
     const screens = (await mcp('tools/call', { name: 'list_screens' })).body.result.content[0].text;
     assert.ok(screens.includes('screen-a') && !screens.includes('screen-b'));
     assert.equal((await mcp('tools/call', { name: 'get_screen_diagnostics', arguments: { screen_id: 'screen-b' } })).body.error.code, -32602);

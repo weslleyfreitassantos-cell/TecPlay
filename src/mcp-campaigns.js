@@ -30,7 +30,7 @@ const definitions = [
     inputSchema: schema({ name: string, description: string, items, playback_mode: { type: 'string', enum: ['LOOP','RANDOM'] } }, ['name','items']) },
   { name: 'update_campaign', description: 'Atualiza uma campanha existente. items substitui a sequência de mídias.',
     annotations: { destructiveHint: true },
-    inputSchema: schema({ campaign_id: string, name: string, description: string, items,
+    inputSchema: schema({ campaign_id: string, name: string, description: string, items, confirm: { const: true },
       playback_mode: { type: 'string', enum: ['LOOP','RANDOM'] } }, ['campaign_id']) },
   { name: 'publish_campaign', description: 'Atribui uma campanha à tela e altera sua reprodução.',
     annotations: { destructiveHint: true }, inputSchema: schema({ campaign_id: string, screen_id: string, confirm: { const: true } },
@@ -139,13 +139,16 @@ async function executeCampaign(ctx, name, args, orgId, actor, canPublish) {
     if (!safeId(args.campaign_id)) fail('INVALID_CAMPAIGN_ID');
     const live = await get(ctx.db, `SELECT 1 AS live FROM terminal_playlist_assignments
       WHERE organization_id=? AND playlist_id=? AND active=1 LIMIT 1`, [orgId, args.campaign_id]);
-    if (live && !canPublish) fail('PUBLISH_SCOPE_REQUIRED_FOR_LIVE_CAMPAIGN');
+    if (live && (!canPublish || args.confirm !== true)) fail('LIVE_CONFIRMATION_REQUIRED');
+    await require('./mcp-operations').saveVersion(ctx, orgId, args.campaign_id);
     req.body = playlistBody(args, false);
     await ctx.updatePlaylistForOrganization(req, res, orgId, args.campaign_id);
     const p = finish().playlist; return { campaign: { id: p.id, name: p.name, version: p.version } };
   }
   if (name === 'publish_campaign') {
     if (!safeId(args.campaign_id) || !safeId(args.screen_id) || args.confirm !== true) fail('CONFIRMATION_REQUIRED');
+    const current = await get(ctx.db, 'SELECT playlist_id FROM terminal_playlist_assignments WHERE organization_id=? AND terminal_id=? AND active=1 LIMIT 1', [orgId, args.screen_id]);
+    if (current?.playlist_id === args.campaign_id) return { campaign_id: args.campaign_id, screen_id: args.screen_id, unchanged: true };
     req.body = { playlistId: args.campaign_id };
     await ctx.terminalAssignment(req, res, orgId, args.screen_id);
     finish(); return { campaign_id: args.campaign_id, screen_id: args.screen_id };
