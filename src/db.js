@@ -99,6 +99,42 @@ CREATE TABLE IF NOT EXISTS devices (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS remote_device_settings (
+  terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  telemetry_json TEXT,
+  reported_at TEXT
+);
+CREATE TABLE IF NOT EXISTS remote_device_commands (
+  id TEXT PRIMARY KEY,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  command TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  result_json TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  dispatched_at TEXT,
+  completed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS remote_device_samples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  telemetry_json TEXT NOT NULL,
+  reported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_remote_samples_terminal ON remote_device_samples(terminal_id, reported_at DESC);
+CREATE INDEX IF NOT EXISTS idx_remote_commands_terminal ON remote_device_commands(terminal_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS remote_agent_tokens (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_remote_agent_org ON remote_agent_tokens(organization_id);
+
 CREATE TABLE IF NOT EXISTS activation_requests (
   id TEXT PRIMARY KEY,
   device_uuid TEXT NOT NULL REFERENCES devices(device_uuid) ON DELETE CASCADE,

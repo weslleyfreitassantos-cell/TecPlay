@@ -706,6 +706,7 @@ async function createApp(options = {}) {
   };
   require('./routes/21-telas-e-aparelhos')(routeContext);
   require('./routes/22-aplicativo-android')(routeContext);
+  require('./remote-tools').registerRemoteTools(routeContext);
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);

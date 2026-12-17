@@ -1,0 +1,14 @@
+<resources>
+    <string name="remote_menu_title">Menu do Player</string>
+    <string name="remote_version">Versão: %1$s</string>
+    <string name="remote_network">Rede: %1$s</string>
+    <string name="remote_memory">Memória disponível: %1$s</string>
+    <string name="remote_storage">Espaço disponível: %1$s</string>
+    <string name="remote_brightness">Brilho do Player</string>
+    <string name="remote_auto_brightness">Brilho automático</string>
+    <string name="remote_orientation">Orientação local</string>
+    <string name="remote_auto">Seguir programação</string>
+    <string name="remote_landscape">Horizontal</string>
+    <string name="remote_portrait">Vertical</string>
+    <string name="remote_close">Fechar</string>
+</resources>

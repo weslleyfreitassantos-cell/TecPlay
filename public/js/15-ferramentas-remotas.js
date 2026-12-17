@@ -1,0 +1,150 @@
+[
+  ['Ferramentas remotas', 'Remote tools', 'Herramientas remotas'],
+  ['Visão geral', 'Overview', 'Vista general'], ['Shell de diagnóstico', 'Diagnostic shell', 'Shell de diagnóstico'],
+  ['Conexão MCP', 'MCP connection', 'Conexión MCP'], ['Ativar acesso remoto', 'Enable remote access', 'Activar acceso remoto'],
+  ['Desativar acesso remoto', 'Disable remote access', 'Desactivar acceso remoto'],
+  ['Sem dados do Player', 'No player data', 'Sin datos del reproductor'],
+  ['Comando enviado', 'Command sent', 'Comando enviado'], ['Aguardando resposta', 'Waiting for response', 'Esperando respuesta'],
+  ['Comando expirado ou cancelado', 'Command expired or cancelled', 'Comando caducado o cancelado'],
+  ['Comando não permitido', 'Command not allowed', 'Comando no permitido'],
+  ['Comandos: status, memory, storage, network, refresh.', 'Commands: status, memory, storage, network, refresh.', 'Comandos: status, memory, storage, network, refresh.'],
+  ['Enviar comando', 'Send command', 'Enviar comando'], ['Gerar token', 'Generate token', 'Generar token'],
+  ['Revogar', 'Revoke', 'Revocar'], ['Copiar', 'Copy', 'Copiar'], ['Fechar', 'Close', 'Cerrar'],
+  ['Copie o token agora. Ele será exibido apenas uma vez.', 'Copy the token now. It is shown only once.', 'Copia el token ahora. Solo se muestra una vez.'],
+  ['Acesso MCP somente leitura para esta empresa.', 'Read-only MCP access for this organization.', 'Acceso MCP de solo lectura para esta empresa.'],
+  ['Última atualização', 'Last update', 'Última actualización'], ['Falha na operação', 'Operation failed', 'Error en la operación'],
+  ['Acesso remoto desativado', 'Remote access disabled', 'Acceso remoto desactivado'],
+  ['Ative o acesso remoto nesta tela para executar diagnósticos.', 'Enable remote access on this screen to run diagnostics.', 'Activa el acceso remoto en esta pantalla para ejecutar diagnósticos.'],
+  ['O token permite consultar as telas desta empresa.', 'The token can read this organization’s screens.', 'El token permite consultar las pantallas de esta empresa.']
+  , ['CPU do Player', 'Player CPU', 'CPU del reproductor'], ['Memória', 'Memory', 'Memoria'],
+  ['Espaço livre', 'Free storage', 'Espacio libre'], ['Rede', 'Network', 'Red'],
+  ['Sem histórico suficiente', 'Insufficient history', 'Historial insuficiente']
+].forEach(([pt, en, es]) => localizedText(pt, en, es));
+
+function remoteMetricsMarkup(data, samples = []) {
+  const tr = translateText, number = n => new Intl.NumberFormat(currentLanguage() === 'pt' ? 'pt-BR' : currentLanguage(), { maximumFractionDigits: 1 }).format(n);
+  const bytes = n => !Number.isFinite(n) ? '—' : n >= 1073741824 ? number(n / 1073741824) + ' GB' : number(n / 1048576) + ' MB';
+  const percent = t => t.memoryTotalBytes > 0 && Number.isFinite(t.memoryAvailableBytes)
+    ? Math.max(0, 100 * (1 - t.memoryAvailableBytes / t.memoryTotalBytes)) : null;
+  const series = (key, index) => {
+    const t = samples[index].telemetry || {};
+    if (key === 'cpu') return t.processCpuPercent ?? null;
+    if (key === 'memory') return percent(t);
+    if (!index || !Number.isFinite(t.rxBytes) || !Number.isFinite(t.txBytes)) return null;
+    const prev = samples[index - 1], p = prev.telemetry || {}, seconds = (Date.parse(samples[index].at) - Date.parse(prev.at)) / 1000;
+    if (!Number.isFinite(p.rxBytes) || !Number.isFinite(p.txBytes) || seconds <= 0 || seconds > 60 || t.rxBytes < p.rxBytes || t.txBytes < p.txBytes) return null;
+    return (t.rxBytes + t.txBytes - p.rxBytes - p.txBytes) / seconds;
+  };
+  function graph(key, fixedMax) {
+    const values = samples.map((_, i) => series(key, i));
+    const valid = values.filter(v => v !== null && Number.isFinite(v));
+    if (valid.length < 2) return `<small>${tr('Sem histórico suficiente')}</small>`;
+    const max = Math.max(fixedMax || 1, ...valid);
+    let points = '', segments = [];
+    values.forEach((v, i) => {
+      const gap = i && Date.parse(samples[i].at) - Date.parse(samples[i - 1].at) > 60_000;
+      if (v === null || !Number.isFinite(v) || gap) { if (points) segments.push(points); points = ''; }
+      if (v !== null && Number.isFinite(v)) points += `${(i * 300 / Math.max(1, values.length - 1)).toFixed(1)},${(76 - 70 * v / max).toFixed(1)} `;
+    });
+    if (points) segments.push(points);
+    return `<svg viewBox="0 0 300 80" role="img" aria-label="${tr('Última atualização')}"><path d="M0 76H300" stroke="currentColor" opacity=".25"/>${segments.map(p => `<polyline points="${p}" fill="none" stroke="currentColor" stroke-width="2"/>`).join('')}</svg>`;
+  }
+  const t = data || {}, cpu = Number.isFinite(t.processCpuPercent) ? number(t.processCpuPercent) + '%' : '—';
+  const mem = percent(t), memory = mem === null ? '—' : number(mem) + '% · ' + bytes(t.memoryAvailableBytes);
+  return [['CPU do Player', cpu, 'cpu', 100], ['Memória', memory, 'memory', 100],
+    ['Espaço livre', bytes(t.storageAvailableBytes), null, 0], ['Rede', t.network || '—', 'network', 0]]
+    .map(([label, value, key, max]) => `<article class="remote-metric"><small>${tr(label)}</small><strong>${escapeHtml(value)}</strong>${key ? graph(key, max) : ''}</article>`).join('');
+}
+
+function openRemoteTools(orgId, screenId) {
+  if (!orgId || !screenId) return;
+  const tr = translateText, base = '/api/remote/organizations/' + encodeURIComponent(orgId);
+  const screen = base + '/screens/' + encodeURIComponent(screenId);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'remote-tools-dialog';
+  dialog.innerHTML = `<header><h2>${tr('Ferramentas remotas')}</h2><button type="button" data-remote-close>${tr('Fechar')}</button></header>
+    <nav class="remote-tools-tabs">${[['overview','Visão geral'],['shell','Shell de diagnóstico'],['mcp','Conexão MCP']].map(([id,label]) => `<button type="button" data-remote-tab="${id}">${tr(label)}</button>`).join('')}</nav>
+    <section data-remote-panel="overview"><p data-remote-summary></p><button type="button" data-remote-toggle></button><div class="remote-metrics" data-remote-metrics></div></section>
+    <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
+      <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
+    <section data-remote-panel="mcp" hidden><p>${tr('Acesso MCP somente leitura para esta empresa.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <p>${tr('O token permite consultar as telas desta empresa.')}</p><button type="button" data-remote-token-create>${tr('Gerar token')}</button>
+      <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div><div data-remote-tokens></div></section>
+    <p data-remote-error role="alert"></p>`;
+  document.body.append(dialog);
+  const q = selector => dialog.querySelector(selector);
+  const post = (url, body = {}) => request(url, { method: 'POST', body: JSON.stringify(body) });
+  let enabled = false, tab = 'overview', closed = false, loading = false;
+  const pending = new Map(), seen = new Set();
+  const consoleLine = value => { const box = q('.remote-tools-console'); box.textContent += value + '\n'; box.scrollTop = box.scrollHeight; };
+  const fail = () => { if (!closed) q('[data-remote-error]').textContent = tr('Falha na operação'); };
+  function selectTab(value) {
+    tab = value;
+    dialog.querySelectorAll('[data-remote-panel]').forEach(el => { el.hidden = el.dataset.remotePanel !== value; });
+    dialog.querySelectorAll('[data-remote-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.remoteTab === value)));
+    if (value === 'mcp') void loadTokens();
+  }
+  async function refresh() {
+    if (loading || closed) return;
+    loading = true;
+    try {
+      const data = await request(screen);
+      if (closed) return;
+      enabled = data.enabled;
+      q('[data-remote-summary]').textContent = data.reportedAt ? tr('Última atualização') + ': ' + new Date(data.reportedAt).toLocaleString() : tr('Sem dados do Player');
+      q('[data-remote-toggle]').textContent = tr(enabled ? 'Desativar acesso remoto' : 'Ativar acesso remoto');
+      q('[data-remote-metrics]').innerHTML = data.enabled ? remoteMetricsMarkup(data.telemetry, data.samples) : '';
+      q('[data-remote-command] button').disabled = !enabled;
+      for (const cmd of data.commands || []) {
+        if (!pending.has(cmd.id) || seen.has(cmd.id)) continue;
+        if (cmd.status === 'COMPLETED') { consoleLine(cmd.command + '\n' + JSON.stringify(cmd.result, null, 2)); seen.add(cmd.id); }
+        else if (['CANCELLED'].includes(cmd.status) || Date.parse(cmd.expires_at) < Date.now()) {
+          consoleLine(tr('Comando expirado ou cancelado')); seen.add(cmd.id);
+        }
+      }
+    } catch { fail(); } finally { loading = false; }
+  }
+  async function loadTokens() {
+    try {
+      const data = await request(base + '/agent-token');
+      if (closed) return;
+      const list = q('[data-remote-tokens]'); list.replaceChildren();
+      for (const token of data.tokens || []) {
+        const row = document.createElement('p'), button = document.createElement('button');
+        row.append(document.createTextNode(new Date(token.created_at).toLocaleString() + ' '));
+        button.type = 'button'; button.textContent = tr('Revogar');
+        button.onclick = async () => { try { await post(base + '/agent-token/' + encodeURIComponent(token.id) + '/revoke'); await loadTokens(); } catch { fail(); } };
+        row.append(button); list.append(row);
+      }
+    } catch { fail(); }
+  }
+  dialog.addEventListener('click', async event => {
+    const target = event.target.closest('button'); if (!target) return;
+    try {
+      if (target.hasAttribute('data-remote-close')) dialog.close();
+      else if (target.dataset.remoteTab) selectTab(target.dataset.remoteTab);
+      else if (target.hasAttribute('data-remote-toggle')) { await post(screen + '/settings', { enabled: !enabled }); await refresh(); }
+      else if (target.hasAttribute('data-remote-token-create')) {
+        const data = await post(base + '/agent-token');
+        if (closed) return;
+        q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
+      } else if (target.hasAttribute('data-remote-copy')) await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);
+    } catch { fail(); }
+  });
+  q('[data-remote-command]').addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = event.currentTarget.elements.command, command = input.value.trim().toLowerCase();
+    if (!['status','memory','storage','network','refresh'].includes(command)) { consoleLine(tr('Comando não permitido')); return; }
+    try {
+      const data = await post(screen + '/commands', { command });
+      pending.set(data.id, command); input.value = ''; consoleLine('> ' + command + '\n' + tr('Aguardando resposta')); await refresh();
+    } catch { fail(); }
+  });
+  const timer = setInterval(() => void refresh(), 3000);
+  dialog.addEventListener('close', () => { closed = true; clearInterval(timer); q('[data-remote-token-secret] input').value = ''; dialog.remove(); }, { once: true });
+  selectTab(tab); dialog.showModal(); void refresh();
+}
+document.getElementById('content').addEventListener('click', event => {
+  const button = event.target.closest('[data-action="terminal-remote-tools"]');
+  if (button) openRemoteTools(button.dataset.orgId, button.dataset.id);
+});

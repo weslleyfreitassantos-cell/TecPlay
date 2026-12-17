@@ -5293,3 +5293,22 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .zone-framing-controls label { display: flex; align-items: center; gap: 8px; }
 .zone-framing-controls input { min-width: 0; flex: 1; }
 .zone-framing-presets { display: flex; gap: 6px; }
+/* Ferramentas de diagnóstico da tela */
+.remote-tools-dialog { width: min(720px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; }
+.remote-tools-dialog::backdrop { background: #0008; }
+.remote-tools-dialog header, .remote-tools-tabs, .remote-tools-dialog form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.remote-tools-dialog header { justify-content: space-between; }
+.remote-tools-dialog h2 { margin: 0; }
+.remote-tools-tabs { margin: 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.remote-tools-dialog button { cursor: pointer; border: 1px solid var(--line); border-radius: 7px; padding: 8px 12px; background: var(--surface-2); color: inherit; font-size: calc(13px * var(--font-scale)); }
+.remote-tools-tabs button[aria-pressed="true"] { border-color: var(--brand-primary); font-weight: 700; }
+.remote-tools-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(13px * var(--font-scale)); }
+.remote-tools-console { min-height: 160px; max-height: 300px; overflow: auto; background: #101923; color: #d9f2e8; padding: 12px; border-radius: 8px; }
+.remote-tools-dialog input { min-width: 0; flex: 1 1 160px; }
+.remote-tools-dialog code { overflow-wrap: anywhere; }
+.remote-tools-dialog [hidden] { display: none !important; }
+.remote-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-top: 14px; }
+.remote-metric { display: grid; gap: 5px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
+.remote-metric small { color: var(--muted); }
+.remote-metric strong { font-size: calc(18px * var(--font-scale)); }
+.remote-metric svg { width: 100%; color: var(--brand-primary); }
