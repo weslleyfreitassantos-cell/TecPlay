@@ -1141,11 +1141,44 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Esta pasta está vazia. Arraste arquivos para cá.': 'Esta carpeta está vacía. Arrastra archivos aquí.', 'Esta biblioteca ainda não tem arquivos fora das pastas.': 'Esta biblioteca aún no tiene archivos fuera de las carpetas.', 'Associar conteúdo': 'Organizar contenido', 'Adicionar em': 'Añadir a', 'Pasta da biblioteca': 'Carpeta de la biblioteca', 'Pasta de destino': 'Carpeta de destino', 'Selecione a pasta': 'Selecciona una carpeta', 'O arquivo será movido para a pasta selecionada.': 'El archivo se moverá a la carpeta seleccionada.', 'Arquivo movido para a pasta': 'Archivo movido a la carpeta', 'Organizar': 'Organizar', 'em uma pasta': 'en una carpeta', 'Os arquivos selecionados serão movidos para a pasta escolhida.': 'Los archivos seleccionados se moverán a la carpeta elegida.', 'Mover arquivos': 'Mover archivos', 'Selecione arquivos de uma mesma empresa para colocá-los juntos em uma pasta.': 'Selecciona archivos de la misma empresa para moverlos juntos a una carpeta.', 'Crie uma pasta antes de organizar arquivos.': 'Crea una carpeta antes de organizar archivos.', 'movidos para a pasta': 'movidos a la carpeta', 'falharam': 'fallaron', 'arquivos movidos para a pasta': 'archivos movidos a la carpeta', 'A nova pasta será criada dentro de': 'La nueva carpeta se creará dentro de', 'Ex.: Campanhas de verão': 'P. ej., Campañas de verano'
 });
 
+// Company picker labels, including accessibility text and header roles.
+[
+  ['Escolher empresa', 'Choose company', 'Elegir empresa'],
+  ['Escolha uma empresa', 'Choose a company', 'Elige una empresa'],
+  ['Selecione a empresa que você quer administrar nesta sessão.', 'Select the company you want to manage in this session.', 'Selecciona la empresa que deseas administrar en esta sesión.'],
+  ['Selecione a empresa que você deseja administrar nesta empresa.', 'Select the company you want to manage.', 'Selecciona la empresa que deseas administrar.'],
+  ['Cadastre uma empresa para organizar usuários e telas.', 'Register a company to organize users and screens.', 'Registra una empresa para organizar usuarios y pantallas.'],
+  ['Nova empresa', 'New company', 'Nueva empresa'],
+  ['Empresa principal', 'Primary company', 'Empresa principal'],
+  ['Empresa vinculada', 'Linked company', 'Empresa vinculada'],
+  ['Selecionar empresa', 'Select company', 'Seleccionar empresa'],
+  ['Buscar empresa', 'Search companies', 'Buscar empresas'],
+  ['Todas as empresas', 'All companies', 'Todas las empresas'],
+  ['Filtrar empresas por status', 'Filter companies by status', 'Filtrar empresas por estado'],
+  ['Atualizar empresas', 'Refresh companies', 'Actualizar empresas'],
+  ['Ativa', 'Active', 'Activa'], ['Ativas', 'Active', 'Activas'],
+  ['Suspensa', 'Suspended', 'Suspendida'], ['Suspensas', 'Suspended', 'Suspendidas'],
+  ['Cancelada', 'Cancelled', 'Cancelada'], ['Canceladas', 'Cancelled', 'Canceladas'],
+  ['Telas ativas', 'Active screens', 'Pantallas activas'],
+  ['Telas inativas', 'Inactive screens', 'Pantallas inactivas'],
+  ['ADMINISTRADOR DA EMPRESA', 'COMPANY ADMINISTRATOR', 'ADMINISTRADOR DE LA EMPRESA'],
+  ['EDITOR', 'EDITOR', 'EDITOR'], ['Brasil', 'Brazil', 'Brasil'],
+  ['Empresa', 'Company', 'Empresa'], ['Subempresa', 'Subcompany', 'Subempresa']
+].forEach(([source, en, es]) => {
+  LANGUAGE_TRANSLATIONS.en[source] = en;
+  LANGUAGE_TRANSLATIONS.es[source] = es;
+});
+
 function translateText(value) {
   const text = String(value ?? '');
   const lang = currentLanguage();
   if (lang === 'pt') return text;
   const trimmed = text.trim();
+  const screenSummary = trimmed.match(/^(\d+) telas ativas e (\d+) telas inativas$/);
+  if (screenSummary) return text.replace(trimmed, lang === 'en'
+    ? `${screenSummary[1]} active screens and ${screenSummary[2]} inactive screens`
+    : `${screenSummary[1]} pantallas activas y ${screenSummary[2]} pantallas inactivas`);
+
   let countMatch = trimmed.match(/^(\d+) (?:terminal|telas) com localização$/);
   if (countMatch) return text.replace(trimmed, `${countMatch[1]} ${lang === 'en' ? `terminal${countMatch[1] === '1' ? '' : 's'} with location` : `terminal${countMatch[1] === '1' ? '' : 'es'} con ubicación`}`);
   countMatch = trimmed.match(/^(\d+) (?:tela sem localização|telas sem localização)$/);
