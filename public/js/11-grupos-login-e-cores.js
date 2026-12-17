@@ -91,11 +91,11 @@ document.getElementById('content').addEventListener('click', (event) => {
 });
 
 // Cada área da tela dividida: o usuário escolhe como o conteúdo ocupa o espaço.
-const ZONE_FIT_OPTIONS = [['fill', 'Preencher a área (corta as bordas)'], ['contain', 'Mostrar inteiro (pode sobrar faixa)'], ['stretch', 'Esticar para caber (pode distorcer)']];
+const ZONE_FIT_OPTIONS = [['fill', 'Preencher a área (corta as bordas)'], ['contain', 'Ajustar automaticamente (mostrar inteiro)'], ['stretch', 'Esticar para caber (pode distorcer)']];
 let zoneFitLoad = { id: null, promise: null };
 function syncZoneFitSelects() {
   const editor = document.querySelector('[data-playlist-editor]');
-  if (!editor || editor.dataset.playlistSequenceMode === 'true') return;
+  if (!editor) return;
   const headings = [...editor.querySelectorAll('.playlist-region-panel[data-zone-id] > .playlist-region-panel-heading')].filter((heading) => !heading.querySelector('.zone-fit'));
   if (!headings.length) return;
   const playlistId = editor.dataset.playlistId;
@@ -118,6 +118,7 @@ function syncZoneFitSelects() {
 }
 
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right',
   'Enquadramento da área': 'Area framing', 'Arraste a mídia na prévia ou ajuste a posição.': 'Drag the media in the preview or adjust its position.',
   'Topo': 'Top', 'Centro': 'Center', 'Base': 'Bottom', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Save framing', 'Enquadramento salvo.': 'Framing saved.',
@@ -126,6 +127,7 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
   'Mostrar inteiro (pode sobrar faixa)': 'Show entire media (may leave bars)', 'Esticar para caber (pode distorcer)': 'Stretch to fit (may distort)'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha',
   'Enquadramento da área': 'Encuadre del área', 'Arraste a mídia na prévia ou ajuste a posição.': 'Arrastre el contenido en la vista previa o ajuste su posición.',
   'Topo': 'Arriba', 'Centro': 'Centro', 'Base': 'Abajo', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Guardar encuadre', 'Enquadramento salvo.': 'Encuadre guardado.',
@@ -147,7 +149,7 @@ function syncZoneFraming(editor, playlist) {
     panel.innerHTML = `<details><summary>Enquadramento da área</summary><div class="zone-framing-body">
       <div class="zone-framing-preview" aria-label="Prévia do enquadramento"></div>
       <div class="zone-framing-controls"><span>Arraste a mídia na prévia ou ajuste a posição.</span>
-      <div class="zone-framing-presets"><button type="button" data-pos="top">Topo</button><button type="button" data-pos="center">Centro</button><button type="button" data-pos="bottom">Base</button></div>
+      <div class="zone-framing-presets"><button type="button" data-pos="left">Esquerda</button><button type="button" data-pos="top">Topo</button><button type="button" data-pos="center">Centro</button><button type="button" data-pos="bottom">Base</button><button type="button" data-pos="right">Direita</button></div>
       <label>Horizontal <input type="range" min="0" max="100" data-axis="x"></label>
       <label>Vertical <input type="range" min="0" max="100" data-axis="y"></label>
       <button type="button" data-save-position>Salvar enquadramento</button></div></div></details>`;
@@ -172,10 +174,12 @@ function syncZoneFraming(editor, playlist) {
         media.style.objectPosition = `${position.x}% ${position.y}%`;
       }
       panel.querySelectorAll('[data-axis]').forEach((input) => { input.value = position[input.dataset.axis]; input.disabled = select.value !== 'fill'; });
+      panel.querySelectorAll('[data-pos]').forEach((button) => { button.disabled = select.value !== 'fill'; });
     };
     panel.addEventListener('input', (event) => { if (event.target.dataset.axis) { position[event.target.dataset.axis] = Number(event.target.value); update(); } });
     panel.querySelectorAll('[data-pos]').forEach((button) => button.addEventListener('click', () => {
-      position.x = 50; position.y = ({ top: 0, center: 50, bottom: 100 })[button.dataset.pos]; update();
+      const preset = { left: [0, 50], top: [50, 0], center: [50, 50], bottom: [50, 100], right: [100, 50] }[button.dataset.pos];
+      [position.x, position.y] = preset; update();
     }));
     let drag = null;
     preview.addEventListener('pointerdown', (event) => {

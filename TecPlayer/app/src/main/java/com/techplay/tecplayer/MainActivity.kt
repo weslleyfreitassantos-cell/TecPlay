@@ -499,6 +499,20 @@ class MainActivity : Activity() {
         }
         val url = item.optString("url")
         val mediaType = item.optString("type").uppercase()
+        // No modo sequencial cada bloco ocupa a tela inteira durante sua vez.
+        val zoneId = item.optString("zone_id", "main")
+        val zones = currentFrame?.optJSONArray("zones")
+        if (currentFrame?.optBoolean("sequence_mode", false) == true && zones != null) {
+            for (index in 0 until zones.length()) {
+                val zone = zones.optJSONObject(index) ?: continue
+                if (zone.optString("id") != zoneId) continue
+                frameZoneFit[zoneId] = zone.optString("fit", "fill")
+                val position = zone.optJSONObject("position")
+                frameZonePosition[zoneId] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
+                    ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
+                break
+            }
+        }
         if (url.isBlank()) {
             advanceToNextItem()
             return
@@ -536,6 +550,46 @@ class MainActivity : Activity() {
                 Log.e("TecPlayer", "Audio playback setup failed", error)
                 skipFailedItem(generation)
             }
+        } else if (mediaType == "VIDEO" && currentFrame?.optBoolean("sequence_mode", false) == true) {
+            val texture = TextureView(this)
+            var surface: Surface? = null
+            texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                    if (generation != playbackGeneration) return
+                    val player = MediaPlayer()
+                    currentAudioPlayer = player
+                    try {
+                        surface = Surface(st)
+                        player.setSurface(surface)
+                        mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
+                        player.setOnPreparedListener { prepared ->
+                            if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
+                            if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
+                            fitVideo(texture, prepared, zoneId)
+                            isPlayingMedia = true
+                            prepared.start()
+                            recordPlayback(item, -1)
+                        }
+                        player.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
+                        player.setOnErrorListener { _, _, _ -> if (generation == playbackGeneration) skipFailedItem(generation); true }
+                        player.prepareAsync()
+                    } catch (error: Exception) {
+                        Log.e("TecPlayer", "Sequence video setup failed", error)
+                        if (generation == playbackGeneration) skipFailedItem(generation)
+                    }
+                }
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                    currentAudioPlayer?.let { fitVideo(texture, it, zoneId) }
+                }
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                    surface?.release()
+                    surface = null
+                    return true
+                }
+            }
+            currentMediaView = texture
+            showMediaView(texture)
         } else if (mediaType == "VIDEO") {
             val video = VideoView(this)
             currentMediaView = video
@@ -558,7 +612,7 @@ class MainActivity : Activity() {
             video.requestFocus()
         } else {
             val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = if (currentFrame?.optBoolean("sequence_mode", false) == true) imageScaleFor(zoneId) else ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(Color.BLACK)
             }
             currentMediaView = image
@@ -572,6 +626,7 @@ class MainActivity : Activity() {
                             return@post
                         }
                         image.setImageBitmap(bitmap)
+                        if (currentFrame?.optBoolean("sequence_mode", false) == true) positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
                         recordPlayback(item, duration)
@@ -1041,6 +1096,13 @@ class MainActivity : Activity() {
         if (!isItemActive(item)) {
             playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
             return
+        }
+        // Com rodapé, os blocos sequenciais compartilham a mesma área física.
+        item.optString("zone_fit").takeIf { it.isNotBlank() }?.let { fit ->
+            frameZoneFit[zoneId] = fit
+            val position = item.optJSONObject("zone_position")
+            frameZonePosition[zoneId] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
+                ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
         }
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null
