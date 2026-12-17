@@ -118,7 +118,7 @@ function syncZoneFitSelects() {
 }
 
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right',
+  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right', 'Não foi possível carregar a prévia.': 'Could not load the preview.',
   'Enquadramento da área': 'Area framing', 'Arraste a mídia na prévia ou ajuste a posição.': 'Drag the media in the preview or adjust its position.',
   'Topo': 'Top', 'Centro': 'Center', 'Base': 'Bottom', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Save framing', 'Enquadramento salvo.': 'Framing saved.',
@@ -127,7 +127,7 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
   'Mostrar inteiro (pode sobrar faixa)': 'Show entire media (may leave bars)', 'Esticar para caber (pode distorcer)': 'Stretch to fit (may distort)'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha',
+  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha', 'Não foi possível carregar a prévia.': 'No se pudo cargar la vista previa.',
   'Enquadramento da área': 'Encuadre del área', 'Arraste a mídia na prévia ou ajuste a posição.': 'Arrastre el contenido en la vista previa o ajuste su posición.',
   'Topo': 'Arriba', 'Centro': 'Centro', 'Base': 'Abajo', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Guardar encuadre', 'Enquadramento salvo.': 'Encuadre guardado.',
@@ -163,7 +163,8 @@ function syncZoneFraming(editor, playlist) {
     if (asset) {
       const media = document.createElement(asset.media_type === 'VIDEO' ? 'video' : 'img');
       if (media.tagName === 'VIDEO') { media.muted = true; media.preload = 'metadata'; media.playsInline = true; media.addEventListener('loadeddata', () => { media.currentTime = 0; }); }
-      media.src = `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id)}/file`;
+      media.src = tabUrl(`${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id)}/file`);
+      media.addEventListener('error', () => { preview.textContent = 'Não foi possível carregar a prévia.'; }, { once: true });
       media.draggable = false;
       preview.append(media);
     } else preview.textContent = 'Adicione uma imagem ou vídeo para visualizar.';
