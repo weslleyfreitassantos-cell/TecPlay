@@ -382,14 +382,41 @@ function sortMediaLibraryCards(scope = document, sort = state.mediaLibrarySort) 
     return (leftTime - rightTime) * direction || String(left.dataset.assetId || '').localeCompare(String(right.dataset.assetId || '')) * direction;
   }).forEach((card) => grid.appendChild(card));
 }
+// Keep folder counts responsive while moves are being saved.
+const mediaFolderCounts = new Map();
+const mediaAssetFolders = new Map();
+let mediaFolderCountRevision = 0;
+let pendingMediaFolderMoves = 0;
+function rememberMediaFolders(folders, revision) {
+  if (pendingMediaFolderMoves || revision !== mediaFolderCountRevision) return;
+  for (const folder of folders) mediaFolderCounts.set(String(folder.id), Number(folder.asset_count || 0));
+}
+function rememberMediaAssets(assets, revision) {
+  if (pendingMediaFolderMoves || revision !== mediaFolderCountRevision) return;
+  for (const asset of assets) {
+    mediaAssetFolders.set(String(asset.id), String(asset.folder_id || ''));
+  }
+}
+function mediaFolderCount(folder) {
+  return mediaFolderCounts.get(String(folder.id)) ?? Number(folder.asset_count || 0);
+}
+function changeMediaFolderCount(id, delta) {
+  if (!id || !mediaFolderCounts.has(id)) return;
+  const count = Math.max(0, mediaFolderCounts.get(id) + delta);
+  mediaFolderCounts.set(id, count);
+  const label = count === 1 ? translateText('arquivo') : translateText('arquivos');
+  document.querySelectorAll('[data-media-folder-count]').forEach(node => {
+    if (node.dataset.mediaFolderCount === id) node.textContent = count + ' ' + label;
+  });
+}
 function mediaFolderEntry(folder, orgId, allOrganizations = false) {
   const active = Boolean(folder.id && folder.id === state.mediaFolderId);
   const folderOrgId = folder.organization_id || (allOrganizations ? '' : orgId);
   const label = String(folder.name || '').trim();
-  const count = Number(folder.asset_count || 0);
+  const count = mediaFolderCount(folder);
   const owner = allOrganizations && folder.organization_name ? `<small class="media-folder-owner">${escapeHtml(folder.organization_name)}</small>` : '';
   const controls = `<span class="media-folder-card-actions"><button type="button" class="icon-btn folder-action-button" data-action="media-folder-edit" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(label)}" title="${escapeHtml(translateText('Editar pasta'))}" aria-label="${escapeHtml(translateText('Editar pasta'))}">${icon('edit')}</button><button type="button" class="icon-btn folder-action-button folder-delete-button" data-action="media-folder-delete" data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(label)}" data-folder-count="${count}" title="${escapeHtml(translateText('Excluir pasta'))}" aria-label="${escapeHtml(translateText('Excluir pasta'))}">${icon('trash')}</button></span>`;
-  return `<article class="media-folder-card folder-chip-drop ${active ? 'active' : ''}" data-media-folder-drop data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(label)}" title="${escapeHtml(translateText('Arraste arquivos para uma pasta'))}"><button type="button" class="media-folder-card-open" data-action="media-folder-select" data-folder-id="${escapeHtml(folder.id)}" aria-label="${escapeHtml(`${translateText('Abrir pasta')}: ${label}`)}">${icon(active ? 'folderOpen' : 'folder')}<span class="media-folder-card-copy"><strong>${escapeHtml(label)}</strong>${owner}<small>${count} ${escapeHtml(count === 1 ? translateText('arquivo') : translateText('arquivos'))}</small></span><span class="media-folder-card-chevron" aria-hidden="true">›</span></button>${controls}</article>`;
+  return `<article class="media-folder-card folder-chip-drop ${active ? 'active' : ''}" data-media-folder-drop data-folder-id="${escapeHtml(folder.id)}" data-folder-org-id="${escapeHtml(folderOrgId)}" data-folder-name="${escapeHtml(label)}" title="${escapeHtml(translateText('Arraste arquivos para uma pasta'))}"><button type="button" class="media-folder-card-open" data-action="media-folder-select" data-folder-id="${escapeHtml(folder.id)}" aria-label="${escapeHtml(`${translateText('Abrir pasta')}: ${label}`)}">${icon(active ? 'folderOpen' : 'folder')}<span class="media-folder-card-copy"><strong>${escapeHtml(label)}</strong>${owner}<small data-media-folder-count="${escapeHtml(folder.id)}">${count} ${escapeHtml(count === 1 ? translateText('arquivo') : translateText('arquivos'))}</small></span><span class="media-folder-card-chevron" aria-hidden="true">›</span></button>${controls}</article>`;
 }
 async function openMediaAssetSchedule(button) {
   const orgId = button.dataset.orgId || playlistTargetOrg();
@@ -525,8 +552,11 @@ async function loadMediaLibrary() {
   const { orgId, customers } = await libraryOrganizationContext();
   if (!orgId) return `<div class="view-header"><div><h2>Biblioteca</h2><p>Imagens, vídeos e conteúdos especiais da empresa.</p></div></div><section class="panel"><div class="empty">Nenhuma empresa disponível.</div></section>`;
   const allOrganizations = orgId === 'all'; const base = allOrganizations ? '/api/admin' : playlistBase(orgId); const folderQuery = state.mediaFolderId ? `?folderId=${encodeURIComponent(state.mediaFolderId)}` : '';
+  const countRevision = mediaFolderCountRevision;
   const [folderData, mediaData] = await Promise.all([requestCached(allOrganizations ? '/api/admin/media/folders' : `${base}/media/folders`), requestCached(allOrganizations ? `/api/admin/media${folderQuery}` : `${base}/media${folderQuery}`)]);
   const folders = folderData.folders || []; const assets = mediaAssetsNewestFirst(mediaData.assets || [], state.mediaLibrarySort).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
+  rememberMediaFolders(folders, countRevision);
+  rememberMediaAssets(assets, countRevision);
   const activeFolder = folders.find((folder) => folder.id === state.mediaFolderId) || null;
   if (state.mediaFolderId && !activeFolder) { state.mediaFolderId = ''; return loadMediaLibrary(); }
   const folderById = new Map(folders.map((folder) => [folder.id, folder]));
@@ -542,7 +572,7 @@ async function loadMediaLibrary() {
   const uploadButton = `<button class="btn btn-primary media-library-upload-button" type="button" data-action="media-open-upload" title="${allOrganizations ? 'Selecione uma empresa para enviar arquivos.' : 'Enviar arquivos'}" aria-label="Enviar arquivos" ${allOrganizations ? 'disabled' : ''}>${icon('upload')}<span>Enviar arquivos</span></button><input type="file" data-media-library-upload data-org-id="${escapeHtml(orgId)}" accept="${MEDIA_LIBRARY_ACCEPT}" multiple hidden>`;
   const folderCards = visibleFolders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
   const folderBreadcrumbs = activeFolder ? `<nav class="media-folder-breadcrumbs" aria-label="${escapeHtml(translateText('Caminho da pasta'))}"><button type="button" class="folder-chip media-folder-clear" data-action="media-folder-select" data-folder-id="">${icon('arrowLeft')}<span>${escapeHtml(translateText('Biblioteca'))}</span></button>${folderPath.map((folder, index) => index === folderPath.length - 1 ? `<span class="media-folder-breadcrumb-current" aria-current="page">${escapeHtml(folder.name)}</span>` : `<button type="button" class="media-folder-breadcrumb-link" data-action="media-folder-select" data-folder-id="${escapeHtml(folder.id)}">${escapeHtml(folder.name)}</button>`).join('<span class="media-folder-breadcrumb-separator" aria-hidden="true">/</span>')}</nav>` : '';
-  const folderBar = activeFolder ? `${folderBreadcrumbs}<div class="media-folder-open-view" data-media-folder-drop data-folder-id="${escapeHtml(activeFolder.id)}" data-folder-org-id="${escapeHtml(activeFolder.organization_id || orgId)}"><span class="media-folder-open-icon">${icon('folderOpen')}</span><div><strong>${escapeHtml(activeFolder.name)}</strong><small>${escapeHtml(translateText('Arquivos e subpastas desta pasta'))}</small></div><span class="media-folder-open-count">${Number(activeFolder.asset_count || 0)} ${escapeHtml(translateText(Number(activeFolder.asset_count || 0) === 1 ? 'arquivo' : 'arquivos'))}</span></div>` : '';
+  const folderBar = activeFolder ? `${folderBreadcrumbs}<div class="media-folder-open-view" data-media-folder-drop data-folder-id="${escapeHtml(activeFolder.id)}" data-folder-org-id="${escapeHtml(activeFolder.organization_id || orgId)}"><span class="media-folder-open-icon">${icon('folderOpen')}</span><div><strong>${escapeHtml(activeFolder.name)}</strong><small>${escapeHtml(translateText('Arquivos e subpastas desta pasta'))}</small></div><span class="media-folder-open-count" data-media-folder-count="${escapeHtml(activeFolder.id)}">${mediaFolderCount(activeFolder)} ${escapeHtml(translateText(mediaFolderCount(activeFolder) === 1 ? 'arquivo' : 'arquivos'))}</span></div>` : '';
   const folderGrid = folderCards ? `<div class="media-folder-grid" aria-label="${escapeHtml(translateText('Pastas da biblioteca'))}">${folderCards}</div>` : '';
   const assetsMarkup = assets.length ? `<div class="media-library-grid media-view-${state.mediaViewMode}">${assets.map((asset, assetIndex) => mediaLibraryCard(asset, base, allOrganizations, assetIndex)).join('')}</div>` : (visibleFolders.length ? '' : `<div class="empty media-folder-empty" ${activeFolder ? 'data-media-folder-drop data-folder-id="' + escapeHtml(activeFolder.id) + '" data-folder-org-id="' + escapeHtml(activeFolder.organization_id || orgId) + '"' : ''}>${escapeHtml(translateText(activeFolder ? 'Esta pasta está vazia. Arraste arquivos para cá.' : (folders.length ? 'Esta biblioteca ainda não tem arquivos fora das pastas.' : 'Envie imagens e vídeos ou arraste os arquivos para esta área.')))}</div>`);
   const viewModeButtons = [['large', 'Ícones grandes'], ['small', 'Ícones pequenos'], ['list', 'Lista']].map(([mode, label]) => `<button class="media-view-mode ${state.mediaViewMode === mode ? 'active' : ''}" data-action="media-view-mode" data-mode="${mode}">${label}</button>`).join('');
