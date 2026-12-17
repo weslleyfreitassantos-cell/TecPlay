@@ -3,10 +3,7 @@ package com.techplay.tecplayer
 import android.app.Activity
 import android.app.Dialog
 import android.content.pm.ActivityInfo
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -30,6 +27,8 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class PlayerMaintenance { RECONFIGURE, CLEAR_CACHE, UPDATE }
+
 /** Local controls only. No credentials, system shell or private files are exposed. */
 class RemoteMenu(
     private val activity: Activity,
@@ -39,7 +38,8 @@ class RemoteMenu(
     private val orientation: () -> Int,
     private val setOrientation: (Int) -> Unit,
     private val sync: () -> Unit,
-    private val restart: () -> Unit
+    private val restart: () -> Unit,
+    private val maintenance: (PlayerMaintenance) -> Unit
 ) {
     private val bg = Color.rgb(13, 22, 35)
     private val panel = Color.rgb(23, 36, 53)
@@ -58,6 +58,7 @@ class RemoteMenu(
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
+    private lateinit var online: TextView
     private var wide = false
     private val tick = object : Runnable {
         override fun run() {
@@ -119,7 +120,13 @@ class RemoteMenu(
         status.text = label(if (playing) R.string.control_playing else R.string.control_idle)
         status.setTextColor(if (playing) green else muted)
         status.background = shape(panel, 20, if (playing) green else border)
+        val connected = info.has("serverOnline") && info.optBoolean("serverOnline")
+        online.text = label(R.string.control_online) + " · " + label(
+            if (!info.has("serverOnline")) R.string.control_unknown else if (connected) R.string.control_yes else R.string.control_no)
+        online.setTextColor(if (connected) green else muted)
+        online.background = shape(panel, 20, if (connected) green else border)
     }
+    fun refresh() { if (dialog?.isShowing == true) refreshValues() }
     private fun bytes(key: String): String {
         if (!info.has(key)) return label(R.string.control_unavailable)
         val n = info.optDouble(key, -1.0)
@@ -202,6 +209,7 @@ class RemoteMenu(
                 heading(R.string.control_overview, R.string.control_health_hint)
                 metrics(listOf(
                     R.string.control_network to { info.optString("network", label(R.string.control_unavailable)) },
+                    R.string.control_online to { label(if (!info.has("serverOnline")) R.string.control_unknown else if (info.optBoolean("serverOnline")) R.string.control_yes else R.string.control_no) },
                     R.string.control_memory to { bytes("memoryAvailableBytes") },
                     R.string.control_storage to { bytes("storageAvailableBytes") },
                     R.string.control_cpu to { String.format(Locale.getDefault(), "%.1f%%", info.optDouble("processCpuPercent", 0.0)) },
@@ -295,7 +303,9 @@ class RemoteMenu(
                 val opts = listOf(
                     R.string.remote_auto to -1,
                     R.string.remote_landscape to ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
-                    R.string.remote_portrait to ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    R.string.remote_portrait to ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    R.string.control_reverse_landscape to ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+                    R.string.control_reverse_portrait to ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
                 )
                 val optionViews = mutableListOf<TextView>()
                 fun mark() {
@@ -325,11 +335,47 @@ class RemoteMenu(
                     R.string.control_android to { Build.VERSION.RELEASE },
                     R.string.control_version to { BuildConfig.VERSION_NAME },
                     R.string.control_heap to { bytes("heapUsedBytes") },
+                    R.string.control_resolution to { info.optInt("screenWidth").toString() + " × " + info.optInt("screenHeight") },
+                    R.string.control_cache to { bytes("cacheBytes") },
+                    R.string.control_pending to { info.optInt("pendingPlays").toString() },
                     R.string.control_uptime to { (info.optLong("uptimeSeconds") / 3600).toString() + " h" },
                     R.string.control_cpu to { String.format(Locale.getDefault(), "%.1f%%", info.optDouble("processCpuPercent", 0.0)) }
                 ))
                 gap(content, 16)
                 content.addView(action(label(R.string.control_refresh)) { refreshValues() })
+            }
+            4 -> {
+                heading(R.string.control_maintenance)
+                val note = textView(label(R.string.control_update_hint), 14f, muted)
+                val update = action(label(R.string.control_update)) { maintenance(PlayerMaintenance.UPDATE) }
+                content.addView(update)
+                values.add(update to { label(if (info.optBoolean("updateReady")) R.string.control_install else R.string.control_update) })
+                gap(content, 8)
+                content.addView(note)
+                values.add(note to { label(info.optInt("updateStatus", R.string.control_update_hint)) })
+                gap(content, 16)
+                val confirmBox = column().apply { visibility = View.GONE; background = shape(panel, 16, border); pad(this, 16) }
+                val warning = textView("", 15f, text)
+                var pending: PlayerMaintenance? = null
+                fun ask(action: PlayerMaintenance, message: Int) {
+                    pending = action
+                    warning.text = label(message)
+                    confirmBox.visibility = View.VISIBLE
+                    scroll.post { scroll.smoothScrollTo(0, confirmBox.bottom) }
+                }
+                content.addView(action(label(R.string.control_cache_clear)) { ask(PlayerMaintenance.CLEAR_CACHE, R.string.control_cache_warning) })
+                gap(content, 8)
+                content.addView(action(label(R.string.control_reconfigure)) { ask(PlayerMaintenance.RECONFIGURE, R.string.control_reconfigure_warning) })
+                gap(content, 10)
+                confirmBox.addView(warning)
+                gap(confirmBox, 12)
+                confirmBox.addView(action(label(R.string.control_confirm)) {
+                    pending?.let { close(); maintenance(it) }
+                    pending = null
+                })
+                gap(confirmBox, 8)
+                confirmBox.addView(action(label(R.string.control_cancel)) { pending = null; confirmBox.visibility = View.GONE })
+                content.addView(confirmBox)
             }
         }
         scroll.scrollTo(0, 0)
@@ -354,8 +400,6 @@ class RemoteMenu(
             pad(this, if (wide) 22 else 12, 16)
         }
         val header = row()
-        header.addView(BrandMark(), LinearLayout.LayoutParams(dp(42), dp(42)))
-        gap(header, 12)
         val titles = column()
         titles.addView(textView(label(R.string.control_center), if (wide) 22f else 18f, text, true))
         if (wide) {
@@ -364,8 +408,11 @@ class RemoteMenu(
         }
         header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         status = textView("", 13f, green, true).apply { pad(this, 12, 6) }
+        online = textView("", 13f, muted, true).apply { pad(this, 12, 6) }
         if (wide) {
             header.addView(status)
+            gap(header, 8)
+            header.addView(online)
             gap(header, 12)
         }
         val close = action("×") { close() }.apply {
@@ -378,18 +425,20 @@ class RemoteMenu(
         if (!wide) {
             val statusRow = row()
             statusRow.addView(status)
+            gap(statusRow, 8)
+            statusRow.addView(online)
             root.addView(statusRow)
             gap(root, 12)
         }
         val tabs = row()
-        val names = listOf(R.string.control_overview, R.string.control_playback, R.string.control_display, R.string.control_diagnostics)
-        val icons = listOf(R.drawable.control_overview, R.drawable.control_playback, R.drawable.control_display, R.drawable.control_diagnostics)
+        val names = listOf(R.string.control_overview, R.string.control_playback, R.string.control_display, R.string.control_diagnostics, R.string.control_maintenance)
+        val icons = listOf(R.drawable.control_overview, R.drawable.control_playback, R.drawable.control_display, R.drawable.control_diagnostics, R.drawable.control_maintenance)
         names.forEachIndexed { index, id ->
             val v = action(label(id), index == 0) { page = index; renderPage() }.apply {
                 isFocusableInTouchMode = true
                 textSize = if (wide) 14f else 11f
                 pad(this, if (wide) 8 else 2, 8)
-                if (width >= dp(680)) {
+                if (width >= dp(820)) {
                     val icon = activity.getDrawable(icons[index])?.mutate()
                     icon?.setBounds(0, 0, dp(18), dp(18))
                     setCompoundDrawablesRelative(icon, null, null, null)
@@ -455,19 +504,5 @@ class RemoteMenu(
         windowDialog.window?.decorView?.post { nav.firstOrNull()?.requestFocus() }
     }
 
-    private inner class BrandMark : View(activity) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(canvas: Canvas) {
-            val s = minOf(width, height).toFloat()
-            canvas.save()
-            canvas.scale(s / 42, s / 42)
-            paint.color = Color.rgb(28, 64, 88)
-            canvas.drawRoundRect(0f, 0f, 42f, 42f, 13f, 13f, paint)
-            paint.color = accent
-            val p = Path().apply { moveTo(15f, 11f); lineTo(31f, 21f); lineTo(15f, 31f); close() }
-            canvas.drawPath(p, paint)
-            canvas.restore()
-        }
-    }
     fun close() { dialog?.dismiss(); dialog = null }
 }

@@ -62,6 +62,13 @@ class MainActivity : Activity() {
     private var remotePollInFlight = false
     private var remoteEndpointAvailable = true
     private var lastManifestSyncMs = 0L
+    private var serverOnline: Boolean? = null
+    @Volatile private var cacheGeneration = 0
+    @Volatile private var cacheMaintenance = false
+    private var requestGeneration = 0
+    private var updateStatus = R.string.control_update_hint
+    private var updateReady = false
+    private var playerUpdater: PlayerUpdater? = null
     private val remoteMenu by lazy {
         RemoteMenu(this, { menuSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
             { value ->
@@ -76,7 +83,12 @@ class MainActivity : Activity() {
                 requestedOrientation = if (value == -1) prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) else value
             },
             { if (heartbeatStarted) refreshManifest() else pollActivation() },
-            { if (currentItems.isNotEmpty() || currentFrame != null) playCurrentItem() })
+            { if (currentItems.isNotEmpty() || currentFrame != null) playCurrentItem() },
+            { action -> when (action) {
+                PlayerMaintenance.RECONFIGURE -> startNewConfiguration()
+                PlayerMaintenance.CLEAR_CACHE -> clearPlayerCache()
+                PlayerMaintenance.UPDATE -> updatePlayer()
+            } })
     }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -103,12 +115,70 @@ class MainActivity : Activity() {
 
     private fun menuSnapshot(): JSONObject {
         val zones = currentFrame?.optJSONArray("zones")
-        return remoteSnapshot()
+        val result = remoteSnapshot()
             .put("itemCount", currentItems.size)
             .put("itemPosition", if (currentItems.isEmpty()) 0 else currentItemIndex + 1)
             .put("zoneCount", zones?.length() ?: if (currentItems.isEmpty()) 0 else 1)
             .put("playlistVersion", currentPlaylistVersion ?: "")
             .put("lastSyncMs", lastManifestSyncMs)
+            .put("cacheBytes", offlineStore.mediaBytes())
+            .put("pendingPlays", readPlaybackEvents().length())
+            .put("screenWidth", resources.displayMetrics.widthPixels)
+            .put("screenHeight", resources.displayMetrics.heightPixels)
+            .put("updateStatus", updateStatus)
+            .put("updateReady", updateReady)
+        serverOnline?.let { result.put("serverOnline", it) }
+        return result
+    }
+
+    private fun updatePlayer() {
+        val updater = playerUpdater ?: PlayerUpdater(this, baseUrl) { status, ready ->
+            updateStatus = status
+            updateReady = ready
+            remoteMenu.refresh()
+        }.also { playerUpdater = it }
+        if (updater.ready) updater.install() else updater.download()
+    }
+
+    @Deprecated("Android permission activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PlayerUpdater.INSTALL_PERMISSION) playerUpdater?.permissionReturned()
+    }
+
+    private fun clearPlayerCache() {
+        if (cacheMaintenance) return
+        cacheMaintenance = true
+        cacheGeneration++
+        showStatus(getString(R.string.control_cache_clearing))
+        submit(downloadExecutor) {
+            offlineStore.clearMedia()
+            mainHandler.post {
+                if (isDestroyed) return@post
+                cacheMaintenance = false
+                if (currentItems.isNotEmpty() || currentFrame != null) playCurrentItem()
+                if (heartbeatStarted) refreshManifest()
+            }
+        }
+    }
+
+    private fun startNewConfiguration() {
+        if (cacheMaintenance) return
+        cacheMaintenance = true
+        cacheGeneration++
+        requestGeneration++
+        heartbeatStarted = false
+        showStatus(getString(R.string.control_cache_clearing))
+        submit(downloadExecutor) {
+            offlineStore.clearMedia()
+            offlineStore.clearManifest()
+            mainHandler.post {
+                if (isDestroyed) return@post
+                prefs.edit().remove("device_uuid").remove("device_secret").remove("playlist_signature")
+                    .remove(PENDING_PLAYBACK_EVENTS_KEY).commit()
+                recreate()
+            }
+        }
     }
 
     private fun pollRemoteTools() {
@@ -193,6 +263,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         remoteMenu.close()
+        playerUpdater?.close()
         playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
         stopCurrentMedia()
@@ -251,6 +322,7 @@ class MainActivity : Activity() {
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
                 registrationInFlight = false
+                serverOnline = true
                 response.optString("deviceSecret").takeIf { it.isNotBlank() }
                     ?.let { prefs.edit().putString("device_secret", it).apply() }
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
@@ -258,6 +330,7 @@ class MainActivity : Activity() {
             },
             onFailure = { error ->
                 registrationInFlight = false
+                serverOnline = false
                 if (error.message?.contains("DEVICE_AUTH_REQUIRED") == true) {
                     // O servidor nao reconhece mais a credencial: recomeca como dispositivo novo.
                     prefs.edit().remove("device_uuid").remove("device_secret").apply()
@@ -280,10 +353,12 @@ class MainActivity : Activity() {
     private fun pollActivation() {
         apiRequest("GET", "/api/player/activation/$deviceUuid", null,
             onSuccess = { response ->
+                serverOnline = true
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
                 scheduleActivationPoll(if (heartbeatStarted) 30_000 else 5_000)
             },
             onFailure = {
+                serverOnline = false
                 showOfflineNotice()
                 scheduleActivationPoll(5_000)
             })
@@ -322,6 +397,7 @@ class MainActivity : Activity() {
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
+                serverOnline = true
                 val state = response.optJSONObject("state") ?: JSONObject()
                 if (state.optString("status") == "AUTHORIZED") {
                     heartbeatStarted = true
@@ -335,6 +411,7 @@ class MainActivity : Activity() {
                 }
             },
             onFailure = {
+                serverOnline = false
                 showOfflineNotice()
                 mainHandler.postDelayed({ sendHeartbeat() }, 5_000)
             })
@@ -443,17 +520,20 @@ class MainActivity : Activity() {
     }
 
     private fun keepOfflineCopy(manifest: JSONObject?) {
+        if (cacheMaintenance) return
         if (manifest == null || currentItems.isEmpty()) {
             offlineStore.clearManifest()
             return
         }
         try { offlineStore.saveManifest(manifest.toString()) } catch (error: Exception) { Log.w("TecPlayer", "Could not save playlist", error) }
         val files = offlineFiles(manifest)
+        val generation = cacheGeneration
         if (!syncInFlight.compareAndSet(false, true)) return
         submit(downloadExecutor) {
             try {
                 var complete = true
                 for ((key, path) in files) {
+                    if (generation != cacheGeneration) return@submit
                     if (offlineStore.file(key) != null) continue
                     if (runCatching { download(key, path) }.isSuccess) continue
                     // Pouco espaço: apaga o que saiu da playlist e tenta mais uma vez.
@@ -463,7 +543,7 @@ class MainActivity : Activity() {
                         Log.w("TecPlayer", "Offline copy failed for $path", it)
                     }
                 }
-                if (complete) offlineStore.prune(files.keys)
+                if (complete && generation == cacheGeneration) offlineStore.prune(files.keys)
             } finally {
                 syncInFlight.set(false)
             }
@@ -1410,6 +1490,7 @@ class MainActivity : Activity() {
         onSuccess: (JSONObject) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
+        val generation = requestGeneration
         submit(httpExecutor) {
             var connection: HttpURLConnection? = null
             try {
@@ -1429,10 +1510,10 @@ class MainActivity : Activity() {
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (statusCode !in 200..299) throw IOException("HTTP $statusCode: $responseBody")
                 val response = if (responseBody.isBlank()) JSONObject() else JSONObject(responseBody)
-                mainHandler.post { if (!isDestroyed) onSuccess(response) }
+                mainHandler.post { if (!isDestroyed && generation == requestGeneration) onSuccess(response) }
             } catch (error: Exception) {
                 Log.e("TecPlayer", "HTTP failure $method $path", error)
-                mainHandler.post { if (!isDestroyed) onFailure(error) }
+                mainHandler.post { if (!isDestroyed && generation == requestGeneration) onFailure(error) }
             } finally {
                 connection?.disconnect()
             }

@@ -22,6 +22,7 @@ test('girar a tela não recria o app nem deixa tentativas antigas derrubá-lo', 
   // Nenhuma tarefa é enviada direto a um executor que pode já ter sido encerrado.
   assert.doesNotMatch(activity, /(http|media|download)Executor\.execute\b/);
   assert.match(activity, /if \(!executor\.isShutdown\) executor\.execute/);
-  assert.match(activity, /if \(!isDestroyed\) onSuccess\(response\)/);
-  assert.match(activity, /if \(!isDestroyed\) onFailure\(error\)/);
+  assert.match(activity, /if \(!isDestroyed && generation == requestGeneration\) onSuccess\(response\)/);
+  assert.match(activity, /if \(!isDestroyed && generation == requestGeneration\) onFailure\(error\)/);
+  assert.match(activity, /requestGeneration\+\+/);
 });

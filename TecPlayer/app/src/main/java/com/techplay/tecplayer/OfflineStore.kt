@@ -15,6 +15,13 @@ class OfflineStore(root: File, private val clock: () -> Long = System::currentTi
 
     fun file(key: String): File? = File(mediaDir, key).takeIf { it.isFile }
 
+    fun mediaBytes(): Long = mediaDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+
+    /** Called on the download executor after outstanding writes have finished. */
+    fun clearMedia() {
+        mediaDir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+    }
+
     /** Grava em arquivo temporário; só vira definitivo se o download terminar inteiro. */
     fun save(key: String, input: InputStream, expectedBytes: Long): File {
         val target = File(mediaDir, key)

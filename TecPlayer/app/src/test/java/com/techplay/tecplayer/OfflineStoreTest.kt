@@ -13,6 +13,16 @@ import java.io.IOException
 import java.io.InputStream
 
 class OfflineStoreTest {
+    @Test fun clearingMediaPreservesManifest() {
+        val local = store()
+        save(local, "a", "video")
+        local.saveManifest("manifest")
+        assertEquals(5L, local.mediaBytes())
+        local.clearMedia()
+        assertEquals(0L, local.mediaBytes())
+        assertNull(local.file("a"))
+        assertEquals("manifest", local.loadManifest())
+    }
     @get:Rule val folder = TemporaryFolder()
     private var now = 1_000_000_000L
     private fun store() = OfflineStore(folder.root) { now }
