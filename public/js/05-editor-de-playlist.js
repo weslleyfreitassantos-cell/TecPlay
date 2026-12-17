@@ -1313,7 +1313,13 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     panelHeader.innerHTML = `<div><h4>Bloco ${zoneIndex + 1}</h4>${sequenceMode ? '<p>Grupo em tela cheia</p>' : ''}</div>`;
     const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
     if (itemSearchField) {
-      itemSearchField.querySelector('span')?.classList.add('playlist-item-search-label-sr');
+      const searchLabel = itemSearchField.querySelector('span');
+      if (searchLabel) searchLabel.textContent = 'Pesquisa';
+      const searchInput = itemSearchField.querySelector('input');
+      if (searchInput) {
+        searchInput.placeholder = 'Nome do conteúdo';
+        searchInput.setAttribute('aria-label', 'Pesquisar item da playlist');
+      }
       panelHeader.append(itemSearchField);
     }
     const content = document.createElement('div');
