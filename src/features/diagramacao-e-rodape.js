@@ -75,7 +75,7 @@ module.exports = function create(ctx) {
       if (position.x === 50 && position.y === 50) delete positions[zoneId];
       else positions[zoneId] = { x: position.x, y: position.y };
     }
-    if (fit === 'fill') delete zoneFit[zoneId];
+    // Keep explicit crop choices; an unconfigured area uses automatic fit.
     const stamp = ctx.nowIso();
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(ctx.db, 'UPDATE playlists SET zone_fit_json=?,zone_position_json=?,version=version+1,updated_at=? WHERE id=?', [JSON.stringify(zoneFit), JSON.stringify(positions), stamp, playlistId]);
