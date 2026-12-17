@@ -1,6 +1,9 @@
 // Rotas: playlists e midias (84 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const registerChunkUploads = require('../shared/uploads-em-partes');
+  registerChunkUploads(ctx, `${ctx.currentPlaylistPrefix}/media/uploads`, [ctx.playlistManager], (req) => ctx.organizationId(req));
+  registerChunkUploads(ctx, '/api/organizations/:orgId/media/uploads', [ctx.organizationPathMiddleware()], (req) => req.params.orgId);
   ctx.app.get(`${ctx.currentPlaylistPrefix}/playlists`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { playlists: await ctx.playlistRows(ctx.organizationId(req)) }));
   ctx.app.get(`${ctx.currentPlaylistPrefix}/playlist-groupings`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { groupings: await ctx.playlistGroupingRows(ctx.organizationId(req)) }));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/playlist-groupings`, ctx.playlistManager, async (req, res) => ctx.savePlaylistGrouping(req, res, ctx.organizationId(req)));

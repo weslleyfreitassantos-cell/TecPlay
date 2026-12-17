@@ -1248,6 +1248,14 @@ function renderUploadProgressToast(state) {
 async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) {
   if (!files?.length) return [];
   const selected = [...files];
+  if (selected.some((file) => file.type === 'video/mp4' || /\.mp4$/i.test(file.name))) {
+    const assets = await uploadPlaylistFilesInParts(selected, orgId, folderId);
+    if (options.refresh !== false) {
+      if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor();
+      else await renderView();
+    }
+    return assets;
+  }
   const form = new FormData();
   selected.forEach((file) => form.append('files', file));
   if (folderId) form.append('folderId', folderId);

@@ -60,7 +60,7 @@ async function readVideoMetadata(source) {
       await fs.promises.writeFile(temporaryFile, source);
       input = temporaryFile;
     }
-    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-of', 'json', input], { windowsHide: true, maxBuffer: 1024 * 1024 });
+    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-of', 'json', input], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
     const stream = JSON.parse(stdout || '{}').streams?.[0] || {};
     return {
       width: Number.isFinite(Number(stream.width)) ? Number(stream.width) : null,
