@@ -73,7 +73,7 @@ module.exports = function register(ctx) {
           // O app de TV toca blocos em tela cheia e não desenha rodapé nesse modo: com rodapé ligado,
           // os blocos viram uma área só, tocada em ordem (bloco 1, depois bloco 2...), acima da faixa do rodapé.
           const blockNumber = (item) => Number(String(item.zone_id).split('-')[1]) || 0;
-          const ordered = manifestItems.map((item, index) => ({ item, index })).sort((x, y) => blockNumber(x.item) - blockNumber(y.item) || x.index - y.index).map(({ item }) => item);
+          const ordered = manifestItems.map((item, index) => ({ item, index })).sort((x, y) => blockNumber(x.item) - blockNumber(y.item) || x.index - y.index).map(({ item }) => ({ ...item, zone_fit: zoneFit[item.zone_id] || 'fill', zone_position: positions[item.zone_id] || { x: 50, y: 50 } }));
           const height = Math.min(40, Math.max(5, Number(footerZone.height) || 12));
           const blocks = { id: 'sequence-1', label: 'Blocos', x: 0, y: 0, width: 100, height: 100 - height, fit: zoneFit['sequence-1'] || 'fill', position: positions['sequence-1'] || { x: 50, y: 50 }, items: ordered };
           frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: false, zones: [blocks, { ...footerZone, x: 0, y: 100 - height, width: 100, height, fit: 'fill', items: [] }], footer };
@@ -81,6 +81,11 @@ module.exports = function register(ctx) {
           frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: sequenceMode, zones, ...(footer ? { footer } : {}) };
         }
       }
+    }
+    if (!frame && row.playlist_id && (row.zone_fit_json || row.zone_position_json)) {
+      const fit = ctx.parseZoneFit(row.zone_fit_json);
+      const positions = ctx.parseZonePositions(row.zone_position_json);
+      frame = { sequence_mode: true, zones: [...new Set(manifestItems.map((item) => item.zone_id || 'main'))].map((id) => ({ id, fit: fit[id] || 'fill', position: positions[id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => (item.zone_id || 'main') === id) })) };
     }
     const playbackSlots = [];
     const driveSourceSlots = new Map();

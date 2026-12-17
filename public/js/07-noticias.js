@@ -1230,6 +1230,23 @@ function openPlaylistTvPreviewModal(editor) {
   infoModal('Prévia na TV', body, 'tv-preview-modal');
   const modal = document.getElementById('activeModal');
   if (!modal) return;
+  // A prévia usa o mesmo enquadramento por área enviado ao player Android.
+  let zoneFits = {};
+  let zonePositions = {};
+  const applyFraming = (slot, id) => {
+    const media = slot.querySelector('img,video');
+    if (!media) return;
+    const fit = zoneFits[id] || 'fill';
+    const position = zonePositions[id] || { x: 50, y: 50 };
+    media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'cover';
+    media.style.objectPosition = `${position.x}% ${position.y}%`;
+  };
+  request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}`)
+    .then(({ playlist }) => {
+      zoneFits = playlist.zone_fit || {};
+      zonePositions = playlist.zone_positions || {};
+      modal.querySelectorAll('[data-tv-zone-media]').forEach((slot) => applyFraming(slot, slot.dataset.tvZoneMedia));
+    }).catch(() => {});
   const cursors = new Map(playableZones.map((z) => [z.id, 0]));
   let paused = false;
   const renderSlots = () => {
@@ -1251,6 +1268,7 @@ function openPlaylistTvPreviewModal(editor) {
       } else {
         slot.innerHTML = `<img src="${escapeHtml(item.url || item.thumb)}" alt="${escapeHtml(item.name)}"><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
       }
+      applyFraming(slot, zone.id);
       if (zone.id === primaryZone) {
         const status = modal.querySelector('[data-tv-preview-status]');
         if (status) status.textContent = `${zone.label || 'Tela'}: ${item.name} (${idx + 1}/${queue.length})`;
