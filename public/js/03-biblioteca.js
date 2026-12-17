@@ -293,7 +293,7 @@ function playlistTargetOrg() { return state.user.role === 'SUPER_ADMIN' ? state.
 function syncPlaylistEditorHeaderActions(scope = document) {
   const editor = scope.querySelector('[data-playlist-editor]');
   const header = editor?.previousElementSibling?.classList.contains('view-header') ? editor.previousElementSibling : null;
-  const sourceTabs = scope.querySelector('[aria-label="Navegação e fontes de conteúdo da playlist"]');
+  const sourceTabs = scope.querySelector('[data-playlist-source-list]')?.closest('nav');
   if (!header || !editor || !sourceTabs) return;
   header.querySelector('.detail-title p')?.remove();
   const back = header.querySelector('[data-action="playlist-back"]');
@@ -321,9 +321,11 @@ function syncPlaylistEditorHeaderActions(scope = document) {
 // Texto curto ao lado dos ícones da barra do editor (o nome completo continua na dica).
 function labelPlaylistToolbar(editor) {
   editor.querySelectorAll('.playlist-name-field ~ * button[aria-label], .playlist-toolbar-row button[aria-label], .playlist-name-field button[aria-label]').forEach((button) => {
-    const label = button.getAttribute('aria-label') || '';
+    const isLayout = button.dataset.moduleKey === 'frame' && ['techplay-module-new', 'techplay-module-edit'].includes(button.dataset.action);
+    const label = isLayout ? 'Configurar diagramação' : button.dataset.toolbarSource || button.getAttribute('aria-label') || '';
     const text = label === 'Configurar diagramação' ? 'Diagramação' : label === 'Esvaziar playlist' ? 'Esvaziar' : label.startsWith('Modo de reprodução: ') ? label.slice('Modo de reprodução: '.length) : '';
     if (!text) return;
+    button.dataset.toolbarSource = label;
     let span = button.querySelector('.toolbar-label') || button.querySelector(':scope > span');
     if (span) span.classList.add('toolbar-label');
     if (!span) { span = document.createElement('span'); span.className = 'toolbar-label'; button.append(span); }
