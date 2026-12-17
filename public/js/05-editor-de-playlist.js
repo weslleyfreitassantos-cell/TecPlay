@@ -551,10 +551,9 @@ document.getElementById('content').addEventListener('click', async (event) => {
         target.classList.add('is-added');
         target.innerHTML = icon('check');
         window.setTimeout(() => { if (document.body.contains(target)) { target.classList.remove('is-added'); target.innerHTML = icon('plus'); } }, 1200);
-        await savePlaylistEditor({ refresh: false });
-        toast('Arquivo adicionado à playlist.');
+        markPlaylistDraftChanged();
       }
-    } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
+    } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); markPlaylistDraftChanged(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url;
       if (!url) return;
@@ -858,7 +857,7 @@ async function handleMediaDrop(event) {
         assets = [payload];
       }
       const normalizedAssets = assets.map((asset) => ({ ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }));
-      if (insertPlaylistAssetsAt(normalizedAssets, targetItem, insertBefore, targetList)) await savePlaylistEditor();
+      if (insertPlaylistAssetsAt(normalizedAssets, targetItem, insertBefore, targetList)) markPlaylistDraftChanged();
       return true;
     }
     if (library) {

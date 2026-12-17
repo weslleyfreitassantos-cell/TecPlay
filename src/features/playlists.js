@@ -399,9 +399,10 @@ module.exports = function create(ctx) {
         if (existingModuleItems.length !== requestedIds.length) throw Object.assign(new Error('Um conteúdo associado não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEM_SCOPE_INVALID' });
       }
       const matchedCurrentItemIds = new Set();
+      const reservedItemIds = new Set(items.map((item) => item.playlistItemId).filter(Boolean));
       const playlistItems = items.map((item) => {
         const existing = current.items.find((candidate) => !matchedCurrentItemIds.has(candidate.id)
-          && (item.playlistItemId ? candidate.id === item.playlistItemId : candidate.media_asset_id === item.id && (candidate.drive_folder_instance_id || null) === (item.folderInstanceId || null)));
+          && (item.playlistItemId ? candidate.id === item.playlistItemId : !reservedItemIds.has(candidate.id) && candidate.media_asset_id === item.id && (candidate.drive_folder_instance_id || null) === (item.folderInstanceId || null)));
         if (item.playlistItemId && !existing) throw Object.assign(new Error('Um item informado não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_ITEM_SCOPE_INVALID' });
         if (existing) matchedCurrentItemIds.add(existing.id);
         return { ...item, playlistItemId: existing?.id || ctx.id() };
