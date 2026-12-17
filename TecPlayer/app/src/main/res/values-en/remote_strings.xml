@@ -84,4 +84,16 @@
     <string name="control_device_settings">Open device settings</string>
     <string name="control_exit">Exit application</string>
     <string name="control_exit_warning">The Player will close and playback will stop.</string>
+    <string name="activation_eyebrow">ACTIVATION CENTER</string>
+    <string name="activation_title">Connect this screen to TecPlay</string>
+    <string name="activation_intro">Link the Player to your company to receive its schedule.</string>
+    <string name="activation_connected">●  Server connected</string>
+    <string name="activation_connecting">●  Reconnecting to server</string>
+    <string name="activation_code_label">Activation code</string>
+    <string name="activation_waiting_code">Waiting for code</string>
+    <string name="activation_steps">How to activate</string>
+    <string name="activation_step_one">Open TecPlay Studio on another device.</string>
+    <string name="activation_step_two">Go to Screens and choose to activate a screen.</string>
+    <string name="activation_step_three">Enter the code shown here and confirm.</string>
+    <string name="activation_auto">Activation is detected automatically.</string>
 </resources>

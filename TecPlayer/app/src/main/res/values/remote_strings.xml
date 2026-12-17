@@ -84,4 +84,16 @@
     <string name="control_device_settings">Abrir configurações do dispositivo</string>
     <string name="control_exit">Sair do aplicativo</string>
     <string name="control_exit_warning">O Player será encerrado e a reprodução será interrompida.</string>
+    <string name="activation_eyebrow">CENTRAL DE ATIVAÇÃO</string>
+    <string name="activation_title">Conecte esta tela ao TecPlay</string>
+    <string name="activation_intro">Vincule o Player à sua empresa para receber a programação.</string>
+    <string name="activation_connected">●  Servidor conectado</string>
+    <string name="activation_connecting">●  Reconectando ao servidor</string>
+    <string name="activation_code_label">Código de ativação</string>
+    <string name="activation_waiting_code">Aguardando código</string>
+    <string name="activation_steps">Como ativar</string>
+    <string name="activation_step_one">Abra o Studio TecPlay em outro dispositivo.</string>
+    <string name="activation_step_two">Acesse Telas e escolha ativar uma tela.</string>
+    <string name="activation_step_three">Informe o código exibido aqui e confirme.</string>
+    <string name="activation_auto">A ativação é detectada automaticamente.</string>
 </resources>

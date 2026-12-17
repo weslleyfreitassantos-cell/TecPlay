@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private var remoteEndpointAvailable = true
     private var lastManifestSyncMs = 0L
     private var serverOnline: Boolean? = null
+    private var activationView: ActivationView? = null
     @Volatile private var cacheGeneration = 0
     @Volatile private var cacheMaintenance = false
     private var requestGeneration = 0
@@ -398,8 +399,7 @@ class MainActivity : Activity() {
                 forgetPlaylist()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
-                showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
+                showActivation(code, true)
             }
             "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> {
                 forgetPlaylist()
@@ -515,7 +515,19 @@ class MainActivity : Activity() {
     }
 
     private fun showOfflineNotice() {
+        activationView?.let { it.update(it.activationCode, false); return }
         if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Sem conexão com o servidor\n\nTentando novamente…")
+    }
+
+    private fun showActivation(code: String?, online: Boolean) {
+        activationView?.let { it.update(code, online); return }
+        playbackGeneration++
+        stopCurrentMedia()
+        val view = ActivationView(this)
+        activationView = view
+        view.update(code, online)
+        setContentView(view)
+        applyImmersiveMode()
     }
 
     private fun forgetPlaylist() {
@@ -650,6 +662,7 @@ class MainActivity : Activity() {
     }
 
     private fun showStatus(message: String) {
+        activationView = null
         playbackGeneration++
         stopCurrentMedia()
         val background = try { getColor(R.color.background_color) } catch (_: Exception) { Color.rgb(8, 11, 16) }
