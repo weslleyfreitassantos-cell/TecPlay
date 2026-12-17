@@ -5308,6 +5308,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .remote-tools-dialog code { overflow-wrap: anywhere; }
 .remote-tools-dialog [hidden] { display: none !important; }
 .remote-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-top: 14px; }
+.remote-scope { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.remote-tools-dialog .remote-scope input { min-width: auto; flex: none; }
 .remote-metric { display: grid; gap: 5px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
 .remote-metric small { color: var(--muted); }
 .remote-metric strong { font-size: calc(18px * var(--font-scale)); }

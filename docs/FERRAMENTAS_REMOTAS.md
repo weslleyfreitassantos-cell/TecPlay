@@ -8,8 +8,14 @@ No Android, toque duas vezes na reprodução ou pressione OK/Enter no controle. 
 
 ## Agentes MCP
 
-Na aba **Conexão MCP**, gere um token e copie-o antes de fechar. O token é válido por 90 dias, pertence à empresa e pode ser revogado na mesma tela. Configure um cliente MCP com transporte Streamable HTTP, URL `https://SEU-DOMINIO/api/mcp` e cabeçalho `Authorization: Bearer TOKEN`. Guarde o token no gerenciador de segredos do cliente.
+Na aba **Conexão MCP**, escolha as permissões, gere um token e copie-o antes de fechar. O token é válido por 90 dias, pertence à empresa e pode ser revogado na mesma tela. Configure um cliente MCP com transporte Streamable HTTP, URL `https://SEU-DOMINIO/api/mcp` e cabeçalho `Authorization: Bearer TOKEN`. Guarde o token no gerenciador de segredos do cliente.
 
-O servidor oferece `list_screens` e `get_screen_diagnostics` (`screen_id`). Ambos são somente leitura e limitados à empresa do token. O transporte responde JSON e funciona sem sessão de servidor. Clientes de navegador exigem que a origem exata seja incluída em `TECPLAY_MCP_ALLOWED_ORIGINS`, separada por vírgulas. Clientes locais sem cabeçalho Origin não precisam dessa configuração.
+O acesso padrão oferece `list_screens` e `get_screen_diagnostics` (`screen_id`). Para campanhas, habilite **Permitir criar e editar campanhas** ao gerar o token. Isso libera `list_campaigns`, `list_media`, `upload_media`, `create_campaign` e `update_campaign`. Campanhas correspondem às playlists do Studio.
+
+`upload_media` aceita até 6 MiB em base64. Para arquivos maiores, use `begin_media_upload`, envie cada parte numerada a partir de zero com `upload_media_part` e conclua com `finish_media_upload`. O limite é 512 MiB por arquivo, com partes de 4 MiB. `cancel_media_upload` descarta um envio pendente.
+
+**Permitir publicar em telas** libera `publish_campaign` com `campaign_id`, `screen_id` e `confirm: true`. Alterar uma campanha já atribuída a uma tela também exige essa permissão. O servidor revalida a permissão de gestão de playlists do criador do token em cada chamada. Tokens antigos permanecem somente leitura.
+
+O transporte responde JSON e funciona sem sessão de servidor. Clientes de navegador exigem que a origem exata seja incluída em `TECPLAY_MCP_ALLOWED_ORIGINS`, separada por vírgulas. Clientes locais sem cabeçalho Origin não precisam dessa configuração.
 
 Atualize primeiro o servidor e depois o APK. Players antigos continuam a reproduzir, mas não respondem aos diagnósticos. A validação de toque e controle físico depende de um dispositivo Android autorizado.

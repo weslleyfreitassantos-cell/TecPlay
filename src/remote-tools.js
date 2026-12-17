@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const { get, all, run, nowIso } = require('./db');
 const { requireActiveOrganization } = require('./shared/access-control');
+const { definitions: campaignTools, scopesOf, campaignActor, executeCampaign } = require('./mcp-campaigns');
 
 const COMMANDS = Object.freeze(['status', 'memory', 'storage', 'network', 'refresh']);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -140,15 +141,21 @@ function registerRemoteTools(ctx) {
     return res.json({ success: true, id });
   });
   app.post(base + '/agent-token', admin, async (req, res) => {
+    const requested = req.body?.scopes ?? ['read'];
+    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish'].includes(s)) ||
+      (requested.includes('campaigns:publish') && !requested.includes('campaigns:write'))) return reject(res, 400, 'INVALID_SCOPES');
+    const scopes = [...new Set(['read', ...requested])];
+    if (scopes.includes('campaigns:write') && !await campaignActor(db, req.session.user.id, req.params.orgId))
+      return reject(res, 403, 'CAMPAIGN_PERMISSION_REQUIRED');
     const token = 'tp_mcp_' + crypto.randomBytes(32).toString('base64url'), id = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 90 * 86400_000).toISOString();
-    await run(db, 'INSERT INTO remote_agent_tokens(id,organization_id,token_hash,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?)',
-      [id, req.params.orgId, hash(token), req.session.user.id, nowIso(), expiresAt]);
-    await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', req.params.orgId, 'REMOTE_AGENT_TOKEN_CREATED', null, { id });
-    return res.set('Cache-Control', 'no-store').json({ success: true, token, id, expiresAt });
+    await run(db, 'INSERT INTO remote_agent_tokens(id,organization_id,token_hash,scopes_json,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?)',
+      [id, req.params.orgId, hash(token), JSON.stringify(scopes), req.session.user.id, nowIso(), expiresAt]);
+    await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', req.params.orgId, 'REMOTE_AGENT_TOKEN_CREATED', null, { id, scopes });
+    return res.set('Cache-Control', 'no-store').json({ success: true, token, id, expiresAt, scopes });
   });
   app.get(base + '/agent-token', admin, async (req, res) => {
-    const tokens = await all(db, 'SELECT id,created_at,expires_at FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
+    const tokens = await all(db, 'SELECT id,created_at,expires_at,scopes_json FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
     return res.set('Cache-Control', 'no-store').json({ tokens });
   });
   app.post(base + '/agent-token/:id/revoke', admin, async (req, res) => {
@@ -177,9 +184,13 @@ function registerRemoteTools(ctx) {
   app.post('/api/mcp', limit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const match = /^Bearer (tp_mcp_[A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '');
-    const token = match && await get(db, `SELECT a.organization_id FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
+    const token = match && await get(db, `SELECT a.organization_id,a.created_by,a.scopes_json FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
       WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`, [hash(match[1]), nowIso()]);
     if (!token) return reject(res, 401, 'AGENT_AUTH_REQUIRED');
+    const scopes = scopesOf(token.scopes_json);
+    const actor = scopes.includes('campaigns:write') ? await campaignActor(db, token.created_by, token.organization_id) : null;
+    const canPublish = !!actor && scopes.includes('campaigns:publish');
+    const availableTools = [...tools, ...(actor ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : [])];
     const body = req.body || {}, id = body.id ?? null;
     const error = (code, message) => res.json({ jsonrpc: '2.0', id, error: { code, message } });
     if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') return error(-32600, 'Invalid Request');
@@ -189,12 +200,19 @@ function registerRemoteTools(ctx) {
       const version = ['2025-03-26', '2025-06-18'].includes(body.params?.protocolVersion) ? body.params.protocolVersion : '2025-06-18';
       result = { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: 'tecplay', version: '1.0.0' } };
     } else if (body.method === 'ping') result = {};
-    else if (body.method === 'tools/list') result = { tools };
+    else if (body.method === 'tools/list') result = { tools: availableTools };
     else if (body.method === 'tools/call') {
       const name = body.params?.name, args = body.params?.arguments || {};
-      if (!tools.some(t => t.name === name)) return error(-32602, 'Unknown tool');
+      if (!availableTools.some(t => t.name === name)) return error(-32602, 'Unknown or unauthorized tool');
+      if (!args || typeof args !== 'object' || Array.isArray(args)) return error(-32602, 'Invalid arguments');
       let data;
-      if (name === 'list_screens') {
+      if (campaignTools.some(t => t.name === name)) {
+        try { data = await executeCampaign(ctx, name, args, token.organization_id, actor, canPublish); }
+        catch (failure) {
+          return res.json({ jsonrpc: '2.0', id, result: { isError: true,
+            content: [{ type: 'text', text: failure.toolCode || 'CAMPAIGN_OPERATION_FAILED' }] } });
+        }
+      } else if (name === 'list_screens') {
         data = await all(db, `SELECT t.id,t.name,s.enabled,s.reported_at FROM terminals t LEFT JOIN remote_device_settings s ON s.terminal_id=t.id
           WHERE t.organization_id=? AND t.status='ACTIVE' ORDER BY t.name LIMIT 500`, [token.organization_id]);
       } else {

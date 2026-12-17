@@ -19,6 +19,9 @@
   , ['CPU do Player', 'Player CPU', 'CPU del reproductor'], ['Memória', 'Memory', 'Memoria'],
   ['Espaço livre', 'Free storage', 'Espacio libre'], ['Rede', 'Network', 'Red'],
   ['Sem histórico suficiente', 'Insufficient history', 'Historial insuficiente']
+  , ['Permitir criar e editar campanhas', 'Allow creating and editing campaigns', 'Permitir crear y editar campañas'],
+  ['Permitir publicar em telas', 'Allow publishing to screens', 'Permitir publicar en pantallas'],
+  ['O token acessa apenas a empresa selecionada.', 'The token accesses only the selected organization.', 'El token accede solo a la empresa seleccionada.']
 ].forEach(([pt, en, es]) => localizedText(pt, en, es));
 
 function remoteMetricsMarkup(data, samples = []) {
@@ -67,8 +70,10 @@ function openRemoteTools(orgId, screenId) {
     <section data-remote-panel="overview"><p data-remote-summary></p><button type="button" data-remote-toggle></button><div class="remote-metrics" data-remote-metrics></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-    <section data-remote-panel="mcp" hidden><p>${tr('Acesso MCP somente leitura para esta empresa.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
-      <p>${tr('O token permite consultar as telas desta empresa.')}</p><button type="button" data-remote-token-create>${tr('Gerar token')}</button>
+    <section data-remote-panel="mcp" hidden><p>${tr('O token acessa apenas a empresa selecionada.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <label class="remote-scope"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
+      <label class="remote-scope"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
+      <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
       <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div><div data-remote-tokens></div></section>
     <p data-remote-error role="alert"></p>`;
   document.body.append(dialog);
@@ -76,6 +81,11 @@ function openRemoteTools(orgId, screenId) {
   const post = (url, body = {}) => request(url, { method: 'POST', body: JSON.stringify(body) });
   let enabled = false, tab = 'overview', closed = false, loading = false;
   const pending = new Map(), seen = new Set();
+  q('[data-remote-write]').addEventListener('change', event => {
+    const publish = q('[data-remote-publish]');
+    publish.disabled = !event.target.checked;
+    if (publish.disabled) publish.checked = false;
+  });
   const consoleLine = value => { const box = q('.remote-tools-console'); box.textContent += value + '\n'; box.scrollTop = box.scrollHeight; };
   const fail = () => { if (!closed) q('[data-remote-error]').textContent = tr('Falha na operação'); };
   function selectTab(value) {
@@ -125,7 +135,10 @@ function openRemoteTools(orgId, screenId) {
       else if (target.dataset.remoteTab) selectTab(target.dataset.remoteTab);
       else if (target.hasAttribute('data-remote-toggle')) { await post(screen + '/settings', { enabled: !enabled }); await refresh(); }
       else if (target.hasAttribute('data-remote-token-create')) {
-        const data = await post(base + '/agent-token');
+        const scopes = ['read'];
+        if (q('[data-remote-write]').checked) scopes.push('campaigns:write');
+        if (q('[data-remote-publish]').checked) scopes.push('campaigns:publish');
+        const data = await post(base + '/agent-token', { scopes });
         if (closed) return;
         q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
       } else if (target.hasAttribute('data-remote-copy')) await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);

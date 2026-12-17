@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS remote_agent_tokens (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
+  scopes_json TEXT NOT NULL DEFAULT '["read"]',
   created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
@@ -577,6 +578,7 @@ async function migrateLegacy(db) {
     const columns = await all(db, `PRAGMA table_info(${table})`);
     if (!columns.some((item) => item.name === column)) await run(db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   };
+  await addColumn('remote_agent_tokens', 'scopes_json', `TEXT NOT NULL DEFAULT '["read"]'`);
   await addColumn('licenses', 'owner_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'allocated_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'license_type', "TEXT NOT NULL DEFAULT 'STANDARD'");
