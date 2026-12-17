@@ -331,7 +331,6 @@ async function createApp(options = {}) {
     get validateContentSchedule() { return validateContentSchedule; },
     get verifiedOrganizationBrandingForHostname() { return verifiedOrganizationBrandingForHostname; },
     get verifyOrganizationDomain() { return verifyOrganizationDomain; },
-    get videoMetadataPending() { return videoMetadataPending; },
     get weatherFetch() { return weatherFetch; },
     get weatherForecast() { return weatherForecast; },
     get weatherGeocodeLocations() { return weatherGeocodeLocations; },
@@ -521,7 +520,6 @@ async function createApp(options = {}) {
   const externalPreviewImagePending = new Map();
   const mediaThumbnailCache = new Map();
   const mediaThumbnailPending = new Map();
-  const videoMetadataPending = new Set();
   const newsRenderRepairLocks = new Map();
   // Como cada área da tela dividida exibe o conteúdo: preencher (corta), inteiro (sobra faixa) ou esticar.
   const ZONE_FITS = new Set(['fill', 'contain', 'stretch']);

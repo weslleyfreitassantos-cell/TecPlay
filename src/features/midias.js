@@ -1,6 +1,45 @@
 // Biblioteca de mídias: arquivos, pastas e miniaturas.
 // Funções que antes ficavam dentro de createApp. ctx dá acesso às demais variáveis e funções de createApp.
 module.exports = function create(ctx) {
+  // Limita o número de processos ffprobe, inclusive entre requisições simultâneas.
+  const probes = new Map(), failedProbes = new Map(), probeQueue = [];
+  let activeProbes = 0;
+  function enqueueProbe(work) {
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        activeProbes++;
+        Promise.resolve().then(work).then(resolve, reject).finally(() => {
+          activeProbes--;
+          if (probeQueue.length) probeQueue.shift()();
+        });
+      };
+      if (activeProbes < 4) start(); else probeQueue.push(start);
+    });
+  }
+  async function hydrateVideoMetadata(asset) {
+    if (asset.media_type !== 'VIDEO' || (asset.video_metadata_version >= 1 && asset.width > 0 && asset.height > 0) || ctx.isRemoteMediaAsset(asset)) return;
+    const key = asset.id + ':' + asset.storage_key;
+    if ((failedProbes.get(key) || 0) > Date.now()) return;
+    if (!probes.has(key)) {
+      const pending = enqueueProbe(async () => {
+        const file = ctx.mediaStoragePath(asset.storage_key);
+        if (!file || !ctx.fs.existsSync(file)) return null;
+        const metadata = await ctx.readVideoMetadata(file);
+        if (!metadata.width || !metadata.height) return null;
+        await ctx.run(ctx.db, 'UPDATE media_assets SET width=?,height=?,duration=COALESCE(?,duration),video_metadata_version=1 WHERE id=? AND storage_key=? AND sha256=?', [metadata.width, metadata.height, metadata.duration || null, asset.id, asset.storage_key, asset.sha256]);
+        return metadata;
+      }).catch(() => null).then((metadata) => {
+        if (!metadata) {
+          failedProbes.set(key, Date.now() + 300000);
+          if (failedProbes.size > 2000) failedProbes.delete(failedProbes.keys().next().value);
+        }
+        return metadata;
+      }).finally(() => probes.delete(key));
+      probes.set(key, pending);
+    }
+    const metadata = await probes.get(key);
+    if (metadata) Object.assign(asset, { width: metadata.width, height: metadata.height, duration: metadata.duration || asset.duration, video_metadata_version: 1 });
+  }
   async function mediaRows(orgId, folderId = null, includeFolders = false) {
     const params = [];
     const clauses = [];
@@ -12,19 +51,8 @@ module.exports = function create(ctx) {
       (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
       FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
       ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
-    // Metadata de vídeos antigos não bloqueia mais a abertura da biblioteca.
-    // O preenchimento é concluído em segundo plano depois que a grade aparece.
-    assets.filter((asset) => asset.media_type === 'VIDEO' && !(asset.width && asset.height)).forEach((asset) => {
-      if (ctx.videoMetadataPending.has(asset.id)) return;
-      ctx.videoMetadataPending.add(asset.id);
-      void (async () => {
-        const file = ctx.mediaStoragePath(asset.storage_key);
-        if (!file || !ctx.fs.existsSync(file)) return;
-        const metadata = await ctx.readVideoMetadata(file);
-        if (!metadata.width || !metadata.height) return;
-        await ctx.run(ctx.db, 'UPDATE media_assets SET width=?,height=?,duration=?,updated_at=? WHERE id=?', [metadata.width, metadata.height, metadata.duration || null, ctx.nowIso(), asset.id]);
-      })().catch(() => {}).finally(() => ctx.videoMetadataPending.delete(asset.id));
-    });
+    // Retorna as dimensões recuperadas na mesma resposta que alimenta os filtros.
+    await Promise.all(assets.map(hydrateVideoMetadata));
     return assets;
   }
 

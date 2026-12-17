@@ -50,28 +50,32 @@ function isWithinFullHd(width, height) {
   return (w <= 1920 && h <= 1080) || (w <= 1080 && h <= 1920);
 }
 
+// A resolução exibida considera a rotação gravada no contêiner MP4.
+function videoMetadataFromProbe(probe) {
+  const stream = probe?.streams?.[0] || {};
+  const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
+  let width = positive(stream.width), height = positive(stream.height);
+  const rotation = Number(stream.side_data_list?.find((entry) => entry.rotation != null)?.rotation ?? stream.tags?.rotate ?? 0);
+  if (Math.abs(rotation) % 180 === 90) [width, height] = [height, width];
+  return { width, height, duration: positive(stream.duration) || positive(probe?.format?.duration) };
+}
+
 async function readVideoMetadata(source) {
-  let temporaryFile = '';
+  let temporaryDirectory = '';
   try {
     let input = source;
     if (Buffer.isBuffer(source)) {
-      const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tecplay-video-'));
-      temporaryFile = path.join(directory, 'source.mp4');
-      await fs.promises.writeFile(temporaryFile, source);
-      input = temporaryFile;
+      temporaryDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tecplay-video-'));
+      input = path.join(temporaryDirectory, 'source.mp4');
+      await fs.promises.writeFile(input, source);
     }
-    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-of', 'json', input], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
-    const stream = JSON.parse(stdout || '{}').streams?.[0] || {};
-    return {
-      width: Number.isFinite(Number(stream.width)) ? Number(stream.width) : null,
-      height: Number.isFinite(Number(stream.height)) ? Number(stream.height) : null,
-      duration: Number.isFinite(Number(stream.duration)) ? Number(stream.duration) : null
-    };
+    const { stdout } = await execFileAsync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration:stream_tags=rotate:stream_side_data=rotation:format=duration', '-of', 'json', input], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
+    return videoMetadataFromProbe(JSON.parse(stdout || '{}'));
   } catch (_) {
     return {};
   } finally {
-    if (temporaryFile) await fs.promises.rm(path.dirname(temporaryFile), { recursive: true, force: true }).catch(() => {});
+    if (temporaryDirectory) await fs.promises.rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-module.exports = { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata };
+module.exports = { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata, videoMetadataFromProbe };
