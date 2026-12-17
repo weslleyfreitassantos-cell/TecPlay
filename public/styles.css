@@ -1870,7 +1870,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .folder-chip-main .icon { width: 16px; height: 16px; }
 .folder-chip-main small { color: var(--muted); }
 .media-folder-owner { padding-left: 3px; font-size: calc(11px * var(--font-scale)); }
-.media-folder-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; color: var(--muted); }
+.media-folder-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 12px 16px 0; margin-bottom: 12px; color: var(--muted); }
 .media-folder-breadcrumb-current { color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
 .media-folder-breadcrumb-link { border: 0; padding: 4px 2px; background: transparent; color: var(--brand-primary); font: inherit; cursor: pointer; }
 .media-folder-breadcrumb-separator { color: var(--muted); }
@@ -1886,7 +1886,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-folder-card-chevron { margin-left: auto; color: var(--muted); font-size: calc(22px * var(--font-scale)); }
 .media-folder-card-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 0 7px; border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .media-folder-card-actions .folder-action-button { width: 30px; height: 30px; }
-.media-folder-open-view { display: flex; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface)); }
+.media-folder-open-view { display: flex; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; margin: 0 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface)); }
 .media-folder-open-icon { display: grid; flex: 0 0 44px; width: 44px; height: 44px; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); color: var(--brand-primary); }
 .media-folder-open-icon .icon { width: 25px; height: 25px; }
 .media-folder-open-view > div { display: grid; gap: 3px; min-width: 0; }
@@ -3847,8 +3847,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .panel-header { padding: 13px 14px; }
   .table-wrap { margin-inline: -2px; }
   .modal-backdrop { padding-inline: 6px; }
-  .modal-body { padding: 14px 12px; }
-  .modal-footer { padding-inline: 12px; }
+  .modal-body { padding: 16px; }
+  .modal-footer { padding-inline: 16px; }
   .modal-footer .btn { flex-basis: 110px; }
   .login-card { padding: 23px 17px 20px; }
   .login-card .studio-login-brand { min-height: 112px; height: 112px; margin-bottom: 14px; }
