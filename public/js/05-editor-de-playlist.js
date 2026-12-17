@@ -625,7 +625,34 @@ document.getElementById('content').addEventListener('change', async (event) => {
   }
   const organizationSelect = event.target.closest('[data-media-organization]'); if (!organizationSelect) return; state.playlistOrganizationId = organizationSelect.value; state.mediaFolderId = ''; await renderView(); });
 function mediaOrganizationBase(orgId) { return state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org'; }
-async function moveMediaAssetToFolder(assetId, folderId, orgId) { const base = mediaOrganizationBase(orgId || playlistTargetOrg()); await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) }); }
+async function moveMediaAssetToFolder(assetId, folderId, orgId) {
+  const base = mediaOrganizationBase(orgId || playlistTargetOrg());
+  const key = String(assetId);
+  const from = mediaAssetFolders.get(key) || '';
+  const to = String(folderId || '');
+  const known = mediaAssetFolders.has(key);
+  pendingMediaFolderMoves++;
+  mediaFolderCountRevision++;
+  if (known && from !== to) {
+    mediaAssetFolders.set(key, to);
+    changeMediaFolderCount(from, -1);
+    changeMediaFolderCount(to, 1);
+  }
+  try {
+    await request(`${base}/media/${encodeURIComponent(assetId)}/folder`, { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) });
+  } catch (error) {
+    if (known && from !== to) {
+      mediaAssetFolders.set(key, from);
+      changeMediaFolderCount(to, -1);
+      changeMediaFolderCount(from, 1);
+    }
+    throw error;
+  } finally {
+    pendingMediaFolderMoves--;
+    mediaFolderCountRevision++;
+    clearPreloadedRequestCache();
+  }
+}
 document.getElementById('content').addEventListener('change', async (event) => {
   const input = event.target.closest('[data-playlist-upload]');
   if (!input?.files?.length) return;
