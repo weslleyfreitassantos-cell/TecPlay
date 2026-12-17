@@ -35,6 +35,14 @@ test('cada área da tela dividida usa a forma de exibição escolhida; o padrão
     assert.deepEqual((await detail(playlist.id)).zone_fit, { secondary: 'contain' });
     const copy = (await call(`/api/org/playlists/${playlist.id}/duplicate`, { method: 'POST', cookie, body: {} })).body.playlist;
     assert.deepEqual((await detail(copy.id)).zone_fit, { secondary: 'contain' });
+    const positionResponse = await call(`/api/org/playlists/${playlist.id}/zones/main/fit`, { method: 'PUT', cookie, body: { fit: 'fill', position: { x: 20, y: 90 } } });
+    assert.equal(positionResponse.status, 200);
+    assert.deepEqual((await detail(playlist.id)).zone_positions, { main: { x: 20, y: 90 } });
+    const manifest = (await call(`/api/player/manifest/${device.deviceUuid}`, { secret: device.deviceSecret })).body.manifest;
+    assert.deepEqual(manifest.frame.zones.find((z) => z.id === 'main').position, { x: 20, y: 90 });
+    assert.equal((await call(`/api/org/playlists/${playlist.id}/zones/main/fit`, { method: 'PUT', cookie, body: { fit: 'fill', position: { x: -1, y: 50 } } })).status, 400);
+    const positionedCopy = (await call(`/api/org/playlists/${playlist.id}/duplicate`, { method: 'POST', cookie, body: {} })).body.playlist;
+    assert.deepEqual((await detail(positionedCopy.id)).zone_positions, { main: { x: 20, y: 90 } });
     await set('main', 'stretch'); await set('secondary', 'fill');
     assert.deepEqual(await zones(), { main: 'stretch', secondary: 'fill' });
     assert.equal((await set('main', 'girar')).status, 400);
