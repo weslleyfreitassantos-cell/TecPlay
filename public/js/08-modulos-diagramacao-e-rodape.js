@@ -481,6 +481,26 @@ function frameLayoutCanvasMarkup(layout, variant = 'mini', footerPreview = null)
 function frameLayoutZoneListMarkup(layout) {
   return (Array.isArray(layout?.zones) ? layout.zones : []).map((zone, index) => `<li><span>${index + 1}</span><strong>${escapeHtml(zone.label)}</strong></li>`).join('');
 }
+function frameZonePixelSize(zone, orientation) {
+  const [width, height] = orientation === 'portrait' ? [1080, 1920] : [1920, 1080];
+  return {
+    width: Math.max(1, Math.round(width * Number(zone.width) / 100)),
+    height: Math.max(1, Math.round(height * Number(zone.height) / 100))
+  };
+}
+function syncFrameZonePixels(card, zone, orientation) {
+  if (!card || !zone) return;
+  let output = card.querySelector('[data-zone-pixel-size]');
+  if (zone.id === 'footer') { output?.remove(); return; }
+  if (!output) {
+    output = document.createElement('small');
+    output.className = 'frame-zone-pixel-size';
+    output.dataset.zonePixelSize = '';
+    card.append(output);
+  }
+  const size = frameZonePixelSize(zone, orientation);
+  output.textContent = `${translateText('Resolução recomendada')} · Full HD · ${size.width} × ${size.height} px`;
+}
 function frameCustomZonesMarkup(zones) {
   return zones.map((zone, index) => {
     const tone = zone.id === 'footer' ? 'footer' : (index % 4);
@@ -1013,6 +1033,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       cards.forEach((card, idx) => {
         const z = currentZones[idx];
         if (!z) return;
+        syncFrameZonePixels(card, z, modal.querySelector('[name="frameOrientation"]')?.value);
         const headingStrong = card.querySelector('.frame-custom-zone-heading strong');
         const headingDims = card.querySelector('.frame-custom-zone-dims');
         if (headingStrong) headingStrong.textContent = z.label || `Região ${idx + 1}`;
@@ -1355,6 +1376,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       customZones[index] = zone;
       const card = modal.querySelectorAll('[data-frame-zone]')[index];
       if (card) {
+        syncFrameZonePixels(card, zone, modal.querySelector('[name="frameOrientation"]')?.value);
         for (const [selector, value] of [['[data-zone-x]', zone.x], ['[data-zone-y]', zone.y], ['[data-zone-width]', zone.width], ['[data-zone-height]', zone.height]]) {
           const input = card.querySelector(selector);
           if (input) input.value = roundHalf(value);

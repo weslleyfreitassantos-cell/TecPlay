@@ -5414,3 +5414,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .remote-metric small { color: var(--muted); }
 .remote-metric strong { font-size: calc(18px * var(--font-scale)); }
 .remote-metric svg { width: 100%; color: var(--brand-primary); }
+
+.frame-zone-pixel-size { display: block; margin-top: 8px; color: var(--text-muted, #aabdd0); font-size: calc(12px * var(--font-scale)); }
+.media-framing-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.media-framing-backdrop > img, .media-framing-backdrop > video { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center !important; filter: blur(20px) brightness(.65); transform: scale(1.15); }
+.tv-preview-zone-media > .framing-foreground, .zone-framing-preview > .framing-foreground { z-index: 1; background: transparent !important; }
+.tv-preview-caption { z-index: 2; }
+
+.zone-framing-preview { position: relative; }

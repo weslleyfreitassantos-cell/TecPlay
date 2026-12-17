@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const test = require('node:test');
 const { createApp } = require('../src/server');
 
-test('cada área da tela dividida usa a forma de exibição escolhida; o padrão é preencher', async () => {
+test('cada área da tela dividida usa a forma de exibição escolhida; o padrão é ajustar automaticamente', async () => {
   const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
   const server = await new Promise((resolve) => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -26,10 +26,10 @@ test('cada área da tela dividida usa a forma de exibição escolhida; o padrão
     const detail = async (id) => (await call(`/api/org/playlists/${id}`, { cookie })).body.playlist;
     const set = (zone, fit, who = cookie) => call(`/api/org/playlists/${playlist.id}/zones/${zone}/fit`, { method: 'PUT', cookie: who, body: { fit } });
 
-    assert.deepEqual(await zones(), { main: 'fill', secondary: 'fill' });
+    assert.deepEqual(await zones(), { main: 'contain', secondary: 'contain' });
     const before = (await detail(playlist.id)).version;
     assert.equal((await set('secondary', 'contain')).status, 200);
-    assert.deepEqual(await zones(), { main: 'fill', secondary: 'contain' });
+    assert.deepEqual(await zones(), { main: 'contain', secondary: 'contain' });
     assert.ok((await detail(playlist.id)).version > before);
     await call(`/api/org/playlists/${playlist.id}`, { method: 'PUT', cookie, body: { name: 'P2' } });
     assert.deepEqual((await detail(playlist.id)).zone_fit, { secondary: 'contain' });
@@ -37,6 +37,7 @@ test('cada área da tela dividida usa a forma de exibição escolhida; o padrão
     assert.deepEqual((await detail(copy.id)).zone_fit, { secondary: 'contain' });
     const positionResponse = await call(`/api/org/playlists/${playlist.id}/zones/main/fit`, { method: 'PUT', cookie, body: { fit: 'fill', position: { x: 20, y: 90 } } });
     assert.equal(positionResponse.status, 200);
+    assert.equal((await detail(playlist.id)).zone_fit.main, 'fill');
     assert.deepEqual((await detail(playlist.id)).zone_positions, { main: { x: 20, y: 90 } });
     const manifest = (await call(`/api/player/manifest/${device.deviceUuid}`, { secret: device.deviceSecret })).body.manifest;
     assert.deepEqual(manifest.frame.zones.find((z) => z.id === 'main').position, { x: 20, y: 90 });

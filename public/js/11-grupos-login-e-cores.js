@@ -111,7 +111,7 @@ function syncZoneFitSelects() {
   zoneFitLoad.promise.then(({ playlist }) => {
     addZoneMaps(editor, playlist);
     editor.querySelectorAll('[data-zone-fit]').forEach((select) => {
-      if (select.disabled) { select.value = playlist.zone_fit?.[select.dataset.zoneFit] || 'fill'; select.disabled = false; }
+      if (select.disabled) { select.value = playlist.zone_fit?.[select.dataset.zoneFit] || 'contain'; select.disabled = false; }
     });
     syncZoneFraming(editor, playlist);
   }).catch((error) => { zoneFitLoad = { id: null, promise: null }; toast(error.message, true); });
@@ -143,6 +143,41 @@ function getZoneFramingDrafts(editor) {
 }
 
 // Enquadramento salvo por área e usado também pelo aplicativo Android.
+// Keep the original media visible and fill unused space with a softened copy.
+function syncFramingBackdrop(media, fit) {
+  const parent = media?.parentElement;
+  if (!parent) return;
+  let backdrop = parent.querySelector(':scope > .media-framing-backdrop');
+  if (fit !== 'contain') {
+    backdrop?.remove();
+    media.classList.remove('framing-foreground');
+    return;
+  }
+  media.classList.add('framing-foreground');
+  if (backdrop) return;
+  backdrop = document.createElement('span');
+  backdrop.className = 'media-framing-backdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  const copy = media.cloneNode(false);
+  copy.removeAttribute('id');
+  copy.alt = '';
+  if (copy.tagName === 'VIDEO') {
+    copy.muted = true;
+    copy.playsInline = true;
+    copy.loop = true;
+    copy.autoplay = !media.paused;
+    const sync = () => {
+      if (!copy.isConnected) return;
+      if (Math.abs(copy.currentTime - media.currentTime) > 0.3) copy.currentTime = media.currentTime;
+      if (media.paused) copy.pause();
+      else copy.play().catch(() => {});
+    };
+    copy.addEventListener('loadedmetadata', sync);
+    ['play', 'pause', 'seeking', 'timeupdate'].forEach(type => media.addEventListener(type, sync));
+  }
+  backdrop.append(copy);
+  parent.insertBefore(backdrop, media);
+}
 function syncZoneFraming(editor, playlist) {
   editor.querySelectorAll('.playlist-region-panel[data-zone-id] > .playlist-region-panel-heading').forEach((heading) => {
     if (heading.querySelector('.zone-framing')) return;
@@ -151,7 +186,7 @@ function syncZoneFraming(editor, playlist) {
     if (!select) return;
     const drafts = getZoneFramingDrafts(editor);
     if (!drafts.has(id)) drafts.set(id, {
-      fit: playlist.zone_fit?.[id] || 'fill',
+      fit: playlist.zone_fit?.[id] || 'contain',
       position: { ...(playlist.zone_positions?.[id] || { x: 50, y: 50 }) }
     });
     const draft = drafts.get(id);
@@ -189,10 +224,11 @@ function syncZoneFraming(editor, playlist) {
     panel.querySelectorAll('[data-pos]').forEach((button) => button.title = button.getAttribute('aria-label') || button.textContent);
     const update = () => {
       draft.fit = select.value;
-      const media = preview.querySelector('img,video');
+      const media = preview.querySelector(':scope > img, :scope > video');
       if (media) {
         media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[select.value] || 'cover';
         media.style.objectPosition = `${position.x}% ${position.y}%`;
+        syncFramingBackdrop(media, select.value);
       }
       panel.querySelectorAll('[data-axis]').forEach((input) => {
         input.value = position[input.dataset.axis];
