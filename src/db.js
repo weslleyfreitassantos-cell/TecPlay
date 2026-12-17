@@ -677,6 +677,7 @@ async function migrateLegacy(db) {
       await run(db, 'PRAGMA foreign_keys=ON');
     }
   }
+  await addColumn('media_assets', 'video_metadata_version', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_music_resource_items (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
