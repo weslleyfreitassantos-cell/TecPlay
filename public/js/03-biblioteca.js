@@ -1117,13 +1117,17 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
   }
 };
 function setPlaylistSaveStatus(status = 'saved') {
+  clearTimeout(setPlaylistSaveStatus.timer);
   document.querySelectorAll('[data-playlist-save-status]').forEach((badgeEl) => {
     badgeEl.classList.remove('is-saved', 'is-saving', 'is-error');
-    badgeEl.classList.add(`is-${status}`);
+    badgeEl.classList.add(`is-${status}`, 'is-visible');
     const label = badgeEl.querySelector('span');
     if (!label) return;
     label.textContent = translateText(status === 'saving' ? 'Salvando…' : status === 'error' ? 'Erro ao salvar' : 'Salvo');
   });
+  if (status !== 'saving') setPlaylistSaveStatus.timer = window.setTimeout(() => {
+    document.querySelectorAll('[data-playlist-save-status]').forEach((badgeEl) => badgeEl.classList.remove('is-visible'));
+  }, 1800);
 }
 const playlistItemMarkupWithoutMutedState = playlistItemMarkup;
 playlistItemMarkup = function playlistItemMarkupWithMutedState(item, index, total = Number.POSITIVE_INFINITY) {

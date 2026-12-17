@@ -4444,6 +4444,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 /* Onda 1 UI/UX: indicador vivo, chip Natural em vídeos, botão + 1-clique e contraste no Tema Escuro. */
 .playlist-save-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: calc(12px * var(--font-scale)); font-weight: 700; white-space: nowrap; }
+.playlist-save-status:not(.is-visible) { visibility: hidden; }
 .playlist-save-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
 .playlist-save-status.is-saving { color: var(--text); border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
 .playlist-save-status.is-saving .playlist-save-dot { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); animation: pulseSaveDot 1s ease-in-out infinite; }

@@ -51,7 +51,7 @@ function toast(message, isError = false) {
   toast.timer = window.setTimeout(() => {
     node.classList.add('hidden');
     node.textContent = '';
-  }, isError ? 6000 : 3600);
+  }, 1800);
 }
 function setLoading(message) {
   const content = document.getElementById('content');
