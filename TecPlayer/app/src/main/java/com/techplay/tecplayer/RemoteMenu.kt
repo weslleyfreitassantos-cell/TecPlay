@@ -27,7 +27,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class PlayerMaintenance { RECONFIGURE, CLEAR_CACHE, UPDATE }
+enum class PlayerMaintenance { RECONFIGURE, CLEAR_CACHE, UPDATE, DEVICE_SETTINGS, EXIT }
 
 /** Local controls only. No credentials, system shell or private files are exposed. */
 class RemoteMenu(
@@ -343,6 +343,8 @@ class RemoteMenu(
                 ))
                 gap(content, 16)
                 content.addView(action(label(R.string.control_refresh)) { refreshValues() })
+                gap(content, 8)
+                content.addView(action(label(R.string.control_logs)) { page = 5; renderPage() })
             }
             4 -> {
                 heading(R.string.control_maintenance)
@@ -366,6 +368,10 @@ class RemoteMenu(
                 content.addView(action(label(R.string.control_cache_clear)) { ask(PlayerMaintenance.CLEAR_CACHE, R.string.control_cache_warning) })
                 gap(content, 8)
                 content.addView(action(label(R.string.control_reconfigure)) { ask(PlayerMaintenance.RECONFIGURE, R.string.control_reconfigure_warning) })
+                gap(content, 8)
+                content.addView(action(label(R.string.control_device_settings)) { close(); maintenance(PlayerMaintenance.DEVICE_SETTINGS) })
+                gap(content, 8)
+                content.addView(action(label(R.string.control_exit)) { ask(PlayerMaintenance.EXIT, R.string.control_exit_warning) })
                 gap(content, 10)
                 confirmBox.addView(warning)
                 gap(confirmBox, 12)
@@ -376,6 +382,29 @@ class RemoteMenu(
                 gap(confirmBox, 8)
                 confirmBox.addView(action(label(R.string.control_cancel)) { pending = null; confirmBox.visibility = View.GONE })
                 content.addView(confirmBox)
+            }
+            5 -> {
+                heading(R.string.control_logs, R.string.control_logs_hint)
+                content.addView(action(label(R.string.control_back_logs)) { page = 3; renderPage() })
+                gap(content, 8)
+                content.addView(action(label(R.string.control_refresh)) { renderPage() })
+                gap(content, 8)
+                val warning = column().apply { visibility = View.GONE }
+                content.addView(action(label(R.string.control_clear_logs)) { warning.visibility = View.VISIBLE })
+                warning.addView(textView(label(R.string.control_clear_logs_warning), 14f, muted))
+                warning.addView(action(label(R.string.control_confirm)) { PlayerLog.clear(); renderPage() })
+                warning.addView(action(label(R.string.control_cancel)) { warning.visibility = View.GONE })
+                content.addView(warning)
+                gap(content, 12)
+                val logs = PlayerLog.snapshot()
+                if (logs.isEmpty()) content.addView(textView(label(R.string.control_logs_empty), 15f, muted))
+                logs.forEach { entry ->
+                    content.addView(textView(entry, 13f, text).apply {
+                        background = shape(panel, 8, border)
+                        pad(this, 10, 8)
+                    })
+                    gap(content, 5)
+                }
             }
         }
         scroll.scrollTo(0, 0)
@@ -393,7 +422,11 @@ class RemoteMenu(
         page = 0
         values.clear()
         nav.clear()
-        val windowDialog = Dialog(activity)
+        val windowDialog = object : Dialog(activity) {
+            override fun onBackPressed() {
+                if (page == 5) { page = 3; renderPage() } else super.onBackPressed()
+            }
+        }
         windowDialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root = column().apply {
             background = shape(bg, 22, border)

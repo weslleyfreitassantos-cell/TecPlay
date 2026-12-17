@@ -75,4 +75,13 @@
     <string name="control_update_installer">Android installer opened.</string>
     <string name="control_update_busy">An operation is already in progress.</string>
     <string name="control_cache_clearing">Clearing cache…</string>
+    <string name="control_logs">View logs</string>
+    <string name="control_logs_hint">Recent records from this process. Sensitive data is omitted.</string>
+    <string name="control_back_logs">Back from logs</string>
+    <string name="control_clear_logs">Clear logs</string>
+    <string name="control_clear_logs_warning">Clear local records for this session?</string>
+    <string name="control_logs_empty">No records in this session.</string>
+    <string name="control_device_settings">Open device settings</string>
+    <string name="control_exit">Exit application</string>
+    <string name="control_exit_warning">The Player will close and playback will stop.</string>
 </resources>

@@ -19,7 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Log
+
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.KeyEvent
@@ -88,7 +88,28 @@ class MainActivity : Activity() {
                 PlayerMaintenance.RECONFIGURE -> startNewConfiguration()
                 PlayerMaintenance.CLEAR_CACHE -> clearPlayerCache()
                 PlayerMaintenance.UPDATE -> updatePlayer()
+                PlayerMaintenance.DEVICE_SETTINGS -> openDeviceSettings()
+                PlayerMaintenance.EXIT -> {
+                    PlayerLog.info("Player exit requested")
+                    stopCurrentMedia()
+                    finishAndRemoveTask()
+                }
             } })
+    }
+
+    private fun openDeviceSettings() {
+        PlayerLog.info("Device settings requested")
+        try {
+            startActivity(android.content.Intent(Settings.ACTION_SETTINGS))
+        } catch (error: Exception) {
+            PlayerLog.w("TecPlayer", "Device settings unavailable", error)
+            try {
+                startActivity(android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")))
+            } catch (fallback: Exception) {
+                PlayerLog.w("TecPlayer", "Application settings unavailable", fallback)
+            }
+        }
     }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -148,6 +169,7 @@ class MainActivity : Activity() {
 
     private fun clearPlayerCache() {
         if (cacheMaintenance) return
+        PlayerLog.info("Media cache clear requested")
         cacheMaintenance = true
         cacheGeneration++
         showStatus(getString(R.string.control_cache_clearing))
@@ -164,6 +186,7 @@ class MainActivity : Activity() {
 
     private fun startNewConfiguration() {
         if (cacheMaintenance) return
+        PlayerLog.info("New configuration requested")
         cacheMaintenance = true
         cacheGeneration++
         requestGeneration++
@@ -245,6 +268,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PlayerLog.info("Player started")
         requestedOrientation = prefs.getInt("local_orientation", -1).takeIf { it != -1 }
             ?: prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("local_brightness", -1f) }
@@ -281,7 +305,7 @@ class MainActivity : Activity() {
         try {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } catch (error: Exception) {
-            Log.w("TecPlayer", "Autostart permission screen unavailable", error)
+            PlayerLog.w("TecPlayer", "Autostart permission screen unavailable", error)
         }
     }
 
@@ -485,7 +509,7 @@ class MainActivity : Activity() {
             val manifest = JSONObject(offlineStore.loadManifest() ?: return)
             applyManifest(manifest)
         } catch (error: Exception) {
-            Log.w("TecPlayer", "Offline playlist unavailable", error)
+            PlayerLog.w("TecPlayer", "Offline playlist unavailable", error)
             offlineStore.clearManifest()
         }
     }
@@ -525,7 +549,7 @@ class MainActivity : Activity() {
             offlineStore.clearManifest()
             return
         }
-        try { offlineStore.saveManifest(manifest.toString()) } catch (error: Exception) { Log.w("TecPlayer", "Could not save playlist", error) }
+        try { offlineStore.saveManifest(manifest.toString()) } catch (error: Exception) { PlayerLog.w("TecPlayer", "Could not save playlist", error) }
         val files = offlineFiles(manifest)
         val generation = cacheGeneration
         if (!syncInFlight.compareAndSet(false, true)) return
@@ -540,7 +564,7 @@ class MainActivity : Activity() {
                     offlineStore.prune(files.keys)
                     runCatching { download(key, path) }.onFailure {
                         complete = false
-                        Log.w("TecPlayer", "Offline copy failed for $path", it)
+                        PlayerLog.w("TecPlayer", "Offline copy failed", it)
                     }
                 }
                 if (complete && generation == cacheGeneration) offlineStore.prune(files.keys)
@@ -705,13 +729,13 @@ class MainActivity : Activity() {
                 }
                 audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
                 audioPlayer.setOnErrorListener { _, what, extra ->
-                    Log.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
+                    PlayerLog.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
                     if (generation == playbackGeneration) skipFailedItem(generation)
                     true
                 }
                 audioPlayer.prepareAsync()
             } catch (error: Exception) {
-                Log.e("TecPlayer", "Audio playback setup failed", error)
+                PlayerLog.e("TecPlayer", "Audio playback setup failed", error)
                 skipFailedItem(generation)
             }
         } else if (mediaType == "VIDEO" && currentFrame?.optBoolean("sequence_mode", false) == true) {
@@ -738,7 +762,7 @@ class MainActivity : Activity() {
                         player.setOnErrorListener { _, _, _ -> if (generation == playbackGeneration) skipFailedItem(generation); true }
                         player.prepareAsync()
                     } catch (error: Exception) {
-                        Log.e("TecPlayer", "Sequence video setup failed", error)
+                        PlayerLog.e("TecPlayer", "Sequence video setup failed", error)
                         if (generation == playbackGeneration) skipFailedItem(generation)
                     }
                 }
@@ -768,7 +792,7 @@ class MainActivity : Activity() {
             }
             video.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
             video.setOnErrorListener { _, what, extra ->
-                Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
+                PlayerLog.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
                 skipFailedItem(generation)
                 true
             }
@@ -798,7 +822,7 @@ class MainActivity : Activity() {
                         mainHandler.postDelayed(playbackTimer!!, duration * 1_000L)
                     }
                 } catch (error: Exception) {
-                    Log.e("TecPlayer", "Image playback failed", error)
+                    PlayerLog.e("TecPlayer", "Image playback failed", error)
                     skipFailedItem(generation)
                 }
             }
@@ -1123,7 +1147,7 @@ class MainActivity : Activity() {
                             try {
                                 val bitmap = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
                                 mainHandler.post { if (generation == footerGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
-                            } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
+                            } catch (error: Exception) { PlayerLog.w("TecPlayer", "Footer logo unavailable", error) }
                         }
                     }
                 }
@@ -1295,13 +1319,13 @@ class MainActivity : Activity() {
                                 if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
                             }
                             player.setOnErrorListener { _, what, extra ->
-                                Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
+                                PlayerLog.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
                                 mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                                 true
                             }
                             player.prepareAsync()
                         } catch (error: Exception) {
-                            Log.e("TecPlayer", "Frame video setup failed", error)
+                            PlayerLog.e("TecPlayer", "Frame video setup failed", error)
                             frameZonePlayers.remove(zoneId, player)
                             try { player.release() } catch (_: Exception) { }
                             mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
@@ -1350,7 +1374,7 @@ class MainActivity : Activity() {
                         mainHandler.postDelayed(timer, duration * 1_000L)
                     }
                 } catch (error: Exception) {
-                    Log.e("TecPlayer", "Frame image playback failed", error)
+                    PlayerLog.e("TecPlayer", "Frame image playback failed", error)
                     mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
                 }
             }
@@ -1440,7 +1464,7 @@ class MainActivity : Activity() {
         val queue = readPlaybackEvents()
         if (queue.length() >= MAX_PENDING_PLAYBACK_EVENTS) {
             queue.remove(0)
-            Log.w("TecPlayer", "Playback event queue reached its limit; oldest event was discarded")
+            PlayerLog.w("TecPlayer", "Playback event queue reached its limit; oldest event was discarded")
         }
         queue.put(event)
         prefs.edit().putString(PENDING_PLAYBACK_EVENTS_KEY, queue.toString()).apply()
@@ -1479,7 +1503,7 @@ class MainActivity : Activity() {
             onFailure = {
                 playbackEventFlushInFlight = false
                 playbackEventRetryAtMillis = System.currentTimeMillis() + PLAYBACK_EVENT_RETRY_DELAY_MS
-                Log.w("TecPlayer", "Playback event queued until the connection is restored: ${it.message}")
+                PlayerLog.w("TecPlayer", "Playback event queued until the connection is restored")
             })
     }
 
@@ -1512,7 +1536,7 @@ class MainActivity : Activity() {
                 val response = if (responseBody.isBlank()) JSONObject() else JSONObject(responseBody)
                 mainHandler.post { if (!isDestroyed && generation == requestGeneration) onSuccess(response) }
             } catch (error: Exception) {
-                Log.e("TecPlayer", "HTTP failure $method $path", error)
+                PlayerLog.e("TecPlayer", "HTTP failure $method", error)
                 mainHandler.post { if (!isDestroyed && generation == requestGeneration) onFailure(error) }
             } finally {
                 connection?.disconnect()

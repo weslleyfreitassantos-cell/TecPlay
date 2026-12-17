@@ -75,4 +75,13 @@
     <string name="control_update_installer">Instalador de Android abierto.</string>
     <string name="control_update_busy">Ya hay una operación en curso.</string>
     <string name="control_cache_clearing">Limpiando caché…</string>
+    <string name="control_logs">Ver registros</string>
+    <string name="control_logs_hint">Registros recientes de este proceso. Se omiten datos sensibles.</string>
+    <string name="control_back_logs">Volver de registros</string>
+    <string name="control_clear_logs">Limpiar registros</string>
+    <string name="control_clear_logs_warning">¿Limpiar los registros locales de esta sesión?</string>
+    <string name="control_logs_empty">No hay registros en esta sesión.</string>
+    <string name="control_device_settings">Abrir configuración del dispositivo</string>
+    <string name="control_exit">Salir de la aplicación</string>
+    <string name="control_exit_warning">El Player se cerrará y la reproducción se detendrá.</string>
 </resources>
