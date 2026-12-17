@@ -21,6 +21,9 @@
   ['Sem histórico suficiente', 'Insufficient history', 'Historial insuficiente']
   , ['Permitir criar e editar campanhas', 'Allow creating and editing campaigns', 'Permitir crear y editar campañas'],
   ['Permitir publicar em telas', 'Allow publishing to screens', 'Permitir publicar en pantallas'],
+  ['Permitir relatórios, localização e diagnósticos', 'Allow reports, location and diagnostics', 'Permitir informes, ubicación y diagnósticos'],
+  ['Restringir ferramentas por token', 'Restrict tools per token', 'Restringir herramientas por token'],
+  ['Usar somente as ferramentas selecionadas', 'Use selected tools only', 'Usar solo las herramientas seleccionadas'],
   ['O token acessa apenas a empresa selecionada.', 'The token accesses only the selected organization.', 'El token accede solo a la empresa seleccionada.']
 ].forEach(([pt, en, es]) => localizedText(pt, en, es));
 
