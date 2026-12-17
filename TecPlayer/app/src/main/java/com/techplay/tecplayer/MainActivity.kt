@@ -21,6 +21,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -54,6 +57,68 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
     private val syncInFlight = AtomicBoolean(false)
+    private val remoteDiagnostics by lazy { RemoteDiagnostics(this) }
+    private var remoteEnabled = false
+    private var remotePollInFlight = false
+    private var remoteEndpointAvailable = true
+    private val remoteMenu by lazy {
+        RemoteMenu(this, { remoteSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
+            { value ->
+                prefs.edit().putFloat("local_brightness", value).apply()
+                val attributes = window.attributes
+                attributes.screenBrightness = value
+                window.attributes = attributes
+            },
+            { prefs.getInt("local_orientation", -1) },
+            { value ->
+                prefs.edit().putInt("local_orientation", value).apply()
+                requestedOrientation = if (value == -1) prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) else value
+            })
+    }
+    private val menuGesture by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent) = true
+            override fun onDoubleTap(event: MotionEvent): Boolean {
+                mainHandler.post { if (!isFinishing && !isDestroyed) remoteMenu.show() }
+                return true
+            }
+        })
+    }
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        menuGesture.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
+    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) remoteMenu.show()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+    private fun remoteSnapshot() = remoteDiagnostics.snapshot(isPlayingMedia || currentStage != null,
+        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+
+    private fun pollRemoteTools() {
+        if (!remoteEndpointAvailable || remotePollInFlight) return
+        remotePollInFlight = true
+        val body = JSONObject().put("deviceUuid", deviceUuid)
+        if (remoteEnabled) body.put("telemetry", remoteSnapshot())
+        apiRequest("POST", "/api/player/remote/poll", body, onSuccess = { response ->
+            remotePollInFlight = false
+            remoteEnabled = response.optBoolean("enabled", false)
+            val command = response.optJSONObject("command")
+            if (remoteEnabled && command != null && command.optString("command") in setOf("status", "memory", "storage", "network", "refresh")) {
+                if (command.optString("command") == "refresh") refreshManifest()
+                val result = JSONObject().put("deviceUuid", deviceUuid).put("commandId", command.optString("id"))
+                    .put("telemetry", remoteSnapshot())
+                apiRequest("POST", "/api/player/remote/result", result, onSuccess = {}, onFailure = {})
+            }
+        }, onFailure = { error ->
+            remotePollInFlight = false
+            remoteEnabled = false
+            if (error.message?.contains("HTTP 404") == true) remoteEndpointAvailable = false
+        })
+    }
     private val refreshTask = Runnable { refreshManifest() }
     private val prefs by lazy { getSharedPreferences("tecplayer", 0) }
     private val baseUrl by lazy { BuildConfig.API_BASE_URL.trimEnd('/') }
@@ -97,7 +162,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        requestedOrientation = prefs.getInt("local_orientation", -1).takeIf { it != -1 }
+            ?: prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("local_brightness", -1f) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
         showStatus("Conectando ao servidor…")
@@ -112,6 +179,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        remoteMenu.close()
         playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
         stopCurrentMedia()
@@ -244,6 +312,7 @@ class MainActivity : Activity() {
                 val state = response.optJSONObject("state") ?: JSONObject()
                 if (state.optString("status") == "AUTHORIZED") {
                     heartbeatStarted = true
+                    pollRemoteTools()
                     flushPlaybackEvents()
                     mainHandler.postDelayed({ sendHeartbeat() }, 15_000)
                     refreshManifest()
@@ -422,7 +491,8 @@ class MainActivity : Activity() {
         if (prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) != orientation) {
             prefs.edit().putInt("playback_orientation", orientation).apply()
         }
-        if (requestedOrientation != orientation) requestedOrientation = orientation
+        val effective = prefs.getInt("local_orientation", -1).takeIf { it != -1 } ?: orientation
+        if (requestedOrientation != effective) requestedOrientation = effective
     }
 
     private fun stopPlayableFrameZones() {

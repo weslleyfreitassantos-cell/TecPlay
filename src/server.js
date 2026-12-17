@@ -401,6 +401,16 @@ async function createApp(options = {}) {
   });
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
   app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb' }));
+  // Authenticate before accepting larger MCP media payloads.
+  app.post('/api/mcp', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
+    async (req, res, next) => {
+      const match = /^Bearer (tp_mcp_[A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '');
+      const token = match && await get(db, `SELECT a.id FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
+        WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`,
+      [crypto.createHash('sha256').update(match[1]).digest('hex'), nowIso()]);
+      if (!token) return res.status(401).json({ success: false, code: 'AGENT_AUTH_REQUIRED' });
+      next();
+    }, express.json({ limit: '9mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(session({
     secret,
@@ -706,6 +716,7 @@ async function createApp(options = {}) {
   };
   require('./routes/21-telas-e-aparelhos')(routeContext);
   require('./routes/22-aplicativo-android')(routeContext);
+  require('./remote-tools').registerRemoteTools(routeContext);
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);

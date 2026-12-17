@@ -99,6 +99,44 @@ CREATE TABLE IF NOT EXISTS devices (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS remote_device_settings (
+  terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  telemetry_json TEXT,
+  reported_at TEXT
+);
+CREATE TABLE IF NOT EXISTS remote_device_commands (
+  id TEXT PRIMARY KEY,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  command TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  result_json TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  dispatched_at TEXT,
+  completed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS remote_device_samples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  telemetry_json TEXT NOT NULL,
+  reported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_remote_samples_terminal ON remote_device_samples(terminal_id, reported_at DESC);
+CREATE INDEX IF NOT EXISTS idx_remote_commands_terminal ON remote_device_commands(terminal_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS remote_agent_tokens (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes_json TEXT NOT NULL DEFAULT '["read"]',
+  tools_json TEXT,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_remote_agent_org ON remote_agent_tokens(organization_id);
+
 CREATE TABLE IF NOT EXISTS activation_requests (
   id TEXT PRIMARY KEY,
   device_uuid TEXT NOT NULL REFERENCES devices(device_uuid) ON DELETE CASCADE,
@@ -541,6 +579,8 @@ async function migrateLegacy(db) {
     const columns = await all(db, `PRAGMA table_info(${table})`);
     if (!columns.some((item) => item.name === column)) await run(db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   };
+  await addColumn('remote_agent_tokens', 'scopes_json', `TEXT NOT NULL DEFAULT '["read"]'`);
+  await addColumn('remote_agent_tokens', 'tools_json', 'TEXT');
   await addColumn('licenses', 'owner_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'allocated_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'license_type', "TEXT NOT NULL DEFAULT 'STANDARD'");
@@ -553,6 +593,14 @@ async function migrateLegacy(db) {
   await addColumn('devices', 'secret_hash', 'TEXT');
   await addColumn('devices', 'secret_confirmed_at', 'TEXT');
   await addColumn('devices', 'last_ip_address', 'TEXT');
+  await run(db, `CREATE TABLE IF NOT EXISTS mcp_campaign_versions (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    snapshot_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_mcp_versions_org_playlist ON mcp_campaign_versions(organization_id,playlist_id,created_at)');
   await addColumn('terminals', 'location_label', 'TEXT');
   await addColumn('terminals', 'latitude', 'REAL');
   await addColumn('terminals', 'longitude', 'REAL');
