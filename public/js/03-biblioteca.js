@@ -1236,9 +1236,17 @@ function renderUploadProgressToast(state) {
   toastEl.classList.toggle('is-error', state.status === 'error');
   toastEl.classList.toggle('is-done', state.status === 'done');
   toastEl.hidden = false;
-  toastEl.innerHTML = `<div class="upload-progress-head"><strong>${escapeHtml(state.title || 'Enviando arquivos…')}</strong><span>${pct}%</span></div><div class="upload-progress-file">${escapeHtml(state.detail || '')}</div><div class="upload-progress-bar"><span style="width:${pct}%"></span></div>`;
-  translateNode(toastEl);
-  if (state.status === 'done' || state.status === 'error') {
+  if (!toastEl.querySelector('[data-upload-cancel]')) {
+    toastEl.innerHTML = '<div class="upload-progress-head"><strong></strong><span></span></div><div class="upload-progress-file"></div><div class="upload-progress-bar"><span></span></div><button type="button" class="btn btn-ghost upload-cancel-button" data-upload-cancel></button>';
+  }
+  toastEl.querySelector('.upload-progress-head strong').textContent = translateText(state.title || 'Enviando arquivos…');
+  toastEl.querySelector('.upload-progress-head span').textContent = pct + '%';
+  toastEl.querySelector('.upload-progress-file').textContent = state.detail || '';
+  toastEl.querySelector('.upload-progress-bar span').style.width = pct + '%';
+  const cancelButton = toastEl.querySelector('[data-upload-cancel]');
+  cancelButton.textContent = translateText('Cancelar envio');
+  cancelButton.hidden = !(activeMediaUpload?.cancellable && state.status === 'uploading');
+  if (state.status === 'done' || state.status === 'error' || state.status === 'cancelled') {
     uploadToastHideTimer = setTimeout(() => {
       if (toastEl) toastEl.hidden = true;
     }, state.status === 'error' ? 4200 : 2200);
@@ -1247,9 +1255,24 @@ function renderUploadProgressToast(state) {
 
 async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) {
   if (!files?.length) return [];
+  if (activeMediaUpload) throw new Error('Aguarde o envio atual terminar.');
+  const operation = { controller: new AbortController(), cancellable: true };
+  activeMediaUpload = operation;
+  try {
+    return await performPlaylistUpload(files, orgId, folderId, { ...options, signal: operation.controller.signal });
+  } catch (error) {
+    if (!operation.controller.signal.aborted) throw error;
+    renderUploadProgressToast({ title: 'Envio cancelado', detail: '', percent: 0, status: 'cancelled' });
+    throw new Error('Envio cancelado.');
+  } finally {
+    if (activeMediaUpload === operation) activeMediaUpload = null;
+  }
+}
+async function performPlaylistUpload(files, orgId, folderId = '', options = {}) {
+  if (!files?.length) return [];
   const selected = [...files];
   if (selected.some((file) => file.type === 'video/mp4' || /\.mp4$/i.test(file.name))) {
-    const assets = await uploadPlaylistFilesInParts(selected, orgId, folderId);
+    const assets = await uploadPlaylistFilesInParts(selected, orgId, folderId, options.signal);
     if (options.refresh !== false) {
       if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor();
       else await renderView();
@@ -1266,12 +1289,20 @@ async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${base}/media`);
     xhr.withCredentials = true;
+    const abort = () => xhr.abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
+    xhr.addEventListener('loadend', () => options.signal?.removeEventListener('abort', abort));
+    xhr.addEventListener('abort', () => reject(new Error('Envio cancelado.')));
     const headers = typeof tabRequestHeaders === 'function' ? tabRequestHeaders() : {};
     Object.entries(headers).forEach(([k, v]) => { if (v !== undefined && v !== null) xhr.setRequestHeader(k, String(v)); });
     xhr.upload.addEventListener('progress', (event) => {
       if (!event.lengthComputable) return;
       const pct = Math.min(96, Math.max(5, Math.round((event.loaded / event.total) * 100)));
       renderUploadProgressToast({ title: 'Enviando arquivos…', detail: summaryName, percent: pct, status: 'uploading' });
+    });
+    xhr.upload.addEventListener('load', () => {
+      if (activeMediaUpload) activeMediaUpload.cancellable = false;
+      renderUploadProgressToast({ title: 'Processando arquivo…', detail: summaryName, percent: 99, status: 'uploading' });
     });
     xhr.addEventListener('load', () => {
       let parsed = {};
@@ -1293,6 +1324,7 @@ async function uploadPlaylistFiles(files, orgId, folderId = '', options = {}) {
       renderUploadProgressToast({ title: 'Falha no envio', detail: error.message, percent: 100, status: 'error' });
       reject(error);
     });
+    if (options.signal?.aborted) { reject(new Error('Envio cancelado.')); return; }
     xhr.send(form);
   });
   if (options.refresh !== false) {

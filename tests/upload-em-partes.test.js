@@ -16,6 +16,11 @@ test('envio de vídeo em partes valida tamanho, aceita repetição e salva na bi
   try {
     assert.equal((await call('/api/auth/login', 'POST', JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }))).status, 200);
     const base = '/api/org/media/uploads';
+    const cancelled = await call(base, 'POST', JSON.stringify({ name: 'cancelado.mp4', mimeType: 'video/mp4', size: 10 }));
+    const cancelledUrl = base + '/' + cancelled.body.uploadId;
+    assert.equal((await call(cancelledUrl + '/parts/0', 'PUT', Buffer.alloc(10), 'application/octet-stream')).status, 200);
+    assert.equal((await call(cancelledUrl, 'DELETE')).body.cancelled, true);
+    assert.equal((await call(cancelledUrl + '/complete', 'POST', '{}')).status, 404);
     const data = Buffer.alloc(4 * 1024 * 1024 + 17, 7);
     const init = await call(base, 'POST', JSON.stringify({ name: 'video.mp4', mimeType: 'video/mp4', size: data.length }));
     assert.equal(init.status, 200);
