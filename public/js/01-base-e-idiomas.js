@@ -414,6 +414,7 @@ LANGUAGE_TRANSLATIONS.en['Ícones grandes'] = 'Large icons';
 LANGUAGE_TRANSLATIONS.en['Ícones pequenos'] = 'Small icons';
 LANGUAGE_TRANSLATIONS.en['Lista'] = 'List';
 LANGUAGE_TRANSLATIONS.en['Resolução'] = 'Resolution';
+LANGUAGE_TRANSLATIONS.en['Resolução recomendada'] = 'Recommended resolution';
 LANGUAGE_TRANSLATIONS.en['Formato'] = 'Format';
 LANGUAGE_TRANSLATIONS.en['Arraste arquivos para uma pasta'] = 'Drag files onto a folder';
 LANGUAGE_TRANSLATIONS.en['Empresa'] = 'Company';
@@ -431,6 +432,7 @@ LANGUAGE_TRANSLATIONS.es['Ícones grandes'] = 'Iconos grandes';
 LANGUAGE_TRANSLATIONS.es['Ícones pequenos'] = 'Iconos pequeños';
 LANGUAGE_TRANSLATIONS.es['Lista'] = 'Lista';
 LANGUAGE_TRANSLATIONS.es['Resolução'] = 'Resolución';
+LANGUAGE_TRANSLATIONS.es['Resolução recomendada'] = 'Resolución recomendada';
 LANGUAGE_TRANSLATIONS.es['Formato'] = 'Formato';
 LANGUAGE_TRANSLATIONS.es['Arraste arquivos para uma pasta'] = 'Arrastra archivos a una carpeta';
 LANGUAGE_TRANSLATIONS.es['Empresa'] = 'Empresa';
@@ -721,6 +723,7 @@ function localizedText(portuguese, english, spanish) {
   ['Selecione uma empresa para enviar arquivos.', 'Select a company to upload files.', 'Selecciona una empresa para subir archivos.'],
   ['Nova pasta', 'New folder', 'Nueva carpeta'], ['Pesquisar por pasta', 'Search folders', 'Buscar carpetas'],
   ['Notícias', 'News', 'Noticias'], ['Música / Rádio', 'Music / Radio', 'Música / Radio'], ['Agrupamento', 'Grouping', 'Agrupación'],
+  ['Pesquisa', 'Search', 'Búsqueda'], ['Nome do conteúdo', 'Content name', 'Nombre del contenido'],
   ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Visualização', 'Preview', 'Vista previa'], ['Ações secundárias', 'Secondary actions', 'Acciones secundarias'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
   ['Pesquisar item da playlist', 'Search playlist items', 'Buscar elementos de la playlist'], ['Pesquisar playlist', 'Search playlists', 'Buscar playlists'],
   ['Todos', 'All', 'Todos'], ['Horizontal', 'Landscape', 'Apaisado'], ['Vertical', 'Portrait', 'Vertical'],

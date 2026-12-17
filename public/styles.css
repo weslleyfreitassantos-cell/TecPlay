@@ -5293,6 +5293,106 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .zone-framing-controls label { display: flex; align-items: center; gap: 8px; }
 .zone-framing-controls input { min-width: 0; flex: 1; }
 .zone-framing-presets { display: flex; gap: 6px; }
+
+/* O enquadramento ocupa uma linha própria abaixo do título e do seletor. */
+#content .playlist-editor .playlist-region-panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+#content .playlist-editor .playlist-region-panel-heading > .zone-framing {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#content .playlist-editor .zone-fit { flex: 1 1 240px; min-width: 0; }
+#content .playlist-editor .zone-fit select { height: 44px; min-height: 44px; }
+#content .playlist-editor .playlist-region-panel-heading > div:first-child { flex: 0 1 140px; }
+#content .playlist-editor .playlist-region-panel-heading .playlist-item-search-field {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+#content .playlist-editor .playlist-region-panel-heading .playlist-item-search-field > span {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+#content .playlist-editor .playlist-region-panel-heading .playlist-item-search-field input {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+#content .playlist-editor .zone-framing-body {
+  display: grid;
+  grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+#content .playlist-editor .zone-framing-preview { width: 100%; min-width: 0; }
+#content .playlist-editor .zone-framing-controls { min-width: 0; }
+#content .playlist-editor .zone-framing-presets { flex-wrap: wrap; }
+@container (max-width: 680px) {
+  #content .playlist-editor .zone-framing-body { grid-template-columns: minmax(0, 1fr); }
+  #content .playlist-editor .zone-framing-preview { max-width: 250px; }
+}
+@media (max-width: 640px) {
+  #content .playlist-editor .zone-framing-body { grid-template-columns: minmax(0, 1fr); }
+  #content .playlist-editor .zone-framing-preview { max-width: 250px; }
+}
+/* A mídia ocupa a área de recorte sem alterar suas proporções. */
+#content .playlist-editor .zone-framing-preview {
+  position: relative;
+  display: block;
+  width: min(100%, 250px, calc(280px * var(--zone-preview-ratio, 1.7778)));
+  align-self: start;
+}
+#content .playlist-editor .zone-framing-preview img,
+#content .playlist-editor .zone-framing-preview video,
+.tv-preview-zone-media > img, .tv-preview-zone-media > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+#content .playlist-editor .zone-framing-preview:not(:has(img, video)) {
+  display: grid;
+  place-items: center;
+}
+#content .playlist-editor .zone-framing-controls { justify-items: start; }
+#content .playlist-editor .zone-framing-controls label { width: min(100%, 420px); }
+#content .playlist-editor .zone-framing-controls input[type="range"] { padding: 0; }
+#content .playlist-editor .zone-framing-controls output { min-width: 36px; text-align: right; }
+#content .playlist-editor .zone-framing-presets button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+#content .playlist-editor .zone-framing-controls [data-save-position] {
+  width: fit-content;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+#content .playlist-editor .zone-framing:not(.is-cropped) .zone-framing-presets,
+#content .playlist-editor .zone-framing:not(.is-cropped) .zone-framing-controls label { display: none; }
 /* Ferramentas de diagnóstico da tela */
 .remote-tools-dialog { width: min(720px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; }
 .remote-tools-dialog::backdrop { background: #0008; }
@@ -5314,3 +5414,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .remote-metric small { color: var(--muted); }
 .remote-metric strong { font-size: calc(18px * var(--font-scale)); }
 .remote-metric svg { width: 100%; color: var(--brand-primary); }
+
+.frame-zone-pixel-size { display: block; margin-top: 8px; color: var(--text-muted, #aabdd0); font-size: calc(12px * var(--font-scale)); }
+.media-framing-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.media-framing-backdrop > img, .media-framing-backdrop > video { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center !important; filter: blur(20px) brightness(.65); transform: scale(1.15); }
+.tv-preview-zone-media > .framing-foreground, .zone-framing-preview > .framing-foreground { z-index: 1; background: transparent !important; }
+.tv-preview-caption { z-index: 2; }
+
+.zone-framing-preview { position: relative; }

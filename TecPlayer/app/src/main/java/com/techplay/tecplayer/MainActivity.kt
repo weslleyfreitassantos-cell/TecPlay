@@ -752,7 +752,8 @@ class MainActivity : Activity() {
                 skipFailedItem(generation)
             }
         } else if (mediaType == "VIDEO" && currentFrame?.optBoolean("sequence_mode", false) == true) {
-            val texture = TextureView(this)
+            val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            val texture = TextureView(this).apply { isOpaque = backdrop == null }
             var surface: Surface? = null
             texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
@@ -782,7 +783,9 @@ class MainActivity : Activity() {
                 override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
                     currentAudioPlayer?.let { fitVideo(texture, it, zoneId) }
                 }
-                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                    updateVideoBackdrop(texture, backdrop, currentAudioPlayer)
+                }
                 override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                     surface?.release()
                     surface = null
@@ -790,7 +793,12 @@ class MainActivity : Activity() {
                 }
             }
             currentMediaView = texture
-            showMediaView(texture)
+            if (backdrop != null) {
+                val layer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+                layer.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                layer.addView(texture, FrameLayout.LayoutParams(-1, -1))
+                showMediaView(layer)
+            } else showMediaView(texture)
         } else if (mediaType == "VIDEO") {
             val video = VideoView(this)
             currentMediaView = video
@@ -812,12 +820,18 @@ class MainActivity : Activity() {
             mediaSource(item).let { (uri, headers) -> video.setVideoURI(uri, headers) }
             video.requestFocus()
         } else {
+            val backdrop = if (currentFrame?.optBoolean("sequence_mode", false) == true && frameZoneFit[zoneId] == "contain") framingBackdrop() else null
             val image = ImageView(this).apply {
                 scaleType = if (currentFrame?.optBoolean("sequence_mode", false) == true) imageScaleFor(zoneId) else ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Color.BLACK)
+                if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
             currentMediaView = image
-            showMediaView(image)
+            if (backdrop != null) {
+                val layer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+                layer.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                layer.addView(image, FrameLayout.LayoutParams(-1, -1))
+                showMediaView(layer)
+            } else showMediaView(image)
             submit(mediaExecutor) {
                 try {
                     val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
@@ -827,6 +841,7 @@ class MainActivity : Activity() {
                             return@post
                         }
                         image.setImageBitmap(bitmap)
+                        backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         if (currentFrame?.optBoolean("sequence_mode", false) == true) positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
@@ -860,6 +875,39 @@ class MainActivity : Activity() {
         showStatus("")
         val generation = playbackGeneration
         mainHandler.postDelayed({ if (generation == playbackGeneration) playCurrentItem() }, SCHEDULE_CHECK_MS)
+    }
+
+    // A small bitmap enlarged behind the foreground provides a soft, inexpensive
+    // backdrop for letterboxed media, including on older Android devices.
+    private fun framingBackdrop(): ImageView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        alpha = 0.72f
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun updateFramingBackdrop(view: ImageView, source: Bitmap) {
+        if (source.width <= 0 || source.height <= 0) return
+        val scale = 24f / maxOf(source.width, source.height)
+        val small = Bitmap.createScaledBitmap(source,
+            maxOf(1, (source.width * scale).roundToInt()),
+            maxOf(1, (source.height * scale).roundToInt()), true)
+        view.setImageBitmap(small)
+    }
+
+    private fun updateVideoBackdrop(texture: TextureView, backdrop: ImageView?, player: MediaPlayer?) {
+        if (backdrop == null || player == null || !texture.isAvailable) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = (backdrop.tag as? Long) ?: 0L
+        if (now - last < 1500) return
+        try {
+            val w = player.videoWidth
+            val h = player.videoHeight
+            if (w <= 0 || h <= 0) return
+            val scale = 64f / maxOf(w, h)
+            val bitmap = texture.getBitmap(maxOf(1, (w * scale).roundToInt()), maxOf(1, (h * scale).roundToInt())) ?: return
+            updateFramingBackdrop(backdrop, bitmap)
+            backdrop.tag = now
+        } catch (_: Exception) { /* Surface may have been released. */ }
     }
 
     private fun imageScaleFor(zoneId: String) = when (frameZoneFit[zoneId]) {
@@ -1308,8 +1356,10 @@ class MainActivity : Activity() {
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null
             var frameSurface: Surface? = null
+            val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val texture = TextureView(this).apply {
-                isOpaque = true
+                isOpaque = backdrop == null
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
                         if (generation != playbackGeneration) return
@@ -1349,7 +1399,9 @@ class MainActivity : Activity() {
                         framePlayer?.let { fitVideo(this@apply, it, zoneId) }
                     }
 
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                        updateVideoBackdrop(this@apply, backdrop, framePlayer)
+                    }
 
                     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
                         val player = framePlayer
@@ -1367,9 +1419,11 @@ class MainActivity : Activity() {
             }
             container.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
+            val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val image = ImageView(this).apply {
                 scaleType = imageScaleFor(zoneId)
-                setBackgroundColor(Color.BLACK)
+                if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
             container.addView(image, FrameLayout.LayoutParams(-1, -1))
             submit(mediaExecutor) {
@@ -1378,6 +1432,7 @@ class MainActivity : Activity() {
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
                         image.setImageBitmap(bitmap)
+                        backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }

@@ -1234,12 +1234,14 @@ function openPlaylistTvPreviewModal(editor) {
   let zoneFits = {};
   let zonePositions = {};
   const applyFraming = (slot, id) => {
-    const media = slot.querySelector('img,video');
+    const media = slot.querySelector(':scope > img, :scope > video');
     if (!media) return;
-    const fit = zoneFits[id] || 'fill';
-    const position = zonePositions[id] || { x: 50, y: 50 };
+    const draft = getZoneFramingDrafts(editor).get(id);
+    const fit = draft?.fit || zoneFits[id] || 'contain';
+    const position = draft?.position || zonePositions[id] || { x: 50, y: 50 };
     media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'cover';
     media.style.objectPosition = `${position.x}% ${position.y}%`;
+    syncFramingBackdrop(media, fit);
   };
   request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}`)
     .then(({ playlist }) => {

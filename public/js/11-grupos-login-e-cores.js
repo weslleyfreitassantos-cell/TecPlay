@@ -111,14 +111,14 @@ function syncZoneFitSelects() {
   zoneFitLoad.promise.then(({ playlist }) => {
     addZoneMaps(editor, playlist);
     editor.querySelectorAll('[data-zone-fit]').forEach((select) => {
-      if (select.disabled) { select.value = playlist.zone_fit?.[select.dataset.zoneFit] || 'fill'; select.disabled = false; }
+      if (select.disabled) { select.value = playlist.zone_fit?.[select.dataset.zoneFit] || 'contain'; select.disabled = false; }
     });
     syncZoneFraming(editor, playlist);
   }).catch((error) => { zoneFitLoad = { id: null, promise: null }; toast(error.message, true); });
 }
 
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right',
+  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right', 'Não foi possível carregar a prévia.': 'Could not load the preview.',
   'Enquadramento da área': 'Area framing', 'Arraste a mídia na prévia ou ajuste a posição.': 'Drag the media in the preview or adjust its position.',
   'Topo': 'Top', 'Centro': 'Center', 'Base': 'Bottom', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Save framing', 'Enquadramento salvo.': 'Framing saved.',
@@ -127,7 +127,7 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
   'Mostrar inteiro (pode sobrar faixa)': 'Show entire media (may leave bars)', 'Esticar para caber (pode distorcer)': 'Stretch to fit (may distort)'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha',
+  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha', 'Não foi possível carregar a prévia.': 'No se pudo cargar la vista previa.',
   'Enquadramento da área': 'Encuadre del área', 'Arraste a mídia na prévia ou ajuste a posição.': 'Arrastre el contenido en la vista previa o ajuste su posición.',
   'Topo': 'Arriba', 'Centro': 'Centro', 'Base': 'Abajo', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Guardar encuadre', 'Enquadramento salvo.': 'Encuadre guardado.',
@@ -135,51 +135,119 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Como exibir nesta área': 'Mostrar en esta área', 'Preencher a área (corta as bordas)': 'Rellenar el área (recorta los bordes)',
   'Mostrar inteiro (pode sobrar faixa)': 'Mostrar completo (puede dejar bandas)', 'Esticar para caber (pode distorcer)': 'Estirar para ajustar (puede distorsionar)'
 });
+// Rascunhos de enquadramento pertencem ao editor aberto e só são enviados ao salvar.
+const zoneFramingDrafts = new WeakMap();
+function getZoneFramingDrafts(editor) {
+  if (!zoneFramingDrafts.has(editor)) zoneFramingDrafts.set(editor, new Map());
+  return zoneFramingDrafts.get(editor);
+}
+
 // Enquadramento salvo por área e usado também pelo aplicativo Android.
+// Keep the original media visible and fill unused space with a softened copy.
+function syncFramingBackdrop(media, fit) {
+  const parent = media?.parentElement;
+  if (!parent) return;
+  let backdrop = parent.querySelector(':scope > .media-framing-backdrop');
+  if (fit !== 'contain') {
+    backdrop?.remove();
+    media.classList.remove('framing-foreground');
+    return;
+  }
+  media.classList.add('framing-foreground');
+  if (backdrop) return;
+  backdrop = document.createElement('span');
+  backdrop.className = 'media-framing-backdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  const copy = media.cloneNode(false);
+  copy.removeAttribute('id');
+  copy.alt = '';
+  if (copy.tagName === 'VIDEO') {
+    copy.muted = true;
+    copy.playsInline = true;
+    copy.loop = true;
+    copy.autoplay = !media.paused;
+    const sync = () => {
+      if (!copy.isConnected) return;
+      if (Math.abs(copy.currentTime - media.currentTime) > 0.3) copy.currentTime = media.currentTime;
+      if (media.paused) copy.pause();
+      else copy.play().catch(() => {});
+    };
+    copy.addEventListener('loadedmetadata', sync);
+    ['play', 'pause', 'seeking', 'timeupdate'].forEach(type => media.addEventListener(type, sync));
+  }
+  backdrop.append(copy);
+  parent.insertBefore(backdrop, media);
+}
 function syncZoneFraming(editor, playlist) {
   editor.querySelectorAll('.playlist-region-panel[data-zone-id] > .playlist-region-panel-heading').forEach((heading) => {
     if (heading.querySelector('.zone-framing')) return;
     const id = heading.parentElement.dataset.zoneId;
     const select = heading.querySelector('[data-zone-fit]');
     if (!select) return;
-    const position = { ...(playlist.zone_positions?.[id] || { x: 50, y: 50 }) };
+    const drafts = getZoneFramingDrafts(editor);
+    if (!drafts.has(id)) drafts.set(id, {
+      fit: playlist.zone_fit?.[id] || 'contain',
+      position: { ...(playlist.zone_positions?.[id] || { x: 50, y: 50 }) }
+    });
+    const draft = drafts.get(id);
+    const position = draft.position;
+    select.value = draft.fit;
+    let saved = JSON.stringify(draft);
     const asset = (playlist.items || []).find((item) => item.zone_id === id && ['IMAGE', 'VIDEO'].includes(item.media_type));
     const panel = document.createElement('div');
     panel.className = 'zone-framing';
     panel.innerHTML = `<details><summary>Enquadramento da área</summary><div class="zone-framing-body">
       <div class="zone-framing-preview" aria-label="Prévia do enquadramento"></div>
       <div class="zone-framing-controls"><span>Arraste a mídia na prévia ou ajuste a posição.</span>
-      <div class="zone-framing-presets"><button type="button" data-pos="left">Esquerda</button><button type="button" data-pos="top">Topo</button><button type="button" data-pos="center">Centro</button><button type="button" data-pos="bottom">Base</button><button type="button" data-pos="right">Direita</button></div>
-      <label>Horizontal <input type="range" min="0" max="100" data-axis="x"></label>
-      <label>Vertical <input type="range" min="0" max="100" data-axis="y"></label>
-      <button type="button" data-save-position>Salvar enquadramento</button></div></div></details>`;
+      <div class="zone-framing-presets"><button type="button" data-pos="left" aria-label="Esquerda">←</button><button type="button" data-pos="top" aria-label="Topo">↑</button><button type="button" data-pos="center">Centro</button><button type="button" data-pos="bottom" aria-label="Base">↓</button><button type="button" data-pos="right" aria-label="Direita">→</button></div>
+      <label>Horizontal <input type="range" min="0" max="100" data-axis="x"><output data-axis-value="x"></output></label>
+      <label>Vertical <input type="range" min="0" max="100" data-axis="y"><output data-axis-value="y"></output></label>
+      <button type="button" class="btn btn-primary" data-save-position>Salvar enquadramento</button></div></div></details>`;
     heading.append(panel);
     const preview = panel.querySelector('.zone-framing-preview');
     const zone = (playlist.frame?.config?.zones || []).find((z) => z.id === id);
     if (zone) {
       const portrait = playlist.frame?.config?.orientation === 'portrait';
-      preview.style.aspectRatio = String((portrait ? 9 / 16 : 16 / 9) * (Number(zone.width) || 100) / (Number(zone.height) || 100));
+      const ratio = (portrait ? 9 / 16 : 16 / 9) * (Number(zone.width) || 100) / (Number(zone.height) || 100);
+      preview.style.aspectRatio = String(ratio);
+      preview.style.setProperty('--zone-preview-ratio', String(ratio));
     }
     if (asset) {
       const media = document.createElement(asset.media_type === 'VIDEO' ? 'video' : 'img');
-      if (media.tagName === 'VIDEO') { media.muted = true; media.preload = 'metadata'; media.playsInline = true; media.addEventListener('loadeddata', () => { media.currentTime = 0; }); }
-      media.src = `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id)}/file`;
+      if (media.tagName === 'VIDEO') { media.muted = true; media.preload = 'auto'; media.playsInline = true; }
+      media.src = tabUrl(`${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id)}/file`);
+      media.addEventListener('error', () => { preview.textContent = 'Não foi possível carregar a prévia.'; }, { once: true });
       media.draggable = false;
       preview.append(media);
     } else preview.textContent = 'Adicione uma imagem ou vídeo para visualizar.';
+    let saving = false;
+    panel.querySelectorAll('[data-pos]').forEach((button) => button.title = button.getAttribute('aria-label') || button.textContent);
     const update = () => {
-      const media = preview.querySelector('img,video');
+      draft.fit = select.value;
+      const media = preview.querySelector(':scope > img, :scope > video');
       if (media) {
         media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[select.value] || 'cover';
         media.style.objectPosition = `${position.x}% ${position.y}%`;
+        syncFramingBackdrop(media, select.value);
       }
-      panel.querySelectorAll('[data-axis]').forEach((input) => { input.value = position[input.dataset.axis]; input.disabled = select.value !== 'fill'; });
+      panel.querySelectorAll('[data-axis]').forEach((input) => {
+        input.value = position[input.dataset.axis];
+        input.disabled = select.value !== 'fill';
+        panel.querySelector(`[data-axis-value="${input.dataset.axis}"]`).textContent = `${Math.round(position[input.dataset.axis])}%`;
+      });
       panel.querySelectorAll('[data-pos]').forEach((button) => { button.disabled = select.value !== 'fill'; });
+      panel.classList.toggle('is-cropped', select.value === 'fill');
+      panel.querySelector('[data-save-position]').disabled = saving || JSON.stringify(draft) === saved;
     };
     panel.addEventListener('input', (event) => { if (event.target.dataset.axis) { position[event.target.dataset.axis] = Number(event.target.value); update(); } });
     panel.querySelectorAll('[data-pos]').forEach((button) => button.addEventListener('click', () => {
-      const preset = { left: [0, 50], top: [50, 0], center: [50, 50], bottom: [50, 100], right: [100, 50] }[button.dataset.pos];
-      [position.x, position.y] = preset; update();
+      const pos = button.dataset.pos;
+      if (pos === 'left') position.x = 0;
+      if (pos === 'right') position.x = 100;
+      if (pos === 'top') position.y = 0;
+      if (pos === 'bottom') position.y = 100;
+      if (pos === 'center') position.x = position.y = 50;
+      update();
     }));
     let drag = null;
     preview.addEventListener('pointerdown', (event) => {
@@ -199,28 +267,23 @@ function syncZoneFraming(editor, playlist) {
       update();
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((type) => preview.addEventListener(type, () => { drag = null; }));
-    select.addEventListener('change', update);
+    select.addEventListener('change', () => { panel.querySelector('details').open = true; update(); });
     panel.querySelector('[data-save-position]').addEventListener('click', async () => {
+      const snapshot = JSON.stringify(draft);
+      const button = panel.querySelector('[data-save-position]');
+      saving = true;
+      button.disabled = true;
       try {
-        await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/zones/${encodeURIComponent(id)}/fit`, { method: 'PUT', body: JSON.stringify({ fit: select.value, position }) });
+        await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/zones/${encodeURIComponent(id)}/fit`, { method: 'PUT', body: snapshot });
+        saved = snapshot;
         zoneFitLoad = { id: null, promise: null }; toast('Enquadramento salvo.');
       } catch (error) { toast(error.message, true); }
+      finally { saving = false; button.disabled = JSON.stringify(draft) === saved; }
     });
     update();
   });
 }
 new MutationObserver(syncZoneFitSelects).observe(document.getElementById('content'), { childList: true, subtree: true });
-document.getElementById('content').addEventListener('change', async (event) => {
-  const select = event.target.closest('[data-zone-fit]');
-  const editor = select?.closest('[data-playlist-editor]');
-  if (!editor) return;
-  event.stopPropagation();
-  try {
-    await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/zones/${encodeURIComponent(select.dataset.zoneFit)}/fit`, { method: 'PUT', body: JSON.stringify({ fit: select.value }) });
-    zoneFitLoad = { id: null, promise: null };
-    toast('Exibição da área salva.');
-  } catch (error) { toast(error.message, true); }
-});
 
 // Fluxo da tela dividida: nome preenchido pelo modelo, botão claro e, em cada área, um mapa de onde ela fica.
 function syncFrameEditorDefaults() {
