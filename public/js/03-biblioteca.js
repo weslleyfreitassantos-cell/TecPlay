@@ -872,7 +872,10 @@ function playlistEditorMarkup(playlist, assets, orgId) {
 }
 const playlistEditorMarkupWithoutHeaderBack = playlistEditorMarkup;
 playlistEditorMarkup = function playlistEditorMarkupWithBackInSourceBar(playlist, assets, orgId) {
-  return playlistEditorMarkupWithoutHeaderBack(playlist, assets, orgId).replace('<button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button>', '');
+  return playlistEditorMarkupWithoutHeaderBack(playlist, assets, orgId)
+    .replace('<button class="btn btn-ghost back-link" data-action="playlist-back">← Voltar</button>', '')
+    .replace('</span></span></div><section class="panel playlist-editor"', '</span></span><button class="btn btn-primary playlist-header-save" type="button" data-action="playlist-save">' + icon('check') + '<span>' + escapeHtml(translateText('Salvar playlist')) + '</span></button></div></div><section class="panel playlist-editor"')
+    .replace('<span class="playlist-save-status playlist-autosave-note is-saved"', '<div class="playlist-header-save-controls"><span class="playlist-save-status playlist-autosave-note is-saved"');
 };
 
 function playlistItemMarkup(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}">${durationControl}<span>s</span></span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; }
@@ -1113,6 +1116,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
     if (options.refresh !== false) await refreshPlaylistEditor();
   } catch (error) {
     setPlaylistSaveStatus('error');
+    if ([400, 403, 404].includes(error.status) && error.detail) error.message = translateText(error.detail);
     throw error;
   }
 };

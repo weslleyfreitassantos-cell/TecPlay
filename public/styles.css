@@ -5276,3 +5276,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
   #content .media-library-control-row .media-library-panel-tools { margin-left: 0; justify-content: flex-start; }
   #content .media-library-panel .media-folder-grid { grid-template-columns: minmax(0, 1fr); margin-inline: 12px; }
 }
+.playlist-header-save-controls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.playlist-header-save-controls .playlist-save-status:not(.is-visible) { display: none; }
+.playlist-header-save { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.playlist-save-status.is-dirty { color: var(--text); border-color: var(--line); }
+.playlist-save-status.is-dirty .playlist-save-dot { background: var(--amber, #d99b32); }

@@ -75,6 +75,28 @@ async function fixture(options = {}) {
   return { runtime, api, upload, close: () => new Promise((resolve) => server.close(async () => { await runtime.close(); resolve(); })) };
 }
 
+test('salvar uma nova cópia antes do item existente preserva a identidade e a ordem', async () => {
+  const env = await fixture();
+  try {
+    const jar = {};
+    assert.equal((await env.api(jar, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const asset = (await env.upload(jar, 'repeated.png')).body.assets[0];
+    const created = await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name: 'Ordem', items: [{ mediaAssetId: asset.id, durationSeconds: 10 }] }) });
+    const playlist = created.body.playlist;
+    const original = playlist.items[0];
+    const saved = await env.api(jar, '/api/org/playlists/' + playlist.id, { method: 'PUT', body: JSON.stringify({ name: 'Ordem', items: [
+      { mediaAssetId: asset.id, durationSeconds: 5, sortOrder: 0 },
+      { playlistItemId: original.id, mediaAssetId: asset.id, durationSeconds: 10, sortOrder: 1 }
+    ] }) });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.playlist.items.length, 2);
+    assert.equal(saved.body.playlist.items[1].id, original.id);
+    assert.notEqual(saved.body.playlist.items[0].id, original.id);
+    const reloaded = await env.api(jar, '/api/org/playlists/' + playlist.id);
+    assert.deepEqual(reloaded.body.playlist.items.map(item => item.duration_seconds), [5, 10]);
+  } finally { await env.close(); }
+});
+
 test('Custom frame and interactive footer settings reach the player manifest', async () => {
   const currencyFetch = async (url) => {
     const [base, quote] = String(url).split('/').slice(-2);
