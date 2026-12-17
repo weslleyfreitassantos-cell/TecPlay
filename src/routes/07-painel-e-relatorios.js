@@ -11,7 +11,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/player/manifest/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = ctx.clean(req.params.deviceUuid, 100);
     const row = await ctx.get(ctx.db, `SELECT d.id AS device_id,d.status AS device_status,t.id AS terminal_id,t.organization_id,
-      p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
+      p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.zone_position_json,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
       FROM devices d LEFT JOIN terminals t ON t.id=d.terminal_id
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
@@ -65,7 +65,8 @@ module.exports = function register(ctx) {
         const playbackZones = sequenceMode ? layout.zones.filter((zone) => /^sequence-\d+$/.test(String(zone.id || ''))).map((zone) => ({ ...zone, x: 0, y: 0, width: 100, height: 100 })) : layout.zones;
         if (sequenceMode) manifestItems = manifestItems.filter((item) => /^sequence-\d+$/.test(String(item.zone_id || '')));
         const zoneFit = ctx.parseZoneFit(row.zone_fit_json);
-        const zones = playbackZones.map((zone) => ({ ...zone, fit: zoneFit[zone.id] || 'fill', items: manifestItems.filter((item) => item.zone_id === zone.id) }));
+        const positions = ctx.parseZonePositions(row.zone_position_json);
+        const zones = playbackZones.map((zone) => ({ ...zone, fit: zoneFit[zone.id] || 'fill', position: positions[zone.id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => item.zone_id === zone.id) }));
         const footer = await ctx.playerFrameFooter(layout.footer, row.organization_id, deviceUuid);
         const footerZone = layout.zones.find((zone) => zone.id === 'footer');
         if (sequenceMode && footer && footerZone) {
@@ -74,7 +75,7 @@ module.exports = function register(ctx) {
           const blockNumber = (item) => Number(String(item.zone_id).split('-')[1]) || 0;
           const ordered = manifestItems.map((item, index) => ({ item, index })).sort((x, y) => blockNumber(x.item) - blockNumber(y.item) || x.index - y.index).map(({ item }) => item);
           const height = Math.min(40, Math.max(5, Number(footerZone.height) || 12));
-          const blocks = { id: 'sequence-1', label: 'Blocos', x: 0, y: 0, width: 100, height: 100 - height, fit: zoneFit['sequence-1'] || 'fill', items: ordered };
+          const blocks = { id: 'sequence-1', label: 'Blocos', x: 0, y: 0, width: 100, height: 100 - height, fit: zoneFit['sequence-1'] || 'fill', position: positions['sequence-1'] || { x: 50, y: 50 }, items: ordered };
           frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: false, zones: [blocks, { ...footerZone, x: 0, y: 100 - height, width: 100, height, fit: 'fill', items: [] }], footer };
         } else {
           frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: sequenceMode, zones, ...(footer ? { footer } : {}) };

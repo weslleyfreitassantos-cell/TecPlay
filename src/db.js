@@ -698,6 +698,7 @@ async function migrateLegacy(db) {
   )`);
   await addColumn('playlists', 'playback_mode', "TEXT NOT NULL DEFAULT 'LOOP'");
   await addColumn('playlists', 'zone_fit_json', 'TEXT');
+  await addColumn('playlists', 'zone_position_json', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_items (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,

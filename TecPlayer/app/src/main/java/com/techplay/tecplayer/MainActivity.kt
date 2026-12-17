@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
     private val frameZoneFit = mutableMapOf<String, String>()
+    private val frameZonePosition = mutableMapOf<String, Pair<Float, Float>>()
     private var currentPlaylistId: String? = null
     private var currentPlaylistVersion: String? = null
 
@@ -607,15 +608,36 @@ class MainActivity : Activity() {
 
     private fun imageScaleFor(zoneId: String) = when (frameZoneFit[zoneId]) {
         "contain" -> ImageView.ScaleType.FIT_CENTER
-        "crop" -> ImageView.ScaleType.CENTER_CROP
-        else -> ImageView.ScaleType.FIT_XY
+        "stretch" -> ImageView.ScaleType.FIT_XY
+        else -> ImageView.ScaleType.MATRIX
+    }
+
+    private fun positionFrameImage(view: ImageView, bitmap: Bitmap, zoneId: String) {
+        if (imageScaleFor(zoneId) != ImageView.ScaleType.MATRIX) return
+        fun update() {
+            if (view.width <= 0 || view.height <= 0) return
+            val scale = maxOf(view.width.toFloat() / bitmap.width, view.height.toFloat() / bitmap.height)
+            val (x, y) = frameZonePosition[zoneId] ?: (0.5f to 0.5f)
+            view.imageMatrix = Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((view.width - bitmap.width * scale) * x, (view.height - bitmap.height * scale) * y)
+            }
+        }
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
+        update()
     }
 
     private fun fitVideo(view: TextureView, player: MediaPlayer, zoneId: String) {
         val (scaleX, scaleY) = try {
             videoScale(frameZoneFit[zoneId] ?: "fill", view.width, view.height, player.videoWidth, player.videoHeight)
         } catch (_: IllegalStateException) { return } // ainda preparando ou já liberado
-        view.setTransform(Matrix().apply { setScale(scaleX, scaleY, view.width / 2f, view.height / 2f) })
+        val (x, y) = frameZonePosition[zoneId] ?: (0.5f to 0.5f)
+        view.setTransform(Matrix().apply {
+            setScale(scaleX, scaleY, view.width / 2f, view.height / 2f)
+            if (frameZoneFit[zoneId] == null || frameZoneFit[zoneId] == "fill") {
+                postTranslate(view.width * (1 - scaleX) * (x - 0.5f), view.height * (1 - scaleY) * (y - 0.5f))
+            }
+        })
     }
 
     private fun showMediaView(view: View) {
@@ -647,6 +669,9 @@ class MainActivity : Activity() {
                 val id = zone.optString("id", "main")
                 val container = currentZoneContainers[id] ?: return@forEach
                 frameZoneFit[id] = zone.optString("fit", "fill")
+                val position = zone.optJSONObject("position")
+                frameZonePosition[id] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
+                    ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
                 if (id == "footer") return@forEach
                 val itemsJson = zone.optJSONArray("items") ?: JSONArray()
                 val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
@@ -696,6 +721,9 @@ class MainActivity : Activity() {
             val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
             val container = containers[id] ?: return@forEach
             frameZoneFit[id] = zone.optString("fit", "fill")
+                val position = zone.optJSONObject("position")
+                frameZonePosition[id] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
+                    ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
             if (id == "footer" && footerEnabled && footer != null) {
                 showInteractiveFooter(container, footer, fGeneration)
             } else if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation)
@@ -1087,6 +1115,7 @@ class MainActivity : Activity() {
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
                         image.setImageBitmap(bitmap)
+                        positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
                         recordPlayback(item, duration)

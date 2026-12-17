@@ -14,21 +14,34 @@ module.exports = function create(ctx) {
   function parseZoneFit(json) {
     try { return Object.fromEntries(Object.entries(JSON.parse(json || '{}')).filter(([, fit]) => ctx.ZONE_FITS.has(fit))); } catch (_) { return {}; }
   }
+  function parseZonePositions(json) {
+    try {
+      return Object.fromEntries(Object.entries(JSON.parse(json || '{}')).filter(([, p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100));
+    } catch (_) { return {}; }
+  }
 
   async function saveZoneFit(req, res, orgId) {
     const { playlistId } = req.params;
     const zoneId = ctx.clean(req.params.zoneId, 60), fit = ctx.clean(req.body.fit, 20);
-    const playlist = await ctx.get(ctx.db, 'SELECT zone_fit_json FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    const playlist = await ctx.get(ctx.db, 'SELECT zone_fit_json,zone_position_json FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
     if (!playlist) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
     if (!zoneId || !ctx.ZONE_FITS.has(fit)) return ctx.fail(res, 400, 'INVALID_ZONE_FIT', 'Forma de exibição inválida.');
+    const position = req.body.position;
+    if (position !== undefined && (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || position.x < 0 || position.x > 100 || position.y < 0 || position.y > 100))
+      return ctx.fail(res, 400, 'INVALID_ZONE_POSITION', 'Posição inválida.');
     const zoneFit = { ...parseZoneFit(playlist.zone_fit_json), [zoneId]: fit };
+    const positions = parseZonePositions(playlist.zone_position_json);
+    if (position) {
+      if (position.x === 50 && position.y === 50) delete positions[zoneId];
+      else positions[zoneId] = { x: position.x, y: position.y };
+    }
     if (fit === 'fill') delete zoneFit[zoneId];
     const stamp = ctx.nowIso();
     await ctx.withTransaction(ctx.db, async () => {
-      await ctx.run(ctx.db, 'UPDATE playlists SET zone_fit_json=?,version=version+1,updated_at=? WHERE id=?', [JSON.stringify(zoneFit), stamp, playlistId]);
+      await ctx.run(ctx.db, 'UPDATE playlists SET zone_fit_json=?,zone_position_json=?,version=version+1,updated_at=? WHERE id=?', [JSON.stringify(zoneFit), JSON.stringify(positions), stamp, playlistId]);
       await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_ZONE_FIT_CHANGED', null, { organizationId: orgId, zoneId, fit });
     });
-    return ctx.ok(res, { zoneFit });
+    return ctx.ok(res, { zoneFit, positions });
   }
 
   async function frameCurrencyRate(pair) {
@@ -86,5 +99,5 @@ module.exports = function create(ctx) {
     return result;
   }
 
-  return { playlistTargetZoneId, parseZoneFit, saveZoneFit, frameCurrencyRate, footerLogoAsset, playerFrameFooter };
+  return { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, frameCurrencyRate, footerLogoAsset, playerFrameFooter };
 };
