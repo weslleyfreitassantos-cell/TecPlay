@@ -1107,7 +1107,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
     return { playlistItemId: row.dataset.playlistItemId || row.dataset.itemId || undefined, mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', durationSeconds: Number(row.dataset.playlistFolderDuration || 0), sortOrder: (currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0) * 1000 }));
-  const moduleResources = [...editor.querySelectorAll('[data-playlist-module-resource]')].map((row) => ({ id: row.dataset.playlistModuleItemId, sortOrder: (rowPositions.get(row) ?? 0) * 1000, zoneId: row.dataset.zoneId || 'main' }));
+  const moduleResources = collectPlaylistModuleOrder(editor, rowPositions);
   const base = playlistBase(editor.dataset.orgId);
   setPlaylistSaveStatus('saving');
   try {
@@ -1120,6 +1120,19 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
     throw error;
   }
 };
+function collectPlaylistModuleOrder(editor, rowPositions) {
+  const seen = new Set();
+  const resources = [];
+  for (const row of editor.querySelectorAll('[data-playlist-module-resource]')) {
+    const id = (row.getAttribute('data-playlist-module-item-id') || '').trim();
+    const position = rowPositions.get(row);
+    // Only persisted associations can be reordered. Ignore duplicate render nodes.
+    if (!id || seen.has(id) || !Number.isSafeInteger(position) || position < 0) continue;
+    seen.add(id);
+    resources.push({ id, sortOrder: position * 1000, zoneId: row.dataset.zoneId || 'main' });
+  }
+  return resources;
+}
 function setPlaylistSaveStatus(status = 'saved') {
   clearTimeout(setPlaylistSaveStatus.timer);
   document.querySelectorAll('[data-playlist-save-status]').forEach((badgeEl) => {
