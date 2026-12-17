@@ -20,6 +20,46 @@ module.exports = function create(ctx) {
     } catch (_) { return {}; }
   }
 
+  async function addSpatialBlock(req, res, orgId) {
+    const playlistId = req.params.playlistId;
+    const frame = await ctx.get(ctx.db, `SELECT r.*, pmr.id AS link_id FROM playlist_techplay_module_resources pmr
+      JOIN techplay_module_resources r ON r.id=pmr.resource_id
+      WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [playlistId, orgId, orgId]);
+    if (!frame) return ctx.fail(res, 404, 'FRAME_NOT_FOUND', 'Diagramação não encontrada.');
+    const config = ctx.parseModuleConfig(frame.config_json);
+    const layout = ctx.normalizeFrameConfig(config);
+    if (!layout || layout.sequenceMode) return ctx.fail(res, 400, 'INVALID_FRAME', 'Diagramação inválida.');
+    const zones = layout.zones.map((zone) => ({ ...zone }));
+    const playable = zones.filter((zone) => zone.id !== 'footer');
+    if (zones.length >= 12) return ctx.fail(res, 400, 'FRAME_BLOCK_LIMIT', 'A diagramação atingiu o limite de blocos.');
+    const target = [...playable].reverse().find((zone) => zone.width >= 8 || zone.height >= 8);
+    if (!target) return ctx.fail(res, 400, 'FRAME_BLOCK_LIMIT', 'Não há espaço para adicionar outro bloco.');
+    let number = 1;
+    while (zones.some((zone) => zone.id === 'block-' + number)) number++;
+    const added = { ...target, id: 'block-' + number, label: 'Bloco ' + (playable.length + 1) };
+    if (target.width >= 8) {
+      const half = Math.round(target.width * 500) / 1000;
+      added.x = target.x + half; added.width = target.width - half; target.width = half;
+    } else {
+      const half = Math.round(target.height * 500) / 1000;
+      added.y = target.y + half; added.height = target.height - half; target.height = half;
+    }
+    zones.splice(zones.indexOf(target) + 1, 0, added);
+    const next = ctx.normalizeFrameConfig({ ...layout, layoutKey: 'custom', baseLayoutKey: layout.layoutKey === 'custom' ? layout.baseLayoutKey : layout.layoutKey, sequenceMode: false, zones });
+    if (!next) return ctx.fail(res, 400, 'INVALID_FRAME', 'Diagramação inválida.');
+    const newId = ctx.id(), stamp = ctx.nowIso();
+    await ctx.withTransaction(ctx.db, async () => {
+      // A diagramação original pode ser compartilhada com outras playlists.
+      await ctx.run(ctx.db, `INSERT INTO techplay_module_resources(id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
+        SELECT ?,organization_id,module_key,resource_type,name,url,identifier,?,status,?,? FROM techplay_module_resources WHERE id=? AND organization_id=?`,
+        [newId, JSON.stringify(next), stamp, stamp, frame.id, orgId]);
+      await ctx.run(ctx.db, 'UPDATE playlist_techplay_module_resources SET resource_id=?,updated_at=? WHERE id=?', [newId, stamp, frame.link_id]);
+      await ctx.run(ctx.db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_BLOCK_ADDED', null, { organizationId: orgId, zoneId: added.id });
+    });
+    return ctx.ok(res, { zoneId: added.id, resourceId: newId });
+  }
+
   async function saveZoneFit(req, res, orgId) {
     const { playlistId } = req.params;
     const zoneId = ctx.clean(req.params.zoneId, 60), fit = ctx.clean(req.body.fit, 20);
@@ -99,5 +139,5 @@ module.exports = function create(ctx) {
     return result;
   }
 
-  return { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, frameCurrencyRate, footerLogoAsset, playerFrameFooter };
+  return { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, addSpatialBlock, frameCurrencyRate, footerLogoAsset, playerFrameFooter };
 };

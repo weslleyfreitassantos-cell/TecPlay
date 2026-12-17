@@ -26,7 +26,9 @@ test('Playlist editor exposes reusable diagramação and per-media region select
   assert.match(app, /data-action="techplay-module-edit" data-module-key="frame"/);
   assert.match(app, /playlist-item-primary/);
   assert.match(app, /playlist-item-duration-setting/);
-  assert.match(app, /regionNav\.append\(select\)/);
+  assert.match(app, /entry\.append\(select\)/);
+  assert.match(app, /regionNav\.append\(entry\)/);
+  assert.match(app, /<h4>Bloco \$\{zoneIndex \+ 1\}<\/h4>/);
   assert.match(app, /regionWorkspace\.append\(panel\)/);
   assert.match(app, /playlistEditorMarkupWithoutHeaderBack/);
   assert.match(app, /Ações de diagramação/);
