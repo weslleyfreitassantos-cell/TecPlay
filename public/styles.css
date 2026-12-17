@@ -1886,7 +1886,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .media-folder-card-chevron { margin-left: auto; color: var(--muted); font-size: calc(22px * var(--font-scale)); }
 .media-folder-card-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 0 7px; border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .media-folder-card-actions .folder-action-button { width: 30px; height: 30px; }
-.media-folder-open-view { display: flex; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface)); }
+.media-folder-open-view { display: flex; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface)); }
 .media-folder-open-icon { display: grid; flex: 0 0 44px; width: 44px; height: 44px; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); color: var(--brand-primary); }
 .media-folder-open-icon .icon { width: 25px; height: 25px; }
 .media-folder-open-view > div { display: grid; gap: 3px; min-width: 0; }
