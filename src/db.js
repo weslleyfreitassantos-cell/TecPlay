@@ -547,6 +547,7 @@ async function migrateLegacy(db) {
   await addColumn('licenses', 'expires_at', 'TEXT');
   await addColumn('users', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('users', 'avatar_data', 'TEXT');
+  await addColumn('media_folders', 'name_translations', 'TEXT');
   await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'secret_hash', 'TEXT');

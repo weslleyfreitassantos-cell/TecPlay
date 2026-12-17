@@ -66,6 +66,16 @@ module.exports = function create(ctx) {
       WHERE ma.organization_id=? AND ma.id IN (${placeholders})`, [orgId, ...ids]);
   }
 
+  function mediaFolderTranslations(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const translations = {};
+    for (const language of ['en', 'es']) {
+      const label = ctx.clean(value[language], 120);
+      if (label) translations[language] = label;
+    }
+    return Object.keys(translations).length ? JSON.stringify(translations) : null;
+  }
+
   async function mediaFolders(orgId) {
     const params = [];
     const where = orgId ? 'WHERE mf.organization_id=?' : '';
@@ -163,7 +173,7 @@ module.exports = function create(ctx) {
     if (parentId && !(await ctx.get(ctx.db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [parentId, orgId]))) return ctx.fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta pai fora do escopo da empresa.');
     const folderId = ctx.id(); const stamp = ctx.nowIso();
     try {
-      await ctx.run(ctx.db, 'INSERT INTO media_folders(id,organization_id,parent_id,name,created_at,updated_at) VALUES(?,?,?,?,?,?)', [folderId, orgId, parentId, name, stamp, stamp]);
+      await ctx.run(ctx.db, 'INSERT INTO media_folders(id,organization_id,parent_id,name,name_translations,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [folderId, orgId, parentId, name, mediaFolderTranslations(req.body.nameTranslations), stamp, stamp]);
     } catch (error) { if (String(error.message || '').includes('UNIQUE')) return ctx.fail(res, 409, 'MEDIA_FOLDER_EXISTS', 'Já existe uma pasta com esse nome neste local.'); throw error; }
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_CREATED', null, { organizationId: orgId, name, parentId });
     return ctx.ok(res, { folder: await ctx.get(ctx.db, 'SELECT * FROM media_folders WHERE id=?', [folderId]) });
@@ -175,7 +185,8 @@ module.exports = function create(ctx) {
     const name = ctx.clean(req.body.name, 120);
     if (!name) return ctx.fail(res, 400, 'INVALID_MEDIA_FOLDER', 'Informe o nome da pasta.');
     try {
-      await ctx.run(ctx.db, 'UPDATE media_folders SET name=?,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.nowIso(), folderId, orgId]);
+      const translations = req.body.nameTranslations === undefined && name === folder.name ? folder.name_translations : mediaFolderTranslations(req.body.nameTranslations);
+      await ctx.run(ctx.db, 'UPDATE media_folders SET name=?,name_translations=?,updated_at=? WHERE id=? AND organization_id=?', [name, translations, ctx.nowIso(), folderId, orgId]);
     } catch (error) { if (String(error.message || '').includes('UNIQUE')) return ctx.fail(res, 409, 'MEDIA_FOLDER_EXISTS', 'Já existe uma pasta com esse nome neste local.'); throw error; }
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'MEDIA_FOLDER', folderId, 'MEDIA_FOLDER_UPDATED', folder.name, { organizationId: orgId, name, parentId: folder.parent_id });
     return ctx.ok(res, { folder: await ctx.get(ctx.db, 'SELECT * FROM media_folders WHERE id=?', [folderId]) });
