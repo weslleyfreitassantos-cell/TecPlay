@@ -1238,22 +1238,13 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   });
 
   const regionGroups = document.createElement('div');
-  regionGroups.className = `playlist-region-groups${sequenceMode ? ' playlist-sequence-groups' : ''}`;
+  regionGroups.className = 'playlist-region-groups playlist-sequence-groups';
   regionGroups.dataset.playlistRegions = '';
   regionGroups.dataset.selectedZone = rememberedSequenceZone;
   regionGroups.setAttribute('aria-label', 'Conteúdo separado por região da diagramação');
   const regionNav = document.createElement('aside');
   regionNav.className = 'playlist-region-nav';
   regionNav.setAttribute('aria-label', sequenceMode ? 'Blocos em tela cheia' : 'Regiões da playlist');
-  const regionToggle = document.createElement('button');
-  regionToggle.type = 'button';
-  regionToggle.className = 'playlist-region-toggle';
-  regionToggle.dataset.action = 'playlist-region-toggle';
-  regionToggle.setAttribute('aria-expanded', 'true');
-  regionToggle.setAttribute('aria-label', 'Recolher regiões');
-  regionToggle.title = 'Recolher regiões';
-  regionToggle.innerHTML = '<span>Regiões</span><span aria-hidden="true">‹</span>';
-  if (!sequenceMode) regionNav.append(regionToggle);
   const regionWorkspace = document.createElement('div');
   regionWorkspace.className = 'playlist-region-workspace';
   zones.forEach((zone, zoneIndex) => {
@@ -1264,8 +1255,8 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     select.className = 'playlist-region-select';
     select.dataset.action = 'playlist-region-select';
     select.dataset.zoneId = zone.id;
-      select.setAttribute('aria-pressed', String(sequenceMode ? zone.id === rememberedSequenceZone : zoneIndex === 0));
-    if (sequenceMode) {
+    select.setAttribute('aria-pressed', String(zone.id === rememberedSequenceZone));
+    {
       select.classList.add('playlist-sequence-select');
       select.setAttribute('aria-label', `Abrir bloco ${zoneIndex + 1}`);
       select.title = `Bloco ${zoneIndex + 1}`;
@@ -1282,21 +1273,17 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
       remove.setAttribute('aria-label', `Excluir bloco ${zoneIndex + 1}`);
       remove.disabled = zones.length <= 1;
       remove.innerHTML = icon('trash');
-      entry.append(remove);
+      if (sequenceMode) entry.append(remove);
       regionNav.append(entry);
-    } else {
-      select.setAttribute('aria-pressed', String(zoneIndex === 0));
-      select.innerHTML = `<span class="playlist-region-select-title">${escapeHtml(zone.label)}</span><span class="playlist-region-select-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span><span class="playlist-region-select-hint">Sequência independente</span>`;
-      regionNav.append(select);
     }
     const panel = document.createElement('section');
     panel.className = 'playlist-region-panel';
     panel.dataset.playlistRegion = '';
     panel.dataset.zoneId = zone.id;
-    panel.hidden = sequenceMode ? zone.id !== rememberedSequenceZone : zoneIndex !== 0;
+    panel.hidden = zone.id !== rememberedSequenceZone;
     const panelHeader = document.createElement('div');
     panelHeader.className = 'playlist-region-panel-heading';
-    panelHeader.innerHTML = `<div><h4>${sequenceMode ? `Bloco ${zoneIndex + 1}` : escapeHtml(zone.label)}</h4><p title="${sequenceMode ? 'Um bloco é um grupo de arquivos exibido em tela cheia; os blocos se alternam em ordem.' : ''}">${sequenceMode ? 'Grupo em tela cheia' : 'Ordem de reprodução desta região'}</p></div>`;
+    panelHeader.innerHTML = `<div><h4>Bloco ${zoneIndex + 1}</h4>${sequenceMode ? '<p>Grupo em tela cheia</p>' : ''}</div>`;
     const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
     if (itemSearchField) {
       itemSearchField.querySelector('span')?.classList.add('playlist-item-search-label-sr');
@@ -1331,8 +1318,8 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
   add.type = 'button';
   add.className = 'btn btn-secondary playlist-sequence-add';
   add.dataset.action = 'playlist-sequence-add';
-  add.title = 'Adicionar bloco em tela cheia';
-  add.setAttribute('aria-label', 'Adicionar bloco em tela cheia');
+  add.title = 'Adicionar bloco';
+  add.setAttribute('aria-label', 'Adicionar bloco');
   add.disabled = zones.length >= 12;
   add.innerHTML = `${icon('plus')}<span>Novo bloco</span>`;
   regionNav.append(add);
@@ -1548,6 +1535,13 @@ async function savePlaylistSequenceConfig(editor, zones, resourceId = '') {
   currentPlaylistFrameZones = finalZones;
   return resourceId;
 }
+async function addSpatialPlaylistBlock(editor) {
+  const result = await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/blocks`, { method: 'POST', body: '{}' });
+  clearPreloadedRequestCache();
+  await refreshPlaylistEditor();
+  document.querySelector(`[data-playlist-editor] [data-action="playlist-region-select"][data-zone-id="${CSS.escape(result.zoneId)}"]`)?.click();
+  toast('Bloco adicionado à playlist.');
+}
 async function addPlaylistSequenceBlock(editor) {
   if (!editor || !techPlayModuleCanManage()) return;
   const groups = editor.querySelector('[data-playlist-regions]');
@@ -1555,7 +1549,11 @@ async function addPlaylistSequenceBlock(editor) {
   const currentZones = [...groups.querySelectorAll('[data-playlist-region]')];
   const sequenceMode = editor.dataset.playlistSequenceMode === 'true';
   if (currentZones.length >= 12) { toast('A playlist pode ter até 12 blocos.', true); return false; }
-  const nextCount = sequenceMode ? currentZones.length + 1 : 2;
+  if (!sequenceMode) {
+    try { await addSpatialPlaylistBlock(editor); return true; }
+    catch (error) { toast(error.message || 'Não foi possível adicionar o bloco.', true); return false; }
+  }
+  const nextCount = currentZones.length + 1;
   const zones = playlistSequenceZones(nextCount);
   try {
     const resourceId = editor.dataset.frameResourceId || '';

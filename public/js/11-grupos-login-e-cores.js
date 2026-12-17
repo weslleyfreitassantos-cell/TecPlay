@@ -95,7 +95,7 @@ const ZONE_FIT_OPTIONS = [['fill', 'Preencher a área (corta as bordas)'], ['con
 let zoneFitLoad = { id: null, promise: null };
 function syncZoneFitSelects() {
   const editor = document.querySelector('[data-playlist-editor]');
-  if (!editor || editor.querySelector('.playlist-sequence-entry')) return;
+  if (!editor || editor.dataset.playlistSequenceMode === 'true') return;
   const headings = [...editor.querySelectorAll('.playlist-region-panel[data-zone-id] > .playlist-region-panel-heading')].filter((heading) => !heading.querySelector('.zone-fit'));
   if (!headings.length) return;
   const playlistId = editor.dataset.playlistId;
@@ -246,8 +246,8 @@ function addZoneMaps(editor, playlist) {
     if (heading.querySelector('.zone-map')) return;
     heading.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, heading.parentElement.dataset.zoneId));
   });
-  editor.querySelectorAll('.playlist-region-select').forEach((chip, index) => {
-    if (!chip.querySelector('.zone-map') && zones[index]) chip.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, zones[index].id));
+  editor.querySelectorAll('.playlist-region-select').forEach((chip) => {
+    if (!chip.querySelector('.zone-map') && zones.some((zone) => zone.id === chip.dataset.zoneId)) chip.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, chip.dataset.zoneId));
   });
 }
 
