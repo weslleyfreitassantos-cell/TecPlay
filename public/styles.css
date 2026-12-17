@@ -5352,6 +5352,47 @@ button, a, input, select, textarea { touch-action: manipulation; }
   #content .playlist-editor .zone-framing-body { grid-template-columns: minmax(0, 1fr); }
   #content .playlist-editor .zone-framing-preview { max-width: 250px; }
 }
+/* A mídia ocupa a área de recorte sem alterar suas proporções. */
+#content .playlist-editor .zone-framing-preview {
+  position: relative;
+  display: block;
+  width: min(100%, 250px, calc(280px * var(--zone-preview-ratio, 1.7778)));
+  align-self: start;
+}
+#content .playlist-editor .zone-framing-preview img,
+#content .playlist-editor .zone-framing-preview video,
+.tv-preview-zone-media > img, .tv-preview-zone-media > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+#content .playlist-editor .zone-framing-preview:not(:has(img, video)) {
+  display: grid;
+  place-items: center;
+}
+#content .playlist-editor .zone-framing-controls { justify-items: start; }
+#content .playlist-editor .zone-framing-controls label { width: min(100%, 420px); }
+#content .playlist-editor .zone-framing-controls input[type="range"] { padding: 0; }
+#content .playlist-editor .zone-framing-controls output { min-width: 36px; text-align: right; }
+#content .playlist-editor .zone-framing-presets button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+#content .playlist-editor .zone-framing-controls [data-save-position] {
+  width: fit-content;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+#content .playlist-editor .zone-framing:not(.is-cropped) .zone-framing-presets,
+#content .playlist-editor .zone-framing:not(.is-cropped) .zone-framing-controls label { display: none; }
 /* Ferramentas de diagnóstico da tela */
 .remote-tools-dialog { width: min(720px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; }
 .remote-tools-dialog::backdrop { background: #0008; }
