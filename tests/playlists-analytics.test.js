@@ -229,9 +229,10 @@ test('upload aceita MP4 e rejeita MIME/extensão não suportados', () => withFix
 
 test('biblioteca central organiza arquivos em pastas e adiciona mídia a uma playlist', () => withFixture(async ({ api, upload }) => {
   const tenant = await login(api, 'admin@cocacola.local');
-  let result = await api(tenant, '/api/org/media/folders', { method: 'POST', body: JSON.stringify({ name: 'Campanhas' }) });
+  let result = await api(tenant, '/api/org/media/folders', { method: 'POST', body: JSON.stringify({ name: 'Campanhas', nameTranslations: { en: 'Campaigns', es: 'Campañas' } }) });
   assert.equal(result.status, 200);
   const folder = result.body.folder;
+  assert.deepEqual(JSON.parse(folder.name_translations), { en: 'Campaigns', es: 'Campañas' });
   result = await upload(tenant, '/api/org/media', 'campanha.png', 'image/png', PNG_1X1, folder.id);
   assert.equal(result.status, 200);
   const asset = result.body.assets[0];
@@ -244,6 +245,7 @@ test('biblioteca central organiza arquivos em pastas e adiciona mídia a uma pla
   assert.ok(result.body.assets.some((item) => item.id === asset.id));
   result = await api(tenant, '/api/org/media/folders');
   assert.equal(result.body.folders.find((item) => item.id === folder.id).asset_count, 1);
+  assert.equal(JSON.parse(result.body.folders.find((item) => item.id === folder.id).name_translations).en, 'Campaigns');
   result = await upload(tenant, '/api/org/media', 'arrastar-para-pasta.png', 'image/png', PNG_1X1);
   assert.equal(result.status, 200);
   const draggedAsset = result.body.assets[0];

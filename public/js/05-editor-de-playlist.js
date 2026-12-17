@@ -123,7 +123,7 @@ function mediaFolderPathLabel(folder, folders) {
   const names = [];
   const seen = new Set();
   let current = folder;
-  while (current && !seen.has(current.id)) { names.unshift(current.name); seen.add(current.id); current = byId.get(current.parent_id); }
+  while (current && !seen.has(current.id)) { names.unshift(translateMediaFolderName(current)); seen.add(current.id); current = byId.get(current.parent_id); }
   return names.join(' / ');
 }
 async function openBulkMediaFolderModal(items = []) {
@@ -196,7 +196,7 @@ async function openLibraryAssociationModal(target) {
       const folder = folders.find((entry) => entry.id === form.get('folderId'));
       if (!folder) { toast('Selecione uma pasta.', true); return false; }
       await moveMediaAssetToFolder(resourceId, folder.id, folder.organization_id || scopedOrgId);
-      toast(`${translateText('Arquivo movido para a pasta')} “${folder.name}”.`);
+      toast(`${translateText('Arquivo movido para a pasta')} “${translateMediaFolderName(folder)}”.`);
       return;
     }
     const multiple = document.querySelector('[data-library-association-multiple-toggle]')?.checked;
@@ -354,7 +354,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       await renderView();
     } else if (action === 'media-view-mode') { if (['large', 'small', 'list'].includes(target.dataset.mode)) { state.mediaViewMode = target.dataset.mode; persistMediaViewMode(state.mediaViewMode); await renderView(); }
      } else if (action === 'playlist-library-type-filter') { const filter = String(target.dataset.playlistLibraryTypeFilter || '').toUpperCase(); state.playlistLibraryTypeFilter = ['ALL', 'IMAGE', 'VIDEO'].includes(filter) ? filter : 'ALL'; applyPlaylistLibrarySearch(target.closest('[data-playlist-editor]') || document);
-     } else if (action === 'media-create-folder') { const activeFolderOrgId = document.querySelector('.media-folder-open-view')?.dataset.folderOrgId || ''; const folderOrganizationId = state.user.role === 'SUPER_ADMIN' ? (activeFolderOrgId || playlistTargetOrg()) : playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!folderOrganizationId || folderOrganizationId === 'all')) { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', `<div class="field"><label>${escapeHtml(translateText('Nome da pasta'))}</label><input name="name" required maxlength="120" placeholder="${escapeHtml(translateText('Ex.: Campanhas de verão'))}"></div>${state.mediaFolderId ? `<small class="muted-copy">${escapeHtml(translateText('A nova pasta será criada dentro de'))} ${escapeHtml(document.querySelector('.media-folder-open-view strong')?.textContent || '')}.</small>` : ''}`, translateText('Criar pasta'), async (form) => { const base = mediaOrganizationBase(folderOrganizationId); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), parentId: state.mediaFolderId || null }) }); toast(translateText('Pasta criada.')); });
+     } else if (action === 'media-create-folder') { const activeFolderOrgId = document.querySelector('.media-folder-open-view')?.dataset.folderOrgId || ''; const folderOrganizationId = state.user.role === 'SUPER_ADMIN' ? (activeFolderOrgId || playlistTargetOrg()) : playlistTargetOrg(); if (state.user.role === 'SUPER_ADMIN' && (!folderOrganizationId || folderOrganizationId === 'all')) { toast('Selecione uma empresa para criar a pasta.', true); return; } openModal('Nova pasta', `<div class="field"><label>${escapeHtml(translateText('Nome da pasta'))}</label><input name="name" required maxlength="120" placeholder="${escapeHtml(translateText('Ex.: Campanhas de verão'))}"></div>${mediaFolderNameFields()}${state.mediaFolderId ? `<small class="muted-copy">${escapeHtml(translateText('A nova pasta será criada dentro de'))} ${escapeHtml(document.querySelector('.media-folder-open-view strong')?.textContent || '')}.</small>` : ''}`, translateText('Criar pasta'), async (form) => { const base = mediaOrganizationBase(folderOrganizationId); await request(`${base}/media/folders`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), nameTranslations: mediaFolderNameTranslations(form), parentId: state.mediaFolderId || null }) }); toast(translateText('Pasta criada.')); });
      } else if (action === 'media-add-to-playlist') { await openMediaAssetPlaylistModal(target);
     } else if (action === 'library-associate') { event.preventDefault(); await openLibraryAssociationModal(target);
     } else if (action === 'media-asset-schedule') { await openMediaAssetSchedule(target);

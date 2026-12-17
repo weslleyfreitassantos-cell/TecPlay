@@ -1180,6 +1180,17 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   ['Modelos para dividir a tela em regiões e posicionar cada mídia.', 'Templates to divide the screen into areas and position each media item.', 'Plantillas para dividir la pantalla en áreas y colocar cada contenido.'],
   ['Escolha um modelo pronto e associe as mídias às regiões da playlist.', 'Choose a template and assign media to the playlist areas.', 'Elige una plantilla y asigna contenido a las áreas de la playlist.'],
   ['Layout de tela', 'Screen layout', 'Diseño de pantalla'],
+  ['Nome em inglês', 'English name', 'Nombre en inglés'],
+  ['Nome em espanhol', 'Spanish name', 'Nombre en español'],
+  ['Opcional', 'Optional', 'Opcional'],
+  ['Editar pasta', 'Edit folder', 'Editar carpeta'],
+  ['Salvar pasta', 'Save folder', 'Guardar carpeta'],
+  ['Excluir pasta', 'Delete folder', 'Eliminar carpeta'],
+  ['Abrir pasta', 'Open folder', 'Abrir carpeta'],
+  ['Arraste arquivos para uma pasta', 'Drag files to a folder', 'Arrastra archivos a una carpeta'],
+  ['Criar pasta', 'Create folder', 'Crear carpeta'],
+  ['Pasta atualizada.', 'Folder updated.', 'Carpeta actualizada.'],
+  ['Pasta criada.', 'Folder created.', 'Carpeta creada.'],
   ['Uma única área em tela cheia.', 'A single fullscreen area.', 'Una sola área a pantalla completa.'],
   ['Conteúdo principal com faixa inferior.', 'Main content with a bottom strip.', 'Contenido principal con una franja inferior.'],
   ['Duas colunas lado a lado.', 'Two side-by-side columns.', 'Dos columnas una al lado de la otra.'],
@@ -1584,6 +1595,7 @@ function applyLanguage(language) {
   compactLanguageSelectors();
   document.querySelectorAll('[data-language-select]').forEach(select => { select.value = value; updateLanguagePicker(select); });
   updateHeaderLanguagePicker(value);
+  refreshLocalizedFolderNames();
   translateRenderedUi(document);
   if (state.user) { const role = state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : state.user.organizationRole === 'EDITOR' ? 'EDITOR' : 'ADMINISTRADOR DA EMPRESA'; document.getElementById('userRole').textContent = translateText(role); setHeader(); renderNav(); }
   applyTheme(readThemePreference() || document.documentElement.dataset.theme || 'dark');
