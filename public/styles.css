@@ -5293,6 +5293,39 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .zone-framing-controls label { display: flex; align-items: center; gap: 8px; }
 .zone-framing-controls input { min-width: 0; flex: 1; }
 .zone-framing-presets { display: flex; gap: 6px; }
+
+/* O enquadramento ocupa uma linha própria abaixo do título e do seletor. */
+#content .playlist-editor .playlist-region-panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+#content .playlist-editor .playlist-region-panel-heading > .zone-framing {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#content .playlist-editor .zone-fit { flex: 1 1 240px; min-width: 0; }
+#content .playlist-editor .zone-framing-body {
+  display: grid;
+  grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+#content .playlist-editor .zone-framing-preview { width: 100%; min-width: 0; }
+#content .playlist-editor .zone-framing-controls { min-width: 0; }
+#content .playlist-editor .zone-framing-presets { flex-wrap: wrap; }
+@container (max-width: 680px) {
+  #content .playlist-editor .zone-framing-body { grid-template-columns: minmax(0, 1fr); }
+  #content .playlist-editor .zone-framing-preview { max-width: 250px; }
+}
+@media (max-width: 640px) {
+  #content .playlist-editor .zone-framing-body { grid-template-columns: minmax(0, 1fr); }
+  #content .playlist-editor .zone-framing-preview { max-width: 250px; }
+}
 /* Ferramentas de diagnóstico da tela */
 .remote-tools-dialog { width: min(720px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; }
 .remote-tools-dialog::backdrop { background: #0008; }
