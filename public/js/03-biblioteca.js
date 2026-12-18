@@ -1009,7 +1009,7 @@ playlistFolderMarkup = function playlistFolderMarkupWithSchedule(entry, index, t
 playlistItemMarkup = function playlistItemMarkupWithEdit(item, index, total = Number.POSITIVE_INFINITY) { const image = item.media_type === 'IMAGE'; const url = item.url || `/api/org/media/${encodeURIComponent(item.media_asset_id)}/file`; const name = item.original_filename || item.name || 'Mídia'; const requestedDuration = item.duration_seconds; const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? (image ? 10 : -1) : Number(requestedDuration); const isNaturalVideo = !image && Number(duration) === -1; const metadata = [item.media_type || 'Arquivo', mediaFileFormat(item), mediaFileSize(item), mediaFileResolution(item)].join(' | '); const durationControl = image ? `<input type="number" min="1" step="1" value="${escapeHtml(duration)}" data-playlist-duration aria-label="Duração da imagem em segundos">` : `<input type="number" min="-1" step="1" value="${escapeHtml(duration)}" placeholder="—" data-playlist-duration aria-label="Duração do vídeo em segundos (-1 = duração natural)" title="-1 = duração natural; informe os segundos para limitar o vídeo">`; const videoDurationSuffix = image ? '' : `<button type="button" class="playlist-duration-reset" data-action="playlist-duration-natural" title="Usar duração natural" aria-label="Usar duração natural">×</button>`; return `<div class="playlist-item" draggable="true" data-playlist-item data-media-id="${escapeHtml(item.media_asset_id)}" data-media-type="${escapeHtml(item.media_type)}" data-playlist-sort-order="${Number(item.sort_order || index)}" data-media-source-type="${escapeHtml(item.source_type || '')}"><span class="drag-handle" title="Arrastar">⋮⋮</span><span class="playlist-order">${index + 1}</span>${mediaPreviewButton(url, item.media_type, name)}<span class="playlist-item-main"><strong>${escapeHtml(name)}</strong><small class="playlist-item-meta" title="${escapeHtml(metadata)}">${escapeHtml(metadata)}</small></span><span class="playlist-duration${image ? '' : ' playlist-duration-video'}${isNaturalVideo ? ' is-natural' : ''}">${durationControl}<span>s</span>${videoDurationSuffix}</span><div class="playlist-item-actions"><button class="btn btn-ghost icon-btn" type="button" title="Editar arquivo" aria-label="Editar arquivo" data-action="playlist-edit-item">${icon('edit')}</button><button class="btn btn-ghost icon-btn" type="button" title="Copiar arquivo" aria-label="Copiar arquivo" data-action="playlist-copy-item">${icon('copy')}</button><button class="btn btn-danger icon-btn" type="button" title="Excluir da playlist" aria-label="Excluir da playlist" data-action="playlist-remove-item">${icon('trash')}</button></div></div>`; };
 function playlistItemEditForm(row) { const name = row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Mídia'; const metadata = row.querySelector('.playlist-item-meta')?.textContent?.trim() || 'Arquivo'; const duration = row.querySelector('[data-playlist-duration]')?.value || ''; const remote = row.dataset.mediaSourceType === 'GOOGLE_DRIVE'; return `<div class="media-edit-layout"><div class="media-edit-preview">${row.querySelector('.media-preview-trigger')?.outerHTML || ''}</div><div class="media-edit-summary"><strong>${escapeHtml(metadata.split(' | ')[0] || 'Arquivo')}</strong><span>${escapeHtml(metadata)}</span></div></div><div class="field"><label>Nome do arquivo</label><input name="name" value="${escapeHtml(name)}" maxlength="240" required></div><div class="field"><label>Tempo na playlist (segundos)</label><input name="durationSeconds" type="number" min="${row.dataset.mediaType === 'IMAGE' ? '1' : '-1'}" step="1" value="${escapeHtml(duration)}" required><small class="muted-copy">Use -1 em vídeos para manter a duração natural.</small></div><div class="field"><label>Substituir arquivo</label><input name="replacementFile" type="file" accept="${MEDIA_LIBRARY_ACCEPT}" ${remote ? 'disabled' : ''}>${remote ? '<small class="muted-copy">Este arquivo veio do Google Drive e é atualizado pela sincronização da pasta.</small>' : '<small class="muted-copy">O novo arquivo mantém o mesmo lugar na playlist.</small>'}</div>`; }
 async function requestMultipart(path, form) { clearPreloadedRequestCache(); const response = await fetch(path, { method: 'PUT', body: form, credentials: 'same-origin', headers: tabRequestHeaders() }); const body = await response.json().catch(() => ({})); if (!response.ok || body.success === false) { const error = new Error(body.message || CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; throw error; } return body; }
-function openPlaylistItemEditor(target) { const row = target.closest('[data-playlist-item]'); if (!row) return; const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const assetId = row.dataset.mediaId; openModal('Editar arquivo', playlistItemEditForm(row), 'Salvar alterações', async (form) => { const base = playlistBase(editor.dataset.orgId); const name = String(form.get('name') || '').trim(); await request(`${base}/media/${encodeURIComponent(assetId)}`, { method: 'PATCH', body: JSON.stringify({ name }) }); const replacement = form.get('replacementFile'); if (replacement instanceof File && replacement.size) { const replacementForm = new FormData(); replacementForm.append('file', replacement); await requestMultipart(`${base}/media/${encodeURIComponent(assetId)}/file`, replacementForm); } const duration = form.get('durationSeconds'); const input = row.querySelector('[data-playlist-duration]'); if (input) input.value = duration; await savePlaylistEditor({ refresh: false }); toast('Arquivo atualizado.'); }, 'btn-primary', 'media-edit-modal'); }
+function openPlaylistItemEditor(target) { const row = target.closest('[data-playlist-item]'); if (!row) return; const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const assetId = row.dataset.mediaId; openModal('Editar arquivo', playlistItemEditForm(row), 'Salvar alterações', async (form) => { const base = playlistBase(editor.dataset.orgId); const name = String(form.get('name') || '').trim(); await request(`${base}/media/${encodeURIComponent(assetId)}`, { method: 'PATCH', body: JSON.stringify({ name }) }); const replacement = form.get('replacementFile'); if (replacement instanceof File && replacement.size) { const replacementForm = new FormData(); replacementForm.append('file', replacement); await requestMultipart(`${base}/media/${encodeURIComponent(assetId)}/file`, replacementForm); } const duration = form.get('durationSeconds'); const input = row.querySelector('[data-playlist-duration]'); if (input && input.value !== duration) { input.value = duration; markPlaylistDraftChanged(); } toast('Arquivo atualizado.'); }, 'btn-primary', 'media-edit-modal'); }
 function openPlaylistFolderEditor(target) {
   const editor = document.querySelector('[data-playlist-editor]');
   if (!editor) return;
@@ -1105,16 +1105,16 @@ async function loadPlaylistEditor(playlistId, orgId) { const base = playlistBase
 const baseLoadPlaylistEditorWithLibrary = loadPlaylistEditor;
 loadPlaylistEditor = async function loadPlaylistEditorWithLibraryMetadata(playlistId, orgId) { const html = await baseLoadPlaylistEditorWithLibrary(playlistId, orgId); state.playlistLibraryAssetMeta = new Map((state.playlistGroupingAssets || []).map((asset) => [asset.id, { createdAt: asset.created_at || asset.updated_at || '', schedule: asset.schedule || {} }])); return html; };
 async function refreshPlaylistEditor() { if (!state.playlistId) return renderView(); const scrollY = window.scrollY || 0; const contentRoot = document.getElementById('content'); contentRoot.innerHTML = `${programmingSourceTabsMarkup()}${await loadPlaylistEditor(state.playlistId, playlistTargetOrg())}`; syncPlaylistLibrarySearch(contentRoot); syncPlaylistItemSearch(contentRoot); bindVideoThumbnails(contentRoot); revealActiveContentSourceTab(contentRoot); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
-document.getElementById('content').addEventListener('change', async (event) => {
-  if (!event.target.closest('[data-playlist-field="name"], [data-playlist-duration]')) return;
-  if (!document.querySelector('[data-playlist-editor]')) return;
-  const durationInput = event.target.closest('[data-playlist-duration]');
-  if (durationInput) {
-    const wrap = durationInput.closest('.playlist-duration-video');
-    if (wrap) wrap.classList.toggle('is-natural', durationInput.value === '' || Number(durationInput.value) === -1);
+function handlePlaylistDraftFieldChange(event) {
+  const field = event.target.closest('[data-playlist-field="name"], [data-playlist-duration]');
+  if (!field || !field.closest('[data-playlist-editor]')) return;
+  if (field.matches('[data-playlist-duration]')) {
+    field.closest('.playlist-duration-video')?.classList.toggle('is-natural', field.value === '' || Number(field.value) === -1);
   }
-  try { await savePlaylistEditor({ refresh: false }); toast('Alterações salvas.'); } catch (error) { toast(error.message, true); }
-});
+  markPlaylistDraftChanged();
+}
+document.getElementById('content').addEventListener('input', handlePlaylistDraftFieldChange);
+document.getElementById('content').addEventListener('change', handlePlaylistDraftFieldChange);
 async function savePlaylistEditor(options = {}) { const editor = document.querySelector('[data-playlist-editor]'); if (!editor) return; const items = [...editor.querySelectorAll('[data-playlist-item]')].map((row, index) => { const input = row.querySelector('[data-playlist-duration]'); const fallback = row.dataset.mediaType === 'IMAGE' ? 10 : -1; return { mediaAssetId: row.dataset.mediaId, sortOrder: index, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value) }; }); const base = playlistBase(editor.dataset.orgId); await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items }) }); if (options.refresh !== false) await refreshPlaylistEditor(); }
 savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = {}) {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -1373,8 +1373,27 @@ async function performPlaylistUpload(files, orgId, folderId = '', options = {}) 
     xhr.send(form);
   });
   if (options.refresh !== false) {
-    if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistEditor();
+    if (document.querySelector('[data-playlist-editor]')) await refreshPlaylistSourcePreservingDraft();
     else await renderView();
   }
   return body.assets || [];
+}
+
+// Refresh the source column and tabs while keeping the live playlist draft intact.
+async function refreshPlaylistSourcePreservingDraft() {
+  const current = document.querySelector('[data-playlist-editor]');
+  if (!current || !playlistDraftDirty) return refreshPlaylistEditor();
+  const root = document.createElement('div');
+  root.innerHTML = `${programmingSourceTabsMarkup()}${await loadPlaylistEditor(state.playlistId, playlistTargetOrg())}`;
+  if (!current.isConnected) return;
+  const next = root.querySelector('[data-playlist-editor]');
+  const column = next?.querySelector('.playlist-library-column');
+  if (!column) return;
+  current.querySelector('.playlist-library-column')?.replaceWith(column);
+  current.dataset.playlistLibrarySource = next.dataset.playlistLibrarySource;
+  const oldTabs = document.querySelector('#content .content-source-tabs');
+  const newTabs = root.querySelector('.content-source-tabs');
+  if (oldTabs && newTabs) oldTabs.replaceWith(newTabs);
+  bindVideoThumbnails(current);
+  revealActiveContentSourceTab(document.getElementById('content'));
 }
