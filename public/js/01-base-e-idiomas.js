@@ -247,6 +247,7 @@ const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: '
 const LANGUAGE_LOCALES = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
+    'Ativar áudio': 'Enable audio', 'Desativar áudio': 'Disable audio',
       'Identidade do sistema': 'System identity', 'Configure a logo do login e do menu, o favicon e o nome da aba.': 'Configure the sign-in and menu logo, favicon, and tab name.',
       'Logo do sistema': 'System logo', 'Usada no login e no menu do Studio.': 'Used on the sign-in screen and in the Studio menu.',
     'Idioma': 'Language', 'Selecionar idioma': 'Select language', 'E-mail': 'Email', 'Senha': 'Password', 'Entrar': 'Sign in', 'Continuar com Google': 'Continue with Google', 'Acesso social': 'Social sign-in', 'ou': 'or', 'Sair': 'Sign out',
@@ -292,6 +293,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Idioma': 'Language', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'TENANT ADMIN', 'Super administrador': 'Super administrator', 'Administrador': 'Administrator'
   },
   es: {
+    'Ativar áudio': 'Activar audio', 'Desativar áudio': 'Desactivar audio',
       'Identidade do sistema': 'Identidad del sistema', 'Configure a logo do login e do menu, o favicon e o nome da aba.': 'Configure el logo de acceso y menú, el favicon y el nombre de la pestaña.',
       'Logo do sistema': 'Logo del sistema', 'Usada no login e no menu do Studio.': 'Se usa en el acceso y en el menú del Studio.',
     'Idioma': 'Idioma', 'Selecionar idioma': 'Seleccionar idioma', 'E-mail': 'Correo electrónico', 'Senha': 'Contraseña', 'Entrar': 'Ingresar', 'Continuar com Google': 'Continuar con Google', 'Acesso social': 'Acceso social', 'ou': 'o', 'Sair': 'Salir',
