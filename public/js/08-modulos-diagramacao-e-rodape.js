@@ -495,7 +495,6 @@ function frameZonePixelText(zone, orientation) {
 function syncStageZonePixels(element, zone, orientation) {
   if (!element) return;
   let label = element.querySelector('.frame-zone-pixels');
-  if (zone.id === 'footer') { label?.remove(); return; }
   if (!label) {
     label = document.createElement('span');
     label.className = 'frame-zone-pixels';
@@ -507,7 +506,6 @@ function syncStageZonePixels(element, zone, orientation) {
 function syncFrameZonePixels(card, zone, orientation) {
   if (!card || !zone) return;
   let output = card.querySelector('[data-zone-pixel-size]');
-  if (zone.id === 'footer') { output?.remove(); return; }
   if (!output) {
     output = document.createElement('small');
     output.className = 'frame-zone-pixel-size';
@@ -979,7 +977,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const handles = RESIZE_DIRS.map((dir) => `<i class="frame-zone-handle frame-zone-handle--${dir}${dir === 'se' ? ' frame-zone-resize-handle' : ''}" data-resize-dir="${dir}" aria-hidden="true"></i>`).join('');
       const dims = `<span class="frame-zone-dims">${Math.round(zone.width)}% × ${Math.round(zone.height)}%</span>`;
       if (zone.id === 'footer' && footerState.enabled) {
-        return `<span class="frame-footer-canvas-strip">${footerBarPreviewInnerMarkup(footerState)}</span>${dims}${handles}`;
+        return `<span class="frame-footer-canvas-strip">${footerBarPreviewInnerMarkup(footerState)}</span>${dims}<span class="frame-zone-pixels"></span>${handles}`;
       }
       return `<strong class="frame-zone-title">${escapeHtml(zone.label)}</strong>${dims}<span class="frame-zone-pixels"></span>${handles}`;
     };
@@ -1133,6 +1131,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
             if (title) title.textContent = zone.label;
             if (dims) dims.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
           }
+          syncStageZonePixels(el, zone, modal.querySelector('[name="frameOrientation"]')?.value);
         });
       }
       syncZoneHighlight();

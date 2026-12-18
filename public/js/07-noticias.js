@@ -1266,7 +1266,7 @@ function openPlaylistTvPreviewModal(editor) {
       const bg = footer.backgroundColor || '#0F172A';
       const tx = footer.textColor || '#FFFFFF';
       const ac = footer.accentColor || '#2B6FD6';
-      return `<div class="tv-preview-zone tv-preview-zone--footer" style="${style};background:${escapeHtml(bg)};color:${escapeHtml(tx)};--tv-footer-accent:${escapeHtml(ac)}">${footerWidgets.map(footerHtml).join(`<i class="tv-footer-sep" aria-hidden="true"></i>`)}</div>`;
+      return `<div class="tv-preview-zone tv-preview-zone--footer" style="${style};background:${escapeHtml(bg)};color:${escapeHtml(tx)};--tv-footer-accent:${escapeHtml(ac)}">${footerWidgets.map(footerHtml).join(`<i class="tv-footer-sep" aria-hidden="true"></i>`)}<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Rodapé')}</strong><small>${frameZonePixelText(zone, orientation)}</small></span></div>`;
     }
     return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div><span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Bloco')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span></div>`;
   }).join('');
