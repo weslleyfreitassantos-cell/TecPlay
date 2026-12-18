@@ -388,11 +388,12 @@ function scheduleTenantLogoPreviewTint(enabled, color) {
     tenantLogoTintPending = null;
     if (!update) return;
     document.querySelectorAll(TENANT_LOGO_PREVIEW_SELECTOR).forEach(image => {
+      if (image.matches('[data-studio-logo]')) return;
       if (image.complete && image.naturalWidth) tintTenantPreviewImage(image, update.enabled, update.color);
       else if (image.dataset.tenantTintReady !== 'true') {
         image.dataset.tenantTintReady = 'true';
         image.addEventListener('load', () => {
-          const latest = state.view === 'tenant-personalization'
+          const latest = state.view === 'tenant-personalization' && !image.matches('[data-studio-logo]')
             ? tenantBackgroundFormValues()
             : { logo_color_enabled: /^#[0-9A-F]{6}$/i.test(studioBrandingData?.logo_color || ''), logo_color: studioBrandingData?.logo_color || '#0B4A78' };
           tintTenantPreviewImage(image, latest.logo_color_enabled, latest.logo_color);
@@ -402,11 +403,11 @@ function scheduleTenantLogoPreviewTint(enabled, color) {
   });
 }
 const logoTintSources = new Map();
-function tintTenantPreviewImage(image, enabled, color) {
+function tintTenantPreviewImage(image, enabled, color, savedAsset = false) {
   if (!image) return;
   const rawSource = image.dataset.tenantTintSource || image.currentSrc || image.src;
   const sourceUrl = new URL(rawSource, window.location.href);
-  if (/^\/api\/(?:studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(sourceUrl.pathname)) sourceUrl.searchParams.set('original', '1');
+  if (!savedAsset && /^\/api\/(?:public\/branding\/assets\/|studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(sourceUrl.pathname)) sourceUrl.searchParams.set('original', '1');
   const source = sourceUrl.href;
   if (!source) return;
   image.dataset.tenantTintSource = source;

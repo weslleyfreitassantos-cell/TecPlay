@@ -974,6 +974,11 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
       image.dataset.tenantTintColor = '';
       image.hidden = false;
       fallback.hidden = true;
+      image.onload = () => {
+        if (image.dataset.brandingGeneration !== String(generation) || kind !== 'studio') return;
+        // Saved assets already contain the server's authorized color treatment.
+        tintTenantPreviewImage(image, false, '', true);
+      };
       image.src = source;
     };
     image.onerror = () => {
@@ -983,8 +988,6 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
     };
     showCandidate();
   });
-  const savedLogoColor = studioBrandingData.logo_color;
-  scheduleTenantLogoPreviewTint(/^#[0-9A-F]{6}$/i.test(savedLogoColor || ''), savedLogoColor || '#0B4A78');
   const loginScreen = document.getElementById('loginScreen');
   if (loginScreen) {
     const languagePicker = loginScreen.querySelector('.login-language-tools');

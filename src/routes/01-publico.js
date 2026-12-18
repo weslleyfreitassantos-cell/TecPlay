@@ -31,7 +31,8 @@ module.exports = function register(ctx) {
       const stat = await ctx.fs.promises.stat(resolved);
       if (!stat.isFile()) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
       res.set('Cache-Control', 'no-store, no-cache, must-revalidate').set('Vary', 'Host');
-      return await ctx.sendOrganizationBrandingAsset(res, resolved, tenantBranding?.branding, kind, ctx.requestedFaviconSize(req));
+      const assetBranding = req.query.original === '1' ? null : tenantBranding?.branding;
+      return await ctx.sendOrganizationBrandingAsset(res, resolved, assetBranding, kind, ctx.requestedFaviconSize(req));
     } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
 };
