@@ -161,7 +161,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 250px minmax(0, 1fr); transition: grid-template-columns .32s cubic-bezier(.2,.8,.2,1); }
 .app-shell.sidebar-collapsed { grid-template-columns: 112px minmax(0, 1fr); }
 .app-shell.company-picker-mode { grid-template-columns: 250px minmax(0, 1fr); }
-.app-shell.sidebar-collapsed.company-picker-mode { grid-template-columns: 78px minmax(0, 1fr); }
+.app-shell.sidebar-collapsed.company-picker-mode { grid-template-columns: 112px minmax(0, 1fr); }
 .company-picker-mode .sidebar { display: flex; gap: 12px; padding-top: 14px; }
 .company-picker-mode .sidebar-menu-search { display: none; }
 .company-picker-mode .topbar { display: flex; min-height: 74px; padding-inline: 28px; }
@@ -275,7 +275,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .sidebar-collapsed .sidebar-company-choice { justify-content: center; width: 44px; min-height: 42px; align-self: center; padding: 8px; }
 .sidebar-collapsed .sidebar-company-choice span { display: none; }
 .sidebar-collapsed .studio-sidebar-brand { min-height: 52px; padding-inline: 0 !important; }
-.sidebar-collapsed .brand-logo-sidebar { width: 48px; height: 52px; max-height: 52px; }
+.sidebar-collapsed .brand-logo-sidebar { width: 64px; max-width: 100%; height: 52px; max-height: 52px; object-fit: contain; }
 .sidebar-collapsed .studio-sidebar-brand [data-studio-brand-fallback] { gap: 0; font-size: 0; }
 .sidebar-collapsed .studio-sidebar-brand [data-studio-brand-fallback] .icon { width: 30px; height: 30px; }
 .sidebar-collapsed .studio-sidebar-brand [data-studio-brand-fallback] > img { width: 38px; height: 38px; flex-basis: 38px; }
@@ -4138,11 +4138,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 /* Celular com menu recolhido: logo e botão do menu entram na linha do cabeçalho (uma linha só). */
 @media (max-width: 600px) {
   #appShell.sidebar-collapsed { position: relative; }
-  #appShell.sidebar-collapsed > .sidebar { position: fixed; top: 0; left: 0; z-index: 50; width: 96px; height: 59px; min-height: 0; padding: 0; overflow: visible; border: 0; background: transparent; }
-  #appShell.sidebar-collapsed > .sidebar .sidebar-brand-row { width: 96px; height: 59px; padding: 0 0 0 8px; margin: 0; gap: 8px; align-items: center; justify-content: flex-start; }
-  #appShell.sidebar-collapsed > .sidebar .sidebar-home-button { flex: 0 0 36px; width: 36px; }
+  #appShell.sidebar-collapsed > .sidebar { position: fixed; top: 0; left: 0; z-index: 50; width: 124px; height: 59px; min-height: 0; padding: 0; overflow: visible; border: 0; background: transparent; }
+  #appShell.sidebar-collapsed > .sidebar .sidebar-brand-row { width: 124px; height: 59px; padding: 0 0 0 8px; margin: 0; gap: 8px; align-items: center; justify-content: flex-start; }
+  #appShell.sidebar-collapsed > .sidebar .sidebar-home-button { flex: 0 0 64px; width: 64px; }
   #appShell.sidebar-collapsed > .sidebar .sidebar-collapse-button { position: static; margin: 0; transform: none; align-self: center; }
-  #appShell.sidebar-collapsed .topbar { padding-left: 104px !important; }
+  #appShell.sidebar-collapsed .topbar { padding-left: 132px !important; }
   #appShell.sidebar-collapsed .topbar-company-switcher { flex: 1 1 auto; min-width: 0; }
   #appShell.sidebar-collapsed .topbar-company-switcher small, #appShell.sidebar-collapsed .topbar-company-switcher .topbar-company-avatar { display: none; }
 }
