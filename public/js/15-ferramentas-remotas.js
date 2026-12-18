@@ -26,6 +26,22 @@
   ['Restringir ferramentas por token', 'Restrict tools per token', 'Restringir herramientas por token'],
   ['Usar somente as ferramentas selecionadas', 'Use selected tools only', 'Usar solo las herramientas seleccionadas'],
   ['O token acessa apenas a empresa selecionada.', 'The token accesses only the selected organization.', 'El token accede solo a la empresa seleccionada.']
+  , ['Histórico de comandos', 'Command history', 'Historial de comandos'],
+  ['Comandos recentes enviados pelo Studio.', 'Recent commands sent from Studio.', 'Comandos recientes enviados desde Studio.'],
+  ['Nenhum comando registrado.', 'No commands recorded.', 'No hay comandos registrados.'],
+  ['Todos os estados', 'All statuses', 'Todos los estados'],
+  ['Pendente', 'Pending', 'Pendiente'], ['Enviado', 'Sent', 'Enviado'],
+  ['Concluído', 'Completed', 'Completado'], ['Cancelado', 'Cancelled', 'Cancelado'],
+  ['Expirado', 'Expired', 'Caducado'], ['Ver resultado', 'View result', 'Ver resultado'],
+  ['Os logs internos do Android permanecem no dispositivo. Aqui aparecem os comandos do Studio.', 'Android internal logs remain on the device. This view shows Studio commands.', 'Los registros internos de Android permanecen en el dispositivo. Aquí se muestran los comandos de Studio.'],
+  ['Internet validada', 'Internet validated', 'Internet validado'], ['Internet não validada', 'Internet not validated', 'Internet sin validar'],
+  ['Portal de acesso', 'Captive portal', 'Portal de acceso'], ['Conexão offline', 'Connection offline', 'Conexión sin acceso'],
+  ['Validação indisponível', 'Validation unavailable', 'Validación no disponible'],
+  ['Download do Player', 'Player download', 'Descarga del reproductor'], ['Upload do Player', 'Player upload', 'Subida del reproductor'],
+  ['Tráfego indisponível', 'Traffic unavailable', 'Tráfico no disponible'],
+  ['Sem medição recente', 'No recent measurement', 'Sin medición reciente'],
+  ['Sem fio', 'Wireless', 'Inalámbrica'], ['Cabeada', 'Wired', 'Cableada'], ['Celular', 'Cellular', 'Celular'],
+  ['Outra rede', 'Other network', 'Otra red']
 ].forEach(([pt, en, es]) => localizedText(pt, en, es));
 
 function remoteMetricsMarkup(data, samples = []) {
@@ -58,9 +74,27 @@ function remoteMetricsMarkup(data, samples = []) {
   }
   const t = data || {}, cpu = Number.isFinite(t.processCpuPercent) ? number(t.processCpuPercent) + '%' : '—';
   const mem = percent(t), memory = mem === null ? '—' : number(mem) + '% · ' + bytes(t.memoryAvailableBytes);
+  const network = { WIFI: 'Sem fio', ETHERNET: 'Cabeada', CELLULAR: 'Celular', VPN: 'VPN', OTHER: 'Outra rede', OFFLINE: 'Conexão offline' };
+  const stale = !samples.length || Date.now() - Date.parse(samples.at(-1).at) > 60_000;
+  const validation = stale ? 'Sem medição recente' : t.network === 'OFFLINE' ? 'Conexão offline' : t.networkCaptivePortal === true ? 'Portal de acesso' :
+    t.networkValidated === true ? 'Internet validada' : t.networkValidated === false ? 'Internet não validada' : 'Validação indisponível';
+  const latest = samples.at(-1), previous = samples.at(-2);
+  const seconds = latest && previous ? (Date.parse(latest.at) - Date.parse(previous.at)) / 1000 : 0;
+  const rate = key => {
+    const a = previous?.telemetry?.[key], b = latest?.telemetry?.[key];
+    if (!(seconds > 0 && seconds <= 60) || Date.now() - Date.parse(latest.at) > 60_000 ||
+      !Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+    const perSecond = (b - a) / seconds;
+    return perSecond >= 1048576 ? number(perSecond / 1048576) + ' MB/s' : perSecond >= 1024 ? number(perSecond / 1024) + ' KB/s' : number(perSecond) + ' B/s';
+  };
+  const networkCard = `<article class="remote-metric remote-network-metric"><small>${tr('Rede')}</small><strong>${escapeHtml(network[t.network] ? tr(network[t.network]) : '—')}</strong>
+    <span class="remote-network-state">${tr(validation)}</span><div class="remote-network-rates">
+    <span>↓ ${tr('Download do Player')} <b>${escapeHtml(rate('rxBytes') || '—')}</b></span>
+    <span>↑ ${tr('Upload do Player')} <b>${escapeHtml(rate('txBytes') || '—')}</b></span></div>
+    ${rate('rxBytes') === null && rate('txBytes') === null ? `<small>${tr('Tráfego indisponível')}</small>` : graph('network', 0)}</article>`;
   return [['CPU do Player', cpu, 'cpu', 100], ['Memória', memory, 'memory', 100],
-    ['Espaço livre', bytes(t.storageAvailableBytes), null, 0], ['Rede', t.network || '—', 'network', 0]]
-    .map(([label, value, key, max]) => `<article class="remote-metric"><small>${tr(label)}</small><strong>${escapeHtml(value)}</strong>${key ? graph(key, max) : ''}</article>`).join('');
+    ['Espaço livre', bytes(t.storageAvailableBytes), null, 0]]
+    .map(([label, value, key, max]) => `<article class="remote-metric"><small>${tr(label)}</small><strong>${escapeHtml(value)}</strong>${key ? graph(key, max) : ''}</article>`).join('') + networkCard;
 }
 
 function openRemoteTools(orgId, screenId) {
@@ -70,8 +104,12 @@ function openRemoteTools(orgId, screenId) {
   const dialog = document.createElement('dialog');
   dialog.className = 'remote-tools-dialog';
   dialog.innerHTML = `<header><h2>${tr(screenId ? 'Ferramentas remotas' : 'Conexão MCP')}</h2><button type="button" data-remote-close>${tr('Fechar')}</button></header>
-    ${screenId ? `<nav class="remote-tools-tabs">${[['overview','Visão geral'],['shell','Shell de diagnóstico']].map(([id,label]) => `<button type="button" data-remote-tab="${id}">${tr(label)}</button>`).join('')}</nav>` : ''}
+    ${screenId ? `<nav class="remote-tools-tabs" aria-label="${tr('Ferramentas remotas')}">${[['overview','Visão geral','▦'],['shell','Shell de diagnóstico','›_'],['logs','Histórico de comandos','≡']].map(([id,label,icon]) => `<button type="button" data-remote-tab="${id}"><span class="remote-tab-icon" aria-hidden="true">${icon}</span>${tr(label)}</button>`).join('')}</nav>` : ''}
     <section data-remote-panel="overview"><p data-remote-summary></p><button type="button" data-remote-toggle></button><div class="remote-metrics" data-remote-metrics></div></section>
+    <section data-remote-panel="logs" hidden><div class="remote-log-heading"><h3>${tr('Histórico de comandos')}</h3><p>${tr('Comandos recentes enviados pelo Studio.')}</p></div>
+      <p class="remote-log-note">${tr('Os logs internos do Android permanecem no dispositivo. Aqui aparecem os comandos do Studio.')}</p>
+      <label class="remote-log-filter">${tr('Todos os estados')} <select data-remote-log-filter><option value="">${tr('Todos os estados')}</option>${[['PENDING','Pendente'],['DISPATCHED','Enviado'],['COMPLETED','Concluído'],['CANCELLED','Cancelado'],['EXPIRED','Expirado']].map(([key,label]) => `<option value="${key}">${tr(label)}</option>`).join('')}</select></label>
+      <div data-remote-logs class="remote-log-list" aria-live="polite"></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
       <section data-remote-panel="mcp" hidden><p>${tr('O token acessa apenas a empresa selecionada.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
@@ -89,6 +127,23 @@ function openRemoteTools(orgId, screenId) {
   const post = (url, body = {}) => request(url, { method: 'POST', body: JSON.stringify(body) });
   let enabled = false, tab = 'overview', closed = false, loading = false;
   const pending = new Map(), seen = new Set();
+  let lastCommands = [], logSignature = '';
+  function renderLogs() {
+    const filter = q('[data-remote-log-filter]')?.value || '';
+    const commands = lastCommands.map(cmd => ({ ...cmd, displayStatus: ['PENDING','DISPATCHED'].includes(cmd.status) && Date.parse(cmd.expires_at) < Date.now() ? 'EXPIRED' : cmd.status }));
+    const signature = JSON.stringify([commands, filter]);
+    if (signature === logSignature) return;
+    logSignature = signature;
+    const list = q('[data-remote-logs]'); if (!list) return;
+    const expanded = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.commandId));
+    const labels = { PENDING: 'Pendente', DISPATCHED: 'Enviado', COMPLETED: 'Concluído', CANCELLED: 'Cancelado', EXPIRED: 'Expirado' };
+    list.innerHTML = commands.filter(cmd => !filter || cmd.displayStatus === filter).map(cmd =>
+      `<article class="remote-log-entry"><div><strong>${escapeHtml(cmd.command)}</strong><time>${escapeHtml(new Date(cmd.created_at).toLocaleString())}</time></div>
+      <span class="remote-log-status" data-status="${escapeHtml(cmd.displayStatus)}">${tr(labels[cmd.displayStatus] || 'Falha na operação')}</span>
+      ${cmd.result ? `<details data-command-id="${escapeHtml(cmd.id)}" ${expanded.has(cmd.id) ? 'open' : ''}><summary>${tr('Ver resultado')}</summary><pre>${escapeHtml(JSON.stringify(cmd.result, null, 2))}</pre></details>` : ''}</article>`
+    ).join('') || `<p class="remote-log-empty">${tr('Nenhum comando registrado.')}</p>`;
+  }
+  q('[data-remote-log-filter]')?.addEventListener('change', renderLogs);
   q('[data-remote-write]').addEventListener('change', event => {
     const publish = q('[data-remote-publish]');
     publish.disabled = !event.target.checked;
@@ -109,6 +164,7 @@ function openRemoteTools(orgId, screenId) {
       const data = await request(screen);
       if (closed) return;
       enabled = data.enabled;
+      lastCommands = data.commands || []; renderLogs();
       q('[data-remote-summary]').textContent = data.reportedAt ? tr('Última atualização') + ': ' + new Date(data.reportedAt).toLocaleString() : tr('Sem dados do Player');
       q('[data-remote-toggle]').textContent = tr(enabled ? 'Desativar acesso remoto' : 'Ativar acesso remoto');
       q('[data-remote-metrics]').innerHTML = data.enabled ? remoteMetricsMarkup(data.telemetry, data.samples) : '';

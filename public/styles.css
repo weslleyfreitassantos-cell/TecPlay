@@ -5415,6 +5415,49 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .remote-metric strong { font-size: calc(18px * var(--font-scale)); }
 .remote-metric svg { width: 100%; color: var(--brand-primary); }
 
+/* Remote tools */
+.remote-tools-dialog:has([data-remote-tab]) { width: min(960px, calc(100vw - 32px)); padding: 24px; }
+.remote-tools-dialog > header { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.remote-tools-tabs { gap: 10px; padding-bottom: 12px; }
+.remote-tools-tabs button { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; }
+.remote-tab-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--surface); font-weight: 700; }
+.remote-tools-tabs button[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 -2px var(--brand-primary); }
+.remote-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.remote-metric { padding: 15px; gap: 8px; align-content: start; background: var(--surface-2); }
+.remote-metric strong { overflow-wrap: anywhere; }
+.remote-metric svg { min-height: 36px; }
+.remote-tools-dialog, .remote-tools-dialog .remote-metric, .remote-tools-dialog .remote-log-entry { background-image: none; }
+.remote-tools-dialog::before, .remote-tools-dialog::after,
+.remote-tools-dialog .remote-metric::before, .remote-tools-dialog .remote-metric::after,
+.remote-tools-dialog .remote-log-entry::before, .remote-tools-dialog .remote-log-entry::after { content: none; display: none; }
+.remote-network-state { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.remote-network-rates { display: grid; gap: 4px; font-size: calc(12px * var(--font-scale)); }
+.remote-network-rates span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.remote-network-metric .remote-network-state { overflow-wrap: anywhere; }
+.remote-log-heading h3, .remote-log-heading p { margin: 0 0 6px; }
+.remote-log-heading p, .remote-log-note, .remote-log-entry time { color: var(--muted); }
+.remote-log-note { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.remote-log-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.remote-log-filter select { width: auto; max-width: 100%; }
+.remote-log-list { display: grid; gap: 8px; max-height: 48dvh; overflow: auto; }
+.remote-log-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 9px; padding: 12px; }
+.remote-log-entry time { display: block; margin-top: 4px; font-size: calc(12px * var(--font-scale)); }
+.remote-log-entry details { grid-column: 1 / -1; min-width: 0; }
+.remote-log-entry summary { cursor: pointer; color: var(--brand-primary); }
+.remote-log-entry pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 8px 0 0; }
+.remote-log-status { border: 1px solid var(--line); border-radius: 20px; padding: 4px 9px; font-size: calc(12px * var(--font-scale)); }
+.remote-log-status[data-status="COMPLETED"] { color: #16804a; border-color: #16804a66; }
+.remote-log-status[data-status="CANCELLED"], .remote-log-status[data-status="EXPIRED"] { color: #bd5145; border-color: #bd514566; }
+.remote-log-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+@media (max-width: 640px) {
+  .remote-tools-dialog:has([data-remote-tab]) { padding: 14px; width: calc(100vw - 16px); }
+  .remote-tools-tabs { gap: 6px; }
+  .remote-tools-tabs button { padding: 6px 8px; min-height: 36px; }
+  .remote-tab-icon { width: 19px; height: 19px; }
+  .remote-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .remote-metric { padding: 9px; }
+}
+
 .frame-zone-pixel-size { display: block; margin-top: 8px; color: var(--text-muted, #aabdd0); font-size: calc(12px * var(--font-scale)); }
 .media-framing-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .media-framing-backdrop > img, .media-framing-backdrop > video { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center !important; filter: blur(20px) brightness(.65); transform: scale(1.15); }

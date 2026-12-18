@@ -7,6 +7,8 @@ const { get, all, run, nowIso } = require('../src/db');
 const { diagnostics } = require('../src/remote-tools');
 
 test('diagnósticos aceitam apenas medições conhecidas e valores finitos', () => {
+  assert.deepEqual(diagnostics({ network: 'VPN', networkValidated: true, networkInternet: false,
+    networkCaptivePortal: 'false' }), { network: 'VPN', networkValidated: true, networkInternet: false });
   assert.deepEqual(diagnostics({ network: 'WIFI', memoryTotalBytes: 10, heapUsedBytes: -1,
     rxBytes: Infinity, playing: true, token: 'secret', orientation: 'bad' }),
   { memoryTotalBytes: 10, network: 'WIFI', playing: true });
