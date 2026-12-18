@@ -48,7 +48,7 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   draggedFolder.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
   renumberPlaylistItems();
-  try { await savePlaylistEditor({ refresh: false }); } catch (error) { toast(error.message, true); }
+  markPlaylistDraftChanged();
 }, true);
 
 // O handler genérico de arquivos roda depois do listener das pastas e pode
@@ -89,7 +89,7 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   zone.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
   renumberPlaylistItems();
-  try { await savePlaylistEditor({ refresh: false }); } catch (error) { toast(error.message, true); }
+  markPlaylistDraftChanged();
 }, true);
 
 // Recursos de módulo (por exemplo, campeonatos) também são itens ordenáveis.
@@ -130,7 +130,7 @@ document.getElementById('content').addEventListener('drop', async (event) => {
   dragged.classList.remove('is-dragging');
   clearPlaylistDropIndicator();
   renumberPlaylistItems();
-  try { await savePlaylistEditor({ refresh: false }); } catch (error) { toast(error.message, true); }
+  markPlaylistDraftChanged();
 }, true);
 document.getElementById('content').addEventListener('dragend', (event) => {
   event.target.closest?.('[data-playlist-module-resource]')?.classList.remove('is-dragging');

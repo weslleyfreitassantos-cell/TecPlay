@@ -66,20 +66,12 @@ document.addEventListener('click', (event) => {
   }
   playlistDraftDirty = false;
 }, true);
-let replayPlaylistSourceClick = false;
-document.getElementById('content').addEventListener('click', async (event) => {
-  const source = event.target.closest('[data-playlist-editor-source]');
-  if (!source || !playlistDraftDirty || replayPlaylistSourceClick) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  try {
-    await savePlaylistEditor({ refresh: false });
-    if (!source.isConnected) return;
-    replayPlaylistSourceClick = true;
-    source.click();
-  } catch (error) {
-    toast(error.message, true);
-  } finally {
-    replayPlaylistSourceClick = false;
+document.getElementById('content').addEventListener('click', (event) => {
+  if (!playlistDraftDirty || !event.target.closest('[data-playlist-editor-source="playlists"]')) return;
+  if (!window.confirm(translateText('Descartar alterações não salvas?'))) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
   }
+  playlistDraftDirty = false;
 }, true);
