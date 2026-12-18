@@ -5486,3 +5486,60 @@ button, a, input, select, textarea { touch-action: manipulation; }
   padding-block: 6px;
   line-height: 1.2;
 }
+/* Keep the drag handle, order and thumbnail in the same columns for every
+   playlist entry, including folders and module resources. */
+.playlist-editor .playlist-items {
+  --entry-handle: 18px;
+  --entry-order: 24px;
+  --entry-thumb: 64px;
+  --entry-gap: 10px;
+  --entry-inset: 12px;
+}
+#content .playlist-editor [data-playlist-item] .playlist-item-primary,
+#content .playlist-editor .playlist-folder-item,
+#content .playlist-editor .playlist-module-item {
+  display: grid;
+  grid-template-columns: var(--entry-handle) var(--entry-order) var(--entry-thumb) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--entry-gap);
+  padding: var(--entry-inset);
+  box-sizing: border-box;
+}
+#content .playlist-editor .playlist-folder-item {
+  grid-template-columns: var(--entry-handle) var(--entry-order) var(--entry-thumb) minmax(0, 1fr) auto;
+}
+#content .playlist-editor .playlist-module-item {
+  grid-template-columns: var(--entry-handle) var(--entry-order) var(--entry-thumb) minmax(0, 1fr) auto auto;
+}
+#content .playlist-editor :is(.playlist-item-primary, .playlist-folder-item, .playlist-module-item) > .drag-handle,
+#content .playlist-editor :is(.playlist-item-primary, .playlist-folder-item, .playlist-module-item) > .playlist-order {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+#content .playlist-editor :is(.playlist-folder-icon, .playlist-module-item-icon),
+#content .playlist-editor .playlist-item-primary > .media-preview-trigger {
+  width: var(--entry-thumb);
+  min-width: 0;
+  box-sizing: border-box;
+}
+#content .playlist-editor .playlist-item-primary .media-thumb {
+  width: var(--entry-thumb);
+}
+@container playlist-items (max-width: 480px) {
+  #content .playlist-editor :is(.playlist-item-primary, .playlist-folder-item, .playlist-module-item) {
+    --entry-handle: 14px;
+    --entry-order: 20px;
+    --entry-thumb: 48px;
+    --entry-gap: 6px;
+    --entry-inset: 8px;
+  }
+  #content .playlist-editor .playlist-folder-item,
+  #content .playlist-editor .playlist-module-item {
+    grid-template-columns: var(--entry-handle) var(--entry-order) var(--entry-thumb) minmax(0, 1fr);
+  }
+  #content .playlist-editor :is(.playlist-folder-item, .playlist-module-item) > :is(.playlist-item-actions, .playlist-duration) {
+    grid-column: 4;
+    justify-self: start;
+  }
+}
