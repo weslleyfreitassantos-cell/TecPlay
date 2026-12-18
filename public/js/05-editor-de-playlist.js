@@ -1672,8 +1672,8 @@ document.getElementById('content').addEventListener('keydown', (event) => {
 let playlistSelectionAnchor = null;
 function playlistSelectableRows(scope = document) {
   const editor = scope?.matches?.('[data-playlist-editor]') ? scope : scope?.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
-  const list = editor?.querySelector('[data-playlist-items]');
-  return [...(list?.children || [])].filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]') && !row.hidden);
+  const lists = [...(editor?.querySelectorAll('[data-playlist-items]') || [])];
+  return lists.flatMap((list) => [...list.children]).filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]') && !row.hidden);
 }
 function syncPlaylistClearControl(scope = document) {
   const editor = scope.querySelector?.('[data-playlist-editor]');
