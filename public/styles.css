@@ -5544,3 +5544,18 @@ button, a, input, select, textarea { touch-action: manipulation; }
     justify-self: start;
   }
 }
+
+/* Preserve the actual 9:16 screen ratio in both the gallery and the editor. */
+.frame-layout-card .frame-layout-canvas--mini.is-portrait {
+  width: 41.625px;
+  height: 74px;
+  aspect-ratio: 9 / 16;
+  justify-self: center;
+}
+.frame-custom-stage-wrap .frame-layout-canvas--large.is-portrait {
+  width: min(100%, 260px, 32.625vh);
+  height: auto;
+  max-height: none;
+  aspect-ratio: 9 / 16;
+  justify-self: center;
+}

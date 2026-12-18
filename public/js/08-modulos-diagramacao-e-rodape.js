@@ -1010,18 +1010,31 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         renderCustomZones(); updateFramePreview();
       }));
     };
+    const syncCustomLayoutOrientation = (orientation) => {
+      const card = modal.querySelector('[data-frame-layout-card] input[value="custom"]')?.closest('[data-frame-layout-card]');
+      if (card) {
+        card.dataset.layoutOrientation = orientation;
+        card.querySelector('.frame-layout-canvas')?.classList.toggle('is-portrait', orientation === 'portrait');
+      }
+      if (modal.querySelector('[name="frameLayout"]:checked')?.value === 'custom') {
+        modal.querySelector('[data-frame-custom-stage]')?.classList.toggle('is-portrait', orientation === 'portrait');
+      }
+    };
     const showLayoutFilter = (filter, selectFirst = false) => {
       modal.querySelectorAll('[data-frame-layout-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.frameLayoutFilter === filter)));
+      if (selectFirst && (filter === 'portrait' || filter === 'landscape') && modal.querySelector('[name="frameLayout"]:checked')?.value === 'custom') {
+        modal.querySelector('[name="frameOrientation"]').value = filter;
+      }
       const orientation = modal.querySelector('[name="frameOrientation"]')?.value || 'landscape';
+      syncCustomLayoutOrientation(orientation);
       let first = null;
       let selectedVisible = false;
       modal.querySelectorAll('[data-frame-layout-card]').forEach((card) => {
         const input = card.querySelector('input');
-        if (input?.value === 'custom') card.dataset.layoutOrientation = orientation;
         card.hidden = filter === 'all' ? false
           : filter === 'footer' ? card.dataset.layoutHasFooter !== '1'
           : card.dataset.layoutOrientation !== filter;
-        if (!card.hidden && input?.checked && input.value !== 'custom') selectedVisible = true;
+        if (!card.hidden && input?.checked) selectedVisible = true;
         if (!card.hidden && input && input.value !== 'custom' && !first) first = input;
       });
       if (selectFirst && first && !selectedVisible) {
@@ -1032,7 +1045,9 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     modal?.querySelectorAll('[data-frame-layout-filter]').forEach((btn) => btn.addEventListener('click', () => {
       const filter = btn.dataset.frameLayoutFilter || 'all';
       showLayoutFilter(filter, filter === 'portrait' || filter === 'landscape');
+      updateFramePreview();
     }));
+    if (modal) syncCustomLayoutOrientation(modal.querySelector('[name="frameOrientation"]')?.value || 'landscape');
     if (modal?.querySelector('[name="frameOrientation"]')?.value === 'portrait') showLayoutFilter('portrait');
     const applyFooterHeightPreset = (heightPct) => {
       const h = Math.max(10, Math.min(35, Number(heightPct) || 18));
@@ -1310,6 +1325,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           const orientSelect = modal.querySelector('[name="frameOrientation"]');
           if (orientSelect && preset?.orientation) orientSelect.value = preset.orientation;
         }
+        syncCustomLayoutOrientation(modal.querySelector('[name="frameOrientation"]')?.value || 'landscape');
         renderCustomZones(); updateFramePreview();
       } else if (target.matches('[name="frameOrientation"]')) {
         showLayoutFilter(target.value, true);
