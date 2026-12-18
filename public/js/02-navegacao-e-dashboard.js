@@ -727,7 +727,7 @@ document.getElementById('content')?.addEventListener('click', (event) => {
     state.playlistSection = source;
     state.playlistLibrarySearch = '';
     if (source === 'files') state.mediaFolderId = '';
-    void refreshPlaylistEditor().then(playPlaylistSourceTransition).catch((error) => toast(error.message || 'Não foi possível carregar esta fonte.', true));
+    void refreshPlaylistSourcePreservingDraft().then(playPlaylistSourceTransition).catch((error) => toast(error.message || 'Não foi possível carregar esta fonte.', true));
     return;
   }
   void navigateAppView(button);
