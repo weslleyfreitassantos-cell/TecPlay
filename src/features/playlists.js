@@ -382,6 +382,18 @@ module.exports = function create(ctx) {
     try {
       const items = await assertPlaylistItems(orgId, req.body.items ?? current.items, playlistId);
       let moduleItems = null;
+      let removedModuleItems = [];
+      if (req.body.removedModuleItemIds !== undefined) {
+        const ids = req.body.removedModuleItemIds;
+        if (!Array.isArray(ids) || ids.length > 1000 || ids.some((id) => typeof id !== 'string' || !id || id.length > 120) || new Set(ids).size !== ids.length) {
+          throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
+        }
+        if (ids.length) {
+          removedModuleItems = await ctx.all(ctx.db, `SELECT id,resource_id FROM playlist_techplay_module_resources
+            WHERE playlist_id=? AND organization_id=? AND id IN (${ids.map(() => '?').join(',')})`, [playlistId, orgId, ...ids]);
+          if (removedModuleItems.length !== ids.length) throw Object.assign(new Error('Um conteúdo associado não pertence a esta playlist.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEM_SCOPE_INVALID' });
+        }
+      }
       if (req.body.moduleResources !== undefined) {
         if (!Array.isArray(req.body.moduleResources)) throw Object.assign(new Error('A ordem dos conteúdos associados é inválida.'), { statusCode: 400, code: 'PLAYLIST_MODULE_ITEMS_INVALID' });
         const moduleZones = (current.frame?.config?.zones || []).filter((zone) => zone?.id && String(zone.id).toLowerCase() !== 'footer');
@@ -467,6 +479,11 @@ module.exports = function create(ctx) {
         }
         if (moduleItems) {
           for (const entry of moduleItems) await ctx.run(ctx.db, 'UPDATE playlist_techplay_module_resources SET sort_order=?,zone_id=?,updated_at=? WHERE id=? AND playlist_id=? AND organization_id=?', [entry.sortOrder, entry.zoneId, stamp, entry.id, playlistId, orgId]);
+        }
+        for (const entry of removedModuleItems) {
+          await ctx.run(ctx.db, 'DELETE FROM playlist_techplay_module_resources WHERE id=? AND playlist_id=? AND organization_id=?', [entry.id, playlistId, orgId]);
+          const remaining = await ctx.get(ctx.db, 'SELECT id FROM playlist_techplay_module_resources WHERE playlist_id=? AND organization_id=? AND resource_id=?', [playlistId, orgId, entry.resource_id]);
+          if (!remaining) await ctx.run(ctx.db, 'DELETE FROM playlist_items WHERE id IN (SELECT playlist_item_id FROM playlist_music_resource_items WHERE playlist_id=? AND resource_id=?) AND playlist_id=?', [playlistId, entry.resource_id, playlistId]);
         }
         await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_UPDATED', null, { organizationId: orgId, itemCount: items.length });
       });

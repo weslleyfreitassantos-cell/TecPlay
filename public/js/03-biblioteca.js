@@ -1153,10 +1153,13 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', durationSeconds: Number(row.dataset.playlistFolderDuration || 0), sortOrder: (currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0) * 1000 }));
   const moduleResources = collectPlaylistModuleOrder(editor, rowPositions);
+  const removedModuleItemIds = JSON.parse(editor.dataset.removedModuleItemIds || '[]');
   const base = playlistBase(editor.dataset.orgId);
   setPlaylistSaveStatus('saving');
   try {
-    await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items, folderInstances, moduleResources }) });
+    await request(`${base}/playlists/${editor.dataset.playlistId}`, { method: 'PUT', body: JSON.stringify({ name: editor.querySelector('[data-playlist-field="name"]').value, description: editor.dataset.playlistDescription || '', playbackMode: editor.dataset.playlistMode || 'LOOP', items, folderInstances, moduleResources, removedModuleItemIds }) });
+    const sent = new Set(removedModuleItemIds);
+    editor.dataset.removedModuleItemIds = JSON.stringify(JSON.parse(editor.dataset.removedModuleItemIds || '[]').filter((id) => !sent.has(id)));
     setPlaylistSaveStatus('saved');
     if (options.refresh !== false) await refreshPlaylistEditor();
   } catch (error) {
