@@ -376,7 +376,8 @@ function syncTenantBackgroundPreview() {
 }
 let tenantLogoTintFrame = 0;
 let tenantLogoTintPending = null;
-const TENANT_LOGO_PREVIEW_MAX_SIZE = 2048;
+const TENANT_LOGO_PREVIEW_MAX_SIZE = 256;
+const SIDEBAR_LOGO_MAX_SIZE = 2048;
 const TENANT_LOGO_PREVIEW_SELECTOR = '#content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content .brand-mock-logo img, #content [data-tenant-branding-preview], img[data-studio-logo="studio"]';
 function scheduleTenantLogoPreviewTint(enabled, color) {
   tenantLogoTintPending = { enabled, color };
@@ -431,7 +432,8 @@ function tintTenantPreviewImage(image, enabled, color) {
   }
   logoTintSources.get(source).then(original => {
     if (image.dataset.tenantTintGeneration !== String(generation)) return;
-    const scale = Math.min(1, TENANT_LOGO_PREVIEW_MAX_SIZE / Math.max(original.naturalWidth, original.naturalHeight));
+    const maxSize = sidebarLogo ? SIDEBAR_LOGO_MAX_SIZE : TENANT_LOGO_PREVIEW_MAX_SIZE;
+    const scale = Math.min(1, maxSize / Math.max(original.naturalWidth, original.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(original.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(original.naturalHeight * scale));
