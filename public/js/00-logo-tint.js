@@ -47,4 +47,14 @@ function recolorLogoPixels(pixels, color, width = 0, height = 0) {
   }
   return pixels;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { recolorLogoPixels };
+// Limita o recorte às margens totalmente transparentes, preservando detalhes finos.
+function logoAlphaBounds(pixels, width, height) {
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!pixels[(y * width + x) * 4 + 3]) continue;
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  return right < left ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { recolorLogoPixels, logoAlphaBounds };
