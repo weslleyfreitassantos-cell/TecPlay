@@ -2293,6 +2293,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-item .media-thumb { width: 64px; height: 42px; }
 .playlist-item.is-dragging { opacity: .38; border-color: var(--line); box-shadow: none; transition: none; }
 .playlist-item.is-selected, .playlist-folder-item.is-selected { border-color: #2f80e7; background: color-mix(in srgb, #2f80e7 12%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, #2f80e7 24%, transparent); }
+.playlist-module-item.is-selected { border-color: #2f80e7; background: color-mix(in srgb, #2f80e7 12%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, #2f80e7 24%, transparent); }
 .playlist-item-main { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .playlist-item-main strong, .playlist-item-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .playlist-item-main small, .drag-handle, .playlist-duration { color: var(--muted); font-size: calc(12px * var(--font-scale)); }

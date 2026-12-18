@@ -1672,8 +1672,8 @@ document.getElementById('content').addEventListener('keydown', (event) => {
 let playlistSelectionAnchor = null;
 function playlistSelectableRows(scope = document) {
   const editor = scope?.matches?.('[data-playlist-editor]') ? scope : scope?.querySelector?.('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
-  const list = editor?.querySelector('[data-playlist-items]');
-  return [...(list?.children || [])].filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item]') && !row.hidden);
+  const lists = [...(editor?.querySelectorAll('[data-playlist-items]') || [])];
+  return lists.flatMap((list) => [...list.children]).filter((row) => row.matches('[data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-folder-item], [data-playlist-module-resource]') && !row.hidden);
 }
 function syncPlaylistClearControl(scope = document) {
   const editor = scope.querySelector?.('[data-playlist-editor]');
@@ -1777,7 +1777,7 @@ const playlistClearControlObserver = new MutationObserver(() => syncPlaylistClea
 playlistClearControlObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
 syncPlaylistClearControl(document.getElementById('content'));
 document.getElementById('content').addEventListener('click', (event) => {
-  const row = event.target.closest?.('[data-playlist-items] > [data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-items] > [data-playlist-folder-item]');
+  const row = event.target.closest?.('[data-playlist-items] > [data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-items] > [data-playlist-folder-item], [data-playlist-items] > [data-playlist-module-resource]');
   if (!row || event.target.closest('button, input, select, textarea, a, [data-action], .media-preview-trigger')) return;
   const rows = playlistSelectableRows(document);
   const index = rows.indexOf(row);
@@ -1832,7 +1832,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
   target.disabled = true;
   rows.forEach((row) => {
     if (row.matches('[data-playlist-folder-item]')) playlistFolderBlockNodes(row).forEach((node) => node.remove());
-    else row.remove();
+    else {
+      if (row.matches('[data-playlist-module-resource]')) {
+        const removed = new Set(JSON.parse(editor.dataset.removedModuleItemIds || '[]'));
+        removed.add(row.dataset.playlistModuleItemId);
+        editor.dataset.removedModuleItemIds = JSON.stringify([...removed]);
+      }
+      row.remove();
+    }
   });
   playlistSelectionAnchor = null;
   const list = editor.querySelector('[data-playlist-items]');
