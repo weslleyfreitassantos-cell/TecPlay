@@ -1258,7 +1258,7 @@ function openPlaylistTvPreviewModal(editor) {
     }
     return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div><span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Bloco')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span></div>`;
   }).join('');
-  const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button></div><span class="tv-preview-status" data-tv-preview-status>Reproduzindo prévia</span></div></div>`;
+  const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-audio aria-pressed="false" hidden>Ativar áudio</button></div><span class="tv-preview-status" data-tv-preview-status>Reproduzindo prévia</span></div></div>`;
   infoModal('Prévia na TV', body, 'tv-preview-modal');
   const modal = document.getElementById('activeModal');
   if (!modal) return;
@@ -1284,6 +1284,16 @@ function openPlaylistTvPreviewModal(editor) {
   const cursors = new Map(playableZones.map((z) => [z.id, 0]));
   const clocks = new Map();
   let paused = false;
+  let audioEnabled = false;
+  const updateAudioControl = () => {
+    const button = modal.querySelector('[data-tv-preview-audio]');
+    if (!button) return;
+    const videos = modal.querySelectorAll('[data-tv-zone-media] > video');
+    button.hidden = videos.length === 0;
+    button.setAttribute('aria-pressed', String(audioEnabled));
+    button.textContent = translateText(audioEnabled ? 'Desativar áudio' : 'Ativar áudio');
+    videos.forEach((video) => { video.muted = !audioEnabled; });
+  };
   const advanceZone = (zone) => {
     if (!document.body.contains(modal)) return;
     const queue = zoneQueues.get(zone.id) || [];
@@ -1318,6 +1328,7 @@ function openPlaylistTvPreviewModal(editor) {
       clocks.set(zone.id, clock);
       const video = slot.querySelector(':scope > video');
       if (video) {
+        video.muted = !audioEnabled;
         video.addEventListener('playing', () => { if (!paused) clock.resume(); });
         video.addEventListener('waiting', () => clock.pause());
         video.addEventListener('ended', () => {
@@ -1342,6 +1353,7 @@ function openPlaylistTvPreviewModal(editor) {
         if (status) status.textContent = `${zone.label || 'Tela'}: ${item.name} (${idx + 1}/${queue.length})`;
       }
     });
+    updateAudioControl();
   };
   const stepAll = (delta = 1) => {
     playableZones.forEach((zone) => {
@@ -1361,6 +1373,11 @@ function openPlaylistTvPreviewModal(editor) {
   });
   cleanupObserver.observe(document.getElementById('modalRoot'), { childList: true });
   modal.addEventListener('click', (event) => {
+    if (event.target.closest('[data-tv-preview-audio]')) {
+      audioEnabled = !audioEnabled;
+      updateAudioControl();
+      return;
+    }
     if (event.target.closest('[data-tv-preview-prev]')) { stepAll(-1); return; }
     if (event.target.closest('[data-tv-preview-next]')) { stepAll(1); return; }
     const toggleBtn = event.target.closest('[data-tv-preview-toggle]');
