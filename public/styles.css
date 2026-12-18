@@ -4255,6 +4255,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .zone-map { position: relative; display: inline-block; flex: 0 0 auto; width: 44px; height: 26px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--surface-2); }
 .zone-map i { position: absolute; box-sizing: border-box; border: 1px solid var(--surface); background: color-mix(in srgb, var(--muted) 35%, transparent); }
 .zone-map i.is-current { background: var(--brand-primary); }
+.zone-map.is-portrait, #content .playlist-editor .playlist-region-select > .zone-map.is-portrait { width: 18px; height: 32px; }
 .frame-editor-modal .frame-layout-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; overflow: visible; }
 .frame-editor-modal .frame-layout-card { min-width: 0; }
 #content .playlist-editor .playlist-region-select > span.zone-map { display: inline-block; width: 44px; height: 26px; }

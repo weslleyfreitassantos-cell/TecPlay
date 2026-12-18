@@ -1288,6 +1288,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
       select.setAttribute('aria-label', `Abrir bloco ${zoneIndex + 1}`);
       select.title = `Bloco ${zoneIndex + 1}`;
       select.innerHTML = `<span class="playlist-sequence-number">${zoneIndex + 1}</span><span class="playlist-sequence-label">Bloco ${zoneIndex + 1}</span><span class="playlist-sequence-count" data-playlist-region-nav-count>${entryCount} ${entryCount === 1 ? 'item' : 'itens'}</span>`;
+      if (!sequenceMode) select.insertAdjacentHTML('afterbegin', zoneMapMarkup(configuredZones, zone.id, currentPlaylistFrameResource?.config?.orientation));
       const entry = document.createElement('div');
       entry.className = 'playlist-sequence-entry';
       entry.append(select);
@@ -1311,6 +1312,7 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
     const panelHeader = document.createElement('div');
     panelHeader.className = 'playlist-region-panel-heading';
     panelHeader.innerHTML = `<div><h4>Bloco ${zoneIndex + 1}</h4>${sequenceMode ? '<p>Grupo em tela cheia</p>' : ''}</div>`;
+    if (!sequenceMode) panelHeader.insertAdjacentHTML('afterbegin', zoneMapMarkup(configuredZones, zone.id, currentPlaylistFrameResource?.config?.orientation));
     const itemSearchField = zoneIndex === 0 ? editor.querySelector('.playlist-item-search-field') : null;
     if (itemSearchField) {
       const searchLabel = itemSearchField.querySelector('span');
@@ -1582,7 +1584,7 @@ async function addPlaylistSequenceBlock(editor) {
   const currentZones = [...groups.querySelectorAll('[data-playlist-region]')];
   const sequenceMode = editor.dataset.playlistSequenceMode === 'true';
   if (currentZones.length >= 12) { toast('A playlist pode ter até 12 blocos.', true); return false; }
-  if (!sequenceMode) {
+  if (!sequenceMode || editor.dataset.frameResourceId) {
     try { await addSpatialPlaylistBlock(editor); return true; }
     catch (error) { toast(error.message || 'Não foi possível adicionar o bloco.', true); return false; }
   }
