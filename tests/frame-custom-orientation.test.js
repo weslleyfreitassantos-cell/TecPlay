@@ -31,7 +31,14 @@ test('custom layout follows the portrait filter and keeps its selection', () => 
       return custom.querySelector('input');
     }
   };
-  const filter = vm.runInNewContext(source.slice(start, end) + '\nshowLayoutFilter', { modal });
+  const transitions = [];
+  const context = {
+    modal, customOrientation: 'landscape',
+    rememberCustomDraft: () => transitions.push('remember'),
+    restoreCustomDraft: (value) => { context.customOrientation = value; transitions.push(value); },
+    renderCustomZones: () => {}
+  };
+  const filter = vm.runInNewContext(source.slice(start, end) + '\nshowLayoutFilter', context);
   filter('portrait', true);
   assert.equal(orientation.value, 'portrait');
   assert.equal(custom.hidden, false);
@@ -42,6 +49,7 @@ test('custom layout follows the portrait filter and keeps its selection', () => 
   assert.equal(orientation.value, 'landscape');
   assert.equal(classes.get('is-portrait'), false);
   assert.equal(stageClasses.get('is-portrait'), false);
+  assert.deepEqual(transitions, ['remember', 'portrait', 'remember', 'landscape']);
 });
 
 test('portrait editor canvas keeps its aspect ratio at the final CSS cascade', () => {

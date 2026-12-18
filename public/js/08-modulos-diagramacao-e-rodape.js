@@ -650,16 +650,14 @@ function techPlayModuleForm(module, resource = null, preferredType = '', frameLa
     const savedConfig = resource?.config || {};
     const selectedLayout = savedConfig.layoutKey || 'fullscreen';
     const layouts = Array.isArray(frameLayouts) ? frameLayouts : [];
-    const customLayout = { key: 'custom', label: 'Personalizada', description: 'Sua divisão de tela, ajustada por você.', orientation: savedConfig.orientation || 'landscape', zones: savedConfig.layoutKey === 'custom' ? savedConfig.zones : (layouts.find((item) => item.key === selectedLayout)?.zones || layouts.find((item) => item.key === 'footer')?.zones || []) };
+    const customLayout = { key: 'custom', label: 'Personalizada', description: 'Sua divisão de tela, ajustada por você.', orientation: savedConfig.orientation || 'landscape', zones: savedConfig.layoutKey === 'custom' ? (savedConfig.zones || []) : (layouts.find((item) => item.key === selectedLayout)?.zones || layouts.find((item) => item.key === 'footer')?.zones || []) };
     const activeLayout = selectedLayout === 'custom' ? customLayout : layouts.find((layout) => layout.key === selectedLayout) || layouts[0];
     const initialOrientation = savedConfig.orientation || activeLayout?.orientation || 'landscape';
     const activeZones = (activeLayout?.zones?.length ? activeLayout.zones : customLayout.zones).length ? (activeLayout?.zones?.length ? activeLayout.zones : customLayout.zones) : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 82 }, { id: 'footer', label: 'Rodapé', x: 0, y: 82, width: 100, height: 18 }];
     const assignmentCopy = state.view === 'playlists' && state.playlistId
       ? 'Esta diagramação será associada à playlist atual. Você também poderá reutilizá-la em outras playlists.'
       : 'Associe a diagramação a uma playlist e escolha a região de cada mídia.';
-    const layoutAddAction = state.view === 'playlists' && state.playlistId
-      ? `<button class="btn btn-secondary btn-sm" type="button" data-action="frame-playlist-block-add">${icon('plus')}<span>Adicionar bloco</span></button>`
-      : `<button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar região</span></button>`;
+    const layoutAddAction = `<button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar bloco</span></button>`;
     const layoutOrientation = (item) => (String(item?.orientation || '').toLowerCase() === 'portrait' || item?.aspectRatio === '9:16' || /portrait/.test(String(item?.key || '')) ? 'portrait' : 'landscape');
     const layoutHasFooter = (item) => (Array.isArray(item?.zones) ? item.zones : []).some((zone) => zone.id === 'footer');
     return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button>${layoutAddAction}</div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources, resource?.id || '')}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
@@ -832,6 +830,19 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       : (frameLayouts.find((item) => item.key === (resource?.config?.layoutKey || 'fullscreen'))?.zones || frameLayouts.find((item) => item.key === 'footer')?.zones || []);
     let customZones = (Array.isArray(initialZonesSource) && initialZonesSource.length ? initialZonesSource : [{ id: 'main', label: 'Tela principal', x: 0, y: 0, width: 100, height: 100 }]).map((zone) => ({ ...zone }));
     let baseLayoutKey = resource?.config?.baseLayoutKey || resource?.config?.layoutKey || 'footer';
+    let customOrientation = resource?.config?.orientation === 'portrait' ? 'portrait' : 'landscape';
+    const customDrafts = new Map();
+    if (resource?.config?.layoutKey === 'custom') customDrafts.set(customOrientation, customZones.map((zone) => ({ ...zone })));
+    const rememberCustomDraft = () => {
+      if (modal?.querySelector('[name="frameLayout"]:checked')?.value === 'custom') {
+        customDrafts.set(customOrientation, collectZones().map((zone) => ({ ...zone })));
+      }
+    };
+    const restoreCustomDraft = (orientation) => {
+      customOrientation = orientation;
+      customZones = (customDrafts.get(orientation) || [{ id: 'main', label: 'Bloco 1', x: 0, y: 0, width: 100, height: 100 }]).map((zone) => ({ ...zone }));
+      activeZoneIndex = 0;
+    };
     let activeZoneIndex = 0;
     let drag = null;
     let hoveredZoneIndex = -1;
@@ -849,6 +860,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     const promoteToCustomLayout = () => {
       const currentKey = modal?.querySelector('[name="frameLayout"]:checked')?.value || 'fullscreen';
       if (currentKey !== 'custom') {
+        customOrientation = modal?.querySelector('[name="frameOrientation"]')?.value || 'landscape';
         baseLayoutKey = currentKey;
         const baseInput = modal?.querySelector('[data-frame-base-layout]');
         if (baseInput) baseInput.value = currentKey;
@@ -1023,6 +1035,11 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     const showLayoutFilter = (filter, selectFirst = false) => {
       modal.querySelectorAll('[data-frame-layout-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.frameLayoutFilter === filter)));
       if (selectFirst && (filter === 'portrait' || filter === 'landscape') && modal.querySelector('[name="frameLayout"]:checked')?.value === 'custom') {
+        if (customOrientation !== filter) {
+          rememberCustomDraft();
+          restoreCustomDraft(filter);
+          renderCustomZones();
+        }
         modal.querySelector('[name="frameOrientation"]').value = filter;
       }
       const orientation = modal.querySelector('[name="frameOrientation"]')?.value || 'landscape';
@@ -1310,11 +1327,21 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         updateFramePreview();
       }
     });
+    modal?.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('[data-frame-layout-card]')) rememberCustomDraft();
+    });
+    modal?.addEventListener('keydown', (event) => {
+      if (event.target.closest('[data-frame-layout-card]') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) rememberCustomDraft();
+    });
     modal?.addEventListener('change', (event) => {
       const target = event.target;
       if (target.matches('[name="frameLayout"]')) {
         const key = target.value;
-        if (key !== 'custom') {
+        if (key === 'custom') {
+          const orientation = modal.querySelector('[name="frameOrientation"]')?.value || 'landscape';
+          if (customDrafts.has(orientation)) restoreCustomDraft(orientation);
+          else customOrientation = orientation;
+        } else {
           const preset = frameLayouts.find((item) => item.key === key);
           baseLayoutKey = key;
           customZones = (preset?.zones || []).map((zone) => ({ ...zone }));
@@ -1328,6 +1355,11 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         syncCustomLayoutOrientation(modal.querySelector('[name="frameOrientation"]')?.value || 'landscape');
         renderCustomZones(); updateFramePreview();
       } else if (target.matches('[name="frameOrientation"]')) {
+        if (selectedKey() === 'custom' && customOrientation !== target.value) {
+          rememberCustomDraft();
+          restoreCustomDraft(target.value);
+          renderCustomZones();
+        }
         showLayoutFilter(target.value, true);
         modal.querySelector('[data-frame-custom-stage]')?.classList.toggle('is-portrait', target.value === 'portrait');
         updateFramePreview();
@@ -1403,12 +1435,6 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       customZones.push(newZone);
       activeZoneIndex = customZones.length - 1;
       renderCustomZones(); updateFramePreview();
-    });
-    modal?.querySelector('[data-action="frame-playlist-block-add"]')?.addEventListener('click', async () => {
-      const editor = document.querySelector('[data-playlist-editor]');
-      if (!editor || editor.dataset.playlistId !== state.playlistId) return toast('Não foi possível localizar a playlist atual.', true);
-      const added = await addPlaylistSequenceBlock(editor);
-      if (added) document.getElementById('modalRoot').innerHTML = '';
     });
     const stage = modal?.querySelector('[data-frame-custom-stage]');
     const applyZoneToDom = (index, zone) => {
