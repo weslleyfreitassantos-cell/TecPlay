@@ -8,6 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../public/js/03-biblioteca.
 const tableSource = source.slice(source.indexOf('function terminalTable('), source.indexOf('async function loadTerminals('));
 const context = vm.createContext({
   escapeHtml: String,
+  translateText: String,
   terminalPreview: () => '<span>Prévia</span>',
   terminalConnectionState: () => '<span>OFF</span>',
   icon: () => ''
@@ -17,6 +18,7 @@ test('tabela não oferece seleção em lote e mantém o seletor individual', () 
   const html = context.terminalTable([{ id: 'screen-1', name: 'Recepção', playlist_id: 'p1' }], false, [{ id: 'p1', name: 'Teste' }]);
   assert.doesNotMatch(html, /data-terminal-bulk|terminal-select-col|type="checkbox"/);
   assert.match(html, /data-terminal-inline-playlist/);
+  assert.match(html, /class="btn btn-ghost icon-btn"[^>]*data-action="terminal-remote-tools"/);
   assert.match(html, /value="p1" selected/);
   assert.match(html, /<th>Prévia<\/th>/);
 });
