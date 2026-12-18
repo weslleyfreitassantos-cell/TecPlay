@@ -1270,7 +1270,7 @@ function openPlaylistTvPreviewModal(editor) {
     }
     return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div><span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Bloco')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span></div>`;
   }).join('');
-  const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-audio aria-pressed="false" hidden>Ativar áudio</button></div><span class="tv-preview-status" data-tv-preview-status>Reproduzindo prévia</span></div></div>`;
+  const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button></div><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-audio aria-pressed="false" hidden>Ativar áudio</button></div></div>`;
   infoModal('Prévia na TV', body, 'tv-preview-modal');
   const modal = document.getElementById('activeModal');
   if (!modal) return;
@@ -1320,7 +1320,6 @@ function openPlaylistTvPreviewModal(editor) {
     renderSlots(zone.id);
   };
   const renderSlots = (onlyZoneId = null) => {
-    const primaryZone = playableZones[0]?.id;
     playableZones.forEach((zone) => {
       if (onlyZoneId !== null && zone.id !== onlyZoneId) return;
       clocks.get(zone.id)?.dispose();
@@ -1371,10 +1370,6 @@ function openPlaylistTvPreviewModal(editor) {
           video.play().catch(() => {});
         });
       } else if (!paused) clock.resume();
-      if (zone.id === primaryZone) {
-        const status = modal.querySelector('[data-tv-preview-status]');
-        if (status) status.textContent = `${zone.label || 'Tela'}: ${item.name} (${idx + 1}/${queue.length})`;
-      }
     });
     updateAudioControl();
   };
