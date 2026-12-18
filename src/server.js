@@ -25,7 +25,7 @@ const { createAccessLinks } = require('./access-links');
 const { createBuildWorker } = require('./android-build-worker');
 const { createTecRedesClient } = require('./tecredes-client');
 const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./techplay-modules');
-const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig } = require('./frame-layouts');
+const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig, gridFrameZones } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 const { createPasswordResetMailer } = require('./password-reset-email');
 const { serveAppBundle } = require('./app-bundle');
@@ -194,6 +194,7 @@ async function createApp(options = {}) {
     get normalizeDriveItemsPerTurn() { return normalizeDriveItemsPerTurn; },
     get normalizeDrivePlaylistPlaybackMode() { return normalizeDrivePlaylistPlaybackMode; },
     get normalizeFrameConfig() { return normalizeFrameConfig; },
+    get gridFrameZones() { return gridFrameZones; },
     get normalizeOrganizationDomainType() { return normalizeOrganizationDomainType; },
     get normalizePlaybackMode() { return normalizePlaybackMode; },
     get normalizeSchedule() { return normalizeSchedule; },

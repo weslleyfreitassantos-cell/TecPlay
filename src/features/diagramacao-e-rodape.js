@@ -28,24 +28,17 @@ module.exports = function create(ctx) {
     if (!frame) return ctx.fail(res, 404, 'FRAME_NOT_FOUND', 'Diagramação não encontrada.');
     const config = ctx.parseModuleConfig(frame.config_json);
     const layout = ctx.normalizeFrameConfig(config);
-    if (!layout || layout.sequenceMode) return ctx.fail(res, 400, 'INVALID_FRAME', 'Diagramação inválida.');
+    if (!layout) return ctx.fail(res, 400, 'INVALID_FRAME', 'Diagramação inválida.');
     const zones = layout.zones.map((zone) => ({ ...zone }));
     const playable = zones.filter((zone) => zone.id !== 'footer');
     if (zones.length >= 12) return ctx.fail(res, 400, 'FRAME_BLOCK_LIMIT', 'A diagramação atingiu o limite de blocos.');
-    const target = [...playable].reverse().find((zone) => zone.width >= 8 || zone.height >= 8);
-    if (!target) return ctx.fail(res, 400, 'FRAME_BLOCK_LIMIT', 'Não há espaço para adicionar outro bloco.');
+    const footer = zones.find((zone) => zone.id === 'footer');
     let number = 1;
     while (zones.some((zone) => zone.id === 'block-' + number)) number++;
-    const added = { ...target, id: 'block-' + number, label: 'Bloco ' + (playable.length + 1) };
-    if (target.width >= 8) {
-      const half = Math.round(target.width * 500) / 1000;
-      added.x = target.x + half; added.width = target.width - half; target.width = half;
-    } else {
-      const half = Math.round(target.height * 500) / 1000;
-      added.y = target.y + half; added.height = target.height - half; target.height = half;
-    }
-    zones.splice(zones.indexOf(target) + 1, 0, added);
-    const next = ctx.normalizeFrameConfig({ ...layout, layoutKey: 'custom', baseLayoutKey: layout.layoutKey === 'custom' ? layout.baseLayoutKey : layout.layoutKey, sequenceMode: false, zones });
+    const added = { id: 'block-' + number, label: 'Bloco ' + (playable.length + 1) };
+    const grid = ctx.gridFrameZones([...playable, added], footer);
+    if (grid.some((zone) => zone.width < 4 || zone.height < 4)) return ctx.fail(res, 400, 'FRAME_BLOCK_LIMIT', 'Não há espaço para adicionar outro bloco.');
+    const next = ctx.normalizeFrameConfig({ ...layout, layoutKey: 'custom', baseLayoutKey: layout.layoutKey === 'custom' ? layout.baseLayoutKey : layout.layoutKey, sequenceMode: false, zones: [...grid, ...(footer ? [footer] : [])] });
     if (!next) return ctx.fail(res, 400, 'INVALID_FRAME', 'Diagramação inválida.');
     const newId = ctx.id(), stamp = ctx.nowIso();
     await ctx.withTransaction(ctx.db, async () => {

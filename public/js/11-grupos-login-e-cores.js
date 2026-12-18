@@ -303,18 +303,18 @@ document.getElementById('modalRoot').addEventListener('input', (event) => { if (
 document.getElementById('modalRoot').addEventListener('change', (event) => { if (event.target.matches('.frame-editor-modal input[name="frameLayout"]')) syncFrameEditorDefaults(); });
 new MutationObserver(syncFrameEditorDefaults).observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
 
-function zoneMapMarkup(zones, currentId) {
-  return `<span class="zone-map" aria-hidden="true">${zones.map((zone) => `<i class="${zone.id === currentId ? 'is-current' : ''}" style="left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%"></i>`).join('')}</span>`;
+function zoneMapMarkup(zones, currentId, orientation = 'landscape') {
+  return `<span class="zone-map${orientation === 'portrait' ? ' is-portrait' : ''}" aria-hidden="true">${zones.map((zone) => `<i class="${zone.id === currentId ? 'is-current' : ''}" style="left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%"></i>`).join('')}</span>`;
 }
 function addZoneMaps(editor, playlist) {
   const zones = playlist.frame?.config?.zones;
   if (!Array.isArray(zones) || zones.length < 2) return;
   editor.querySelectorAll('.playlist-region-panel[data-zone-id] > .playlist-region-panel-heading').forEach((heading) => {
     if (heading.querySelector('.zone-map')) return;
-    heading.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, heading.parentElement.dataset.zoneId));
+    heading.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, heading.parentElement.dataset.zoneId, playlist.frame?.config?.orientation));
   });
   editor.querySelectorAll('.playlist-region-select').forEach((chip) => {
-    if (!chip.querySelector('.zone-map') && zones.some((zone) => zone.id === chip.dataset.zoneId)) chip.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, chip.dataset.zoneId));
+    if (!chip.querySelector('.zone-map') && zones.some((zone) => zone.id === chip.dataset.zoneId)) chip.insertAdjacentHTML('afterbegin', zoneMapMarkup(zones, chip.dataset.zoneId, playlist.frame?.config?.orientation));
   });
 }
 

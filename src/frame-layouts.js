@@ -264,4 +264,32 @@ function normalizeFrameConfig(value) {
   };
 }
 
-module.exports = { FOOTER_SCALES, FRAME_LAYOUTS, frameLayout, normalizeFrameConfig };
+// Distribui os blocos em linhas equilibradas, mantendo o rodapé reservado.
+function gridFrameZones(playable, footer = null) {
+  const count = playable.length;
+  if (!count) return [];
+  let area = { x: 0, y: 0, width: 100, height: 100 };
+  if (footer) {
+    const candidates = [
+      { x: 0, y: 0, width: 100, height: footer.y },
+      { x: 0, y: footer.y + footer.height, width: 100, height: 100 - footer.y - footer.height },
+      { x: 0, y: 0, width: footer.x, height: 100 },
+      { x: footer.x + footer.width, y: 0, width: 100 - footer.x - footer.width, height: 100 }
+    ];
+    area = candidates.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  }
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  const round = (n) => Number(n.toFixed(3));
+  return playable.map((zone, index) => {
+    const row = Math.floor(index / columns), col = index % columns;
+    const inRow = Math.min(columns, count - row * columns);
+    const x = round(area.x + area.width * col / inRow);
+    const y = round(area.y + area.height * row / rows);
+    const right = round(area.x + area.width * (col + 1) / inRow);
+    const bottom = round(area.y + area.height * (row + 1) / rows);
+    return { ...zone, x, y, width: round(right - x), height: round(bottom - y) };
+  });
+}
+
+module.exports = { FOOTER_SCALES, FRAME_LAYOUTS, frameLayout, normalizeFrameConfig, gridFrameZones };
