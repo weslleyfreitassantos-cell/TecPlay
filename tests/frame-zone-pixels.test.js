@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('public/js/08-modulos-diagramacao-e-rodape.js', 'utf8');
-const fn = source.slice(source.indexOf('function frameZonePixelSize('), source.indexOf('function syncFrameZonePixels('));
+const fn = source.slice(source.indexOf('function frameZonePixelSize('), source.indexOf('function frameZonePixelText('));
 const size = vm.runInNewContext('(' + fn.trim() + ')');
 test('recommended frame pixels follow screen orientation and zone proportions', () => {
   assert.equal(JSON.stringify(size({width:50,height:100}, 'landscape')), '{"width":960,"height":1080}');

@@ -488,6 +488,22 @@ function frameZonePixelSize(zone, orientation) {
     height: Math.max(1, Math.round(height * Number(zone.height) / 100))
   };
 }
+function frameZonePixelText(zone, orientation) {
+  const { width, height } = frameZonePixelSize(zone, orientation);
+  return `${width} × ${height} px`;
+}
+function syncStageZonePixels(element, zone, orientation) {
+  if (!element) return;
+  let label = element.querySelector('.frame-zone-pixels');
+  if (zone.id === 'footer') { label?.remove(); return; }
+  if (!label) {
+    label = document.createElement('span');
+    label.className = 'frame-zone-pixels';
+    element.append(label);
+  }
+  label.textContent = frameZonePixelText(zone, orientation);
+  label.title = translateText('Largura × altura recomendadas');
+}
 function syncFrameZonePixels(card, zone, orientation) {
   if (!card || !zone) return;
   let output = card.querySelector('[data-zone-pixel-size]');
@@ -953,7 +969,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       if (zone.id === 'footer' && footerState.enabled) {
         return `<span class="frame-footer-canvas-strip">${footerBarPreviewInnerMarkup(footerState)}</span>${dims}${handles}`;
       }
-      return `<strong class="frame-zone-title">${escapeHtml(zone.label)}</strong>${dims}${handles}`;
+      return `<strong class="frame-zone-title">${escapeHtml(zone.label)}</strong>${dims}<span class="frame-zone-pixels"></span>${handles}`;
     };
     const stageZoneMarkup = (zone, index, footerState) => {
       const isFooter = zone.id === 'footer' && footerState.enabled;
@@ -1061,6 +1077,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           } else {
             el.style.background = ''; el.style.color = ''; el.style.borderTop = '';
           }
+          syncStageZonePixels(el, zone, modal.querySelector('[name="frameOrientation"]')?.value);
           const strip = el.querySelector('.frame-footer-canvas-strip');
           const title = el.querySelector('.frame-zone-title');
           const dims = el.querySelector('.frame-zone-dims');
@@ -1388,6 +1405,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       if (stageZone) {
         stageZone.style.left = `${zone.x}%`; stageZone.style.top = `${zone.y}%`;
         stageZone.style.width = `${zone.width}%`; stageZone.style.height = `${zone.height}%`;
+        syncStageZonePixels(stageZone, zone, modal.querySelector('[name="frameOrientation"]')?.value);
         const dims = stageZone.querySelector('.frame-zone-dims');
         if (dims) dims.textContent = `${Math.round(zone.width)}% × ${Math.round(zone.height)}%`;
       }
