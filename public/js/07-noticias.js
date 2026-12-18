@@ -1205,6 +1205,18 @@ function createTvPreviewClock(seconds, advance, clock = {
   return { pause, resume, dispose() { disposed = true; pause(); } };
 }
 
+function setTvPreviewVideoAudio(video, enabled, resume = false) {
+  video.defaultMuted = !enabled;
+  video.muted = !enabled;
+  if (enabled) {
+    video.removeAttribute('muted');
+    video.volume = 1;
+    // play() must run in the click handler to retain browser user activation.
+    if (resume && !video.ended) return video.play();
+  }
+  return Promise.resolve();
+}
+
 function openPlaylistTvPreviewModal(editor) {
   const frameConfig = currentPlaylistFrameResource?.config || {};
   const orientation = frameConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
@@ -1298,7 +1310,7 @@ function openPlaylistTvPreviewModal(editor) {
     button.hidden = videos.length === 0;
     button.setAttribute('aria-pressed', String(audioEnabled));
     button.textContent = translateText(audioEnabled ? 'Desativar áudio' : 'Ativar áudio');
-    videos.forEach((video) => { video.muted = !audioEnabled; });
+    videos.forEach((video) => { void setTvPreviewVideoAudio(video, audioEnabled); });
   };
   const advanceZone = (zone) => {
     if (!document.body.contains(modal)) return;
@@ -1352,7 +1364,12 @@ function openPlaylistTvPreviewModal(editor) {
           clocks.set(zone.id, fallback);
           if (!paused) fallback.resume();
         }, { once: true });
-        if (!paused) video.play().catch(() => {});
+        if (!paused) video.play().catch(() => {
+          if (!slot.contains(video) || !audioEnabled) return;
+          audioEnabled = false;
+          updateAudioControl();
+          video.play().catch(() => {});
+        });
       } else if (!paused) clock.resume();
       if (zone.id === primaryZone) {
         const status = modal.querySelector('[data-tv-preview-status]');
@@ -1381,7 +1398,16 @@ function openPlaylistTvPreviewModal(editor) {
   modal.addEventListener('click', (event) => {
     if (event.target.closest('[data-tv-preview-audio]')) {
       audioEnabled = !audioEnabled;
+      const enabled = audioEnabled;
+      const videos = [...modal.querySelectorAll('[data-tv-zone-media] > video')];
+      const attempts = videos.map((video) => setTvPreviewVideoAudio(video, enabled, enabled && !paused));
       updateAudioControl();
+      if (enabled) Promise.all(attempts).catch(() => {
+        if (!audioEnabled || !document.body.contains(modal)) return;
+        audioEnabled = false;
+        updateAudioControl();
+        toast('O navegador bloqueou o áudio. Tente ativá-lo novamente.', true);
+      });
       return;
     }
     if (event.target.closest('[data-tv-preview-prev]')) { stepAll(-1); return; }
