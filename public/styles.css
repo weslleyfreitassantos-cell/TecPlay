@@ -4521,9 +4521,13 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .playlist-items-heading-actions > .playlist-tv-preview-trigger > span { display: inline; font-size: calc(12.5px * var(--font-scale)); font-weight: 700; }
 
 .tv-preview-modal { width: min(940px, 95vw); }
+.tv-preview-modal .modal-header { position: sticky; top: 0; z-index: 5; justify-content: space-between; gap: 12px; background: var(--surface); }
+.tv-preview-modal .modal-header [data-close-modal] { flex: 0 0 auto; }
 .tv-preview-shell { display: grid; gap: 12px; }
 .tv-preview-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #07111d; border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
 .tv-preview-stage.is-portrait { width: min(360px, 100%); aspect-ratio: 9 / 16; margin-inline: auto; }
+.tv-preview-stage { max-width: max(120px, calc((100dvh - 190px) * 16 / 9)); margin-inline: auto; }
+.tv-preview-stage.is-portrait { max-width: max(90px, calc((100dvh - 190px) * 9 / 16)); }
 .tv-preview-zone { position: absolute; overflow: hidden; background: #0c192a; border: 1px solid rgba(255, 255, 255, .08); }
 .tv-preview-zone-media { width: 100%; height: 100%; position: relative; display: grid; place-items: center; }
 .tv-preview-zone-media img,
