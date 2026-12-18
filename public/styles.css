@@ -170,7 +170,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-primary); 
 .company-picker-mode .content { width: min(1600px, 100%); margin-inline: auto; }
 .sidebar-brand-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
 .sidebar-brand-row .studio-sidebar-brand { flex: 1 1 auto; min-width: 0; min-height: 44px; margin-right: 0; justify-content: center; padding-inline: 4px !important; }
-.sidebar-brand-row .brand-logo-sidebar { width: min(100%, 170px); height: 44px; max-height: 44px; }
+.sidebar-brand-row .brand-logo-sidebar { width: 100%; max-width: 216px; height: 72px; max-height: 72px; object-fit: contain; image-rendering: auto; }
 .sidebar-brand-row .sidebar-collapse-button { position: absolute; top: 50%; right: calc(0px - var(--sidebar-inline-padding) - 19px); z-index: 2; transform: translateY(-50%); }
 .sidebar-company-choice { display: none; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 9px 11px; border: 1px dashed color-mix(in srgb, var(--blue) 36%, var(--line)); border-radius: 12px; color: var(--text); background: color-mix(in srgb, var(--surface-2) 75%, transparent); font-size: calc(12px * var(--font-scale)); font-weight: 650; text-align: left; }
 .sidebar-company-choice:hover, .sidebar-company-choice:focus-visible { border-color: var(--blue); color: var(--blue); outline: none; }

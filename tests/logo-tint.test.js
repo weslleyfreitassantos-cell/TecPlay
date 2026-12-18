@@ -1,6 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { recolorLogoPixels } = require('../public/js/00-logo-tint');
+const { recolorLogoPixels, logoAlphaBounds } = require('../public/js/00-logo-tint');
+
+test('sidebar crop retains every nontransparent pixel including faint edges', () => {
+  const pixels = new Uint8Array(5 * 4 * 4);
+  pixels[(1 * 5 + 1) * 4 + 3] = 1;
+  pixels[(2 * 5 + 3) * 4 + 3] = 255;
+  assert.deepEqual(logoAlphaBounds(pixels, 5, 4), { left: 1, top: 1, width: 3, height: 2 });
+  assert.equal(logoAlphaBounds(new Uint8Array(4), 1, 1), null);
+});
 
 test('recoloração preserva transparência e tons da imagem original', () => {
   const pixels = Uint8Array.from([0,0,0,0, 30,30,30,255, 180,180,180,128]);

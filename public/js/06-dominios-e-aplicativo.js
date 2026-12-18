@@ -376,7 +376,7 @@ function syncTenantBackgroundPreview() {
 }
 let tenantLogoTintFrame = 0;
 let tenantLogoTintPending = null;
-const TENANT_LOGO_PREVIEW_MAX_SIZE = 256;
+const TENANT_LOGO_PREVIEW_MAX_SIZE = 2048;
 const TENANT_LOGO_PREVIEW_SELECTOR = '#content .studio-login-preview-card img, #content .studio-login-simulation img, #content .studio-sidebar-simulation img, #content .brand-mock-logo img, #content [data-tenant-branding-preview], img[data-studio-logo="studio"]';
 function scheduleTenantLogoPreviewTint(enabled, color) {
   tenantLogoTintPending = { enabled, color };
@@ -411,13 +411,16 @@ function tintTenantPreviewImage(image, enabled, color) {
   image.dataset.tenantTintSource = source;
   const generation = Number(image.dataset.tenantTintGeneration || 0) + 1;
   image.dataset.tenantTintGeneration = String(generation);
-  if (!enabled || !/^#[0-9A-F]{6}$/i.test(color || '')) {
+  const applyColor = enabled && /^#[0-9A-F]{6}$/i.test(color || '');
+  const sidebarLogo = image.matches('img[data-studio-logo="studio"]');
+  const renderKey = applyColor ? `${color}:${sidebarLogo ? 'sidebar' : 'normal'}` : 'original-sidebar';
+  if (!applyColor && !sidebarLogo) {
     if (image.dataset.tenantTinted || image.src !== source) image.src = source;
     image.dataset.tenantTinted = '';
     image.dataset.tenantTintColor = '';
     return;
   }
-  if (image.dataset.tenantTintColor === color) return;
+  if (image.dataset.tenantTintColor === renderKey) return;
   if (!logoTintSources.has(source)) {
     logoTintSources.set(source, new Promise((resolve, reject) => {
       const original = new Image();
@@ -435,11 +438,21 @@ function tintTenantPreviewImage(image, enabled, color) {
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.drawImage(original, 0, 0, canvas.width, canvas.height);
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    recolorLogoPixels(pixels.data, color, canvas.width, canvas.height);
+    if (applyColor) recolorLogoPixels(pixels.data, color, canvas.width, canvas.height);
     context.putImageData(pixels, 0, 0);
-    image.dataset.tenantTintColor = color;
+    let result = canvas;
+    if (sidebarLogo) {
+      const bounds = logoAlphaBounds(pixels.data, canvas.width, canvas.height);
+      if (bounds && (bounds.width < canvas.width || bounds.height < canvas.height)) {
+        result = document.createElement('canvas');
+        result.width = bounds.width;
+        result.height = bounds.height;
+        result.getContext('2d').drawImage(canvas, bounds.left, bounds.top, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+      }
+    }
+    image.dataset.tenantTintColor = renderKey;
     image.dataset.tenantTinted = 'true';
-    image.src = canvas.toDataURL('image/png');
+    image.src = result.toDataURL('image/png');
   }).catch(() => {});
 }
 function syncTenantBrandIdentityPreview(values = tenantBackgroundFormValues()) {
