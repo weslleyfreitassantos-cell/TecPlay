@@ -1865,6 +1865,7 @@ const ICONS = {
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
   reportPdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
   edit: '<path d="m4 20 4.5-1 9.8-9.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/>',
+  wrench: '<path d="M14.7 6.3a5 5 0 0 0-6.3 6.3l-5.1 5.1a2.1 2.1 0 0 0 3 3l5.1-5.1a5 5 0 0 0 6.3-6.3l-3.2 3.2-3-3z"/>',
   arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
   save: '<path d="M5 4h12l3 3v13H4V4z"/><path d="M8 4v5h8V4M8 20v-6h8v6"/>',
   arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
