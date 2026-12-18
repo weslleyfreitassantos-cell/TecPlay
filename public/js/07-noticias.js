@@ -1262,6 +1262,12 @@ function openPlaylistTvPreviewModal(editor) {
   infoModal('Prévia na TV', body, 'tv-preview-modal');
   const modal = document.getElementById('activeModal');
   if (!modal) return;
+  const closeButton = modal.querySelector('.modal-footer [data-close-modal]');
+  const header = modal.querySelector('.modal-header');
+  if (closeButton && header) {
+    header.append(closeButton);
+    modal.querySelector('.modal-footer')?.remove();
+  }
   // A prévia usa o mesmo enquadramento por área enviado ao player Android.
   let zoneFits = {};
   let zonePositions = {};
