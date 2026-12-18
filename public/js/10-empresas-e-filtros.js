@@ -174,7 +174,7 @@ document.getElementById('content')?.addEventListener('click', (event) => { const
 loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong></td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost" data-action="user-access-link" data-id="${escapeHtml(user.id)}" data-org-id="${escapeHtml(orgId)}">Link de senha</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions"><button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button><button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
 function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
 // Only restore a logo after the current session identifies the user and company.
-const COMPANY_AVATAR_STORAGE_PREFIX = 'tecplay-company-avatar:v1:';
+const COMPANY_AVATAR_STORAGE_PREFIX = 'tecplay-company-avatar:v2:';
 const companyAvatarRequests = new WeakMap();
 function companyAvatarStorageKey(id, userId = state.user?.id) {
   return userId && id ? COMPANY_AVATAR_STORAGE_PREFIX + encodeURIComponent(userId) + ':' + encodeURIComponent(id) : '';
@@ -195,14 +195,25 @@ function rememberCompanyAvatar(id, version, image) {
   const key = companyAvatarStorageKey(id);
   if (!key || !image?.naturalWidth || !image.naturalHeight) return;
   try {
-    const scale = Math.min(1, 96 / image.naturalWidth, 96 / image.naturalHeight);
+    // Keep enough pixels for high-DPI displays and larger company cards.
+    const scale = Math.min(1, 1536 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext('2d');
     if (!context) return;
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const entry = JSON.stringify({ version: version || '', src: canvas.toDataURL('image/png'), saved: Date.now() });
+    const bounds = typeof logoAlphaBounds === 'function'
+      ? logoAlphaBounds(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+      : null;
+    let output = canvas;
+    if (bounds && (bounds.width < canvas.width || bounds.height < canvas.height)) {
+      output = document.createElement('canvas');
+      output.width = bounds.width;
+      output.height = bounds.height;
+      output.getContext('2d').drawImage(canvas, bounds.left, bounds.top, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+    }
+    const entry = JSON.stringify({ version: version || '', src: output.toDataURL('image/png'), saved: Date.now() });
     try { localStorage.setItem(key, entry); }
     catch (_) {
       // Bound storage to this user's logos and retain the most recent entries.
