@@ -1010,17 +1010,30 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         renderCustomZones(); updateFramePreview();
       }));
     };
+    const showLayoutFilter = (filter, selectFirst = false) => {
+      modal.querySelectorAll('[data-frame-layout-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.frameLayoutFilter === filter)));
+      const orientation = modal.querySelector('[name="frameOrientation"]')?.value || 'landscape';
+      let first = null;
+      let selectedVisible = false;
+      modal.querySelectorAll('[data-frame-layout-card]').forEach((card) => {
+        const input = card.querySelector('input');
+        if (input?.value === 'custom') card.dataset.layoutOrientation = orientation;
+        card.hidden = filter === 'all' ? false
+          : filter === 'footer' ? card.dataset.layoutHasFooter !== '1'
+          : card.dataset.layoutOrientation !== filter;
+        if (!card.hidden && input?.checked && input.value !== 'custom') selectedVisible = true;
+        if (!card.hidden && input && input.value !== 'custom' && !first) first = input;
+      });
+      if (selectFirst && first && !selectedVisible) {
+        first.click();
+        showLayoutFilter(filter);
+      }
+    };
     modal?.querySelectorAll('[data-frame-layout-filter]').forEach((btn) => btn.addEventListener('click', () => {
       const filter = btn.dataset.frameLayoutFilter || 'all';
-      modal.querySelectorAll('[data-frame-layout-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      modal.querySelectorAll('[data-frame-layout-card]').forEach((card) => {
-        const isChecked = card.querySelector('input')?.checked;
-        const isCustom = card.querySelector('input')?.value === 'custom';
-        if (isChecked || isCustom || filter === 'all') { card.hidden = false; return; }
-        if (filter === 'footer') card.hidden = card.dataset.layoutHasFooter !== '1';
-        else card.hidden = card.dataset.layoutOrientation !== filter;
-      });
+      showLayoutFilter(filter, filter === 'portrait' || filter === 'landscape');
     }));
+    if (modal?.querySelector('[name="frameOrientation"]')?.value === 'portrait') showLayoutFilter('portrait');
     const applyFooterHeightPreset = (heightPct) => {
       const h = Math.max(10, Math.min(35, Number(heightPct) || 18));
       promoteToCustomLayout();
@@ -1290,15 +1303,8 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           const preset = frameLayouts.find((item) => item.key === key);
           baseLayoutKey = key;
           customZones = (preset?.zones || []).map((zone) => ({ ...zone }));
-          if (modal.querySelector('[name="footerEnabled"]')?.checked === true && !customZones.some((zone) => zone.id === 'footer')) {
-            const avail = 88;
-            customZones = customZones.map((zone) => ({
-              ...zone,
-              y: Number(((zone.y / 100) * avail).toFixed(1)),
-              height: Number(Math.max(8, (zone.height / 100) * avail).toFixed(1))
-            }));
-            customZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: avail, width: 100, height: 100 - avail });
-          }
+          const footerToggle = modal.querySelector('[name="footerEnabled"]');
+          if (footerToggle) footerToggle.checked = customZones.some((zone) => zone.id === 'footer');
           const baseInput = modal.querySelector('[data-frame-base-layout]');
           if (baseInput) baseInput.value = key;
           const orientSelect = modal.querySelector('[name="frameOrientation"]');
@@ -1306,7 +1312,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         }
         renderCustomZones(); updateFramePreview();
       } else if (target.matches('[name="frameOrientation"]')) {
-        promoteToCustomLayout();
+        showLayoutFilter(target.value, true);
         modal.querySelector('[data-frame-custom-stage]')?.classList.toggle('is-portrait', target.value === 'portrait');
         updateFramePreview();
       } else if (target.matches('[data-zone-type]')) {

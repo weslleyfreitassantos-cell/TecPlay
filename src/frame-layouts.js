@@ -1,4 +1,60 @@
 const FRAME_LAYOUTS = Object.freeze({
+  'portrait-fullscreen': Object.freeze({
+    key: 'portrait-fullscreen', label: 'Vertical completo',
+    description: 'Uma mídia ocupa toda a tela vertical.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([{ id: 'main', label: 'Tela inteira', x: 0, y: 0, width: 100, height: 100 }])
+  }),
+  'portrait-split': Object.freeze({
+    key: 'portrait-split', label: 'Vertical em duas partes',
+    description: 'Duas áreas empilhadas na tela vertical.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([
+      { id: 'main', label: 'Área superior', x: 0, y: 0, width: 100, height: 50 },
+      { id: 'secondary', label: 'Área inferior', x: 0, y: 50, width: 100, height: 50 }
+    ])
+  }),
+  'portrait-thirds': Object.freeze({
+    key: 'portrait-thirds', label: 'Vertical em três partes',
+    description: 'Três áreas empilhadas na tela vertical.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([
+      { id: 'top', label: 'Área superior', x: 0, y: 0, width: 100, height: 33.333 },
+      { id: 'main', label: 'Área central', x: 0, y: 33.333, width: 100, height: 33.334 },
+      { id: 'bottom', label: 'Área inferior', x: 0, y: 66.667, width: 100, height: 33.333 }
+    ])
+  }),
+  'portrait-top-three': Object.freeze({
+    key: 'portrait-top-three', label: 'Três áreas no topo + principal',
+    description: 'Três áreas superiores e uma área principal abaixo.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([
+      { id: 'top-left', label: 'Superior esquerda', x: 0, y: 0, width: 33.333, height: 25 },
+      { id: 'top-center', label: 'Superior central', x: 33.333, y: 0, width: 33.334, height: 25 },
+      { id: 'top-right', label: 'Superior direita', x: 66.667, y: 0, width: 33.333, height: 25 },
+      { id: 'main', label: 'Área principal', x: 0, y: 25, width: 100, height: 75 }
+    ])
+  }),
+  'portrait-main-two': Object.freeze({
+    key: 'portrait-main-two', label: 'Principal + duas áreas inferiores',
+    description: 'Área principal acima de duas áreas lado a lado.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([
+      { id: 'main', label: 'Área principal', x: 0, y: 0, width: 100, height: 65 },
+      { id: 'bottom-left', label: 'Inferior esquerda', x: 0, y: 65, width: 50, height: 35 },
+      { id: 'bottom-right', label: 'Inferior direita', x: 50, y: 65, width: 50, height: 35 }
+    ])
+  }),
+  'portrait-header-footer': Object.freeze({
+    key: 'portrait-header-footer', label: 'Cabeçalho + principal + rodapé vertical',
+    description: 'Cabeçalho, mídia principal e rodapé em tela vertical.',
+    orientation: 'portrait', aspectRatio: '9:16',
+    zones: Object.freeze([
+      { id: 'header', label: 'Cabeçalho', x: 0, y: 0, width: 100, height: 15 },
+      { id: 'main', label: 'Área principal', x: 0, y: 15, width: 100, height: 70 },
+      { id: 'footer', label: 'Rodapé', x: 0, y: 85, width: 100, height: 15 }
+    ])
+  }),
   fullscreen: Object.freeze({
     key: 'fullscreen',
     label: 'Tela inteira',
