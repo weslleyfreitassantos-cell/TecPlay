@@ -4980,6 +4980,19 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .topbar-company-option-avatar.company-brand-avatar { width: 40px; height: 40px; flex-basis: 40px; }
 .topbar .topbar-company-avatar.company-brand-avatar { width: 36px; height: 36px; }
 .company-brand-avatar img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; padding: 1px; box-sizing: border-box; }
+/* Logos horizontais precisam de espaço para preservar os detalhes da marca. */
+.topbar .topbar-division-picker .sidebar-division-icon.company-brand-avatar:has(img) {
+  display: flex; align-items: center; justify-content: center;
+  width: 64px; height: 34px; flex: 0 0 64px; border-radius: 7px;
+}
+.topbar-company-option-avatar.company-brand-avatar:has(img) {
+  display: flex; align-items: center; justify-content: center;
+  width: 64px; height: 38px; flex: 0 0 64px; border-radius: 7px;
+}
+.topbar .sidebar-division-icon.company-brand-avatar img,
+.topbar-company-option-avatar.company-brand-avatar img {
+  padding: 1px; image-rendering: auto;
+}
 
 /* Split previews keep the panel full height and fit the form independently. */
 .studio-login-preview-screen[data-login-layout^="SPLIT"] {

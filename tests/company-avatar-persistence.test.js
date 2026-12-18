@@ -1,7 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
+const fs = require('node:fs');
 const { readAppSource } = require('./support/app-source');
+
+test('seletor ativo e lista reservam espaço horizontal para a logo', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  const css = fs.readFileSync('public/styles.css', 'utf8');
+  assert.match(html, /sidebar-division-icon topbar-company-avatar company-brand-avatar/);
+  assert.match(css, /\.sidebar-division-icon\.company-brand-avatar:has\(img\)\s*\{[^}]*width: 64px/);
+  assert.match(css, /\.topbar-company-option-avatar\.company-brand-avatar:has\(img\)\s*\{[^}]*width: 64px/);
+  assert.match(css, /\.company-brand-avatar img\s*\{[^}]*object-fit: contain/);
+});
 
 function setup() {
   const app = readAppSource();
