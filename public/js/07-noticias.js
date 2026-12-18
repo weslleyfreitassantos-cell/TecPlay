@@ -1174,6 +1174,37 @@ async function openBulkMediaPlaylistModal(items = []) {
   checks.forEach(check => check.addEventListener('change', sync));
 }
 
+// A pausable clock for each TV area. Video without an override advances on
+// the media's ended event, so buffering and playback speed are respected.
+function createTvPreviewClock(seconds, advance, clock = {
+  now: () => performance.now(),
+  set: (fn, ms) => window.setTimeout(fn, ms),
+  clear: (id) => window.clearTimeout(id)
+}) {
+  let remaining = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+  let timer = null;
+  let started = null;
+  let disposed = false;
+  const pause = () => {
+    if (timer !== null) clock.clear(timer);
+    timer = null;
+    if (started !== null && remaining !== null) remaining = Math.max(0, remaining - (clock.now() - started));
+    started = null;
+  };
+  const resume = () => {
+    if (disposed || remaining === null || started !== null) return;
+    started = clock.now();
+    timer = clock.set(() => {
+      if (disposed) return;
+      timer = null;
+      started = null;
+      remaining = 0;
+      advance();
+    }, remaining);
+  };
+  return { pause, resume, dispose() { disposed = true; pause(); } };
+}
+
 function openPlaylistTvPreviewModal(editor) {
   const frameConfig = currentPlaylistFrameResource?.config || {};
   const orientation = frameConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
@@ -1186,7 +1217,8 @@ function openPlaylistTvPreviewModal(editor) {
     const img = row.querySelector('img');
     const url = trigger?.dataset.mediaUrl || img?.getAttribute('src') || '';
     const mediaType = String(row.dataset.mediaType || 'IMAGE').toUpperCase();
-    const duration = Math.max(2, Number(row.querySelector('[data-playlist-duration]')?.value) || 8);
+    const rawDuration = row.querySelector('[data-playlist-duration]')?.value;
+    const duration = rawDuration === undefined || rawDuration === '' ? (mediaType === 'VIDEO' ? -1 : 10) : Number(rawDuration);
     const name = row.querySelector('.playlist-item-main strong')?.textContent || 'Mídia';
     const zoneId = row.dataset.zoneId || configuredZones.find((z) => z.id !== 'footer')?.id || 'main';
     return { url, mediaType, duration, name, zoneId, thumb: img?.getAttribute('src') || url };
@@ -1250,10 +1282,21 @@ function openPlaylistTvPreviewModal(editor) {
       modal.querySelectorAll('[data-tv-zone-media]').forEach((slot) => applyFraming(slot, slot.dataset.tvZoneMedia));
     }).catch(() => {});
   const cursors = new Map(playableZones.map((z) => [z.id, 0]));
+  const clocks = new Map();
   let paused = false;
-  const renderSlots = () => {
+  const advanceZone = (zone) => {
+    if (!document.body.contains(modal)) return;
+    const queue = zoneQueues.get(zone.id) || [];
+    if (!queue.length) return;
+    cursors.set(zone.id, ((cursors.get(zone.id) || 0) + 1) % queue.length);
+    renderSlots(zone.id);
+  };
+  const renderSlots = (onlyZoneId = null) => {
     const primaryZone = playableZones[0]?.id;
     playableZones.forEach((zone) => {
+      if (onlyZoneId !== null && zone.id !== onlyZoneId) return;
+      clocks.get(zone.id)?.dispose();
+      clocks.delete(zone.id);
       const slot = modal.querySelector(`[data-tv-zone-media="${CSS.escape(zone.id)}"]`);
       if (!slot) return;
       const queue = zoneQueues.get(zone.id) || [];
@@ -1264,13 +1307,36 @@ function openPlaylistTvPreviewModal(editor) {
       const idx = (cursors.get(zone.id) || 0) % queue.length;
       const item = queue[idx];
       if (item.mediaType === 'VIDEO') {
-        slot.innerHTML = `<video src="${escapeHtml(item.url)}" autoplay muted playsinline loop></video><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
+        slot.innerHTML = `<video src="${escapeHtml(item.url)}" muted playsinline preload="auto"></video><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
       } else if (item.mediaType === 'AUDIO') {
         slot.innerHTML = `<div class="tv-preview-empty">${icon('music')}<span>${escapeHtml(item.name)}</span></div>`;
       } else {
         slot.innerHTML = `<img src="${escapeHtml(item.url || item.thumb)}" alt="${escapeHtml(item.name)}"><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
       }
       applyFraming(slot, zone.id);
+      const clock = createTvPreviewClock(item.duration > 0 ? item.duration : item.mediaType === 'VIDEO' ? -1 : 10, () => advanceZone(zone));
+      clocks.set(zone.id, clock);
+      const video = slot.querySelector(':scope > video');
+      if (video) {
+        video.addEventListener('playing', () => { if (!paused) clock.resume(); });
+        video.addEventListener('waiting', () => clock.pause());
+        video.addEventListener('ended', () => {
+          if (item.duration > 0) {
+            // An explicit duration longer than the video leaves a black tail.
+            video.style.visibility = 'hidden';
+            slot.querySelector(':scope > .media-framing-backdrop')?.remove();
+            if (!paused) clock.resume();
+          } else advanceZone(zone);
+        });
+        video.addEventListener('error', () => {
+          if (!slot.contains(video)) return;
+          clock.dispose();
+          const fallback = createTvPreviewClock(10, () => advanceZone(zone));
+          clocks.set(zone.id, fallback);
+          if (!paused) fallback.resume();
+        }, { once: true });
+        if (!paused) video.play().catch(() => {});
+      } else if (!paused) clock.resume();
       if (zone.id === primaryZone) {
         const status = modal.querySelector('[data-tv-preview-status]');
         if (status) status.textContent = `${zone.label || 'Tela'}: ${item.name} (${idx + 1}/${queue.length})`;
@@ -1287,9 +1353,11 @@ function openPlaylistTvPreviewModal(editor) {
     renderSlots();
   };
   renderSlots();
-  const timer = window.setInterval(() => { if (!paused && document.body.contains(modal)) stepAll(1); }, 4000);
   const cleanupObserver = new MutationObserver(() => {
-    if (!document.body.contains(modal)) { window.clearInterval(timer); cleanupObserver.disconnect(); }
+    if (!document.body.contains(modal)) {
+      clocks.forEach((clock) => clock.dispose());
+      cleanupObserver.disconnect();
+    }
   });
   cleanupObserver.observe(document.getElementById('modalRoot'), { childList: true });
   modal.addEventListener('click', (event) => {
@@ -1299,7 +1367,14 @@ function openPlaylistTvPreviewModal(editor) {
     if (toggleBtn) {
       paused = !paused;
       toggleBtn.innerHTML = paused ? `${icon('play')}<span>Retomar</span>` : `${icon('pause')}<span>Pausar</span>`;
-      modal.querySelectorAll('video').forEach((v) => { if (paused) v.pause(); else v.play().catch(() => {}); });
+      playableZones.forEach((zone) => {
+        const slot = modal.querySelector(`[data-tv-zone-media="${CSS.escape(zone.id)}"]`);
+        const video = slot?.querySelector(':scope > video');
+        const clock = clocks.get(zone.id);
+        if (paused) { clock?.pause(); video?.pause(); }
+        else if (video && !video.ended) video.play().catch(() => {});
+        else clock?.resume();
+      });
     }
   });
 }
