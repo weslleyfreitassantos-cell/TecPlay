@@ -1,6 +1,7 @@
 [
   ['Ferramentas remotas', 'Remote tools', 'Herramientas remotas'],
   ['Visão geral', 'Overview', 'Vista general'], ['Shell de diagnóstico', 'Diagnostic shell', 'Shell de diagnóstico'],
+  ['Selecione uma empresa para configurar a conexão MCP.', 'Select a company to configure the MCP connection.', 'Selecciona una empresa para configurar la conexión MCP.'],
   ['Conexão MCP', 'MCP connection', 'Conexión MCP'], ['Ativar acesso remoto', 'Enable remote access', 'Activar acceso remoto'],
   ['Desativar acesso remoto', 'Disable remote access', 'Desactivar acceso remoto'],
   ['Sem dados do Player', 'No player data', 'Sin datos del reproductor'],
@@ -63,13 +64,13 @@ function remoteMetricsMarkup(data, samples = []) {
 }
 
 function openRemoteTools(orgId, screenId) {
-  if (!orgId || !screenId) return;
+  if (!orgId) return;
   const tr = translateText, base = '/api/remote/organizations/' + encodeURIComponent(orgId);
   const screen = base + '/screens/' + encodeURIComponent(screenId);
   const dialog = document.createElement('dialog');
   dialog.className = 'remote-tools-dialog';
-  dialog.innerHTML = `<header><h2>${tr('Ferramentas remotas')}</h2><button type="button" data-remote-close>${tr('Fechar')}</button></header>
-    <nav class="remote-tools-tabs">${[['overview','Visão geral'],['shell','Shell de diagnóstico'],['mcp','Conexão MCP']].map(([id,label]) => `<button type="button" data-remote-tab="${id}">${tr(label)}</button>`).join('')}</nav>
+  dialog.innerHTML = `<header><h2>${tr(screenId ? 'Ferramentas remotas' : 'Conexão MCP')}</h2><button type="button" data-remote-close>${tr('Fechar')}</button></header>
+    ${screenId ? `<nav class="remote-tools-tabs">${[['overview','Visão geral'],['shell','Shell de diagnóstico']].map(([id,label]) => `<button type="button" data-remote-tab="${id}">${tr(label)}</button>`).join('')}</nav>` : ''}
     <section data-remote-panel="overview"><p data-remote-summary></p><button type="button" data-remote-toggle></button><div class="remote-metrics" data-remote-metrics></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
@@ -169,10 +170,41 @@ function openRemoteTools(orgId, screenId) {
       pending.set(data.id, command); input.value = ''; consoleLine('> ' + command + '\n' + tr('Aguardando resposta')); await refresh();
     } catch { fail(); }
   });
-  const timer = setInterval(() => void refresh(), 3000);
+  const timer = screenId ? setInterval(() => void refresh(), 3000) : null;
   dialog.addEventListener('close', () => { closed = true; clearInterval(timer); q('[data-remote-token-secret] input').value = ''; dialog.remove(); }, { once: true });
-  selectTab(tab); dialog.showModal(); void refresh();
+  selectTab(screenId ? tab : 'mcp'); dialog.showModal(); if (screenId) void refresh();
 }
+
+function canConfigureMcp() {
+  return state.user?.role === 'SUPER_ADMIN' ||
+    (state.user?.role === 'TENANT_ADMIN' && (state.user.organizationRole || 'ADMIN') === 'ADMIN');
+}
+
+const mcpProfileSection = document.querySelector('[data-profile-menu-section="company"]');
+if (mcpProfileSection) {
+  const item = document.createElement('button');
+  item.type = 'button'; item.className = 'profile-menu-item'; item.hidden = true;
+  item.dataset.action = 'open-mcp-config'; item.setAttribute('role', 'menuitem');
+  item.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 12h8M7 7l-3 3a3 3 0 0 0 4 4l3-3M17 17l3-3a3 3 0 0 0-4-4l-3 3"/></svg><span>${translateText('Conexão MCP')}</span>`;
+  mcpProfileSection.append(item);
+}
+
+document.getElementById('userProfileTrigger')?.addEventListener('click', () => {
+  const item = document.querySelector('[data-action="open-mcp-config"]');
+  const section = item?.closest('[data-profile-menu-section="company"]');
+  if (item) item.hidden = !canConfigureMcp();
+  if (section) section.classList.toggle('hidden', !canConfigureMcp() && !canAccessTecPlayStore());
+});
+document.getElementById('userProfileMenu')?.addEventListener('click', event => {
+  if (!event.target.closest('[data-action="open-mcp-config"]')) return;
+  event.preventDefault();
+  if (!canConfigureMcp()) return;
+  document.getElementById('userProfileMenu')?.classList.remove('is-open');
+  document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false');
+  const orgId = state.organizationId || state.user?.organizationId;
+  if (!orgId) { toast(translateText('Selecione uma empresa para configurar a conexão MCP.'), true); return; }
+  openRemoteTools(orgId, null);
+});
 document.getElementById('content').addEventListener('click', event => {
   const button = event.target.closest('[data-action="terminal-remote-tools"]');
   if (button) openRemoteTools(button.dataset.orgId, button.dataset.id);
