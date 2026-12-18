@@ -8,6 +8,7 @@ function setup() {
   const start = app.indexOf("const COMPANY_AVATAR_STORAGE_PREFIX");
   const end = app.indexOf("function companyAvatarMarkup(", start);
   const values = new Map();
+  const canvases = [];
   const methods = {
     getItem: key => values.get(key) || null,
     setItem: (key, value) => values.set(key, value),
@@ -21,15 +22,29 @@ function setup() {
     state: { user: { id: 'user-a' } },
     organizationBrandingCache: new Map(),
     localStorage: storage,
-    document: { createElement: () => ({
-      getContext: () => ({ drawImage() {} }),
-      toDataURL: () => 'data:image/png;base64,ZmFrZQ=='
-    }) }
+    document: { createElement: () => {
+      const canvas = {
+        getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }),
+        toDataURL: () => 'data:image/png;base64,ZmFrZQ=='
+      };
+      canvases.push(canvas);
+      return canvas;
+    } }
   };
   vm.createContext(context);
   vm.runInContext(app.slice(start, end), context);
-  return { context, values };
+  return { context, values, canvases };
 }
+
+test('cache de logos mantém resolução alta e remove margens transparentes', () => {
+  const { context, canvases } = setup();
+  context.logoAlphaBounds = () => ({ left: 20, top: 10, width: 1400, height: 600 });
+  context.rememberCompanyAvatar('org', '1', { naturalWidth: 3072, naturalHeight: 1536 });
+  assert.equal(canvases[0].width, 1536);
+  assert.equal(canvases[0].height, 768);
+  assert.equal(canvases[1].width, 1400);
+  assert.equal(canvases[1].height, 600);
+});
 test('logo persiste por usuario e empresa e respeita a versao atual', () => {
   const { context: c } = setup();
   c.rememberCompanyAvatar('org-1', 'v1', { naturalWidth: 400, naturalHeight: 200 });
