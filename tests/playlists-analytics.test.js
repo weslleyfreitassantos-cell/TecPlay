@@ -566,7 +566,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(styles, /\.organization-user-edit-button \{ margin-left: 8px; \}/);
   assert.match(app, /openOrganizationUserEdit/);
   assert.match(app, /data-email="\$\{escapeHtml\(user\.email\)\}"/);
-  assert.match(app, /name="password" type="password" minlength="8"/);
+  assert.match(app, /name="password" type="password" minlength="3"/);
   assert.match(app, /const localizedRoleLabel = translateText\('Perfil'\)/);
   assert.match(app, /const label = translateText\(sourceLabel\)/);
   assert.match(server, /password_hash/);

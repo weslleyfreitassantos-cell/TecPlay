@@ -343,6 +343,8 @@ const LANGUAGE_TRANSLATIONS = {
 };
 LANGUAGE_TRANSLATIONS.en['Playlists'] = 'Programming';
 LANGUAGE_TRANSLATIONS.es['Playlists'] = 'Programación';
+Object.assign(LANGUAGE_TRANSLATIONS.en, { 'Usuário ou e-mail': 'Username or email', 'Usuário ou e-mail da conta': 'Account username or email', 'Senha atual': 'Current password', 'Senha atual inválida.': 'Invalid current password.', 'Senha fora dos limites permitidos.': 'Password outside allowed limits.', 'Informe um usuário ou e-mail.': 'Enter a username or email.' });
+Object.assign(LANGUAGE_TRANSLATIONS.es, { 'Usuário ou e-mail': 'Usuario o correo electrónico', 'Usuário ou e-mail da conta': 'Usuario o correo de la cuenta', 'Senha atual': 'Contraseña actual', 'Senha atual inválida.': 'Contraseña actual incorrecta.', 'Senha fora dos limites permitidos.': 'Contraseña fuera de los límites permitidos.', 'Informe um usuário ou e-mail.': 'Ingrese un usuario o correo.' });
 LANGUAGE_TRANSLATIONS.en['Perfil'] = 'Role';
 LANGUAGE_TRANSLATIONS.es['Perfil'] = 'Perfil';
 LANGUAGE_TRANSLATIONS.en['Administrador'] = 'Administrator';
