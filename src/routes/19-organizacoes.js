@@ -73,8 +73,31 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/org/permissions', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{permissions:await ctx.all(ctx.db,'SELECT permission,enabled FROM organization_permissions WHERE organization_id=? ORDER BY permission',[req.session.user.organizationId])}));
   ctx.app.get('/api/org/audit', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{audit:await ctx.all(ctx.db,'SELECT * FROM audit_logs WHERE customer_id=? AND (metadata LIKE ? OR customer_id=?) ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${ctx.organizationId(req)}%`,req.session.user.customerId])}));
   ctx.app.get('/api/org/users', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>ctx.ok(res,{users:await ctx.all(ctx.db,`SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name`,[req.session.user.organizationId])}));
-  ctx.app.get('/api/org/users/available', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>ctx.ok(res,{users:await ctx.all(ctx.db,`SELECT u.id,u.name,u.email,u.avatar_data FROM users u WHERE u.customer_id=? AND u.role='TENANT_ADMIN' AND u.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=?) ORDER BY u.name COLLATE NOCASE`,[req.session.user.customerId,ctx.organizationId(req)])}));
-  ctx.app.post('/api/org/users/link', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>{const org=await ctx.get(ctx.db,`WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL UNION ALL SELECT child.id FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id WHERE child.status='ACTIVE') SELECT id FROM tree WHERE id=?`,[`customer-${req.session.user.customerId}`,ctx.organizationId(req)]);if(!org)return ctx.fail(res,403,'ORGANIZATION_FORBIDDEN','A empresa ativa não pertence à conta deste usuário.');const userId=ctx.clean(req.body?.userId,100),role=ctx.clean(req.body?.role,20).toUpperCase();if(!userId||!['ADMIN','EDITOR'].includes(role))return ctx.fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');const user=await ctx.get(ctx.db,`SELECT id,name,email,avatar_data,status FROM users WHERE id=? AND customer_id=? AND role='TENANT_ADMIN' AND status='ACTIVE'`,[userId,req.session.user.customerId]);if(!user)return ctx.fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada nesta empresa.');if(await ctx.get(ctx.db,'SELECT 1 AS linked FROM memberships WHERE user_id=? AND organization_id=?',[userId,ctx.organizationId(req)]))return ctx.fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');const stamp=ctx.nowIso();await ctx.withTransaction(ctx.db,async()=>{await ctx.run(ctx.db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,ctx.organizationId(req),role,stamp]);await ctx.audit(ctx.db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:ctx.organizationId(req),role});});return ctx.ok(res,{user:{...user,role,created_at:stamp}});});
+  const { userLinkScope, branchUsers } = require('../shared/user-link-scope');
+  ctx.app.get('/api/org/users/available', async (req,res) => {
+    const scope = await userLinkScope(req,res);
+    if (!scope) return;
+    return ctx.ok(res,{users:await branchUsers(ctx.db,scope)});
+  });
+  ctx.app.post('/api/org/users/link', async (req,res) => {
+    const scope = await userLinkScope(req,res);
+    if (!scope) return;
+    const userId=ctx.clean(req.body?.userId,100), role=ctx.clean(req.body?.role,20).toUpperCase();
+    if(!userId||!['ADMIN','EDITOR'].includes(role))return ctx.fail(res,400,'INVALID_MEMBERSHIP','Selecione uma conta e um perfil válido.');
+    const user=(await branchUsers(ctx.db,scope)).find(item=>item.id===userId);
+    if(!user)return ctx.fail(res,404,'USER_NOT_FOUND','Conta ativa não encontrada neste ramo.');
+    const stamp=ctx.nowIso();
+    try {
+      await ctx.withTransaction(ctx.db,async()=>{
+        await ctx.run(ctx.db,'INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)',[userId,scope.target,role,stamp]);
+        await ctx.audit(ctx.db,req.session.user.id,scope.customerId,'MEMBERSHIP',userId,'MEMBERSHIP_LINKED',null,{organizationId:scope.target,role});
+      });
+    } catch(error) {
+      if(/UNIQUE|constraint/i.test(error.message))return ctx.fail(res,409,'MEMBERSHIP_EXISTS','Esta conta já está vinculada à empresa.');
+      throw error;
+    }
+    return ctx.ok(res,{user:{...user,role,created_at:stamp}});
+  });
   ctx.app.patch('/api/org/users/:id', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>{
     const member=await ctx.get(ctx.db,'SELECT u.* FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?',[req.params.id,ctx.organizationId(req)]);
     if(!member || member.role!=='TENANT_ADMIN' || member.customer_id!==req.session.user.customerId)return ctx.fail(res,404,'USER_NOT_FOUND','Usuário não encontrado.');
