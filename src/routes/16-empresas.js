@@ -80,7 +80,34 @@ module.exports = function register(ctx) {
       GROUP BY u.id, u.name, u.email, u.role, u.status, u.customer_id, c.name, u.created_at
       ORDER BY u.created_at DESC, u.name COLLATE NOCASE
       LIMIT ? OFFSET ?`, [...params, limit, offset]);
+    if (users.length) {
+      const links = await ctx.all(ctx.db, `SELECT m.user_id, o.id, o.name, o.parent_organization_id,
+          parent.name AS parent_name, m.role
+        FROM memberships m JOIN organizations o ON o.id=m.organization_id
+        LEFT JOIN organizations parent ON parent.id=o.parent_organization_id
+        WHERE m.user_id IN (${users.map(() => '?').join(',')})
+        ORDER BY o.name COLLATE NOCASE`, users.map(user => user.id));
+      for (const user of users) user.company_links = links.filter(link => link.user_id === user.id);
+    }
     return ctx.ok(res, { users, pagination: { total: Number(total?.total || 0), limit, offset } });
+  });
+  ctx.app.delete('/api/admin/users/:id', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    if (req.body?.confirm !== true) return ctx.fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão do usuário.');
+    if (req.session.user.id === req.params.id) return ctx.fail(res, 409, 'CANNOT_REMOVE_SELF', 'Não é possível excluir sua própria conta.');
+    const result = await ctx.withTransaction(ctx.db, async () => {
+      const user = await ctx.get(ctx.db, 'SELECT id,role,customer_id FROM users WHERE id=?', [req.params.id]);
+      if (!user) return 'missing';
+      if (user.role === 'SUPER_ADMIN') {
+        const remaining = await ctx.get(ctx.db, "SELECT COUNT(*) AS total FROM users WHERE role='SUPER_ADMIN' AND status='ACTIVE' AND id<>?", [user.id]);
+        if (!Number(remaining.total)) return 'last';
+      }
+      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_DELETED', null, {});
+      await ctx.run(ctx.db, 'DELETE FROM users WHERE id=?', [user.id]);
+      return 'deleted';
+    });
+    if (result === 'missing') return ctx.fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    if (result === 'last') return ctx.fail(res, 409, 'LAST_SUPER_ADMIN', 'É necessário manter um Super Admin ativo.');
+    return ctx.ok(res, { deleted: true });
   });
   ctx.app.post('/api/admin/customers', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const name = ctx.clean(req.body.name, 120);

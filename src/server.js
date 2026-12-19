@@ -422,6 +422,16 @@ async function createApp(options = {}) {
     cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8 * 60 * 60 * 1000 }
   }));
   app.use(bindTabSession);
+  app.use('/api', async (req, res, next) => {
+    if (req.path === '/auth/login' || req.path === '/auth/logout') return next();
+    if (!req.session.user?.id) return next();
+    const current = await get(db, 'SELECT role,status FROM users WHERE id=?', [req.session.user.id]);
+    if (!current || current.status !== 'ACTIVE' || (current.role !== req.session.user.role && current.role !== 'SUPER_ADMIN')) {
+      req.session.user = null;
+      return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    }
+    next();
+  });
   // CSRF: alem do SameSite=Lax, escrita com sessao so e aceita da propria origem.
   app.use((req, res, next) => {
     const origin = req.get('origin');

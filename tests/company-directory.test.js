@@ -84,3 +84,35 @@ test('Super Admin acessa domínio da empresa selecionada sem conceder acesso por
     assert.equal((await fetch(base + '/api/studio/domain', { headers: { Cookie: cookie, 'X-TecPlay-Branding-Organization': 'missing' } })).status, 404);
   } finally { await new Promise(resolve => server.close(resolve)); await runtime.close(); }
 });
+
+test('Super Admin identifica subempresa e exclui conta com revogação da sessão', async () => {
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
+  const server = await new Promise(resolve => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const root = await get(runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const customer = await get(runtime.db, 'SELECT id FROM customers WHERE ? = \'customer-\' || id', [root.id]);
+    const child = crypto.randomUUID(), user = crypto.randomUUID(), now = new Date().toISOString();
+    await run(runtime.db, "INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,?,'LINKED','ACTIVE',?,?)", [child,'Filial',root.id,now,now]);
+    const hash = await require('bcryptjs').hash('SenhaTeste123!', 10);
+    await run(runtime.db, "INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'TENANT_ADMIN','ACTIVE',?,?)", [user,customer.id,child,'Teste','teste@local.test',hash,now,now]);
+    await run(runtime.db, "INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,'ADMIN',?)", [user,child,now]);
+    const login = async (email, password) => {
+      const response = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      assert.equal(response.status, 200);
+      return response.headers.get('set-cookie').split(';')[0];
+    };
+    const admin = await login('admin@techplay.local', 'TechPlay123!');
+    const tenant = await login('teste@local.test', 'SenhaTeste123!');
+    const list = await (await fetch(base + '/api/admin/users?q=teste%40local.test', { headers: { Cookie: admin } })).json();
+    assert.equal(list.users[0].company_links[0].id, child);
+    assert.equal(list.users[0].company_links[0].parent_organization_id, root.id);
+    const remove = (id, confirm) => fetch(base + '/api/admin/users/' + id, { method: 'DELETE', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm }) });
+    assert.equal((await remove(user, false)).status, 400);
+    const self = await get(runtime.db, "SELECT id FROM users WHERE role='SUPER_ADMIN' LIMIT 1");
+    assert.equal((await remove(self.id, true)).status, 409);
+    assert.equal((await remove(user, true)).status, 200);
+    assert.equal((await fetch(base + '/api/auth/me', { headers: { Cookie: tenant } })).status, 401);
+    assert.equal(await get(runtime.db, 'SELECT id FROM users WHERE id=?', [user]), null);
+  } finally { await new Promise(resolve => server.close(resolve)); await runtime.close(); }
+});
