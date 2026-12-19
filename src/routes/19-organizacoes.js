@@ -98,9 +98,14 @@ module.exports = function register(ctx) {
       return ctx.ok(res, { activation, terminal: await ctx.getTerminalDetail(ctx.db, req.params.id) });
     } catch (error) { return ctx.fail(res, error.statusCode || 500, error.code || 'TERMINAL_REACTIVATE_FAILED', error.statusCode ? error.message : 'Não foi possível reativar a tela.', { detail: error.statusCode ? undefined : error.message }); }
   });
-  ctx.app.get('/api/admin/activations', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { activations: await ctx.all(ctx.db, `SELECT a.*, d.status AS device_status, d.customer_id, c.name AS customer_name
+  ctx.app.get('/api/admin/activations', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organizationId = ctx.clean(req.query.organizationId, 100);
+    if (organizationId && !(await ctx.organizationExists(organizationId))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    return ctx.ok(res, { activations: await ctx.all(ctx.db, `SELECT a.*, d.status AS device_status, d.customer_id, d.organization_id, c.name AS customer_name
     FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid LEFT JOIN customers c ON c.id = d.customer_id
-    ORDER BY a.created_at DESC LIMIT 200`) }));
+    WHERE (? = '' OR COALESCE(d.organization_id, 'customer-' || d.customer_id) = ?)
+    ORDER BY a.created_at DESC LIMIT 200`, [organizationId, organizationId]) });
+  });
   ctx.app.get('/api/admin/audit', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const conditions = []; const params = [];
     const customerId = ctx.clean(req.query.customerId, 80); const action = ctx.clean(req.query.action, 80); const actionGroup = ctx.clean(req.query.actionGroup, 40);

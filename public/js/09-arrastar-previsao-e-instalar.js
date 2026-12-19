@@ -301,14 +301,26 @@ document.getElementById('content').addEventListener('click', async (event) => {
     catch { toast('Não foi possível copiar o link neste navegador.', true); }
   }
 });
-async function openScreenActivationWizard() {
+async function openScreenActivationWizard(selectedOrgId = '', activationCode = '') {
+  const admin = state.user?.role === 'SUPER_ADMIN';
+  const orgId = selectedOrgId || (admin ? state.organizationId : '');
+  if (admin && (!orgId || orgId === 'all')) {
+    const { customers = [] } = await request('/api/admin/customers');
+    openModal('Selecionar empresa', `<div class="field"><label>Empresa</label><select name="organizationId" required><option value="">Selecione uma empresa</option>${customers.map(c => `<option value="customer-${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}</select></div>`, 'Continuar', async (form) => {
+      const selected = form.get('organizationId');
+      if (!selected) throw new Error('Selecione uma empresa.');
+      setTimeout(() => openScreenActivationWizard(selected).catch(error => toast(error.message, true)), 0);
+    });
+    return;
+  }
+  const base = admin ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org';
   const [data, billing, playlistData] = await Promise.all([
-    request('/api/studio/licenses'),
-    request('/api/studio/billing/status').catch((error) => {
+    request(admin ? `${base}/licenses` : '/api/studio/licenses'),
+    (admin ? Promise.resolve({ organization: { name: selectedOrgId ? '' : state.organizationName }, screen: { priceConfigured: false, checkoutEnabled: false } }) : request('/api/studio/billing/status')).catch((error) => {
       if (error.status !== 404) throw error;
       return { organization: { name: state.organizationName || state.user?.organizationName || '' }, screen: { priceConfigured: false, checkoutEnabled: false } };
     }),
-    request('/api/org/playlists').catch(() => ({ playlists: [] })),
+    request(`${base}/playlists`).catch(() => ({ playlists: [] })),
   ]);
   const playlists = playlistData.playlists || [];
   const available = data.licenses.filter((license) => license.status === 'AVAILABLE').filter((license) => !license.expires_at || Date.parse(license.expires_at) > Date.now());
@@ -319,12 +331,12 @@ async function openScreenActivationWizard() {
   const availableMessage = available.length
     ? `<div class="screen-billing-availability"><strong>${available.length} tela${available.length === 1 ? '' : 's'} já contratada${available.length === 1 ? '' : 's'} ${available.length === 1 ? 'disponível' : 'disponíveis'}</strong><span>Esta ativação usará uma das telas disponíveis para ${escapeHtml(companyName)}.</span></div>`
     : `<div class="screen-billing-availability is-pending"><strong>Esta empresa ainda não tem telas contratadas disponíveis</strong><span>${escapeHtml(billingMessage)}</span><button type="button" class="btn btn-secondary" disabled>Pagamento online em preparação</button></div>`;
-  openModal('Adicionar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o TecPlay na TV. O aplicativo mostrará um código de 6 números.</p><div class="field"><label>Código da tela</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Continuar</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">A nova tela será adicionada diretamente à empresa selecionada.</p><div class="field"><label>Empresa</label><input value="${escapeHtml(companyName)}" readonly></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div><div class="field"><label>Playlist da tela</label><select name="playlistId"><option value="">Escolher depois</option>${playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-empty="${Number(playlist.item_count) ? '0' : '1'}">${escapeHtml(playlist.name)}${Number(playlist.item_count) ? '' : ' (vazia)'}</option>`).join('')}</select><small class="muted-copy" data-activation-playlist-warning hidden></small></div>${availableMessage}<input type="hidden" name="licenseId" value="${escapeHtml(available[0]?.id || '')}"><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Empresa</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => {
+  openModal('Adicionar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o TecPlay na TV. O aplicativo mostrará um código de 6 números.</p><div class="field"><label>Código da tela</label><input name="activationCode" value="${escapeHtml(activationCode)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Continuar</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">A nova tela será adicionada diretamente à empresa selecionada.</p><div class="field"><label>Empresa</label><input value="${escapeHtml(companyName)}" readonly></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div><div class="field"><label>Playlist da tela</label><select name="playlistId"><option value="">Escolher depois</option>${playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-empty="${Number(playlist.item_count) ? '0' : '1'}">${escapeHtml(playlist.name)}${Number(playlist.item_count) ? '' : ' (vazia)'}</option>`).join('')}</select><small class="muted-copy" data-activation-playlist-warning hidden></small></div>${availableMessage}<input type="hidden" name="licenseId" value="${escapeHtml(available[0]?.id || '')}"><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Empresa</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => {
     if (!available.length) throw new Error('Não foi possível concluir: configure o preço por tela e o provedor de pagamento para iniciar a cobrança.');
-    const result = await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: available[0].id }) });
+    const result = await request(admin ? `${base}/activate` : '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: available[0].id }) });
     const playlistId = form.get('playlistId');
     if (playlistId) {
-      try { await request(`/api/org/terminals/${encodeURIComponent(result.activation.terminalId)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) }); }
+      try { await request(`${base}/terminals/${encodeURIComponent(result.activation.terminalId)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) }); }
       catch (error) { toast(`Tela ativada, mas a playlist não foi vinculada: ${error.message}`, true); return; }
     }
     toast(playlistId ? 'Tela ativada com a playlist escolhida.' : 'Tela ativada. Escolha uma playlist para exibir conteúdo.');

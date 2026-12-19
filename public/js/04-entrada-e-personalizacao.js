@@ -488,6 +488,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     else if (action === 'suspend-license') { if (!confirm(translateText('Suspender esta licença?'))) return; await request(`/api/admin/licenses/${recordId}/suspend`, { method: 'POST' }); toast('Licença suspensa.'); await renderView(); }
     else if (action === 'reactivate-license') { await request(`/api/admin/licenses/${recordId}/reactivate`, { method: 'POST' }); toast('Licença reativada.'); await renderView(); }
     else if (action === 'deactivate-terminal') { if (!confirm(translateText('Desativar esta tela? O aparelho deixará de funcionar e a licença poderá ser reutilizada.'))) return; const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${recordId}/deactivate` : `/api/studio/terminals/${recordId}/deactivate`; await request(endpoint, { method: 'POST' }); toast('Tela desativada.'); await renderView(); }
+     else if (action === 'activate-request' && state.user?.role === 'SUPER_ADMIN' && state.organizationId) await openScreenActivationWizard(state.organizationId, target.dataset.code);
      else if (action === 'activate-request') await openActivation(target.dataset.code);
      else if (action === 'reports-generate') await renderView();
      else if (action === 'reports-export') downloadPlaybackReport();

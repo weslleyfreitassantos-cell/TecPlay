@@ -44,7 +44,15 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/studio/activations', ctx.requireTenant, async (req, res) => ctx.ok(res, { activations: await ctx.all(ctx.db, `SELECT a.*, d.status AS device_status
     FROM activation_requests a JOIN devices d ON d.device_uuid = a.device_uuid
     WHERE d.customer_id = ? ORDER BY a.created_at DESC LIMIT 100`, [ctx.tenantId(req)]) }));
-  ctx.app.post('/api/studio/activate', ctx.requireTenant, ctx.activationLimit, async (req, res) => {
+  const requireScreenScope = async (req, res, next) => {
+    const org = await ctx.organizationExists(req.params.orgId);
+    const rootId = org && await ctx.organizationAccountRootId(org.id);
+    const customer = rootId && await ctx.get(ctx.db, "SELECT id FROM customers WHERE 'customer-' || id = ?", [rootId]);
+    if (!org || org.status !== 'ACTIVE' || !customer) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    req.screenScope = { organizationId: org.id, customerId: customer.id };
+    return next();
+  };
+  const activateScreen = async (req, res) => {
     const activationCode = ctx.clean(req.body.activationCode, 6);
     const terminalName = ctx.clean(req.body.terminalName, 120);
     const licenseId = ctx.clean(req.body.licenseId, 80);
@@ -83,7 +91,9 @@ module.exports = function register(ctx) {
       if (error.code === 'ACTIVATION_EXPIRED') await ctx.run(ctx.db, `UPDATE activation_requests SET status = 'EXPIRED' WHERE activation_code = ? AND status = 'PENDING'`, [activationCode]);
       return ctx.fail(res, error.statusCode || 500, error.code || 'ACTIVATION_FAILED', error.statusCode ? error.message : 'Não foi possível ativar a tela.', { detail: error.statusCode ? undefined : error.message });
     }
-  });
+  };
+  ctx.app.post('/api/studio/activate', ctx.requireTenant, ctx.activationLimit, activateScreen);
+  ctx.app.post('/api/organizations/:orgId/activate', ctx.requireRole('SUPER_ADMIN'), requireScreenScope, ctx.activationLimit, activateScreen);
   ctx.app.post('/api/studio/terminals/:id/deactivate', ctx.requireTenant, async (req, res) => {
     try {
       const terminal = await ctx.get(ctx.db, `SELECT id FROM terminals WHERE id = ? AND customer_id = ? AND organization_id = ?`, [req.params.id, ctx.tenantId(req), ctx.organizationId(req)]);
