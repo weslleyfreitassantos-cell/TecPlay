@@ -1088,7 +1088,7 @@ function companyDirectorySearchText(value) {
 }
 function companyDirectoryRow(o) {
   const id = escapeHtml(o.id), name = escapeHtml(o.name), root = !o.parent_organization_id;
-  const action = (key, label, symbol, extra = '') => `<button type="button" class="btn ${key === 'directory-delete' ? 'btn-danger' : 'btn-ghost'}" data-action="${key}" data-id="${id}" data-name="${name}" ${extra}>${icon(symbol)}${label}</button>`;
+  const action = (key, label, symbol, extra = '') => `<button type="button" class="btn btn-ghost${key === 'directory-delete' ? ' directory-delete-button' : ''}" data-action="${key}" data-id="${id}" data-name="${name}" ${extra}>${icon(symbol)}${label}</button>`;
   const actions = action('directory-open', 'Ver', 'eye') +
     (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '') +
     action('directory-app', 'Aplicativo', 'personalization') +

@@ -5690,3 +5690,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .directory-suggestions button:hover, .directory-suggestions button:focus-visible { background: var(--surface-3); color: var(--text); }
 .directory-company-name { padding-left: calc(var(--directory-depth, 0) * 18px); display: grid; gap: 4px; }
 .directory-company-name small { color: var(--muted); }
+.directory-delete-button:hover .icon,
+.directory-delete-button:focus-visible .icon { color: var(--red); }
