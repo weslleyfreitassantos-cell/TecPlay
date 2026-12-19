@@ -193,7 +193,6 @@ function syncZoneFraming(editor, playlist) {
     const position = draft.position;
     select.value = draft.fit;
     let saved = JSON.stringify(draft);
-    const asset = (playlist.items || []).find((item) => item.zone_id === id && ['IMAGE', 'VIDEO'].includes(item.media_type));
     const panel = document.createElement('div');
     panel.className = 'zone-framing';
     panel.innerHTML = `<details><summary>Enquadramento da área</summary><div class="zone-framing-body">
@@ -212,14 +211,30 @@ function syncZoneFraming(editor, playlist) {
       preview.style.aspectRatio = String(ratio);
       preview.style.setProperty('--zone-preview-ratio', String(ratio));
     }
-    if (asset) {
-      const media = document.createElement(asset.media_type === 'VIDEO' ? 'video' : 'img');
+    let referenceKey = '';
+    const refreshReference = () => {
+      const list = heading.parentElement.querySelector('[data-playlist-items]');
+      const reference = firstZoneFramingReference(list);
+      const key = reference ? JSON.stringify([reference.type, reference.url]) : '';
+      if (key === referenceKey && preview.childNodes.length) return;
+      referenceKey = key;
+      preview.replaceChildren();
+      if (!reference) {
+        preview.textContent = translateText('Adicione uma imagem ou vídeo para visualizar.');
+        return;
+      }
+      const media = document.createElement(reference.type === 'VIDEO' ? 'video' : 'img');
       if (media.tagName === 'VIDEO') { media.muted = true; media.preload = 'auto'; media.playsInline = true; }
-      media.src = tabUrl(`${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id)}/file`);
-      media.addEventListener('error', () => { preview.textContent = 'Não foi possível carregar a prévia.'; }, { once: true });
+      else media.alt = reference.name || '';
       media.draggable = false;
+      media.addEventListener('error', () => {
+        if (media.parentElement === preview) preview.textContent = translateText('Não foi possível carregar a prévia.');
+      }, { once: true });
       preview.append(media);
-    } else preview.textContent = 'Adicione uma imagem ou vídeo para visualizar.';
+      media.src = reference.url;
+      update();
+    };
+    panel.refreshZoneFramingReference = refreshReference;
     let saving = false;
     panel.querySelectorAll('[data-pos]').forEach((button) => button.title = button.getAttribute('aria-label') || button.textContent);
     const update = () => {
@@ -280,9 +295,30 @@ function syncZoneFraming(editor, playlist) {
       } catch (error) { toast(error.message, true); }
       finally { saving = false; button.disabled = JSON.stringify(draft) === saved; }
     });
+    refreshReference();
     update();
   });
 }
+function firstZoneFramingReference(list) {
+  if (!list) return null;
+  for (const row of list.children) {
+    if (!row.matches('[data-playlist-item]') || row.matches('[data-playlist-hidden-drive-item]')) continue;
+    const media = row.querySelector('.media-preview-trigger[data-media-url][data-media-type]');
+    if (media && ['IMAGE', 'VIDEO'].includes(media.dataset.mediaType) && media.dataset.mediaUrl) {
+      return { type: media.dataset.mediaType, url: media.dataset.mediaUrl, name: media.dataset.mediaName };
+    }
+  }
+  return null;
+}
+new MutationObserver((mutations) => {
+  const panels = new Set();
+  for (const mutation of mutations) {
+    if (!mutation.target.matches?.('[data-playlist-items]')) continue;
+    const panel = mutation.target.closest('.playlist-region-panel')?.querySelector('.zone-framing');
+    if (panel) panels.add(panel);
+  }
+  panels.forEach(panel => panel.refreshZoneFramingReference?.());
+}).observe(document.getElementById('content'), { childList: true, subtree: true });
 new MutationObserver(syncZoneFitSelects).observe(document.getElementById('content'), { childList: true, subtree: true });
 
 // Fluxo da tela dividida: nome preenchido pelo modelo, botão claro e, em cada área, um mapa de onde ela fica.
