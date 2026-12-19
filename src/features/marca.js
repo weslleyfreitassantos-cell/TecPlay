@@ -325,11 +325,11 @@ module.exports = function create(ctx) {
     const target = req.whiteLabelOrganization;
     const direct = await ctx.get(ctx.db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [target.id]);
     const effective = await resolveOrganizationBranding(target.id);
-    const canChooseSource = req.session.user?.role === 'TENANT_ADMIN'
+    const canChooseSource = (req.session.user?.role === 'SUPER_ADMIN' && Boolean(req.organizationOwnerRootId)) || (req.session.user?.role === 'TENANT_ADMIN'
       && req.session.user?.organizationRole === 'ADMIN'
       && req.organizationOwnerRootId
       && req.session.user?.organizationRootId === req.organizationOwnerRootId
-      && req.organizationOwnerRootId === `customer-${req.session.user.customerId}`;
+      && req.organizationOwnerRootId === `customer-${req.session.user.customerId}`);
     const sources = canChooseSource ? await ctx.all(ctx.db, `WITH RECURSIVE account_orgs(id,name,status) AS (
         SELECT id,name,status FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL
         UNION ALL

@@ -302,7 +302,7 @@ test('UI expõe Personalização somente no Studio e mantém White Label Android
   const appSource = readAppSource();
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
-  assert.match(appSource, /\['personalization', 'Personalização'\]/);
+  assert.match(appSource, /\[activeOrganization \? 'tenant-personalization' : 'personalization', 'Personalização'\]/);
   assert.match(appSource, /\/api\/public\/branding/);
   assert.match(appSource, /Logo da tela de login/);
   assert.match(appSource, /function applyFavicon/);
@@ -568,5 +568,39 @@ test('tamanho da fonte é isolado por empresa também para Super Admin', async (
     assert.equal((await s.api(endpoint(root.id))).body.palette.fontScale, 1.45);
     assert.equal((await s.api(endpoint(child))).body.palette.fontScale, 1);
     assert.equal((await s.api('/api/admin/studio-system-palette')).body.palette.fontScale, undefined);
+  } finally { await s.close(); }
+});
+
+test('Super Admin edita a identidade da empresa selecionada com os mesmos controles', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const root = await get(s.runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const other = { id: crypto.randomUUID() };
+    const now = new Date().toISOString();
+    await run(s.runtime.db, "INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,?,'LINKED','ACTIVE',?,?)", [other.id, 'Filial', root.id, now, now]);
+    const headers = { 'X-TecPlay-Branding-Organization': root.id, 'Content-Type': 'application/json' };
+    const initial = await s.api('/api/studio/branding', { headers });
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.inheritance.can_choose_source, true);
+    const globalBefore = await get(s.runtime.db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+    const update = await s.api('/api/studio/branding/login-background', { method: 'PUT', headers, body: JSON.stringify({ mode: 'SOLID', color: '#123456', site_title: 'Painel da empresa', logo_color_enabled: false }) });
+    assert.equal(update.status, 200);
+    const saved = await get(s.runtime.db, 'SELECT * FROM organization_branding_settings WHERE organization_id=?', [root.id]);
+    assert.equal(saved.site_title, 'Painel da empresa');
+    assert.equal(saved.login_background_color, '#123456');
+    assert.equal(saved.logo_color, null);
+    assert.deepEqual(await get(s.runtime.db, 'SELECT * FROM studio_branding_settings WHERE id=1'), globalBefore);
+    const otherBrand = await s.api('/api/studio/branding', { headers: { ...headers, 'X-TecPlay-Branding-Organization': other.id } });
+    assert.equal(otherBrand.status, 200);
+    assert.notEqual(otherBrand.body.branding.site_title_custom, 'Painel da empresa');
+    const png = await sharp({ create: { width: 40, height: 40, channels: 4, background: '#abcdef' } }).png().toBuffer();
+    const form = new FormData(); form.append('file', new Blob([png], { type: 'image/png' }), 'favicon.png');
+    const upload = await s.api('/api/studio/branding/favicon', { method: 'POST', headers: { 'X-TecPlay-Branding-Organization': root.id }, body: form });
+    assert.equal(upload.status, 200);
+    const read = await s.api('/api/studio/branding', { headers });
+    assert.match(read.body.branding.favicon_url, /\/api\/admin\/organizations\//);
+    const invalid = await s.api('/api/studio/branding', { headers: { ...headers, 'X-TecPlay-Branding-Organization': 'missing' } });
+    assert.equal(invalid.status, 404);
   } finally { await s.close(); }
 });

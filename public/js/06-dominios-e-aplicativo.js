@@ -539,7 +539,7 @@ setHeader = function setHeaderWithTenantSections() {
 };
 const baseRenderViewWithTenantSections = renderView;
 renderView = async function renderViewWithTenantSections() {
-  if (!['domain', 'tenant-personalization'].includes(state.view) || !canAccessTenantCustomApp()) return baseRenderViewWithTenantSections();
+  if (!['domain', 'tenant-personalization'].includes(state.view) || !(canAccessTenantCustomApp() || (state.view === 'tenant-personalization' && state.user?.role === 'SUPER_ADMIN' && state.organizationId))) return baseRenderViewWithTenantSections();
   const renderGeneration = activeRenderGeneration;
   setHeader(); renderNav(); setLoading();
   try {

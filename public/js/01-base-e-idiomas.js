@@ -18,7 +18,10 @@ function readTabId() {
   } catch (_) { return `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 }
 const TAB_ID = readTabId();
-function tabRequestHeaders(headers = {}) { return { ...headers, 'X-TecPlay-Tab': TAB_ID }; }
+function tabRequestHeaders(headers = {}) {
+  const company = state.user?.role === 'SUPER_ADMIN' && state.view === 'tenant-personalization' ? state.organizationId : '';
+  return { ...headers, 'X-TecPlay-Tab': TAB_ID, ...(company ? { 'X-TecPlay-Branding-Organization': company } : {}) };
+}
 function tabUrl(url) { if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }

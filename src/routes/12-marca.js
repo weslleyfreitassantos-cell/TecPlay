@@ -115,14 +115,14 @@ module.exports = function register(ctx) {
     await ctx.run(ctx.db, 'UPDATE organization_branding_settings SET system_palette_json=?,updated_at=?,updated_by_user_id=? WHERE organization_id=?', [JSON.stringify(palette), ctx.nowIso(), req.session.user.id, req.whiteLabelOrganization.id]);
     return ctx.ok(res, { palette: ctx.studioSystemPalette((await ctx.get(ctx.db, 'SELECT system_palette_json FROM organization_branding_settings WHERE organization_id=?', [req.whiteLabelOrganization.id]))?.system_palette_json) });
   });
-  ctx.app.put('/api/studio/branding/login-texts', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+  ctx.app.put('/api/studio/branding/login-texts', ctx.requireCompanyBrandingAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization;
     if (!(await ctx.requireOwnOrganizationBranding(req, res, org))) return undefined;
     await ctx.ensureOrganizationBranding(org);
     return ctx.saveLoginTexts(req, res, 'organization_branding_settings', 'organization_id', org.id);
   });
-  ctx.app.put('/api/studio/branding/inheritance', ctx.requireTenantOrganizationAdmin, async (req, res) => ctx.saveOrganizationBrandingInheritance(req, res));
-  ctx.app.get('/api/studio/branding/assets/:kind', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+  ctx.app.put('/api/studio/branding/inheritance', ctx.requireCompanyBrandingAdmin, async (req, res) => ctx.saveOrganizationBrandingInheritance(req, res));
+  ctx.app.get('/api/studio/branding/assets/:kind', ctx.requireCompanyBrandingAdmin, async (req, res) => {
     const kind = ctx.clean(req.params.kind, 20);
     if (!['login', 'studio', 'login-background', 'favicon'].includes(kind)) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
     const branding = await ctx.resolveOrganizationBranding(req.whiteLabelOrganization.id);
