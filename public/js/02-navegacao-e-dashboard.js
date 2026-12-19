@@ -656,8 +656,11 @@ function warmNavigationData(button) {
     warm(admin ? `/api/admin/analytics${scopedQuery}` : '/api/studio/analytics');
     void loadDashboardMap(admin).catch(() => {});
   } else if (view === 'terminals' || view === 'activations') {
-    warm(admin ? '/api/admin/terminals' : '/api/studio/terminals');
-    warm(admin ? '/api/admin/activations' : '/api/studio/activations');
+    const company = admin ? selectedOperationsCompany() : null;
+    if (admin && !company) return;
+    const query = company ? `?organizationId=${encodeURIComponent(company.id)}` : '';
+    warm(admin ? '/api/admin/terminals' + query : '/api/studio/terminals');
+    warm(admin ? '/api/admin/activations' + query : '/api/studio/activations');
   } else if (view === 'playlists') {
     const orgId = admin ? (state.organizationId || state.playlistOrganizationId || '') : '';
     warm(admin ? `/api/admin/playlists${orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''}` : '/api/org/playlists');

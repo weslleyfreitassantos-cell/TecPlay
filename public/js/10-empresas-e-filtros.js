@@ -1,3 +1,19 @@
+function selectedOperationsCompany() {
+  if (state.user?.role !== 'SUPER_ADMIN') return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null');
+    return saved?.id && saved.id !== 'all' ? { id: String(saved.id), name: saved.name || '' } : null;
+  } catch (_) { return null; }
+}
+LANGUAGE_TRANSLATIONS.en['Selecione uma empresa'] = 'Select a company';
+LANGUAGE_TRANSLATIONS.es['Selecione uma empresa'] = 'Selecciona una empresa';
+function companySelectionRequired() {
+  return `<section class="panel"><div class="empty"><strong>${escapeHtml(translateText('Selecione uma empresa'))}</strong><button type="button" class="btn btn-primary" data-action="select-operations-company">${icon('search')}${escapeHtml(translateText('Selecionar empresa'))}</button></div></section>`;
+}
+document.addEventListener('click', event => {
+  if (!event.target.closest('[data-action="select-operations-company"]')) return;
+  document.getElementById('companySwitcherTrigger')?.click();
+});
 const baseShowAppWithCompanyPicker = showApp;
 showApp = async function showAppWithCompanyPicker() {
   if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) {
@@ -31,6 +47,18 @@ document.addEventListener('click', (event) => { if (!event.target.closest('.user
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() {
+  if (state.user?.role === 'SUPER_ADMIN' && ['terminals', 'activations', 'playlists', 'contents'].includes(state.view)) {
+    const company = selectedOperationsCompany();
+    state.organizationId = company?.id || null;
+    state.organizationName = company?.name || '';
+    state.playlistOrganizationId = company?.id || null;
+    if (!company) {
+      setHeader();
+      renderNav();
+      document.getElementById('content').innerHTML = companySelectionRequired();
+      return;
+    }
+  }
   if (state.user?.role === 'SUPER_ADMIN' && state.view !== 'organizations' && !state.organizationId) { try { const saved = JSON.parse(localStorage.getItem(`tecplay-scoped-organization-${state.user.id}`) || 'null'); if (saved?.id) { state.organizationId = saved.id; state.organizationName = saved.name || ''; state.playlistOrganizationId = saved.id; } } catch (_) {} }
   document.getElementById('appShell')?.classList.toggle('company-picker-mode', shouldUseCompanyPickerShell());
   const renderGeneration = activeRenderGeneration;
@@ -542,6 +570,7 @@ document.addEventListener('click', async (event) => {
   try {
     close();
     if (action === 'all-companies') {
+      try { localStorage.removeItem(`tecplay-scoped-organization-${state.user.id}`); } catch (_) {}
       state.organizationId = null;
       state.organizationName = '';
       state.organizationTab = 'summary';
