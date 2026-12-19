@@ -329,8 +329,7 @@
       state.platformAdminOrganizationId = state.organizationId;
       state.platformAdminOrganizationName = state.organizationName || '';
     }
-    state.organizationId = null;
-    state.organizationName = '';
+    // Global administration keeps the active company for the header and subsequent navigation.
     state.organizationTab = 'summary';
     state.playlistOrganizationId = null;
     document.getElementById('appShell')?.classList.add('platform-admin-mode');
