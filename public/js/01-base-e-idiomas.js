@@ -732,6 +732,7 @@ function localizedText(portuguese, english, spanish) {
   ['Pesquisa', 'Search', 'Búsqueda'], ['Nome do conteúdo', 'Content name', 'Nombre del contenido'],
   ['Nome da playlist', 'Playlist name', 'Nombre de la playlist'], ['Visualização', 'Preview', 'Vista previa'], ['Ações secundárias', 'Secondary actions', 'Acciones secundarias'], ['Nome do arquivo ou pasta', 'File or folder name', 'Nombre del archivo o carpeta'],
   ['Pesquisar item da playlist', 'Search playlist items', 'Buscar elementos de la playlist'], ['Pesquisar playlist', 'Search playlists', 'Buscar playlists'],
+  ['Nenhuma playlist encontrada.', 'No playlists found.', 'No se encontraron playlists.'],
   ['Todos', 'All', 'Todos'], ['Horizontal', 'Landscape', 'Apaisado'], ['Vertical', 'Portrait', 'Vertical'],
   ['Horizontal · paisagem', 'Landscape · landscape', 'Horizontal · apaisado'], ['Vertical · retrato', 'Portrait · portrait', 'Vertical · retrato'],
   ['Adicionar pasta pública', 'Add public folder', 'Añadir carpeta pública'], ['Editar pasta pública', 'Edit public folder', 'Editar carpeta pública'],

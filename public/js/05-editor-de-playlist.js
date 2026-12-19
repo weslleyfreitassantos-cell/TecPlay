@@ -602,6 +602,8 @@ document.getElementById('content').addEventListener('change', async (event) => {
     const base = state.user?.role === 'SUPER_ADMIN' && orgId ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org';
     const playlistId = inlineSelect.value || null;
     inlineSelect.disabled = true;
+    const trigger = inlineSelect.parentElement.querySelector('.terminal-playlist-trigger');
+    trigger.disabled = true;
     try {
       await request(`${base}/terminals/${encodeURIComponent(terminalId)}/playlist`, { method: 'PUT', body: JSON.stringify({ playlistId }) });
       const row = inlineSelect.closest('tr');
@@ -617,9 +619,12 @@ document.getElementById('content').addEventListener('change', async (event) => {
       clearPreloadedRequestCache();
       toast('Playlist da tela atualizada.');
     } catch (error) {
+      inlineSelect.value = inlineSelect.dataset.previousValue || '';
+      syncTerminalPlaylistLabel(inlineSelect);
       toast(error.message || 'Não foi possível atualizar a playlist da tela.', true);
     } finally {
       inlineSelect.disabled = false;
+      trigger.disabled = false;
     }
     return;
   }

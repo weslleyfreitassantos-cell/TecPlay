@@ -224,7 +224,7 @@ function terminalTable(terminals, admin, playlists = []) {
   if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.</div>`;
   const hasInline = !admin && Array.isArray(playlists) && playlists.length > 0;
   const playlistOptions = (selectedId) => `<option value="">Nenhuma playlist</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}`;
-  return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th class="terminal-col-screen">Tela</th>${admin ? '<th>Empresa</th>' : ''}<th class="terminal-col-device">Aparelho</th><th class="terminal-col-status">Status</th><th class="terminal-col-playlist">Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small><br><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${hasInline ? `<select class="terminal-inline-playlist" data-terminal-inline-playlist data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}" aria-label="Playlist de ${escapeHtml(t.name)}">${playlistOptions(t.playlist_id || '')}</select>` : escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" type="button" title="${escapeHtml(translateText('Ferramentas remotas'))}" aria-label="${escapeHtml(translateText('Ferramentas remotas'))}" data-action="terminal-remote-tools" data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('wrench')}</button><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th class="terminal-col-screen">Tela</th>${admin ? '<th>Empresa</th>' : ''}<th class="terminal-col-device">Aparelho</th><th class="terminal-col-status">Status</th><th class="terminal-col-playlist">Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small><br><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${hasInline ? `${terminalPlaylistPicker(t, playlistOptions(t.playlist_id || ''))}` : escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" type="button" title="${escapeHtml(translateText('Ferramentas remotas'))}" aria-label="${escapeHtml(translateText('Ferramentas remotas'))}" data-action="terminal-remote-tools" data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('wrench')}</button><button class="btn btn-ghost icon-btn" title="Selecionar playlist" aria-label="Selecionar playlist" data-action="terminal-playlist" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}" data-playlist-id="${escapeHtml(t.playlist_id || '')}">${icon('playlists')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function loadTerminals() {
   const admin = state.user.role === 'SUPER_ADMIN';
@@ -1400,3 +1400,106 @@ async function refreshPlaylistSourcePreservingDraft() {
   bindVideoThumbnails(current);
   revealActiveContentSourceTab(document.getElementById('content'));
 }
+function terminalPlaylistPicker(terminal, options) {
+  const optionSelect = document.createElement('select');
+  optionSelect.innerHTML = options;
+  const label = optionSelect.selectedOptions[0]?.textContent || translateText('Nenhuma playlist');
+  return `<div class="terminal-playlist-picker"><select hidden class="terminal-inline-playlist" data-terminal-inline-playlist data-id="${escapeHtml(terminal.id)}" data-org-id="${escapeHtml(terminal.organization_id || '')}" aria-label="${escapeHtml(translateText('Playlist'))}">${options}</select><button type="button" class="terminal-playlist-trigger ${label.length > 44 ? 'has-very-long-name' : label.length > 26 ? 'has-long-name' : ''}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(translateText('Selecionar playlist'))}"><span>${escapeHtml(label)}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></div>`;
+}
+
+let terminalPlaylistPopup = null;
+function closeTerminalPlaylistPopup(restoreFocus = false) {
+  if (!terminalPlaylistPopup) return;
+  const { panel, trigger } = terminalPlaylistPopup;
+  panel.remove();
+  trigger.setAttribute('aria-expanded', 'false');
+  terminalPlaylistPopup = null;
+  if (restoreFocus && trigger.isConnected) trigger.focus();
+}
+function syncTerminalPlaylistLabel(select) {
+  const trigger = select.parentElement.querySelector('.terminal-playlist-trigger');
+  const label = select.selectedOptions[0]?.textContent || '';
+  trigger.querySelector('span').textContent = label;
+  trigger.title = label;
+  trigger.classList.toggle('has-long-name', label.length > 26);
+  trigger.classList.toggle('has-very-long-name', label.length > 44);
+}
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('.terminal-playlist-trigger');
+  if (!trigger) {
+    if (terminalPlaylistPopup && !terminalPlaylistPopup.panel.contains(event.target)) closeTerminalPlaylistPopup();
+    return;
+  }
+  if (terminalPlaylistPopup?.trigger === trigger) { closeTerminalPlaylistPopup(true); return; }
+  closeTerminalPlaylistPopup();
+  const select = trigger.parentElement.querySelector('select');
+  const panel = document.createElement('div');
+  panel.className = 'terminal-playlist-popup';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = translateText('Pesquisar playlist');
+  search.setAttribute('aria-label', search.placeholder);
+  const list = document.createElement('div');
+  list.className = 'terminal-playlist-options';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', translateText('Playlist'));
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  for (const option of select.options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = option.textContent;
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', String(option.selected));
+    button.classList.toggle('has-long-name', button.textContent.length > 26);
+    button.classList.toggle('has-very-long-name', button.textContent.length > 44);
+    button.addEventListener('click', () => {
+      const previous = select.value;
+      select.value = option.value;
+      closeTerminalPlaylistPopup(true);
+      if (previous === select.value) return;
+      select.dataset.previousValue = previous;
+      syncTerminalPlaylistLabel(select);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    list.append(button);
+  }
+  const empty = document.createElement('p');
+  empty.className = 'terminal-playlist-empty';
+  empty.textContent = translateText('Nenhuma playlist encontrada.');
+  empty.hidden = true;
+  search.addEventListener('input', () => {
+    let count = 0;
+    for (const button of list.querySelectorAll('button')) {
+      button.hidden = !normalize(button.textContent).includes(normalize(search.value));
+      if (!button.hidden) count++;
+    }
+    empty.hidden = count > 0;
+  });
+  panel.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeTerminalPlaylistPopup(true); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const items = [...list.querySelectorAll('button:not([hidden])')];
+      if (!items.length) return;
+      e.preventDefault();
+      const index = items.indexOf(document.activeElement);
+      items[(index + (e.key === 'ArrowDown' ? 1 : index < 0 ? 0 : -1) + items.length) % items.length].focus();
+    }
+  });
+  panel.append(search, list, empty);
+  document.body.append(panel);
+  const rect = trigger.getBoundingClientRect();
+  const width = Math.min(Math.max(rect.width, 260), window.innerWidth - 16);
+  panel.style.width = width + 'px';
+  panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+  const below = window.innerHeight - rect.bottom - 8;
+  const above = rect.top - 8;
+  panel.style.maxHeight = Math.max(100, Math.min(340, Math.max(below, above))) + 'px';
+  panel.style.top = (below >= above ? rect.bottom + 4 : Math.max(8, rect.top - panel.offsetHeight - 4)) + 'px';
+  terminalPlaylistPopup = { panel, trigger };
+  trigger.setAttribute('aria-expanded', 'true');
+  search.focus();
+});
+window.addEventListener('resize', () => closeTerminalPlaylistPopup());
+window.addEventListener('scroll', event => {
+  if (terminalPlaylistPopup && !terminalPlaylistPopup.panel.contains(event.target)) closeTerminalPlaylistPopup();
+}, true);
