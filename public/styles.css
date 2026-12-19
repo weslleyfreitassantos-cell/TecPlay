@@ -5668,3 +5668,17 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .playlist-list-panel[data-playlist-view="list"] .playlist-card-preview { width: 76px; flex-basis: 76px; }
   .playlist-list-panel[data-playlist-view="list"] .playlist-card-actions { margin-left: auto; }
 }
+
+.directory-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.directory-search { position: relative; width: min(290px, 100%); }
+.directory-search-field { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 12px; border: 1px solid transparent; background: var(--sidebar-search-bg, rgba(255,255,255,.08)); color: var(--sidebar-muted, var(--muted)); }
+.directory-search-field:focus-within { border-color: rgba(101,185,255,.58); background: var(--sidebar-search-focus-bg, rgba(255,255,255,.12)); }
+.directory-search-field .icon { width: 15px; height: 15px; flex: 0 0 15px; }
+.directory-search-field input { width: 100%; min-width: 0; min-height: 32px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(12px * var(--font-scale)); }
+.directory-search-field input::placeholder { color: var(--muted); }
+.directory-suggestions { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px #0004; }
+.directory-suggestions[hidden], [data-directory-row][hidden], [data-directory-empty][hidden] { display: none; }
+.directory-suggestions button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; color: var(--text); background: transparent; cursor: pointer; }
+.directory-suggestions button:hover, .directory-suggestions button:focus-visible { background: var(--sidebar-search-focus-bg, #ffffff18); }
+.directory-company-name { padding-left: calc(var(--directory-depth, 0) * 18px); display: grid; gap: 4px; }
+.directory-company-name small { color: var(--muted); }

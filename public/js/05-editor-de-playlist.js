@@ -60,7 +60,7 @@ function localizeUserRoleModal() {
 }
 const userRoleModalObserver = new MutationObserver(localizeUserRoleModal);
 userRoleModalObserver.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
-function whiteLabelOrganizationId() { if (!state.organizationId) return ''; return state.organizationId.startsWith('customer-') ? state.organizationId : `customer-${state.organizationId}`; }
+function whiteLabelOrganizationId() { if (!state.organizationId) return ''; if (state.directoryOrganizationId === state.organizationId) return state.organizationId; return state.organizationId.startsWith('customer-') ? state.organizationId : `customer-${state.organizationId}`; }
 async function wlJson(url, options={}) { return request(url, options); }
 function wlFieldValue(input) { const key=input.dataset.wlField; const value=input.type==='number' ? Number(input.value) : input.value; return key.endsWith('_color') ? String(value || '').toUpperCase() : String(value ?? ''); }
 function wlCurrentValues() { const values={}; document.querySelectorAll('[data-wl-field]').forEach(input=>{ values[input.dataset.wlField]=wlFieldValue(input); }); return values; }
