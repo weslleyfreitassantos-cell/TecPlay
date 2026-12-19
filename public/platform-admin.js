@@ -1,5 +1,13 @@
 (() => {
   if (typeof state === 'undefined' || typeof request !== 'function') return;
+  LANGUAGE_TRANSLATIONS.en['Excluir usuário'] = 'Delete user';
+  LANGUAGE_TRANSLATIONS.es['Excluir usuário'] = 'Eliminar usuario';
+  LANGUAGE_TRANSLATIONS.en['A conta será excluída e perderá o acesso a todas as empresas vinculadas.'] = 'The account will be deleted and will lose access to all linked companies.';
+  LANGUAGE_TRANSLATIONS.es['A conta será excluída e perderá o acesso a todas as empresas vinculadas.'] = 'La cuenta se eliminará y perderá el acceso a todas las empresas vinculadas.';
+  LANGUAGE_TRANSLATIONS.en['Usuário excluído.'] = 'User deleted.';
+  LANGUAGE_TRANSLATIONS.es['Usuário excluído.'] = 'Usuario eliminado.';
+  LANGUAGE_TRANSLATIONS.en['Sem empresa vinculada'] = 'No linked company';
+  LANGUAGE_TRANSLATIONS.es['Sem empresa vinculada'] = 'Sin empresa vinculada';
 
   const sections = [
     ['overview', 'Visão geral'],
@@ -259,10 +267,15 @@
     const data = await request(`/api/admin/users?${query}`);
     const users = data.users || [];
     const page = data.pagination || { total: users.length, limit: 50, offset: 0 };
-    const rows = users.length ? users.map((user) => `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Administrador de empresa'}</td><td>${escape(user.customer_name || user.organizations || (user.role === 'SUPER_ADMIN' ? 'Acesso à plataforma' : 'Sem empresa vinculada'))}</td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td></tr>`).join('') : '<tr><td colspan="5" class="platform-admin-empty">Nenhum usuário corresponde à busca.</td></tr>';
+    const rows = users.length ? users.map((user) => {
+      const links = user.company_links || [];
+      const companies = links.length ? links.map(link => `<div><strong>${escape(link.name)}</strong><small>${escape(translateText(link.parent_organization_id ? 'Subempresa' : 'Empresa principal'))}${link.parent_organization_id && link.parent_name ? ' · ' + escape(link.parent_name) : ''}</small></div>`).join('') : escape(user.customer_name || (user.role === 'SUPER_ADMIN' ? 'Acesso à plataforma' : 'Sem empresa vinculada'));
+      const remove = user.id === state.user.id ? '—' : `<button type="button" class="btn btn-ghost directory-delete-button" data-action="platform-admin-delete-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}">${icon('trash')}Excluir</button>`;
+      return `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Administrador de empresa'}</td><td>${companies}</td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td><td>${remove}</td></tr>`;
+    }).join('') : '<tr><td colspan="6" class="platform-admin-empty">Nenhum usuário corresponde à busca.</td></tr>';
     return `<div class="platform-admin-section-heading"><div><p class="eyebrow">ACESSO GLOBAL</p><h2>Usuários</h2><p>Consulta de contas e empresas associadas. Papéis são definidos no servidor.</p></div></div>
       <form class="platform-admin-user-filters" data-platform-user-search-form><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input name="q" value="${escape(state.platformAdminUserQuery)}" placeholder="Buscar nome, e-mail ou empresa" aria-label="Buscar usuários"></label><select name="role" aria-label="Filtrar papel"><option value="" ${!state.platformAdminUserRole ? 'selected' : ''}>Todos os papéis</option><option value="TENANT_ADMIN" ${state.platformAdminUserRole === 'TENANT_ADMIN' ? 'selected' : ''}>Administradores de empresa</option><option value="SUPER_ADMIN" ${state.platformAdminUserRole === 'SUPER_ADMIN' ? 'selected' : ''}>Super Admins</option></select><button class="btn btn-secondary" type="submit">Buscar</button></form>
-      <section class="panel platform-admin-panel"><div class="panel-header"><h3>Contas</h3><small>${number(page.total)} registros</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Conta</th><th>Papel</th><th>Empresa</th><th>Status</th><th>Criada em</th></tr></thead><tbody>${rows}</tbody></table></div><footer class="platform-admin-pagination"><span>${page.total ? `${page.offset + 1}–${Math.min(page.offset + users.length, page.total)} de ${page.total}` : '0 registros'}</span><div><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${Math.max(0, page.offset - page.limit)}" ${page.offset <= 0 ? 'disabled' : ''}>Anterior</button><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${page.offset + page.limit}" ${page.offset + users.length >= page.total ? 'disabled' : ''}>Próxima</button></div></footer></section>`;
+      <section class="panel platform-admin-panel"><div class="panel-header"><h3>Contas</h3><small>${number(page.total)} registros</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Conta</th><th>Papel</th><th>Empresa</th><th>Status</th><th>Criada em</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div><footer class="platform-admin-pagination"><span>${page.total ? `${page.offset + 1}–${Math.min(page.offset + users.length, page.total)} de ${page.total}` : '0 registros'}</span><div><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${Math.max(0, page.offset - page.limit)}" ${page.offset <= 0 ? 'disabled' : ''}>Anterior</button><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${page.offset + page.limit}" ${page.offset + users.length >= page.total ? 'disabled' : ''}>Próxima</button></div></footer></section>`;
   }
 
   async function loadAdminAccess() {
@@ -387,6 +400,15 @@
       state.platformAdminUserOffset = Math.max(0, Number(action.dataset.offset) || 0);
       await renderViewQueued();
     }
+  });
+
+  document.getElementById('content')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action="platform-admin-delete-user"]');
+    if (!button) return;
+    openModal('Excluir usuário', `<p><strong>${escape(button.dataset.name)}</strong></p><p>A conta será excluída e perderá o acesso a todas as empresas vinculadas.</p>`, 'Excluir', async () => {
+      await request(`/api/admin/users/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+      toast('Usuário excluído.');
+    }, 'btn-danger');
   });
 
   document.getElementById('content')?.addEventListener('submit', async (event) => {
