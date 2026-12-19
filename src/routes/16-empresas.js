@@ -55,7 +55,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/admin/users', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const query = ctx.clean(req.query.q, 120).toLowerCase();
     const requestedRole = ctx.clean(req.query.role, 30).toUpperCase();
-    const role = ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(requestedRole) ? requestedRole : '';
+    const role = ['SUPER_ADMIN', 'TENANT_ADMIN', 'EDITOR'].includes(requestedRole) ? requestedRole : '';
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
     const conditions = [];
@@ -65,7 +65,11 @@ module.exports = function register(ctx) {
       const term = `%${query}%`;
       params.push(term, term, term, term);
     }
-    if (role) { conditions.push('u.role = ?'); params.push(role); }
+    if (role === 'EDITOR') {
+      conditions.push("u.role != 'SUPER_ADMIN' AND EXISTS (SELECT 1 FROM memberships me WHERE me.user_id = u.id AND me.role IN ('EDITOR','VIEWER'))");
+    } else if (role === 'TENANT_ADMIN') {
+      conditions.push("u.role = 'TENANT_ADMIN' AND (EXISTS (SELECT 1 FROM memberships ma WHERE ma.user_id = u.id AND ma.role = 'ADMIN') OR NOT EXISTS (SELECT 1 FROM memberships mn WHERE mn.user_id = u.id))");
+    } else if (role) { conditions.push('u.role = ?'); params.push(role); }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const joins = `FROM users u
       LEFT JOIN customers c ON c.id = u.customer_id

@@ -107,6 +107,11 @@ test('Super Admin identifica subempresa e exclui conta com revogação da sessã
     const list = await (await fetch(base + '/api/admin/users?q=teste%40local.test', { headers: { Cookie: admin } })).json();
     assert.equal(list.users[0].company_links[0].id, child);
     assert.equal(list.users[0].company_links[0].parent_organization_id, root.id);
+    await run(runtime.db, "UPDATE memberships SET role='EDITOR' WHERE user_id=?", [user]);
+    const editors = await (await fetch(base + '/api/admin/users?role=EDITOR&q=teste%40local.test', { headers: { Cookie: admin } })).json();
+    assert.deepEqual(editors.users.map(account => account.id), [user]);
+    const administrators = await (await fetch(base + '/api/admin/users?role=TENANT_ADMIN&q=teste%40local.test', { headers: { Cookie: admin } })).json();
+    assert.equal(administrators.users.length, 0);
     const remove = (id, confirm) => fetch(base + '/api/admin/users/' + id, { method: 'DELETE', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm }) });
     assert.equal((await remove(user, false)).status, 400);
     const self = await get(runtime.db, "SELECT id FROM users WHERE role='SUPER_ADMIN' LIMIT 1");
