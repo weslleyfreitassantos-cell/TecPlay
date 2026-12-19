@@ -14,3 +14,10 @@ test('nomes de pastas preservam o original e usam traduções locais ou personal
   assert.equal(context.translateMediaFolderName(folder, 'en'), 'QA Files');
   assert.equal(context.translateMediaFolderName({ name: 'FortLev' }, 'en'), 'FortLev');
 });
+
+test('traduz nomes compostos e numerados sem alterar nomes próprios', () => {
+  assert.equal(context.translateMediaFolderName({ name: 'Arquivos Gerais de Clientes' }, 'en'), 'General Client Files');
+  assert.equal(context.translateMediaFolderName({ name: 'Arquivos de Teste 2' }, 'en'), 'Test 2 Files');
+  assert.equal(context.translateMediaFolderName({ name: 'Arquivos Gerais de Clientes' }, 'es'), 'Archivos Generales de clientes');
+  assert.equal(context.translateMediaFolderName({ name: 'Arquivos de FortLev' }, 'en'), 'FortLev Files');
+});

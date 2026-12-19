@@ -1440,7 +1440,7 @@ function translateRenderedUi(root = document) {
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node => {
-    if (node.parentElement?.closest('script,style,#themeToggle')) return;
+    if (node.parentElement?.closest('script,style,#themeToggle,[data-folder-display]')) return;
     const declaredSource = node.parentElement?.closest('[data-i18n-source]')?.getAttribute('data-i18n-source');
     if (declaredSource) languageTextSources.set(node, declaredSource);
     else if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
