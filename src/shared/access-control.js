@@ -32,8 +32,8 @@ function requireRole(...roles) {
     next();
   };
 }
-function tenantId(req) { return req.session.user?.customerId || null; }
-function organizationId(req) { return req.session.user?.organizationId || (req.session.user?.customerId ? `customer-${req.session.user.customerId}` : null); }
+function tenantId(req) { return req.screenScope?.customerId || req.session.user?.customerId || null; }
+function organizationId(req) { return req.screenScope?.organizationId || req.session.user?.organizationId || (req.session.user?.customerId ? `customer-${req.session.user.customerId}` : null); }
 async function sessionOrganization(db, user, sessionUser) {
   const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
   let effectiveOrganizationId = membership?.organization_id || user.organization_id || null;

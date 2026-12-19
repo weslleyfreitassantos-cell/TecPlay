@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../public/js/03-biblioteca.js'), 'utf8');
 const tableSource = source.slice(source.indexOf('function terminalTable('), source.indexOf('async function loadTerminals('));
 const context = vm.createContext({
+  state: { user: { role: 'SUPER_ADMIN' } },
   escapeHtml: String,
   translateText: String,
   terminalPreview: () => '<span>Prévia</span>',
@@ -28,4 +29,13 @@ test('tabela administrativa mantém as ações disponíveis sem seleção em lot
   const html = context.terminalTable([{ id: 'screen-1', name: 'Recepção' }], true, []);
   assert.doesNotMatch(html, /data-terminal-bulk|terminal-select-col|type="checkbox"/);
   assert.match(html, /data-action="terminal-playlist"/);
+});
+test('administrador usa o seletor individual com playlists da empresa da tela', () => {
+  const html = context.terminalTable([{ id: 's1', organization_id: 'org-a', playlist_id: 'p1' }], true, [
+    { id: 'p1', name: 'A', organization_id: 'org-a' },
+    { id: 'p2', name: 'B', organization_id: 'org-b' }
+  ]);
+  assert.match(html, /data-terminal-inline-playlist/);
+  assert.match(html, /value="p1" selected/);
+  assert.doesNotMatch(html, /value="p2"/);
 });
