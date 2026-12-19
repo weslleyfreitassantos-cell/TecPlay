@@ -250,6 +250,42 @@ function sortPlaylistsByName(playlists) {
   return [...playlists].sort((a, b) => playlistNameCollator.compare(String(a.name || '').trim(), String(b.name || '').trim())
     || String(a.id || '').localeCompare(String(b.id || '')));
 }
+function playlistViewMode() {
+  try { return localStorage.getItem('tecplay-playlist-view') === 'list' ? 'list' : 'cards'; }
+  catch (_) { return 'cards'; }
+}
+function playlistViewIcon(mode) {
+  return mode === 'list' ? icon('list') : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+}
+function playlistViewPicker() {
+  const mode = playlistViewMode();
+  return `<details class="playlist-view-picker" data-playlist-view-picker><summary aria-label="${escapeHtml(translateText('Visualização'))}" title="${escapeHtml(translateText('Visualização'))}"><span class="playlist-view-icon" data-mode="${mode}">${playlistViewIcon(mode)}</span></summary><div class="playlist-view-menu">${[['cards', 'Cards'], ['list', 'Lista']].map(([value, label]) => `<button type="button" data-playlist-view-option="${value}" aria-pressed="${mode === value}">${playlistViewIcon(value)}<span>${escapeHtml(translateText(label))}</span></button>`).join('')}</div></details>`;
+}
+document.addEventListener('click', event => {
+  const option = event.target.closest('[data-playlist-view-option]');
+  const picker = option?.closest('[data-playlist-view-picker]');
+  if (picker) {
+    const mode = option.dataset.playlistViewOption === 'list' ? 'list' : 'cards';
+    try { localStorage.setItem('tecplay-playlist-view', mode); } catch (_) {}
+    const panel = document.querySelector('.playlist-list-panel');
+    if (panel) panel.dataset.playlistView = mode;
+    picker.querySelectorAll('[data-playlist-view-option]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.playlistViewOption === mode)));
+    const indicator = picker.querySelector('.playlist-view-icon');
+    indicator.dataset.mode = mode;
+    indicator.innerHTML = playlistViewIcon(mode);
+    picker.open = false;
+    picker.querySelector('summary').focus();
+  } else {
+    document.querySelectorAll('[data-playlist-view-picker][open]').forEach(open => {
+      if (!open.contains(event.target)) open.open = false;
+    });
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  const picker = event.target.closest('[data-playlist-view-picker][open]');
+  if (picker) { picker.open = false; picker.querySelector('summary').focus(); }
+});
 function playlistTable(playlists) { if (!playlists.length) return `<div class="empty"><strong>Nenhuma playlist criada ainda.</strong>Crie uma playlist para começar a programar as telas.</div>`; return `<div class="playlist-card-list">${sortPlaylistsByName(playlists).map(playlistCard).join('')}</div>`; }
 function applyPlaylistSearch() { const input = document.querySelector('[data-playlist-search]'); if (!input) return; const query = normalizeSearch(input.value); const cards = [...document.querySelectorAll('[data-playlist-card]')]; let visible = 0; cards.forEach((card) => { const matches = !query || card.dataset.playlistSearch.includes(query); card.hidden = !matches; if (matches) visible += 1; }); const counter = document.querySelector('[data-playlist-count]'); if (counter) counter.textContent = `${visible} ${visible === 1 ? 'playlist' : 'playlists'}`; const empty = document.querySelector('[data-playlist-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || cards.length === 0); }
 function applyPlaylistLibrarySearch(scope = document) { const root = scope.querySelector?.('[data-playlist-editor]') || scope; const input = root.querySelector?.('[data-playlist-library-search]'); const list = root.querySelector?.('.media-library'); if (!input || !list) return; const query = normalizeSearch(input.value); const type = ['IMAGE', 'VIDEO'].includes(state.playlistLibraryTypeFilter) ? state.playlistLibraryTypeFilter : 'ALL'; const sort = ['recent', 'oldest', 'largest', 'smallest'].includes(state.playlistLibrarySort) ? state.playlistLibrarySort : 'recent'; const rows = [...root.querySelectorAll('[data-playlist-library-asset]')]; rows.sort((left, right) => { if (sort === 'largest' || sort === 'smallest') { const sizeDelta = Number(right.dataset.assetSize || 0) - Number(left.dataset.assetSize || 0); return sort === 'largest' ? sizeDelta : -sizeDelta; } const dateDelta = String(right.dataset.assetCreatedAt || '').localeCompare(String(left.dataset.assetCreatedAt || '')); return sort === 'recent' ? dateDelta : -dateDelta; }); rows.forEach((row) => list.appendChild(row)); let visible = 0; rows.forEach((row) => { const assetType = String(row.dataset.assetType || '').toUpperCase(); const matches = (!query || normalizeSearch(row.dataset.playlistLibrarySearch || row.dataset.assetName || '').includes(query)) && (type === 'ALL' || assetType === type); row.hidden = !matches; if (matches) visible += 1; }); root.querySelectorAll('[data-playlist-library-type-filter]').forEach((button) => { const active = button.dataset.playlistLibraryTypeFilter === type; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); }); const sortInput = root.querySelector('[data-playlist-library-sort]'); if (sortInput) sortInput.value = sort; const count = root.querySelector('[data-playlist-library-count]'); if (count) count.textContent = `${visible} ${visible === 1 ? 'mídia' : 'mídias'}`; const empty = root.querySelector('[data-playlist-library-search-empty]'); if (empty) empty.classList.toggle('hidden', visible !== 0 || rows.length === 0); }
@@ -352,7 +388,7 @@ document.addEventListener('click', (event) => {
     if (button || Date.now() - started > 5000) clearInterval(timer);
   }, 100);
 }, true);
-async function loadPlaylists() { const scopedOrganizationId = state.user.role === 'SUPER_ADMIN' ? (state.organizationId || state.playlistOrganizationId || '') : ''; const playlistsPath = state.user.role === 'SUPER_ADMIN' ? `/api/admin/playlists${scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : ''}` : '/api/org/playlists'; const data = await requestCached(playlistsPath); preloadPlaylistPreviewImages(data.playlists || []); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e playlists das telas</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label></div><section class="panel playlist-list-panel"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
+async function loadPlaylists() { const scopedOrganizationId = state.user.role === 'SUPER_ADMIN' ? (state.organizationId || state.playlistOrganizationId || '') : ''; const playlistsPath = state.user.role === 'SUPER_ADMIN' ? `/api/admin/playlists${scopedOrganizationId ? `?organizationId=${encodeURIComponent(scopedOrganizationId)}` : ''}` : '/api/org/playlists'; const data = await requestCached(playlistsPath); preloadPlaylistPreviewImages(data.playlists || []); return `<div class="view-header playlist-view-header"><div><h2>Playlists</h2><p>Conteúdo e playlists das telas</p></div><div class="view-actions"><button class="btn btn-primary playlist-editor-header-action" data-action="playlist-new">${icon('plus')}<span>Nova playlist</span></button></div></div><div class="playlist-search-row"><label class="playlist-search-field"><span>Pesquisar playlist</span><input type="search" data-playlist-search value="${escapeHtml(state.playlistSearch)}" placeholder="Nome da playlist" aria-label="Pesquisar playlist"></label>${playlistViewPicker()}</div><section class="panel playlist-list-panel" data-playlist-view="${playlistViewMode()}"><div class="panel-header"><div><h3>Playlists</h3><small data-playlist-count>${data.playlists.length} ${data.playlists.length === 1 ? 'playlist' : 'playlists'}</small></div></div>${playlistTable(data.playlists)}<div class="empty playlist-search-empty hidden" data-playlist-search-empty>Nenhuma playlist encontrada para essa busca.</div></section>`; }
 async function libraryOrganizationContext() {
   if (state.user.role !== 'SUPER_ADMIN') return { orgId: state.user.organizationId, customers: [] };
   const customers = (await requestCached('/api/admin/customers')).customers || [];
