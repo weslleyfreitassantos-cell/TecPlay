@@ -60,5 +60,5 @@ test('avatar do seletor é sincronizado com a logo da empresa ativa', () => {
   assert.match(sync, /organizationBrandingCache\.get\(id\)/);
   assert.match(sync, /showCompanyAvatarLogo\(avatar, source\)/);
   assert.match(header, /syncActiveCompanySwitcherAvatar\(\)/);
-  assert.match(app, /organizationBrandingCache\.set\(id, activeBranding\);[\s\S]*?syncActiveCompanySwitcherAvatar\(activeBranding\)/);
+  assert.match(app, /prepareCompanyBranding\(id\);[\s\S]*?await loadPublicBranding\(\);\s+syncActiveCompanySwitcherAvatar\(\)/);
 });
