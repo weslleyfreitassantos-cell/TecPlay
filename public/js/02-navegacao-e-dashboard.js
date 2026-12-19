@@ -828,6 +828,28 @@ let hostTabBrandingData = null;
 let hostTabBrandingPromise = null;
 const organizationBrandingCache = new Map();
 const organizationBrandingPrefetches = new Map();
+function activeBrandingOrganizationId() {
+  return String(state.user?.role === 'SUPER_ADMIN' ? state.organizationId || '' : state.user?.organizationId || '');
+}
+function showCompanyBrandingPending() {
+  const name = String(state.organizationName || state.user?.organizationName || '').trim();
+  document.querySelectorAll('[data-studio-logo]').forEach(image => {
+    image.dataset.brandingGeneration = String(Number(image.dataset.brandingGeneration || 0) + 1);
+    image.onload = image.onerror = null;
+    image.hidden = true;
+    image.removeAttribute('src');
+  });
+  const fallback = document.querySelector('[data-studio-brand-fallback="studio"]');
+  if (fallback) {
+    fallback.hidden = false;
+    const defaultImage = fallback.querySelector('img');
+    if (defaultImage) defaultImage.hidden = true;
+    let initial = fallback.querySelector('[data-company-brand-initial]');
+    if (!initial) { initial = document.createElement('span'); initial.dataset.companyBrandInitial = ''; fallback.appendChild(initial); }
+    initial.textContent = name.charAt(0).toUpperCase() || '•';
+    initial.hidden = false;
+  }
+}
 let studioBackgroundDirty = false;
 let studioBackgroundPendingFile = null;
 let studioBackgroundPendingPreviewUrl = '';
@@ -856,7 +878,7 @@ function resetStudioBackgroundDraft() {
 }
 function brandingAssetRequestUrl(url) {
   const value = String(url || '');
-  if (/^\/api\/(?:studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
+  if (/^\/api\/(?:active-branding\/assets\/|studio\/branding\/assets\/|org\/branding\/[^/]+\/assets\/|admin\/organizations\/[^/]+\/studio-branding\/assets\/)/.test(value)) return tabUrl(value);
   return value;
 }
 async function preloadOrganizationBranding(organizationId, force = false) {
@@ -868,7 +890,10 @@ async function preloadOrganizationBranding(organizationId, force = false) {
     try {
       const endpoint = state.user?.role === 'SUPER_ADMIN'
         ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
-        : `/api/org/branding/${encodeURIComponent(id)}`;
+        : state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN'
+          ? `/api/org/branding/${encodeURIComponent(id)}`
+          : `/api/active-branding?org=${encodeURIComponent(id)}`;
+      if (!endpoint.startsWith('/api/admin/') && !endpoint.startsWith('/api/org/') && activeBrandingOrganizationId() !== id) return null;
       const data = await request(endpoint);
       const branding = data.branding || {};
       const previous = organizationBrandingCache.get(id);
@@ -884,7 +909,7 @@ async function preloadOrganizationBranding(organizationId, force = false) {
         const url = new URL(source, window.location.href);
         if (size) url.searchParams.set('size', String(size));
         const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
-        if (!response.ok) return;
+        if (!response.ok) throw new Error('Logo indisponível');
         const objectUrl = URL.createObjectURL(await response.blob());
         objectUrls.push(objectUrl);
         const image = new Image();
@@ -894,7 +919,12 @@ async function preloadOrganizationBranding(organizationId, force = false) {
         if (key === 'studio_logo_url') avatarImage = image;
         branding[key] = objectUrl;
       };
-      await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url')]);
+      try {
+        await Promise.all([loadAsset('login_logo_url'), loadAsset('studio_logo_url')]);
+      } catch (error) {
+        objectUrls.forEach(url => URL.revokeObjectURL(url));
+        throw error;
+      }
       if (previous?.objectUrls?.length) {
         const releasePreviousUrls = () => previous.objectUrls.forEach(url => URL.revokeObjectURL(url));
         if (studioBrandingData === previous) window.setTimeout(() => { if (studioBrandingData !== previous) releasePreviousUrls(); }, 30000);
@@ -940,7 +970,7 @@ function applyFavicon(branding = {}) {
   });
   document.title = branding.site_title || 'TecPlay';
 }
-function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
+function applyPublicLoginBranding(branding, { updateTabIdentity = true, organizationId = '' } = {}) {
   studioBrandingData = branding || {};
   if (updateTabIdentity) applyFavicon(studioBrandingData);
   if (typeof applyLoginTexts === 'function') applyLoginTexts(studioBrandingData);
@@ -955,6 +985,10 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
     const image = document.querySelector(`[data-studio-logo="${kind}"]`);
     const fallback = document.querySelector(`[data-studio-brand-fallback="${kind}"]`);
     if (!image || !fallback) return;
+    const defaultImage = fallback.querySelector('img');
+    if (defaultImage) defaultImage.hidden = false;
+    const initial = fallback.querySelector('[data-company-brand-initial]');
+    if (initial) initial.hidden = true;
     const generation = Number(image.dataset.brandingGeneration || 0) + 1;
     image.dataset.brandingGeneration = String(generation);
     const validSources = [...new Set(candidates.filter(Boolean))];
@@ -966,6 +1000,13 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
         image.removeAttribute('src');
         image.hidden = true;
         fallback.hidden = false;
+        if (organizationId) {
+          if (defaultImage) defaultImage.hidden = true;
+          let label = fallback.querySelector('[data-company-brand-initial]');
+          if (!label) { label = document.createElement('span'); label.dataset.companyBrandInitial = ''; fallback.appendChild(label); }
+          label.textContent = String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase() || '•';
+          label.hidden = false;
+        }
         return;
       }
       image.dataset.tenantTintSource = source;
@@ -1000,7 +1041,10 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true } = {}) {
     loginScreen.dataset.loginCardMode = studioBrandingData.login_card_mode === 'SOLID' ? 'SOLID' : 'TRANSPARENT';
   }
 }
-function applyCompanyStudioBranding(branding) { applyPublicLoginBranding(branding, { updateTabIdentity: false }); }
+function applyCompanyStudioBranding(branding, organizationId = activeBrandingOrganizationId()) {
+  if (organizationId !== activeBrandingOrganizationId()) return;
+  applyPublicLoginBranding(branding, { updateTabIdentity: false, organizationId });
+}
 async function loadHostTabBranding() {
   if (hostTabBrandingData) return hostTabBrandingData;
   if (!hostTabBrandingPromise) {
@@ -1012,30 +1056,53 @@ async function loadHostTabBranding() {
   }
   return hostTabBrandingPromise;
 }
-async function loadPublicBranding() {
-  const generation = ++publicBrandingLoadGeneration;
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 4000);
-  try {
-    const companyBrandingPromise = state.user?.role === 'SUPER_ADMIN' && state.organizationId
-      ? request(`/api/admin/organizations/${encodeURIComponent(state.organizationId)}/studio-branding`, { signal: controller.signal }).then(data => data.branding || null)
-      : state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole === 'ADMIN'
-        ? request('/api/studio/branding', { signal: controller.signal }).then(data => data.branding || null)
-        : Promise.resolve(null);
-    const [hostResult, companyResult] = await Promise.allSettled([loadHostTabBranding(), companyBrandingPromise]);
-    if (generation !== publicBrandingLoadGeneration) return studioBrandingData || {};
-    const hostBranding = hostResult.status === 'fulfilled' ? hostResult.value : hostTabBrandingData;
-    const companyBranding = companyResult.status === 'fulfilled' ? companyResult.value : null;
-    if (companyBranding) applyCompanyStudioBranding(companyBranding);
-    else if (hostBranding) applyCompanyStudioBranding(hostBranding);
-  } catch (_) {
-    if (generation === publicBrandingLoadGeneration) {
-      if (!hostTabBrandingData) applyFavicon();
-      document.documentElement.style.setProperty('--studio-primary', hostTabBrandingData?.studio_primary_color || '#2B6FD6');
-      /* fallback TecPlay remains visible */
+let displayedBrandingOrganizationId = '';
+function prepareCompanyBranding(id) {
+  const cached = organizationBrandingCache.get(id);
+  if (cached) {
+    applyCompanyStudioBranding(cached, id);
+    displayedBrandingOrganizationId = id;
+  } else if (displayedBrandingOrganizationId !== id) {
+    showCompanyBrandingPending();
+    const saved = typeof readCompanyAvatar === 'function' ? readCompanyAvatar(id) : null;
+    const image = document.querySelector('[data-studio-logo="studio"]');
+    const fallback = document.querySelector('[data-studio-brand-fallback="studio"]');
+    if (saved?.src && image && fallback) {
+      const generation = image.dataset.brandingGeneration;
+      image.onload = () => {
+        if (image.dataset.brandingGeneration !== generation || activeBrandingOrganizationId() !== id) return;
+        image.hidden = false;
+        fallback.hidden = true;
+      };
+      image.src = saved.src;
     }
-  } finally {
-    window.clearTimeout(timeout);
+    displayedBrandingOrganizationId = id;
+  }
+}
+let companyBrandingRetryTimer = null;
+async function loadPublicBranding(attempt = 0) {
+  window.clearTimeout(companyBrandingRetryTimer);
+  const generation = ++publicBrandingLoadGeneration;
+  const id = activeBrandingOrganizationId();
+  if (id) {
+    prepareCompanyBranding(id);
+    const branding = await preloadOrganizationBranding(id, true);
+    if (generation === publicBrandingLoadGeneration && activeBrandingOrganizationId() === id && branding) {
+      applyCompanyStudioBranding(branding, id);
+      displayedBrandingOrganizationId = id;
+    } else if (!branding && generation === publicBrandingLoadGeneration && activeBrandingOrganizationId() === id && attempt < 5) {
+      companyBrandingRetryTimer = window.setTimeout(() => {
+        if (activeBrandingOrganizationId() === id) void loadPublicBranding(attempt + 1);
+      }, Math.min(1500 * (attempt + 1), 10000));
+    }
+  } else {
+    try {
+      const branding = await loadHostTabBranding();
+      if (generation === publicBrandingLoadGeneration && !activeBrandingOrganizationId() && branding) {
+        applyCompanyStudioBranding(branding, '');
+        displayedBrandingOrganizationId = '';
+      }
+    } catch (_) {}
   }
   return studioBrandingData || {};
 }

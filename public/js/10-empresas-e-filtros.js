@@ -555,6 +555,8 @@ document.addEventListener('click', async (event) => {
     if (action === 'company-switch-superadmin') {
       state.organizationId = id;
       state.organizationName = name;
+      prepareCompanyBranding(id);
+      syncActiveCompanySwitcherAvatar();
       try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
       state.organizationTab = 'summary';
       state.organizationReturnView = 'organizations';
@@ -569,19 +571,10 @@ document.addEventListener('click', async (event) => {
     const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: id }) });
     state.user = switched.user;
     saveTenantOrganizationPreference(state.user);
-    const activeBranding = switchedCompanyBranding(switched.branding, cachedBranding);
-    if (activeBranding) {
-      const previousBranding = organizationBrandingCache.get(id);
-      organizationBrandingCache.set(id, activeBranding);
-      if (previousBranding?.objectUrls?.length && previousBranding !== activeBranding) window.setTimeout(() => previousBranding.objectUrls.forEach(url => URL.revokeObjectURL(url)), 30000);
-      syncActiveCompanySwitcherAvatar(activeBranding);
-      applyCompanyStudioBranding(activeBranding);
-      if (!cachedBranding?.version || cachedBranding.version !== switched.branding?.version) void preloadOrganizationBranding(id, true);
-    } else {
-      await loadPublicBranding();
-      const activeBrandingFallback = await preloadOrganizationBranding(id);
-      syncActiveCompanySwitcherAvatar(activeBrandingFallback);
-    }
+    prepareCompanyBranding(id);
+    // Resolve assets by organization ID. Session-relative URLs can change during a switch.
+    await loadPublicBranding();
+    syncActiveCompanySwitcherAvatar();
     await loadAndApplySystemPalette();
     saveTenantOrganizationPreference(state.user);
     state.organizationId = null;

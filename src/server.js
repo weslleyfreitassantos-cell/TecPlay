@@ -258,6 +258,7 @@ async function createApp(options = {}) {
     get requestIpAddress() { return requestIpAddress; },
     get requestedFaviconSize() { return requestedFaviconSize; },
     get requestedStudioSystemPalette() { return requestedStudioSystemPalette; },
+    get requireAuth() { return requireAuth; },
     get requireManageableOrganization() { return requireManageableOrganization; },
     get requireManageableOrganizationAdmin() { return requireManageableOrganizationAdmin; },
     get requireOrganizationRole() { return requireOrganizationRole; },

@@ -400,8 +400,10 @@ test('logo interna prioriza a marca da empresa e ignora respostas de branding an
   assert.match(appSource, /if \(image\.dataset\.brandingGeneration !== String\(generation\)\) return/);
   assert.match(appSource, /sourceIndex \+= 1;\s+showCandidate\(\);/);
   assert.match(appSource, /let publicBrandingLoadGeneration = 0/);
-  assert.match(appSource, /if \(generation !== publicBrandingLoadGeneration\) return studioBrandingData \|\| \{\}/);
-  assert.match(appSource, /state\.user\?\.role === 'SUPER_ADMIN' && state\.organizationId[\s\S]*?\/api\/admin\/organizations\/\$\{encodeURIComponent\(state\.organizationId\)\}\/studio-branding/);
+  assert.match(appSource, /generation === publicBrandingLoadGeneration && activeBrandingOrganizationId\(\) === id/);
+  assert.match(appSource, /const id = activeBrandingOrganizationId\(\);[\s\S]*?prepareCompanyBranding\(id\);[\s\S]*?preloadOrganizationBranding\(id, true\)/);
+  assert.match(appSource, /function showCompanyBrandingPending\(\)/);
+  assert.match(appSource, /studio-branding`/);
   assert.match(appSource, /resetDashboardMapState\(\);\s+await loadPublicBranding\(\);/);
   assert.match(appSource, /showApp = async function showAppWithCompanyPicker\(\) \{\s+if \(state\.user\?\.role === 'SUPER_ADMIN'[\s\S]*?tecplay-scoped-organization-\$\{state\.user\.id\}[\s\S]*?const result = await baseShowAppWithCompanyPicker\(\);/);
 });
@@ -410,7 +412,7 @@ test('Logo padrão do menu e controles compactos da identidade da aba', async ()
   const appSource = readAppSource();
   const htmlSource = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const cssSource = await fs.readFile(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
-  assert.match(htmlSource, /data-studio-brand-fallback="studio"><img src="\/techplay-favicon\.png/);
+  assert.match(htmlSource, /data-studio-brand-fallback="studio" hidden><img src="\/techplay-favicon\.png/);
   assert.doesNotMatch(htmlSource, /data-studio-brand-fallback="studio">[\s\S]*?<span>Tec Player<\/span>/);
   assert.match(appSource, /data-tenant-site-title value="\$\{escapeHtml\(siteTitle\)\}" maxlength="80"/);
   assert.match(appSource, /data-tenant-site-title-mode/);

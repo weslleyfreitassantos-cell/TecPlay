@@ -1,6 +1,32 @@
 // Rotas: marca (9 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  // Read-only branding for the organization in the authenticated session.
+  ctx.app.get('/api/active-branding', ctx.requireAuth, async (req, res) => {
+    const id = req.session.user.organizationId;
+    if (!id || (req.query.org && req.query.org !== id)) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa indisponível.');
+    const resolved = await ctx.resolveOrganizationBranding(id);
+    const branding = ctx.publicOrganizationBranding(resolved.branding, resolved.organization.id);
+    const asset = kind => ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+      ? `/api/active-branding/assets/${kind}?org=${encodeURIComponent(id)}&v=${encodeURIComponent(resolved.branding.updated_at || '1')}` : null;
+    branding.studio_logo_url = asset('studio');
+    branding.login_logo_url = asset('login');
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { branding });
+  });
+  ctx.app.get('/api/active-branding/assets/:kind', ctx.requireAuth, async (req, res) => {
+    const id = req.session.user.organizationId;
+    const kind = ctx.clean(req.params.kind, 20);
+    if (!id || req.query.org !== id || !['studio', 'login'].includes(kind)) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset indisponível.');
+    const resolved = await ctx.resolveOrganizationBranding(id);
+    const file = ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
+    if (!file) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset indisponível.');
+    try {
+      res.set('Cache-Control', 'private, no-cache');
+      return await ctx.sendOrganizationBrandingAsset(res, file, resolved.branding, kind, 512);
+    } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset indisponível.'); }
+  });
+
   ctx.app.get('/api/org/branding/:orgId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
     const organization = await ctx.switchableOrganizationForBranding(req, ctx.clean(req.params.orgId, 100));
     if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
