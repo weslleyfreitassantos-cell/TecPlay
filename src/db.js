@@ -1,6 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const sqlite3 = require('sqlite3').verbose();
+const { AsyncLocalStorage } = require('node:async_hooks');
+const transactionContext = new AsyncLocalStorage();
+const transactionQueues = new WeakMap();
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -952,15 +955,35 @@ function all(db, sql, params = []) {
   });
 }
 
+// sqlite3 serializes statements, not async transaction callbacks. Queue transactions
+// per connection so another request cannot issue BEGIN before COMMIT/ROLLBACK.
 async function withTransaction(db, callback) {
-  await run(db, 'BEGIN IMMEDIATE');
+  const current = transactionContext.getStore();
+  if (current?.db === db && current.active) {
+    throw Object.assign(new Error('SQLITE_ERROR: cannot start a transaction within a transaction'), { code: 'SQLITE_ERROR' });
+  }
+  const previous = transactionQueues.get(db) || Promise.resolve();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  transactionQueues.set(db, pending);
+  await previous;
+  const context = { db, active: true };
   try {
-    const result = await callback();
-    await run(db, 'COMMIT');
-    return result;
-  } catch (error) {
-    try { await run(db, 'ROLLBACK'); } catch (_) { /* preserve the original error */ }
-    throw error;
+    return await transactionContext.run(context, async () => {
+      await run(db, 'BEGIN IMMEDIATE');
+      try {
+        const result = await callback();
+        await run(db, 'COMMIT');
+        return result;
+      } catch (error) {
+        try { await run(db, 'ROLLBACK'); } catch (_) { /* preserve the original error */ }
+        throw error;
+      }
+    });
+  } finally {
+    context.active = false;
+    if (transactionQueues.get(db) === pending) transactionQueues.delete(db);
+    release();
   }
 }
 
