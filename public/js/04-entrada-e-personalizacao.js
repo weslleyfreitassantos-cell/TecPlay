@@ -214,7 +214,7 @@ document.getElementById('content')?.addEventListener('click', async event => {
   if (target.dataset.action === 'system-internal-color-save') {
     target.disabled = true;
     try {
-      const endpoint = state.user?.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+      const endpoint = paletteEndpoint();
       const saved = await request(endpoint, { method: 'PUT', body: JSON.stringify({ palette: systemPaletteDraft }) });
       activeSystemPalette = normalizedSystemPalette(saved.palette);
       systemPaletteDraft = structuredClone(activeSystemPalette);
@@ -266,7 +266,7 @@ document.getElementById('content')?.addEventListener('click', async event => {
   if (target.dataset.action === 'system-colors-save') {
     target.disabled = true;
     try {
-      const endpoint = state.user?.role === 'TENANT_ADMIN' ? '/api/studio/system-palette' : '/api/admin/studio-system-palette';
+      const endpoint = paletteEndpoint();
       const saved = await request(endpoint, { method: 'PUT', body: JSON.stringify({ palette: systemPaletteDraft }) });
       activeSystemPalette = normalizedSystemPalette(saved.palette);
       systemPaletteDraft = structuredClone(activeSystemPalette);

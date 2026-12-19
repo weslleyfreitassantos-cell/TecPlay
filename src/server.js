@@ -259,6 +259,7 @@ async function createApp(options = {}) {
     get requestedFaviconSize() { return requestedFaviconSize; },
     get requestedStudioSystemPalette() { return requestedStudioSystemPalette; },
     get requireAuth() { return requireAuth; },
+    get requireCompanyBrandingAdmin() { return requireCompanyBrandingAdmin; },
     get requireManageableOrganization() { return requireManageableOrganization; },
     get requireManageableOrganizationAdmin() { return requireManageableOrganizationAdmin; },
     get requireOrganizationRole() { return requireOrganizationRole; },
@@ -634,10 +635,34 @@ async function createApp(options = {}) {
   require('./routes/09-marca')(routeContext);
   require('./routes/10-dominios')(routeContext);
   require('./routes/11-dominios')(routeContext);
-  app.get('/api/studio/branding', requireTenantOrganizationAdmin, async (req, res) => {
+  async function requireCompanyBrandingAdmin(req, res, next) {
+    const selected = req.get('X-TecPlay-Branding-Organization');
+    if (!selected || req.session.user?.role !== 'SUPER_ADMIN') return requireTenantOrganizationAdmin(req, res, next);
+    const org = await get(db, "SELECT * FROM organizations WHERE id=? AND status='ACTIVE' AND type IN ('CUSTOMER','LINKED')", [clean(selected, 100)]);
+    if (!org) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    let root = org;
+    const visited = new Set();
+    while (root.parent_organization_id && !visited.has(root.id)) {
+      visited.add(root.id);
+      root = await get(db, 'SELECT * FROM organizations WHERE id=?', [root.parent_organization_id]);
+      if (!root) return fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa principal não encontrada.');
+    }
+    req.whiteLabelOrganization = org;
+    req.organizationOwnerRootId = root.id;
+    return next();
+  }
+  app.get('/api/studio/branding', requireCompanyBrandingAdmin, async (req, res) => {
     const resolved = await resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const domain = await get(db, 'SELECT hostname,status FROM organization_domains WHERE organization_id=?', [req.whiteLabelOrganization.id]);
     const branding = adminOrganizationBranding(resolved.branding, resolved.organization.id);
+    if (req.session.user.role === 'SUPER_ADMIN') {
+      const asset = kind => organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id)
+        ? `/api/admin/organizations/${encodeURIComponent(resolved.organization.id)}/studio-branding/assets/${kind}?v=${encodeURIComponent(resolved.branding.updated_at || '1')}` : null;
+      branding.studio_logo_url = asset('studio');
+      branding.login_logo_url = asset('login');
+      branding.favicon_url = asset('favicon');
+      branding.login_background = { ...branding.login_background, image_url: asset('login-background') };
+    }
     for (const [field, kind] of [['studio_logo_file_info', 'studio'], ['favicon_file_info', 'favicon']]) {
       if (branding[field]) continue;
       const file = organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
@@ -651,11 +676,11 @@ async function createApp(options = {}) {
   });
   require('./routes/12-marca')(routeContext);
   for (const kind of ['login', 'studio']) {
-    app.post(`/api/studio/branding/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/save`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/use-original`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'ORIGINAL', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/remove-background`, requireTenantOrganizationAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'TRANSPARENT', req.whiteLabelOrganization));
-    app.post(`/api/studio/branding/${kind}/restore-default`, requireTenantOrganizationAdmin, async (req, res) => {
+    app.post(`/api/studio/branding/${kind}`, requireCompanyBrandingAdmin, (req, res, next) => studioBrandingUpload.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveOrganizationBrandingAsset(req, res, kind, req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/save`, requireCompanyBrandingAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, req.body?.variant === 'TRANSPARENT' ? 'TRANSPARENT' : 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/use-original`, requireCompanyBrandingAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'ORIGINAL', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/remove-background`, requireCompanyBrandingAdmin, async (req, res) => setOrganizationBrandingVariant(req, res, kind, 'TRANSPARENT', req.whiteLabelOrganization));
+    app.post(`/api/studio/branding/${kind}/restore-default`, requireCompanyBrandingAdmin, async (req, res) => {
       if (!await requireOwnOrganizationBranding(req, res, req.whiteLabelOrganization)) return;
       const prefix = kind === 'login' ? 'login' : 'studio';
       await ensureOrganizationBranding(req.whiteLabelOrganization);

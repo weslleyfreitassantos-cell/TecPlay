@@ -1,7 +1,7 @@
 // Rotas: marca (4 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
-  ctx.app.post('/api/studio/branding/favicon', ctx.requireTenantOrganizationAdmin, (req, res, next) => ctx.studioBrandingUpload.single('file')(req, res, error => error ? ctx.fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => {
+  ctx.app.post('/api/studio/branding/favicon', ctx.requireCompanyBrandingAdmin, (req, res, next) => ctx.studioBrandingUpload.single('file')(req, res, error => error ? ctx.fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => {
     const org = req.whiteLabelOrganization;
     if (!await ctx.requireOwnOrganizationBranding(req, res, org)) return;
     if (!req.file) return ctx.fail(res, 400, 'IMAGE_REQUIRED', 'Selecione uma imagem PNG, JPEG ou WEBP para o favicon.');
@@ -21,9 +21,9 @@ module.exports = function register(ctx) {
       return ctx.fail(res, 500, 'FAVICON_PROCESSING_FAILED', 'Não foi possível preparar o favicon.');
     }
   });
-  ctx.app.post('/api/studio/branding/login-background', ctx.requireTenantOrganizationAdmin, (req, res, next) => ctx.studioBrandingBackgroundUpload.single('file')(req, res, error => error ? ctx.fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => ctx.saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
-  ctx.app.put('/api/studio/branding/login-background', ctx.requireTenantOrganizationAdmin, async (req, res) => ctx.saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
-  ctx.app.delete('/api/studio/branding/login-background', ctx.requireTenantOrganizationAdmin, async (req, res) => {
+  ctx.app.post('/api/studio/branding/login-background', ctx.requireCompanyBrandingAdmin, (req, res, next) => ctx.studioBrandingBackgroundUpload.single('file')(req, res, error => error ? ctx.fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => ctx.saveOrganizationLoginBackground(req, res, req.whiteLabelOrganization));
+  ctx.app.put('/api/studio/branding/login-background', ctx.requireCompanyBrandingAdmin, async (req, res) => ctx.saveOrganizationLoginBackgroundConfig(req, res, req.whiteLabelOrganization));
+  ctx.app.delete('/api/studio/branding/login-background', ctx.requireCompanyBrandingAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization;
     if (!await ctx.requireOwnOrganizationBranding(req, res, org)) return;
     const current = await ctx.ensureOrganizationBranding(org);

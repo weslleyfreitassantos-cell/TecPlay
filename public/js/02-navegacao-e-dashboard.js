@@ -101,7 +101,7 @@ function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
 function navItems() {
   const platformOrganization = state.user?.role === 'SUPER_ADMIN' && state.view === 'platform-admin' ? state.platformAdminOrganizationId : null;
   const activeOrganization = state.organizationId || platformOrganization || state.user?.organizationId || state.user?.organizationRootId;
-  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], ['personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínios'], ['organization-settings', 'Usuários']] : [])];
+  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], [activeOrganization ? 'tenant-personalization' : 'personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínios'], ['organization-settings', 'Usuários']] : [])];
   const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Playlists']];
   if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização'], ['organization-settings', 'Usuários']);
   return items;
@@ -592,7 +592,7 @@ async function navigateAppView(button) {
     if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
   }
   if (view === 'custom-app' && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
-  if ((view === 'domain' || view === 'tenant-personalization') && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
+  if ((view === 'domain' || view === 'tenant-personalization') && !canAccessTenantCustomApp() && !(view === 'tenant-personalization' && state.user?.role === 'SUPER_ADMIN' && state.organizationId)) { toast('Você não tem permissão para acessar este recurso.', true); return; }
 
   if (view === 'store' || view === 'licenses') {
     const user = state.user;
@@ -620,8 +620,8 @@ async function navigateAppView(button) {
     state.organizationTab = 'white-label';
     state.organizationReturnView = 'overview';
   } else if (view === 'domain' || view === 'tenant-personalization') {
-    state.organizationId = null;
-    state.organizationName = '';
+    if (state.user?.role !== 'SUPER_ADMIN') { state.organizationId = null; state.organizationName = ''; }
+    state.organizationTab = 'summary';
   }
   if (view === 'playlists') {
     state.playlistSection = button.dataset.playlistSection || 'playlists';
@@ -1107,7 +1107,7 @@ async function loadPublicBranding(attempt = 0) {
   return studioBrandingData || {};
 }
 function studioBrandingStatus(item) { if (item[`${item.kind}_logo_active_variant`] === 'TRANSPARENT') return 'Processada'; if (item[`${item.kind}_logo_transparency_status`] === 'NATIVE') return 'Transparência preservada'; if (item[`${item.kind}_logo_active_variant`] === 'ORIGINAL') return 'Original'; return 'Padrão TecPlay'; }
-function brandingPreviewUrl(url) { const value = String(url || ''); return value.startsWith('/api/studio/branding/assets/') && !/[?&]tab=/.test(value) ? tabUrl(value) : value; }
+function brandingPreviewUrl(url) { const value = String(url || ''); return (value.startsWith('/api/studio/branding/assets/') || /^\/api\/admin\/organizations\/[^/]+\/studio-branding\/assets\//.test(value)) && !/[?&]tab=/.test(value) ? tabUrl(value) : value; }
 function studioBrandingCard(kind, label, description, branding) {
   const prefix = `${kind}_logo`;
   const source = branding[`${prefix}_url`];
