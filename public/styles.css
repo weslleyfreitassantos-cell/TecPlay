@@ -5692,3 +5692,17 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .directory-company-name small { color: var(--muted); }
 .directory-delete-button:hover .icon,
 .directory-delete-button:focus-visible .icon { color: var(--red); }
+
+/* Keep the sidebar scrollable without reserving space for a visible scrollbar. */
+.app-shell .sidebar nav,
+.app-shell .sidebar #mainNav {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+  -ms-overflow-style: none;
+}
+.app-shell .sidebar nav::-webkit-scrollbar,
+.app-shell .sidebar #mainNav::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
