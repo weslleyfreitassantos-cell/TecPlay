@@ -430,6 +430,11 @@ async function createApp(options = {}) {
       req.session.user = null;
       return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
     }
+    if (req.session.user.role !== 'SUPER_ADMIN' && req.path !== '/auth/logout' &&
+        await isSuspendedOrganizationAccess(db, req.session.user.organizationId, req.session.user.customerId)) {
+      req.session.user = null;
+      return suspendedOrganizationResponse(res);
+    }
     next();
   });
   // CSRF: alem do SameSite=Lax, escrita com sessao so e aceita da propria origem.

@@ -13,6 +13,22 @@ async function fixture() {
 async function login(api, address, password = 'TechPlay123!') { const jar = {}; const r = await api(jar, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: address, password }) }); assert.equal(r.status, 200); return jar; }
 async function withFixture(fn) { const f = await fixture(); try { await fn(f); } finally { await f.close(); } }
 
+test('diretório reflete suspensão do cliente e bloqueia sessões existentes', () => withFixture(async ({ api }) => {
+  const admin = await login(api, 'admin@techplay.local');
+  const tenant = await login(api, 'admin@cocacola.local');
+  const customer = (await api(admin, '/api/admin/customers')).body.customers.find(item => item.slug === 'coca-cola');
+  await api(admin, `/api/admin/customers/${customer.id}/suspend`, { method: 'POST', body: JSON.stringify({ reason: 'OTHER' }) });
+  const directory = (await api(admin, '/api/admin/company-directory')).body.organizations;
+  assert.equal(directory.find(org => org.customer_id === customer.id).status, 'SUSPENDED');
+  const blocked = await api(tenant, '/api/auth/me');
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.code, 'ORGANIZATION_SUSPENDED');
+  assert.match(blocked.body.message, /administração/);
+  await api(admin, `/api/admin/customers/${customer.id}/reactivate`, { method: 'POST' });
+  const updated = (await api(admin, '/api/admin/company-directory')).body.organizations;
+  assert.equal(updated.find(org => org.customer_id === customer.id).status, 'ACTIVE');
+}));
+
 test('migração cria organização e membership para cliente seed', () => withFixture(async ({ runtime }) => { const org = await new Promise((resolve, reject) => runtime.db.get('SELECT * FROM organizations WHERE name = ?', ['Coca-Cola'], (e, r) => e ? reject(e) : resolve(r))); assert.ok(org); const memberships = await new Promise((resolve, reject) => runtime.db.all('SELECT m.* FROM memberships m JOIN users u ON u.id=m.user_id WHERE u.email=?', ['admin@cocacola.local'], (e, r) => e ? reject(e) : resolve(r))); assert.equal(memberships.length, 1); assert.equal(memberships[0].organization_id, org.id); }));
 test('cliente autenticado cria e lista organização filha', () => withFixture(async ({ api }) => { const parent = await login(api, 'admin@cocacola.local'); const created = await api(parent, '/api/org/children', { method: 'POST', body: JSON.stringify({ name: 'Pepsi' }) }); assert.equal(created.status, 200); assert.equal(created.body.organization.parent_organization_id, parent.organizationId || created.body.organization.parent_organization_id); const listed = await api(parent, '/api/org/children'); assert.equal(listed.status, 200); assert.ok(listed.body.organizations.some((o) => o.name === 'Pepsi')); }));
 test('admin pode editar e excluir organização filha vazia', () => withFixture(async ({ api }) => { const parent = await login(api, 'admin@cocacola.local'); const child = (await api(parent, '/api/org/children', { method: 'POST', body: JSON.stringify({ name: 'Forte Lev' }) })).body.organization; const updated = await api(parent, `/api/org/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ name: 'Forte Leve' }) }); assert.equal(updated.status, 200); assert.equal(updated.body.organization.name, 'Forte Leve'); const deleted = await api(parent, `/api/org/children/${child.id}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); assert.equal(deleted.status, 200); const listed = await api(parent, '/api/org/children'); assert.equal(listed.status, 200); assert.ok(!listed.body.organizations.some((o) => o.id === child.id)); }));

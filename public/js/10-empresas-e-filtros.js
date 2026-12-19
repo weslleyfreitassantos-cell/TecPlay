@@ -1093,7 +1093,7 @@ function companyDirectoryRow(o) {
     (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '') +
     action('directory-app', 'Aplicativo', 'personalization') +
     (root && o.customer_id ? action('add-licenses', 'Licenças', 'plus').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : action('directory-licenses', 'Licenças', 'plus')) +
-    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '') +
+    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
     action('directory-delete', 'Excluir', 'trash');
   return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
 }

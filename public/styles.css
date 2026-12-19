@@ -5713,3 +5713,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .organization-user-search {
   width: min(100%, 320px);
 }
+.btn.btn-suspended {
+  color: var(--amber, #f6bd4f);
+  border-color: rgba(246,189,79,.35);
+  background: var(--amber-soft, rgba(246,189,79,.12));
+}

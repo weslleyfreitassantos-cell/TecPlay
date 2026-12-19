@@ -36,7 +36,7 @@ async function request(path, options = {}) {
   if (method !== 'GET') clearPreloadedRequestCache();
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || body.success === false) { const error = new Error(CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
+  if (!response.ok || body.success === false) { const error = new Error(body.code === 'ORGANIZATION_SUSPENDED' ? translateText(body.message) : CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
   return body;
 }
 function toast(message, isError = false) {
