@@ -28,7 +28,8 @@ test('tabela não oferece seleção em lote e mantém o seletor individual', () 
 test('tabela administrativa mantém as ações disponíveis sem seleção em lote', () => {
   const html = context.terminalTable([{ id: 'screen-1', name: 'Recepção' }], true, []);
   assert.doesNotMatch(html, /data-terminal-bulk|terminal-select-col|type="checkbox"/);
-  assert.match(html, /data-action="terminal-playlist"/);
+  assert.doesNotMatch(html, /data-action="terminal-playlist"/);
+  assert.match(html, /data-terminal-inline-playlist/);
 });
 test('administrador usa o seletor individual com playlists da empresa da tela', () => {
   const html = context.terminalTable([{ id: 's1', organization_id: 'org-a', playlist_id: 'p1' }], true, [
