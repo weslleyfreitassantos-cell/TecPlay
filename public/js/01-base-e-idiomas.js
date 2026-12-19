@@ -568,6 +568,8 @@ function localizedText(portuguese, english, spanish) {
 [
   ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
   ['Buscar no menu', 'Search the menu', 'Buscar en el menú'],
+  ['Buscar usuário', 'Search users', 'Buscar usuario'],
+  ['Nenhum usuário encontrado.', 'No users found.', 'No se encontraron usuarios.'],
   ['Filtrar arquivos por tipo e orientação', 'Filter files by type and orientation', 'Filtrar archivos por tipo y orientación'],
   ['Filtrar por orientação', 'Filter by orientation', 'Filtrar por orientación'],
   ['Domínio', 'Domain', 'Dominio'], ['Domínios', 'Domains', 'Dominios'], ['Subdomínio', 'Subdomain', 'Subdominio'],

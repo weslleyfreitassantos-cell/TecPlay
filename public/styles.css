@@ -5706,3 +5706,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
   width: 0;
   height: 0;
 }
+
+.organization-user-search-wrap {
+  padding: 12px 20px;
+}
+.organization-user-search {
+  width: min(100%, 320px);
+}
