@@ -407,18 +407,6 @@ function rememberMediaAssets(assets, revision) {
 function mediaFolderCount(folder) {
   return mediaFolderCounts.get(String(folder.id)) ?? Number(folder.asset_count || 0);
 }
-function mediaFolderNameFields(folder = {}) {
-  let translations = folder.name_translations || {};
-  if (typeof translations === 'string') {
-    try { translations = JSON.parse(translations); } catch (_) { translations = {}; }
-  }
-  return [['en', 'Nome em inglês'], ['es', 'Nome em espanhol']].map(([language, label]) =>
-    `<div class="field"><label>${escapeHtml(translateText(label))}</label><input name="name_${language}" maxlength="120" value="${escapeHtml(translations?.[language] || '')}" placeholder="${escapeHtml(translateText('Opcional'))}"></div>`
-  ).join('');
-}
-function mediaFolderNameTranslations(form) {
-  return { en: String(form.get('name_en') || '').trim(), es: String(form.get('name_es') || '').trim() };
-}
 function changeMediaFolderCount(id, delta) {
   if (!id || !mediaFolderCounts.has(id)) return;
   const count = Math.max(0, mediaFolderCounts.get(id) + delta);
@@ -516,7 +504,7 @@ function openMediaFolderEdit(target) {
   const orgId = target.dataset.folderOrgId || playlistTargetOrg();
   if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { toast('Selecione uma empresa para editar a pasta.', true); return; }
   const base = mediaOrganizationBase(orgId);
-  openModal('Editar pasta', `<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" value="${escapeHtml(target.dataset.folderName || '')}"></div>${mediaFolderNameFields({ name_translations: target.dataset.folderTranslations })}`, 'Salvar pasta', async (form) => { await request(`${base}/media/folders/${encodeURIComponent(folderId)}`, { method: 'PATCH', body: JSON.stringify({ name: form.get('name'), nameTranslations: mediaFolderNameTranslations(form) }) }); toast('Pasta atualizada.'); await renderView(); });
+  openModal('Editar pasta', `<div class="field"><label>Nome da pasta</label><input name="name" required maxlength="120" value="${escapeHtml(target.dataset.folderName || '')}"></div>`, 'Salvar pasta', async (form) => { await request(`${base}/media/folders/${encodeURIComponent(folderId)}`, { method: 'PATCH', body: JSON.stringify({ name: form.get('name') }) }); toast('Pasta atualizada.'); await renderView(); });
 }
 function openMediaAssetRename(target) {
   const card = target.closest('[data-media-library-asset], [data-playlist-library-asset]');
