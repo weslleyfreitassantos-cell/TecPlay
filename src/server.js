@@ -446,6 +446,7 @@ async function createApp(options = {}) {
     try { originHost = new URL(origin).host; } catch (_) { /* "null" e valores invalidos sao recusados */ }
     return originHost === req.get('host') ? next() : fail(res, 403, 'CROSS_ORIGIN_FORBIDDEN', 'Origem da requisição não permitida.');
   });
+  app.use('/api/auth/change-password', rateLimit({ windowMs: 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/login', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/register', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/password-reset/request', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));

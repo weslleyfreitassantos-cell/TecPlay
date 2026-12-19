@@ -67,6 +67,16 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/org/users/:id/access-link', ctx.requireOrganizationRole('ADMIN'), async (req, res) => ctx.sendAccessLink(req, res, ctx.organizationId(req), req.params.id));
   ctx.app.post('/api/organizations/:orgId/users/:userId/access-link', ctx.requireManageableOrganizationAdmin(ctx.db), async (req, res) => ctx.sendAccessLink(req, res, req.params.orgId, req.params.userId));
   ctx.app.post('/api/auth/logout', (req, res) => ctx.clearTabSession(req, () => ctx.ok(res)));
+  ctx.app.post('/api/auth/change-password', async (req, res) => {
+    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=? AND status=?', [req.session.user.id, 'ACTIVE']);
+    const password = String(req.body?.password || '');
+    const minimum = user && !user.email.includes('@') && user.role !== 'SUPER_ADMIN' ? 3 : 8;
+    if (!user || !(await ctx.bcrypt.compare(String(req.body?.currentPassword || ''), user.password_hash))) return ctx.fail(res, 401, 'INVALID_CREDENTIALS', 'Senha atual inválida.');
+    if (Array.from(password).length < minimum || Buffer.byteLength(password, 'utf8') > 72) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'Senha fora dos limites permitidos.');
+    await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,updated_at=? WHERE id=?', [await ctx.bcrypt.hash(password, 10), ctx.nowIso(), user.id]);
+    return ctx.ok(res);
+  });
   ctx.app.patch('/api/auth/profile', async (req, res) => {
     if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
     const name = ctx.clean(req.body?.name, 120);

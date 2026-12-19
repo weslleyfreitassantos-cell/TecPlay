@@ -9,7 +9,7 @@ module.exports = function register(ctx) {
     const invited = !req.body?.password;
     const password = invited ? ctx.crypto.randomBytes(32).toString('base64url') : String(req.body.password);
     const role = ctx.clean(req.body?.role, 20).toUpperCase();
-    if (!name || !userEmail || password.length < 8) return ctx.fail(res, 400, 'INVALID_USER', 'Informe nome, e-mail e senha com ao menos 8 caracteres.');
+    if (!name || !userEmail || password.length < ((userEmail ?? member.email).includes('@') ? 8 : 3)) return ctx.fail(res, 400, 'INVALID_USER', 'Informe nome, usuário ou e-mail e uma senha válida.');
     if (!['ADMIN', 'EDITOR'].includes(role)) return ctx.fail(res, 400, 'INVALID_ROLE', 'Selecione um perfil de acesso válido.');
     if (await ctx.get(ctx.db, 'SELECT id FROM users WHERE email=?', [userEmail])) return ctx.fail(res, 409, 'EMAIL_IN_USE', 'Este e-mail já pertence a uma conta do TecPlay.');
     const userId = ctx.id();
@@ -41,8 +41,8 @@ module.exports = function register(ctx) {
     const userEmail = req.body?.email !== undefined ? ctx.email(req.body.email) : undefined;
     const password = req.body?.password !== undefined ? String(req.body.password || '') : undefined;
     if (name !== undefined && !name) return ctx.fail(res, 400, 'INVALID_USER', 'Informe o nome do usuário.');
-    if (userEmail !== undefined && !userEmail) return ctx.fail(res, 400, 'INVALID_USER', 'Informe um e-mail válido.');
-    if (password !== undefined && password !== '' && password.length < 8) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter ao menos 8 caracteres.');
+    if (userEmail !== undefined && !userEmail) return ctx.fail(res, 400, 'INVALID_USER', 'Informe um usuário ou e-mail.');
+    if (password !== undefined && password !== '' && password.length < ((userEmail ?? member.email).includes('@') ? 8 : 3)) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'Senha fora dos limites permitidos.');
     if (userEmail !== undefined) {
       const duplicate = await ctx.get(ctx.db, 'SELECT id FROM users WHERE email=? AND id<>?', [userEmail, userId]);
       if (duplicate) return ctx.fail(res, 409, 'EMAIL_IN_USE', 'Este e-mail já pertence a outra conta.');
