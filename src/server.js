@@ -403,7 +403,9 @@ async function createApp(options = {}) {
     next();
   });
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-  app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb' }));
+  // Clients send uncompressed bodies. Reject compressed input before body-parser decodes it
+  // (GHSA-27r3-jxmh-p828), including the larger authenticated MCP parser.
+  app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb', inflate: false }));
   // Authenticate before accepting larger MCP media payloads.
   app.post('/api/mcp', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
     async (req, res, next) => {
@@ -413,8 +415,8 @@ async function createApp(options = {}) {
       [crypto.createHash('sha256').update(match[1]).digest('hex'), nowIso()]);
       if (!token) return res.status(401).json({ success: false, code: 'AGENT_AUTH_REQUIRED' });
       next();
-    }, express.json({ limit: '9mb' }));
-  app.use(express.json({ limit: '100kb' }));
+    }, express.json({ limit: '9mb', inflate: false }));
+  app.use(express.json({ limit: '100kb', inflate: false }));
   app.use(session({
     secret,
     ...(sessionStore ? { store: sessionStore } : {}),
@@ -763,6 +765,9 @@ async function createApp(options = {}) {
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error.type === 'encoding.unsupported') {
+      return res.status(415).json({ success: false, code: 'UNSUPPORTED_CONTENT_ENCODING' });
+    }
     console.error('[TechPlay][HTTP]', error);
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });

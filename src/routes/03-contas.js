@@ -49,7 +49,7 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { available: true, hostname, code: ticket.code });
   });
 
-  ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb', inflate: false }), async (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
     const ticket = await handoff.consume(req.body?.code, hostname, req.get('origin'));
