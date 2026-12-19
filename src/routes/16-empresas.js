@@ -1,6 +1,30 @@
 // Rotas: empresas (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  ctx.app.patch('/api/admin/organizations/:orgId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organization = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id=? AND type='LINKED'", [req.params.orgId]);
+    if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    if (organization.status === 'CANCELLED') return ctx.fail(res, 409, 'ORGANIZATION_CANCELLED', 'Esta empresa não está disponível.');
+    const name = ctx.clean(req.body?.name, 120);
+    if (!name) return ctx.fail(res, 400, 'INVALID_ORGANIZATION', 'Informe o nome da empresa.');
+    const duplicate = await ctx.get(ctx.db, 'SELECT id FROM organizations WHERE parent_organization_id=? AND lower(name)=lower(?) AND id<>?', [organization.parent_organization_id, name, organization.id]);
+    if (duplicate) return ctx.fail(res, 409, 'ORGANIZATION_NAME_IN_USE', 'Já existe uma empresa com esse nome.');
+    await ctx.run(ctx.db, 'UPDATE organizations SET name=?, updated_at=? WHERE id=?', [name, ctx.nowIso(), organization.id]);
+    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', organization.id, 'ORGANIZATION_UPDATED', null, { name, previousName: organization.name, parentOrganizationId: organization.parent_organization_id });
+    return ctx.ok(res, { organization: await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=?', [organization.id]) });
+  });
+  for (const [operation, status, action] of [['suspend', 'SUSPENDED', 'ORGANIZATION_SUSPENDED'], ['reactivate', 'ACTIVE', 'ORGANIZATION_REACTIVATED']]) {
+    ctx.app.post('/api/admin/organizations/:orgId/' + operation, ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+      const organization = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id=? AND type='LINKED'", [req.params.orgId]);
+      if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+      if (organization.status === 'CANCELLED') return ctx.fail(res, 409, 'ORGANIZATION_CANCELLED', 'Esta empresa não está disponível.');
+      if (organization.status !== status) {
+        await ctx.run(ctx.db, 'UPDATE organizations SET status=?, updated_at=? WHERE id=?', [status, ctx.nowIso(), organization.id]);
+        await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', organization.id, action, null, { name: organization.name, parentOrganizationId: organization.parent_organization_id });
+      }
+      return ctx.ok(res, { organization: await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=?', [organization.id]) });
+    });
+  }
   ctx.app.get('/api/admin/company-directory', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const organizations = await ctx.all(ctx.db, `SELECT o.id, o.name, o.type,
       CASE WHEN c.status = 'SUSPENDED' THEN 'SUSPENDED' ELSE o.status END AS status, o.parent_organization_id,
