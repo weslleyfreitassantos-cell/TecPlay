@@ -5594,3 +5594,38 @@ button, a, input, select, textarea { touch-action: manipulation; }
   aspect-ratio: 9 / 16;
   justify-self: center;
 }
+
+/* Busca de playlists nas telas */
+.terminal-playlist-picker { width: min(210px, 100%); min-width: 0; margin-inline: auto; }
+.terminal-playlist-picker select[hidden] { display: none !important; }
+.terminal-playlist-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; min-height: 34px; padding: 5px 10px;
+  border: 1px solid rgba(255,255,255,.12); border-radius: 12px;
+  background: rgba(255,255,255,.09); color: var(--text);
+  font: inherit; font-size: calc(12px * var(--font-scale)); font-weight: 400; text-align: left;
+}
+.terminal-playlist-trigger span, .terminal-playlist-options button { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.terminal-playlist-trigger svg { flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.terminal-playlist-trigger:hover, .terminal-playlist-trigger[aria-expanded="true"] { background: rgba(255,255,255,.13); }
+.terminal-playlist-trigger:focus-visible, .terminal-playlist-popup input:focus-visible, .terminal-playlist-options button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
+.terminal-playlist-trigger.has-long-name, .terminal-playlist-options .has-long-name { font-size: calc(11px * var(--font-scale)); }
+.terminal-playlist-trigger.has-very-long-name, .terminal-playlist-options .has-very-long-name { font-size: calc(10.5px * var(--font-scale)); }
+.terminal-playlist-popup {
+  position: fixed; z-index: 1200; display: flex; flex-direction: column; gap: 8px;
+  min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 30px rgba(0,0,0,.24);
+}
+.terminal-playlist-popup input {
+  flex: 0 0 auto; width: 100%; min-width: 0; min-height: 32px; padding: 0 9px;
+  border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.09);
+  color: var(--text); font: inherit; font-size: calc(12px * var(--font-scale));
+}
+.terminal-playlist-options { min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; display: grid; gap: 2px; }
+.terminal-playlist-options button {
+  display: block; width: 100%; min-height: 30px; padding: 6px 9px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text); font: inherit; font-size: calc(12px * var(--font-scale)); text-align: left;
+}
+.terminal-playlist-options button[hidden], .terminal-playlist-empty[hidden] { display: none; }
+.terminal-playlist-options button:hover, .terminal-playlist-options button[aria-selected="true"] { background: color-mix(in srgb, var(--brand-primary) 16%, transparent); }
+.terminal-playlist-empty { margin: 0; padding: 6px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
