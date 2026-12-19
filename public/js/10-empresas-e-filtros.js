@@ -473,8 +473,8 @@ async function loadSamCompanySwitcherOptions() {
     let organizations = [];
     let action = '';
     if (state.user.role === 'SUPER_ADMIN') {
-      const data = await requestCached('/api/admin/customers');
-      organizations = (data.organizations || data.customers || []).filter(x => !x.status || x.status === 'ACTIVE').map(x => ({ ...x, id: String(x.id).startsWith('customer-') ? String(x.id) : `customer-${x.id}` }));
+      const data = await request('/api/admin/company-directory');
+      organizations = (data.organizations || []).map(x => ({ ...x, isParent: !x.parent_organization_id }));
       action = 'company-switch-superadmin';
     } else if (state.user.role === 'TENANT_ADMIN') {
       const data = await requestCached('/api/org/children');
