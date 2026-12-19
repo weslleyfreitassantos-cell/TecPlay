@@ -267,7 +267,7 @@ async function createApp(options = {}) {
     get requirePermission() { return requirePermission; },
     get requireRole() { return requireRole; },
     get requireTenant() { return requireTenant; },
-    get requireTenantOrganizationAdmin() { return requireTenantOrganizationAdmin; },
+    get requireTenantOrganizationAdmin() { return requireCompanyBrandingAdmin; },
     get resolveCname() { return resolveCname; },
     get resolveIpv4() { return resolveIpv4; },
     get resolveIpv6() { return resolveIpv6; },
