@@ -13,6 +13,18 @@ async function fixture() {
 async function login(api, address, password = 'TechPlay123!') { const jar = {}; const r = await api(jar, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: address, password }) }); assert.equal(r.status, 200); return jar; }
 async function withFixture(fn) { const f = await fixture(); try { await fn(f); } finally { await f.close(); } }
 
+test('Super Admin edita, suspende e reativa subempresa', () => withFixture(async ({ api }) => {
+  const parent = await login(api, 'admin@cocacola.local');
+  const admin = await login(api, 'admin@techplay.local');
+  const child = (await api(parent, '/api/org/children', { method: 'POST', body: JSON.stringify({ name: 'Filial inicial' }) })).body.organization;
+  const path = '/api/admin/organizations/' + child.id;
+  assert.equal((await api(parent, path, { method: 'PATCH', body: JSON.stringify({ name: 'Filial alterada' }) })).status, 403);
+  const edited = await api(admin, path, { method: 'PATCH', body: JSON.stringify({ name: 'Filial alterada' }) });
+  assert.equal(edited.body.organization.name, 'Filial alterada');
+  assert.equal((await api(admin, path + '/suspend', { method: 'POST' })).body.organization.status, 'SUSPENDED');
+  assert.equal((await api(admin, path + '/reactivate', { method: 'POST' })).body.organization.status, 'ACTIVE');
+}));
+
 test('diretório reflete suspensão do cliente e bloqueia sessões existentes', () => withFixture(async ({ api }) => {
   const admin = await login(api, 'admin@techplay.local');
   const tenant = await login(api, 'admin@cocacola.local');

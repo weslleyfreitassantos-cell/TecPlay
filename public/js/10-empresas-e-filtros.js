@@ -1090,10 +1090,10 @@ function companyDirectoryRow(o) {
   const id = escapeHtml(o.id), name = escapeHtml(o.name), root = !o.parent_organization_id;
   const action = (key, label, symbol, extra = '') => `<button type="button" class="btn btn-ghost${key === 'directory-delete' ? ' directory-delete-button' : ''}" data-action="${key}" data-id="${id}" data-name="${name}" ${extra}>${icon(symbol)}${label}</button>`;
   const actions = action('directory-open', 'Ver', 'eye') +
-    (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '') +
+    (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : !root ? action('directory-edit', 'Editar', 'edit') : '') +
     action('directory-app', 'Aplicativo', 'personalization') +
     (root && o.customer_id ? action('add-licenses', 'Licenças', 'plus').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : action('directory-licenses', 'Licenças', 'plus')) +
-    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
+    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : !root ? action(o.status === 'SUSPENDED' ? 'directory-reactivate' : 'directory-suspend', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
     action('directory-delete', 'Excluir', 'trash');
   return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
 }
@@ -1168,6 +1168,29 @@ document.addEventListener('click', async event => {
       openModal(`Licenças · ${name}`, licenseTable(data.licenses || [], false), 'Fechar', async () => {});
     } catch (error) { toast(error.message, true); }
   }
+}, true);
+
+document.getElementById('content').addEventListener('click', async event => {
+  const button = event.target.closest('[data-action="directory-edit"], [data-action="directory-suspend"], [data-action="directory-reactivate"]');
+  if (!button) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const base = '/api/admin/organizations/' + encodeURIComponent(button.dataset.id);
+  const name = button.dataset.name || '';
+  if (button.dataset.action === 'directory-edit') {
+    openModal('Editar empresa', organizationEditForm(name), 'Salvar alterações', async form => {
+      await request(base, { method: 'PATCH', body: JSON.stringify({ name: form.get('name') }) });
+      toast('Empresa atualizada.');
+    });
+    return;
+  }
+  const suspend = button.dataset.action === 'directory-suspend';
+  if (!confirm(translateText(suspend ? 'Suspender esta empresa?' : 'Reativar esta empresa?'))) return;
+  try {
+    await request(base + (suspend ? '/suspend' : '/reactivate'), { method: 'POST' });
+    toast(translateText(suspend ? 'Empresa suspensa.' : 'Empresa reativada.'));
+    await renderView();
+  } catch (error) { toast(error.message, true); }
 }, true);
 
 // Filter the selected company's user table while typing.
