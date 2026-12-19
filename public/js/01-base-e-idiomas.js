@@ -568,6 +568,12 @@ function localizedText(portuguese, english, spanish) {
 [
   ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
   ['Buscar no menu', 'Search the menu', 'Buscar en el menú'],
+  ['Associar às telas', 'Assign to screens', 'Asignar a pantallas'],
+  ['Selecionar todas as telas', 'Select all screens', 'Seleccionar todas las pantallas'],
+  ['A playlist selecionada substituirá a playlist atual das telas marcadas.', 'The selected playlist will replace the current playlist on checked screens.', 'La playlist seleccionada reemplazará la playlist actual de las pantallas marcadas.'],
+  ['Nenhuma tela disponível para esta empresa.', 'No screens available for this company.', 'No hay pantallas disponibles para esta empresa.'],
+  ['Salvar associações', 'Save assignments', 'Guardar asignaciones'],
+  ['Associações salvas.', 'Assignments saved.', 'Asignaciones guardadas.'],
   ['Usuários da plataforma', 'Platform users', 'Usuarios de la plataforma'],
   ['Esta empresa está suspensa. Procure a administração para obter ajuda.', 'This company is suspended. Contact your administrator for help.', 'Esta empresa está suspendida. Contacta con la administración para obtener ayuda.'],
   ['Suspenso · Reativar', 'Suspended · Reactivate', 'Suspendida · Reactivar'],
