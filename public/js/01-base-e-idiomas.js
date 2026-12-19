@@ -568,6 +568,7 @@ function localizedText(portuguese, english, spanish) {
 [
   ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
   ['Buscar no menu', 'Search the menu', 'Buscar en el menú'],
+  ['Usuários da plataforma', 'Platform users', 'Usuarios de la plataforma'],
   ['Esta empresa está suspensa. Procure a administração para obter ajuda.', 'This company is suspended. Contact your administrator for help.', 'Esta empresa está suspendida. Contacta con la administración para obtener ayuda.'],
   ['Suspenso · Reativar', 'Suspended · Reactivate', 'Suspendida · Reactivar'],
   ['Buscar usuário', 'Search users', 'Buscar usuario'],
