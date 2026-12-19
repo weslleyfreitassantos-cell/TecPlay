@@ -57,7 +57,7 @@ async function isSuspendedOrganizationAccess(db, orgId, customerId) {
   return false;
 }
 function suspendedOrganizationResponse(res) {
-  return fail(res, 403, 'ORGANIZATION_SUSPENDED', 'O acesso desta empresa está suspenso.');
+  return fail(res, 403, 'ORGANIZATION_SUSPENDED', 'Esta empresa está suspensa. Procure a administração para obter ajuda.');
 }
 async function requireActiveOrganization(req, res) {
   if (await isSuspendedOrganizationAccess(req.app.locals.db, req.session.user?.organizationId, req.session.user?.customerId)) {

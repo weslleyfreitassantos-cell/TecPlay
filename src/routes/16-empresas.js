@@ -2,7 +2,8 @@
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
   ctx.app.get('/api/admin/company-directory', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
-    const organizations = await ctx.all(ctx.db, `SELECT o.id, o.name, o.type, o.status, o.parent_organization_id,
+    const organizations = await ctx.all(ctx.db, `SELECT o.id, o.name, o.type,
+      CASE WHEN c.status = 'SUSPENDED' THEN 'SUSPENDED' ELSE o.status END AS status, o.parent_organization_id,
       p.name AS parent_name, c.id AS customer_id, c.slug,
       (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END = o.id) AS total_licenses,
       (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END=o.id AND l.status='ACTIVE') AS used_licenses,

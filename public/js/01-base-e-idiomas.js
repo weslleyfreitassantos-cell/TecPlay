@@ -568,6 +568,8 @@ function localizedText(portuguese, english, spanish) {
 [
   ['Voltar', 'Back', 'Volver'], ['Voltar para playlists', 'Back to playlists', 'Volver a las playlists'],
   ['Buscar no menu', 'Search the menu', 'Buscar en el menú'],
+  ['Esta empresa está suspensa. Procure a administração para obter ajuda.', 'This company is suspended. Contact your administrator for help.', 'Esta empresa está suspendida. Contacta con la administración para obtener ayuda.'],
+  ['Suspenso · Reativar', 'Suspended · Reactivate', 'Suspendida · Reactivar'],
   ['Buscar usuário', 'Search users', 'Buscar usuario'],
   ['Nenhum usuário encontrado.', 'No users found.', 'No se encontraron usuarios.'],
   ['Filtrar arquivos por tipo e orientação', 'Filter files by type and orientation', 'Filtrar archivos por tipo y orientación'],
