@@ -1026,3 +1026,108 @@ showApp = async function showAppWithCompanyDomainSelection() {
   }
   return showAppBeforeCompanyDomainSelection();
 };
+
+// Super Admin directory includes every level of the organization tree.
+function companyDirectoryOrder(organizations) {
+  const children = new Map();
+  for (const organization of organizations) {
+    const parent = organization.parent_organization_id || '';
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(organization);
+  }
+  const result = [], visited = new Set();
+  const visit = (organization, depth) => {
+    if (visited.has(organization.id)) return;
+    visited.add(organization.id);
+    result.push({ ...organization, depth });
+    for (const child of children.get(organization.id) || []) visit(child, depth + 1);
+  };
+  for (const root of children.get('') || []) visit(root, 0);
+  for (const organization of organizations) visit(organization, 0);
+  return result;
+}
+function companyDirectorySearchText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+}
+function companyDirectoryRow(o) {
+  const id = escapeHtml(o.id), name = escapeHtml(o.name), root = !o.parent_organization_id;
+  const action = (key, label, symbol, extra = '') => `<button type="button" class="btn btn-ghost" data-action="${key}" data-id="${id}" data-name="${name}" ${extra}>${icon(symbol)}${label}</button>`;
+  const actions = action('directory-open', 'Ver', 'eye') +
+    (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '') +
+    action('directory-app', 'Aplicativo', 'personalization') +
+    (root && o.customer_id ? action('add-licenses', 'Licenças', 'plus').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : action('directory-licenses', 'Licenças', 'plus')) +
+    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : '');
+  return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
+}
+loadCustomers = async function loadAdminCompanyDirectory() {
+  const data = await request('/api/admin/company-directory');
+  const organizations = companyDirectoryOrder(data.organizations || []);
+  return `<div class="view-header"><div><h2>Empresas</h2><p>Empresas e acesso administrativo</p></div><div class="directory-header-actions"><div class="directory-search"><label class="directory-search-field">${icon('search')}<input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-directory-search autocomplete="off" aria-expanded="false" aria-controls="directorySuggestions"></label><div id="directorySuggestions" class="directory-suggestions" hidden></div></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Nova empresa</button></div></div><section class="panel"><div class="panel-header"><h3>Empresas cadastradas</h3><small data-directory-count>${countLabel(organizations.length, 'registro', 'registros')}</small></div><div class="table-wrap"><table class="customers-table"><thead><tr><th>Empresa</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Telas</th><th>Ações</th></tr></thead><tbody>${organizations.map(companyDirectoryRow).join('')}</tbody></table></div><div class="empty" data-directory-empty ${organizations.length ? 'hidden' : ''}>Nenhuma empresa encontrada.</div></section><div hidden data-directory-data="${escapeHtml(JSON.stringify(organizations.map(({id,name,parent_name}) => ({id,name,parent_name}))))}"></div>`;
+};
+function directorySearchData() {
+  try { return JSON.parse(document.querySelector('[data-directory-data]')?.dataset.directoryData || '[]'); } catch (_) { return []; }
+}
+function updateCompanyDirectorySearch(selectedId = '') {
+  const input = document.querySelector('[data-directory-search]');
+  const suggestions = document.getElementById('directorySuggestions');
+  if (!input || !suggestions) return;
+  const query = companyDirectorySearchText(input.value);
+  const matches = directorySearchData().filter(o => !query || companyDirectorySearchText(o.name + ' ' + (o.parent_name || '')).includes(query));
+  const visible = selectedId ? matches.filter(o => o.id === selectedId) : matches;
+  const ids = new Set(visible.map(o => o.id));
+  document.querySelectorAll('[data-directory-row]').forEach(row => { row.hidden = !ids.has(row.dataset.directoryRow); });
+  const empty = document.querySelector('[data-directory-empty]');
+  if (empty) empty.hidden = visible.length > 0;
+  const count = document.querySelector('[data-directory-count]');
+  if (count) count.textContent = countLabel(visible.length, 'registro', 'registros');
+  suggestions.innerHTML = matches.map(o => `<button type="button" data-directory-select="${escapeHtml(o.id)}">${escapeHtml(o.name)}${o.parent_name ? ` <small>· ${escapeHtml(o.parent_name)}</small>` : ''}</button>`).join('');
+  suggestions.hidden = !query || Boolean(selectedId) || !matches.length;
+  input.setAttribute('aria-expanded', String(!suggestions.hidden));
+}
+document.addEventListener('input', event => {
+  if (event.target.matches('[data-directory-search]')) updateCompanyDirectorySearch();
+});
+document.addEventListener('keydown', event => {
+  const input = event.target.closest('[data-directory-search]');
+  if (!input) return;
+  const suggestions = document.getElementById('directorySuggestions');
+  if (event.key === 'Escape' && suggestions) { suggestions.hidden = true; input.setAttribute('aria-expanded', 'false'); }
+  if (event.key === 'Enter' && !suggestions?.hidden) {
+    const first = suggestions.querySelector('[data-directory-select]');
+    if (first) { event.preventDefault(); first.click(); }
+  }
+  if (event.key === 'ArrowDown' && !suggestions?.hidden) { event.preventDefault(); suggestions.querySelector('button')?.focus(); }
+});
+document.addEventListener('click', async event => {
+  const choice = event.target.closest('[data-directory-select]');
+  const action = event.target.closest('[data-action]');
+  if (choice) {
+    const company = directorySearchData().find(o => o.id === choice.dataset.directorySelect);
+    const input = document.querySelector('[data-directory-search]');
+    if (company && input) { input.value = company.name; updateCompanyDirectorySearch(company.id); input.focus(); }
+    return;
+  }
+  if (!event.target.closest('.directory-search')) {
+    const suggestions = document.getElementById('directorySuggestions');
+    if (suggestions) suggestions.hidden = true;
+    document.querySelector('[data-directory-search]')?.setAttribute('aria-expanded', 'false');
+  }
+  if (!action || !['directory-open', 'directory-licenses', 'directory-app'].includes(action.dataset.action)) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const id = action.dataset.id, name = action.dataset.name || '';
+  if (action.dataset.action === 'directory-app') {
+    rememberOrganizationList();
+    state.directoryOrganizationId = id;
+    state.organizationId = id; state.organizationName = name; state.organizationTab = 'white-label'; state.view = 'customers';
+    await renderView();
+  } else if (action.dataset.action === 'directory-open') {
+    state.organizationId = id; state.organizationName = name; state.organizationTab = 'summary'; state.view = 'overview'; state.playlistOrganizationId = id;
+    try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
+    await loadPublicBranding(); await renderView();
+  } else {
+    try {
+      const data = await request(`/api/organizations/${encodeURIComponent(id)}/licenses`);
+      openModal(`Licenças · ${name}`, licenseTable(data.licenses || [], false), 'Fechar', async () => {});
+    } catch (error) { toast(error.message, true); }
+  }
+}, true);

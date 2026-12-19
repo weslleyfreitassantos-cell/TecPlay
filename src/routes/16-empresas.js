@@ -1,6 +1,20 @@
 // Rotas: empresas (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  ctx.app.get('/api/admin/company-directory', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organizations = await ctx.all(ctx.db, `SELECT o.id, o.name, o.type, o.status, o.parent_organization_id,
+      p.name AS parent_name, c.id AS customer_id, c.slug,
+      (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END = o.id) AS total_licenses,
+      (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END=o.id AND l.status='ACTIVE') AS used_licenses,
+      (SELECT COUNT(*) FROM licenses l WHERE l.allocated_organization_id=o.id AND l.status='AVAILABLE') AS available_licenses,
+      (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id) AS total_terminals,
+      (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id AND t.status='ACTIVE') AS active_terminals
+      FROM organizations o LEFT JOIN organizations p ON p.id=o.parent_organization_id
+      LEFT JOIN customers c ON o.id='customer-' || c.id AND o.parent_organization_id IS NULL
+      WHERE o.type IN ('CUSTOMER','LINKED') ORDER BY o.name COLLATE NOCASE`);
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { organizations });
+  });
   ctx.app.get('/api/admin/customers', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { customers: await ctx.customerSummary(ctx.db) }));
   ctx.app.get('/api/admin/users', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const query = ctx.clean(req.query.q, 120).toLowerCase();
