@@ -19,7 +19,7 @@ function readTabId() {
 }
 const TAB_ID = readTabId();
 function tabRequestHeaders(headers = {}) {
-  const company = state.user?.role === 'SUPER_ADMIN' && state.view === 'tenant-personalization' ? state.organizationId : '';
+  const company = state.user?.role === 'SUPER_ADMIN' && ['tenant-personalization', 'domain', 'custom-app'].includes(state.view) ? state.organizationId : '';
   return { ...headers, 'X-TecPlay-Tab': TAB_ID, ...(company ? { 'X-TecPlay-Branding-Organization': company } : {}) };
 }
 function tabUrl(url) { if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }

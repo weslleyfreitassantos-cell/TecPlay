@@ -24,7 +24,9 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { domain: ctx.publicOrganizationDomain(domain), cname_target: ctx.platformCnameTarget(), platform_domain: ctx.platformDomainSuffix() });
   });
   ctx.app.get('/api/studio/domains', ctx.requireTenantOrganizationAdmin, async (req, res) => {
-    const rootId = req.session.user.organizationRootId || req.whiteLabelOrganization.id;
+    const rootId = req.session.user.role === 'SUPER_ADMIN'
+      ? req.organizationOwnerRootId || req.whiteLabelOrganization.id
+      : req.session.user.organizationRootId || req.whiteLabelOrganization.id;
     const organizations = await ctx.all(ctx.db, `WITH RECURSIVE tree(id,name,parent_organization_id,depth) AS (
         SELECT id,name,parent_organization_id,0 FROM organizations WHERE id=? AND status='ACTIVE'
         UNION ALL

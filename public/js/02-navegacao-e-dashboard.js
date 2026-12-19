@@ -591,8 +591,8 @@ async function navigateAppView(button) {
     const platformSection = button.dataset.platformAdminSection;
     if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
   }
-  if (view === 'custom-app' && !canAccessTenantCustomApp()) { toast('Você não tem permissão para acessar este recurso.', true); return; }
-  if ((view === 'domain' || view === 'tenant-personalization') && !canAccessTenantCustomApp() && !(view === 'tenant-personalization' && state.user?.role === 'SUPER_ADMIN' && state.organizationId)) { toast('Você não tem permissão para acessar este recurso.', true); return; }
+  const superAdminCompany = state.user?.role === 'SUPER_ADMIN' && Boolean(state.organizationId);
+  if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany) { toast('Selecione uma empresa', true); return; }
 
   if (view === 'store' || view === 'licenses') {
     const user = state.user;
@@ -615,8 +615,10 @@ async function navigateAppView(button) {
     state.organizationName = state.organizationName || state.platformAdminOrganizationName || state.user?.organizationName || '';
     if (!state.organizationId) { toast('Selecione uma empresa para abrir as configurações.', true); return; }
   } else if (view === 'custom-app') {
-    state.organizationId = state.user.organizationId;
-    state.organizationName = state.user.organizationName || 'Aplicativo Personalizado';
+    if (state.user.role !== 'SUPER_ADMIN') {
+      state.organizationId = state.user.organizationId;
+      state.organizationName = state.user.organizationName || 'Aplicativo Personalizado';
+    }
     state.organizationTab = 'white-label';
     state.organizationReturnView = 'overview';
   } else if (view === 'domain' || view === 'tenant-personalization') {

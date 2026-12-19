@@ -60,3 +60,27 @@ test('exclusão administrativa confirma, protege vínculos e remove empresas vaz
     assert.equal((await get(runtime.db, 'SELECT status FROM customers WHERE id=?', [customer])).status, 'CANCELLED');
   } finally { await new Promise(resolve => server.close(resolve)); await runtime.close(); }
 });
+
+test('Super Admin acessa domínio da empresa selecionada sem conceder acesso por cabeçalho a terceiros', async () => {
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
+  const server = await new Promise(resolve => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const roots = await require('../src/db').all(runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const child = crypto.randomUUID(), now = new Date().toISOString();
+    await run(runtime.db, "INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES(?,?,?,'LINKED','ACTIVE',?,?)", [child,'Filial',roots[0].id,now,now]);
+    roots.push({ id: child });
+    assert.equal(roots.length, 2);
+    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' }) });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    for (const root of roots) {
+      const headers = { Cookie: cookie, 'X-TecPlay-Branding-Organization': root.id };
+      for (const path of ['/api/studio/domain', '/api/studio/domains', '/api/studio/branding', '/api/studio/system-palette']) {
+        const response = await fetch(base + path, { headers });
+        assert.equal(response.status, 200, path + ' ' + root.id);
+      }
+      assert.equal((await fetch(base + '/api/studio/domain', { headers: { 'X-TecPlay-Branding-Organization': root.id } })).status, 401);
+    }
+    assert.equal((await fetch(base + '/api/studio/domain', { headers: { Cookie: cookie, 'X-TecPlay-Branding-Organization': 'missing' } })).status, 404);
+  } finally { await new Promise(resolve => server.close(resolve)); await runtime.close(); }
+});
