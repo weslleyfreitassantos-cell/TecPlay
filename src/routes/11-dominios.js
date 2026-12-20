@@ -12,8 +12,8 @@ module.exports = function register(ctx) {
   });
   ctx.app.get('/api/admin/organizations/:orgId/domains', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const organizationId = ctx.clean(req.params.orgId, 100);
-    const root = await ctx.get(ctx.db, `SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL`, [organizationId]);
-    if (!root) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa principal não encontrada.');
+    const root = await ctx.get(ctx.db, `SELECT id FROM organizations WHERE id=? AND type IN ('CUSTOMER','LINKED')`, [organizationId]);
+    if (!root) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const organizations = await ctx.all(ctx.db, `WITH RECURSIVE tree(id,name,parent_organization_id,depth) AS (
         SELECT id,name,parent_organization_id,0 FROM organizations WHERE id=?
         UNION ALL

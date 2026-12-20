@@ -144,11 +144,10 @@ module.exports = function create(ctx) {
       return null;
     }
     const requestedId = ctx.clean(req.params.orgId, 100);
-    const organizationId = requestedId.startsWith('customer-') ? requestedId : `customer-${requestedId}`;
-    const organization = await ctx.get(ctx.db, `SELECT * FROM organizations
-      WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL`, [organizationId]);
+    const organization = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id IN (?,?) AND type IN ('CUSTOMER','LINKED')",
+      [requestedId, requestedId.startsWith('customer-') ? requestedId : 'customer-' + requestedId]);
     if (!organization) {
-      ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa principal não encontrada.');
+      ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
       return null;
     }
     return organization;
