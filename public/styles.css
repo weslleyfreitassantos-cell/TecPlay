@@ -5718,3 +5718,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
   border-color: rgba(246,189,79,.35);
   background: var(--amber-soft, rgba(246,189,79,.12));
 }
+
+.organization-users-table .organization-user-company { display: block; margin-top: 4px; color: var(--muted, #aab7cb); font-size: calc(12px * var(--font-scale)); font-weight: 400; line-height: 1.35; }

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { createApp } = require('../src/server');
 const { get, run } = require('../src/db');
+const { userCompanyLabels } = require('../src/shared/user-link-scope');
 
 test('administrador vincula contas do ramo; editor e outras empresas são bloqueados', async () => {
   const runtime = await createApp({ dbPath: ':memory:', sessionSecret: randomUUID(), seed: true });
@@ -32,6 +33,10 @@ test('administrador vincula contas do ramo; editor e outras empresas são bloque
     assert.equal((await call('/api/org/users/link',{userId:other.id,role:'EDITOR'},admin)).status,404);
     assert.equal((await call('/api/org/users/link',{userId:account,role:'EDITOR'},admin)).status,200);
     assert.equal((await get(runtime.db,'SELECT role FROM memberships WHERE user_id=? AND organization_id=?',[account,b])).role,'EDITOR');
+    const labels=await userCompanyLabels(runtime.db,[{id:account}],b);
+    assert.deepEqual(labels[0].company_names,[a,b].sort((x,y)=>x.localeCompare(y)));
+    const selected=await (await call('/api/org/users',null,admin)).json();
+    assert.deepEqual(selected.users.find(u=>u.id===account).company_names,labels[0].company_names);
     const superAdmin=await login('admin@techplay.local','TechPlay123!');
     const superList=await call('/api/organizations/'+a+'/available-users',null,superAdmin);
     assert.equal(superList.status,200);

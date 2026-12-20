@@ -136,7 +136,11 @@ module.exports = function register(ctx) {
       WHERE a.entity_type = 'TERMINAL' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [terminal.id]);
     return ctx.ok(res, { terminal, audit: auditLogs });
   });
-  ctx.app.get('/api/organizations/:orgId/users', ctx.requireManageableOrganizationAdmin(ctx.db), async (req,res)=>ctx.ok(res,{users:await ctx.all(ctx.db,'SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name',[req.params.orgId])}));
+  ctx.app.get('/api/organizations/:orgId/users', ctx.requireManageableOrganizationAdmin(ctx.db), async (req,res)=>{
+    const users=await ctx.all(ctx.db,'SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name',[req.params.orgId]);
+    const { userCompanyLabels }=require('../shared/user-link-scope');
+    return ctx.ok(res,{users:await userCompanyLabels(ctx.db,users,req.params.orgId)});
+  });
   ctx.app.get('/api/organizations/:orgId/available-users', ctx.requireManageableOrganizationAdmin(ctx.db), async (req,res)=>{
     const { organizationLinkScope, branchUsers }=require('../shared/user-link-scope');
     const scope=await organizationLinkScope(ctx.db,req.params.orgId);
