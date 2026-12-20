@@ -6149,3 +6149,15 @@ select option { background: var(--surface); color: var(--text); }
   #content .customers-table .company-directory-actions { justify-content:center; }
   #content .customers-table td:nth-child(3) small { display:inline-block; text-align:center; }
 }
+
+/* Company switcher search uses the sidebar search appearance. */
+.topbar-company-search, .topbar-company-search:focus-within {
+  border:0; border-radius:12px; box-shadow:none;
+  background:var(--sidebar-search-bg, rgba(255,255,255,.09));
+}
+.topbar-company-search:focus-within { background:var(--sidebar-search-focus-bg, rgba(255,255,255,.14)); }
+.topbar-company-search input[type="search"],
+.topbar-company-search input[type="search"]:focus,
+.topbar-company-search input[type="search"]:hover {
+  background:transparent !important; border:0; outline:0; box-shadow:none;
+}
