@@ -742,15 +742,16 @@ const baseWhiteLabelRenderer = loadWhiteLabelView;
   };
 });
 
-function tenantNewsEnabled() { return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
+function tenantNewsEnabled() { return (state.user?.role === 'SUPER_ADMIN' && Boolean(selectedOperationsCompany()?.id)) || state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
 function newsViewShellMarkup() {
   return '<div class="view-header news-view-header"><div><h2>Notícias</h2><p>Escolha um template, personalize o conteúdo e adicione à playlist.</p></div><div class="view-actions news-view-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar por nome da notícia ou canal"></label></form><button class="btn btn-primary" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-view class="news-view"><div class="panel"><div class="empty">Carregando templates…</div></div></div>';
 }
 function externalContentShellMarkup() {
-  return '<div class="view-header"><div><h2>Informações externas</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
+  return '<div class="view-header"><div><h2>Fontes (RSS)</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
 }
 const baseLoadProgrammingPlaceholderWithNews = loadProgrammingPlaceholder;
 loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section) {
+  if (['news', 'external'].includes(section) && state.user?.role === 'SUPER_ADMIN' && !selectedOperationsCompany()?.id) return companySelectionRequired();
   if (section === 'news' && tenantNewsEnabled()) return newsViewShellMarkup();
   if (section === 'external' && tenantNewsEnabled()) return externalContentShellMarkup();
   return baseLoadProgrammingPlaceholderWithNews(section);
