@@ -84,6 +84,15 @@ test('distribution balances, reversals, audit and scope',async()=>{
     assert.equal(moved.organization_id,destination);
     assert.equal(moved.terminal_name,'Escritório');
     assert.equal(moved.license_number,selected.license_number);
+    const directory=(await call(superAdmin,'/api/admin/company-directory')).body.organizations;
+    const principal=directory.find(o=>o.id===rootId);
+    const current=(await call(parent,'/api/license-distribution')).body.companies;
+    const main=current.find(o=>o.id===rootId), target=current.find(o=>o.id===destination);
+    assert.equal(principal.available_licenses,main.available);
+    assert.equal(principal.allocated_licenses,main.total);
+    assert.equal(principal.distributed_licenses,principal.total_licenses-main.total);
+    assert.equal(directory.find(o=>o.id===destination).available_licenses,target.available);
+    assert.equal(directory.find(o=>o.id===destination).used_licenses,target.used);
     assert.equal((await call(parent,'/api/license-distribution',{...move,confirmActive:true})).status,409);
     const history=(await call(parent,'/api/license-distribution')).body.history[0].metadata;
     assert.equal(history.licenses[0].terminalName,'Escritório');

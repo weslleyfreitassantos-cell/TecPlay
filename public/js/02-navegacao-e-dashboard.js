@@ -37,7 +37,10 @@ async function request(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) { const error = new Error(body.code === 'ORGANIZATION_SUSPENDED' ? translateText(body.message) : CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
-  if (method !== 'GET') clearPreloadedRequestCache();
+  if (method !== 'GET') {
+    clearPreloadedRequestCache();
+    if (/license-distribution|license-management|\/licenses/.test(path)) window.dispatchEvent(new Event('license-balances-changed'));
+  }
   return body;
 }
 function toast(message, isError = false) {

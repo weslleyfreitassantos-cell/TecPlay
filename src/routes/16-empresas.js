@@ -26,17 +26,22 @@ module.exports = function register(ctx) {
     });
   }
   ctx.app.get('/api/admin/company-directory', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const now = ctx.nowIso();
     const organizations = await ctx.all(ctx.db, `SELECT o.id, o.name, o.type,
       CASE WHEN c.status = 'SUSPENDED' THEN 'SUSPENDED' ELSE o.status END AS status, o.parent_organization_id,
       p.name AS parent_name, c.id AS customer_id, c.slug,
       (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END = o.id) AS total_licenses,
       (SELECT COUNT(*) FROM licenses l WHERE CASE WHEN o.parent_organization_id IS NULL THEN l.owner_organization_id ELSE l.allocated_organization_id END=o.id AND l.status='ACTIVE') AS used_licenses,
-      (SELECT COUNT(*) FROM licenses l WHERE l.allocated_organization_id=o.id AND l.status='AVAILABLE') AS available_licenses,
+      (SELECT COUNT(*) FROM licenses l WHERE l.allocated_organization_id=o.id AND l.status='AVAILABLE'
+        AND (l.valid_from IS NULL OR l.valid_from<=?) AND (l.valid_until IS NULL OR l.valid_until>?)
+        AND (l.expires_at IS NULL OR l.expires_at>?)) AS available_licenses,
+      (SELECT COUNT(*) FROM licenses l WHERE l.owner_organization_id=o.id AND l.allocated_organization_id<>o.id) AS distributed_licenses,
+      (SELECT COUNT(*) FROM licenses l WHERE l.allocated_organization_id=o.id) AS allocated_licenses,
       (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id) AS total_terminals,
       (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id AND t.status='ACTIVE') AS active_terminals
       FROM organizations o LEFT JOIN organizations p ON p.id=o.parent_organization_id
       LEFT JOIN customers c ON o.id='customer-' || c.id AND o.parent_organization_id IS NULL
-      WHERE o.type IN ('CUSTOMER','LINKED') AND o.status != 'CANCELLED' ORDER BY o.name COLLATE NOCASE`);
+      WHERE o.type IN ('CUSTOMER','LINKED') AND o.status != 'CANCELLED' ORDER BY o.name COLLATE NOCASE`, [now,now,now]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { organizations });
   });
