@@ -291,6 +291,7 @@ async function createApp(options = {}) {
     get saveStudioLoginBackgroundConfig() { return saveStudioLoginBackgroundConfig; },
     get saveTerminalGroup() { return saveTerminalGroup; },
     get saveTerminalLocation() { return saveTerminalLocation; },
+    get renameTerminal() { return renameTerminal; },
     get saveZoneFit() { return saveZoneFit; },
     get addSpatialBlock() { return addSpatialBlock; },
     get sendAccessLink() { return sendAccessLink; },
@@ -359,7 +360,7 @@ async function createApp(options = {}) {
   const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
   const { weatherJson, weatherLocationFromResult, weatherGeocodeLocations, weatherGeocode, weatherReverseGeocode, weatherForecast, refreshWeatherResource } = require('./features/previsao-do-tempo')(routeContext);
   const { reportBoundary, analyticsForOrganization } = require('./features/relatorios')(routeContext);
-  const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
+  const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
   const secret = sessionSecret(options); // falha antes de abrir banco ou criar arquivos
   const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
   const db = await openDatabase(databasePath);

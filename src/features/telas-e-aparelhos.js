@@ -72,6 +72,17 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { terminal: await ctx.get(ctx.db, 'SELECT * FROM terminals WHERE id=?', [terminalId]) });
   }
 
+  async function renameTerminal(req, res, orgId, terminalId) {
+    const name = ctx.clean(req.body.name, 120);
+    if (!name) return ctx.fail(res, 400, 'INVALID_TERMINAL_NAME', 'Informe o nome da tela.');
+    const terminal = await ctx.get(ctx.db, 'SELECT * FROM terminals WHERE id=? AND organization_id=?', [terminalId, orgId]);
+    if (!terminal) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+    await ctx.run(ctx.db, 'UPDATE terminals SET name=?,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.nowIso(), terminalId, orgId]);
+    await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, 'TERMINAL_RENAMED', null,
+      { organizationId: orgId, previousName: terminal.name, name, licenseId: terminal.license_id });
+    return ctx.ok(res, { terminal: { ...terminal, name } });
+  }
+
   async function terminalMapForOrganization(orgId = null) {
     const condition = orgId ? 'AND t.organization_id=?' : ''; const params = orgId ? [orgId] : [];
     const rows = await ctx.all(ctx.db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,t.device_location_at,d.last_seen_at,l.license_number,
@@ -93,5 +104,5 @@ module.exports = function create(ctx) {
     if (changed.changes) await ctx.audit(ctx.db, actorId, customerId, 'CUSTOMER', customerId, 'TRIAL_ENDED', null, { licenses: changed.changes });
   }
 
-  return { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, terminalMapForOrganization, endTrialLicenses };
+  return { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses };
 };
