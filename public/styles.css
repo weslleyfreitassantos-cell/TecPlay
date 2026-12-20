@@ -5928,3 +5928,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .license-validity-row small { display: block; opacity: .75; }
 [data-license-validity] > [data-valid-search] { display: block; width: 100%; margin-top: 10px; }
 [data-license-validity] > [data-valid-apply] { margin-top: 12px; }
+
+/* Keep the actions heading and button group centered on the same column. */
+#content .table-wrap > .organization-users-table th:last-child,
+#content .table-wrap > .organization-users-table td:last-child { text-align: center; }
+#content .organization-users-table .organization-user-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
+#content .table-wrap > .organization-users-table .organization-user-actions .btn { margin: 0; }
