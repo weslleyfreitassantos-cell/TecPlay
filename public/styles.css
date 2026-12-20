@@ -6082,3 +6082,16 @@ select option { background: var(--surface); color: var(--text); }
   border:0; border-radius:12px; font-size:calc(12px * var(--font-scale)); font-weight:400;
   overflow:hidden; text-overflow:ellipsis;
 }
+
+[data-news-playlist-source] .playlist-source-heading {
+  display:flex; flex-direction:row; justify-content:space-between; align-items:flex-start; gap:12px;
+}
+[data-news-playlist-source] .playlist-source-heading .news-context-create { align-self:flex-start; }
+[data-news-playlist-source] .news-context-actions {
+  display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-top:16px;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form { flex:1 1 200px; min-width:0; }
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter { margin-left:auto; }
+@media(max-width:700px) {
+  [data-news-playlist-source] .news-context-actions { flex-wrap:wrap; }
+}
