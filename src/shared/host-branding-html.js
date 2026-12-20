@@ -22,7 +22,7 @@ function hostBrandedHtml(template, branding, tenant) {
   if (favicon.startsWith('data:image/svg')) html=html.replace('id="siteFavicon" rel="icon" type="image/png"', 'id="siteFavicon" rel="icon" type="image/svg+xml"');
   html=html.replace('</head>',()=>'<script id="hostBranding" type="application/json">'+safeJson({...branding,host_tenant:tenant})+'</script></head>');
   html=html.replace('<body>',()=>'<body class="host-login-active" style="'+css+'">');
-  html=html.replace('<section id="loginScreen" class="login-screen branding-pending">',()=>'<section id="loginScreen" class="login-screen branding-pending" data-studio-background-mode="'+escapeHtml(branding.login_background?.mode || 'SOLID')+'" style="'+css+'">');
+  html=html.replace('<section id="loginScreen" class="login-screen branding-pending">',()=>'<section id="loginScreen" class="login-screen branding-pending" data-studio-background-mode="'+escapeHtml(branding.login_background?.mode || 'SOLID')+'" data-login-layout="'+escapeHtml(['CARD','SPLIT','SPLIT_RIGHT'].includes(branding.login_layout) ? branding.login_layout : 'CARD')+'" style="'+css+'">');
   if(logo) html=html.replace(/(<img class="brand-logo brand-logo-login" data-studio-logo="login"[^>]*?) hidden>/,(_,prefix)=>prefix+' src="'+escapeHtml(logo)+'">')
     .replace('<span data-studio-brand-fallback="login">','<span data-studio-brand-fallback="login" hidden>');
   else if(tenant) html=html.replace(/(<span data-studio-brand-fallback="login">)[\s\S]*?(<\/span>)/,(_,a,b)=>a+escapeHtml(branding.organization_name || branding.site_title || '')+b);
