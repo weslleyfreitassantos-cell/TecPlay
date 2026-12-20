@@ -7,7 +7,7 @@ const test = require('node:test');
 const app = readAppSource();
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 
-test('NavegaÃ§Ã£o antecipa os dados e limita o cache de leituras', () => {
+test('Navegação antecipa os dados e limita o cache de leituras', () => {
   assert.match(app, /expiresAt: Date\.now\(\) \+ 20_000/);
   assert.match(app, /if \(method !== 'GET'\) clearPreloadedRequestCache\(\)/);
   assert.match(app, /function warmNavigationData\(button\)/);
@@ -17,7 +17,7 @@ test('NavegaÃ§Ã£o antecipa os dados e limita o cache de leituras', () => {
   assert.match(app, /request\(admin \? `\/api\/admin\/analytics/);
 });
 
-test('Trocas de Ã¡rea mantÃªm a tela visÃ­vel no mesmo escopo e protegem a troca de empresa', () => {
+test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca de empresa', () => {
   assert.match(app, /function activeViewDataScope\(\)/);
   assert.match(app, /const sameScope = content\.dataset\.viewDataScope === activeViewDataScope\(\)/);
   assert.match(app, /if \(!content\.firstElementChild \|\| !sameScope\) \{\s*setLoading\(message\)/);
