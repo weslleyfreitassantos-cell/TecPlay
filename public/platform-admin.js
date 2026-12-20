@@ -57,7 +57,7 @@
       usersButton.dataset.platformAdminSection = 'users';
       if (usersActive) usersButton.setAttribute('aria-current', 'page');
       usersButton.title = 'Usuários da plataforma';
-      usersButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M2.5 19v-1.5A5.5 5.5 0 0 1 8 12h1"/><circle cx="17" cy="16" r="5"/><path d="M12 16h10M17 11a8 8 0 0 1 0 10M17 11a8 8 0 0 0 0 10"/></svg><span>${escape(translateText('Usuários da plataforma'))}</span>';
+      usersButton.innerHTML = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M2.5 19v-1.5A5.5 5.5 0 0 1 8 12h1"/><circle cx="17" cy="16" r="5"/><path d="M12 16h10M17 11a8 8 0 0 1 0 10M17 11a8 8 0 0 0 0 10"/></svg><span>${escape(translateText('Usuários da plataforma'))}</span>`;
       group.prepend(usersButton);
     }
     if (!group.querySelector('[data-platform-admin-shortcut="domains"]')) {
