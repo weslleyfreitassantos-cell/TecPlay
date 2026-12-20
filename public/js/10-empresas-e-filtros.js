@@ -225,10 +225,12 @@ function openLinkExistingOrganizationUser() {
       </div>`;
     }).join('');
     openModal('Vincular usuário existente', `<div class="user-link-picker">
-      <div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div>
+      <div class="user-link-controls">
+        <div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div>
+        <div class="field"><label for="user-link-role">Nível de acesso nesta empresa</label><select id="user-link-role" name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>
+      </div>
       <div class="user-link-list-heading"><strong>Usuários disponíveis</strong><span><b data-user-link-count>0</b> selecionados</span></div>
       <div class="user-link-list">${rows}</div><p class="hidden muted-copy" data-user-link-empty>Nenhum usuário encontrado.</p>
-      <div class="field"><label>Nível de acesso nesta empresa</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>
     </div>`, 'Vincular', async form => {
       const ids = form.getAll('userId');
       if (!ids.length) { toast('Selecione um usuário.', true); return false; }
