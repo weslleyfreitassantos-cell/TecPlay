@@ -371,9 +371,9 @@ function renderNav() {
   const nav = document.getElementById('mainNav');
   const items = navItems().filter(([id]) => !companyPickerMode);
   const groups = companyPickerMode ? [] : [
-    ['operations', 'Operação', new Set(['overview', 'organizations', 'licenses', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
+    ['operations', 'Operação', new Set(['overview', 'organizations', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
     ['reports', 'Relatórios', new Set(['reports'])],
-    ['administration', 'Administração', new Set(['customers', 'audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
+    ['administration', 'Administração', new Set(['customers', 'audit', 'licenses', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
   const renderButton = ([id, label]) => {
     const active = state.view === id;
@@ -594,6 +594,7 @@ async function navigateAppView(button) {
   const superAdminCompany = state.user?.role === 'SUPER_ADMIN' && Boolean(state.organizationId);
   if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany) { toast('Selecione uma empresa', true); return; }
 
+  if (view === 'licenses') state.distributionPage=1;
   if (view === 'store' || view === 'licenses') {
     const user = state.user;
     const isAccountOwner = user?.role === 'TENANT_ADMIN' && user?.organizationRole === 'ADMIN' && Boolean(user.organizationRootId || user.organizationId);
