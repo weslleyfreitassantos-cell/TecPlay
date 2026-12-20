@@ -25,7 +25,7 @@ const legacyLoadLicenses = loadLicenses;
 loadLicenses = async function() {
   const root=licenseDistributionRootId();
   if (!root || (state.user.role !== 'SUPER_ADMIN' && !canAccessTecPlayStore())) return legacyLoadLicenses();
-  const data=await request('/api/license-distribution?organizationId='+encodeURIComponent(root)+'&page='+Number(state.distributionPage || 1));
+  const data=await request('/api/license-distribution?organizationId='+encodeURIComponent(root)+'&page='+Number(state.distributionPage || 1), { cache: 'no-store' });
   return licenseDistributionMarkup(data);
 };
 document.getElementById('content').addEventListener('click', async event => {

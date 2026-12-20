@@ -1,5 +1,5 @@
 // Rotas: contas (7 rotas). Registradas na mesma ordem de antes em createApp.
-// ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
+// ctx dÃ¡ acesso Ã s variÃ¡veis e funÃ§Ãµes internas de createApp no momento do uso.
 module.exports = function register(ctx) {
   const express = require('express');
   const { createCompanyHandoff } = require('../shared/company-handoff');
@@ -30,7 +30,7 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/auth/company-handoff', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const session = req.session.user;
-    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'SessÃ£o expirada.');
     let origin;
     try {
       const parsed = new URL(req.get('origin'));
@@ -38,11 +38,11 @@ module.exports = function register(ctx) {
       if (!host || parsed.hostname !== host || !['http:', 'https:'].includes(parsed.protocol) ||
           (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:')) throw new Error('origin');
       origin = parsed.origin;
-    } catch (_) { return ctx.fail(res, 403, 'INVALID_ORIGIN', 'Origem inválida.'); }
+    } catch (_) { return ctx.fail(res, 403, 'INVALID_ORIGIN', 'Origem invÃ¡lida.'); }
     const target = await authorizedHandoffTarget(session.id, session.role, ctx.clean(req.body?.organizationId, 100));
-    if (!target) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+    if (!target) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponÃ­vel.');
     const hostname = ctx.normalizeDomainHostname(target.domain.hostname);
-    // Domínios externos podem estar sob controle de terceiros. A seleção permanece no Studio atual.
+    // DomÃ­nios externos podem estar sob controle de terceiros. A seleÃ§Ã£o permanece no Studio atual.
     if (!isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) return ctx.ok(res, { available: false });
     const ticket = await handoff.issue({ userId: session.id, role: session.role, organizationId: target.domain.id, hostname, origin });
     if (!ticket) return ctx.fail(res, 503, 'HANDOFF_BUSY', 'Tente novamente.');
@@ -56,7 +56,7 @@ module.exports = function register(ctx) {
     if (!ticket) return ctx.fail(res, 403, 'HANDOFF_INVALID', 'Troca expirada. Volte ao Studio e tente novamente.');
     const target = await authorizedHandoffTarget(ticket.userId, ticket.role, ticket.organizationId);
     if (!target || target.domain.hostname !== hostname || !isPlatformManagedSubdomain(hostname) || isReservedPlatformSubdomain(hostname)) {
-      return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+      return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponÃ­vel.');
     }
     const { domain, login } = target;
     const selected = { ...login, organizationId: domain.id, organizationName: domain.name, organizationType: domain.type };
@@ -68,21 +68,21 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/organizations/:orgId/users/:userId/access-link', ctx.requireManageableOrganizationAdmin(ctx.db), async (req, res) => ctx.sendAccessLink(req, res, req.params.orgId, req.params.userId));
   ctx.app.post('/api/auth/logout', (req, res) => ctx.clearTabSession(req, () => ctx.ok(res)));
   ctx.app.post('/api/auth/change-password', async (req, res) => {
-    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'SessÃ£o expirada.');
     const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=? AND status=?', [req.session.user.id, 'ACTIVE']);
     const password = String(req.body?.password || '');
     const minimum = user && !user.email.includes('@') && user.role !== 'SUPER_ADMIN' ? 3 : 8;
-    if (!user || !(await ctx.bcrypt.compare(String(req.body?.currentPassword || ''), user.password_hash))) return ctx.fail(res, 401, 'INVALID_CREDENTIALS', 'Senha atual inválida.');
+    if (!user || !(await ctx.bcrypt.compare(String(req.body?.currentPassword || ''), user.password_hash))) return ctx.fail(res, 401, 'INVALID_CREDENTIALS', 'Senha atual invÃ¡lida.');
     if (Array.from(password).length < minimum || Buffer.byteLength(password, 'utf8') > 72) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'Senha fora dos limites permitidos.');
     await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,updated_at=? WHERE id=?', [await ctx.bcrypt.hash(password, 10), ctx.nowIso(), user.id]);
     return ctx.ok(res);
   });
   ctx.app.patch('/api/auth/profile', async (req, res) => {
-    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+    if (!req.session.user?.id) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'SessÃ£o expirada.');
     const name = ctx.clean(req.body?.name, 120);
     const avatar = req.body?.avatar == null || req.body.avatar === '' ? null : String(req.body.avatar);
     if (!name) return ctx.fail(res, 400, 'PROFILE_NAME_REQUIRED', 'Informe o nome do perfil.');
-    if (avatar && (!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length > 8 * 1024 * 1024)) return ctx.fail(res, 400, 'PROFILE_AVATAR_INVALID', 'A foto deve ser PNG, JPG ou WEBP e ter até 6 MB.');
+    if (avatar && (!/^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length > 8 * 1024 * 1024)) return ctx.fail(res, 400, 'PROFILE_AVATAR_INVALID', 'A foto deve ser PNG, JPG ou WEBP e ter atÃ© 6 MB.');
     await ctx.run(ctx.db, 'UPDATE users SET name=?, avatar_data=?, updated_at=? WHERE id=?', [name, avatar, ctx.nowIso(), req.session.user.id]);
     const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=?', [req.session.user.id]);
     req.session.user = { ...req.session.user, ...ctx.publicUser(user) };
@@ -104,32 +104,32 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/auth/organization-for-host', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const session = req.session.user;
-    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (!session) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'FaÃ§a login para continuar.');
     const user = await ctx.get(ctx.db, 'SELECT id,role,status,customer_id FROM users WHERE id=?', [session.id]);
-    if (!user || user.status !== 'ACTIVE' || user.role !== session.role) return ctx.fail(res, 403, 'FORBIDDEN', 'Acesso indisponível.');
+    if (!user || user.status !== 'ACTIVE' || user.role !== session.role) return ctx.fail(res, 403, 'FORBIDDEN', 'Acesso indisponÃ­vel.');
     const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
     const target = hostname && await ctx.get(ctx.db, `SELECT o.id,o.name FROM organization_domains d
       JOIN organizations o ON o.id=d.organization_id WHERE d.hostname=? AND d.status='VERIFIED' AND o.status='ACTIVE'`, [hostname]);
-    if (!target) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    if (!target) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa nÃ£o encontrada ou indisponÃ­vel.');
     if (user.role !== 'SUPER_ADMIN') {
       if (user.role !== 'TENANT_ADMIN' || session.organizationRole !== 'ADMIN' || !user.customer_id || session.organizationRootId !== `customer-${user.customer_id}`) {
-        return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+        return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponÃ­vel.');
       }
       const membership = await ctx.get(ctx.db, `SELECT 1 FROM memberships WHERE user_id=? AND organization_id=? AND role='ADMIN'`, [user.id, session.organizationRootId]);
-      if (!membership) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+      if (!membership) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponÃ­vel.');
       const allowed = await ctx.get(ctx.db, `WITH RECURSIVE tree(id) AS (
         SELECT id FROM organizations WHERE id=? AND type='CUSTOMER' AND parent_organization_id IS NULL AND status='ACTIVE'
         UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
       ) SELECT id FROM tree WHERE id=?`, [session.organizationRootId, target.id]);
-      if (!allowed) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponível.');
+      if (!allowed) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Acesso indisponÃ­vel.');
     }
     return ctx.ok(res, { organization: { id: target.id, name: target.name } });
   });
   ctx.app.post('/api/org/switch', async (req, res) => {
-    if (!req.session.user || req.session.user.role !== 'TENANT_ADMIN' || req.session.user.organizationRole !== 'ADMIN' || !req.session.user.organizationRootId) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Este usuário não pode trocar de empresa.');
+    if (!req.session.user || req.session.user.role !== 'TENANT_ADMIN' || req.session.user.organizationRole !== 'ADMIN' || !req.session.user.organizationRootId) return ctx.fail(res, 403, 'ORGANIZATION_SWITCH_FORBIDDEN', 'Este usuÃ¡rio nÃ£o pode trocar de empresa.');
     const targetId = ctx.clean(req.body.organizationId, 100);
     const target = await ctx.get(ctx.db, `WITH RECURSIVE tree(id,name,type,status,parent_organization_id) AS (SELECT id,name,type,status,parent_organization_id FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type,o.status,o.parent_organization_id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT * FROM tree WHERE id=?`, [req.session.user.organizationRootId, targetId]);
-    if (!target || target.status !== 'ACTIVE') return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
+    if (!target || target.status !== 'ACTIVE') return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa nÃ£o encontrada ou indisponÃ­vel.');
     req.session.user.organizationId = target.id;
     req.session.user.organizationName = target.name;
     req.session.user.organizationType = target.type;
@@ -153,18 +153,15 @@ module.exports = function register(ctx) {
     const target = ctx.clean(req.query.organizationId, 100) || null;
     if (target) {
       const organization = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=? AND status=\'ACTIVE\'', [target]);
-      if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-      const licenseColumn = organization.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
+      if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa nÃ£o encontrada.');
+      const licenses = await require('../shared/license-summary').organizationLicenseSummary(ctx, organization);
       const summary = await ctx.get(ctx.db, `SELECT
-        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=?) AS total_licenses,
-        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=? AND status='ACTIVE') AS used_licenses,
-        (SELECT COUNT(*) FROM licenses WHERE customer_id=? AND ${licenseColumn}=? AND status='AVAILABLE') AS available_licenses,
         (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='ACTIVE') AS active_terminals,
         (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='SUSPENDED') AS suspended_terminals,
         (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id WHERE t.organization_id=? AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_devices`,
-        [organization.customer_id, target, organization.customer_id, target, organization.customer_id, target, target, target, target, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
+        [target, target, target, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
       const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [target]);
-      return ctx.ok(res, { customer: organization, summary: { ...summary, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
+      return ctx.ok(res, { customer: organization, summary: { ...summary, ...licenses, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
     }
     const row = await ctx.get(ctx.db, `SELECT
       (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers,

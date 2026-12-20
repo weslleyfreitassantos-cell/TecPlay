@@ -24,11 +24,11 @@ module.exports = function create(ctx) {
       SELECT id FROM organizations WHERE (? IS NULL AND parent_organization_id IS NULL) OR id=?
       UNION ALL SELECT child.id FROM organizations child JOIN scope parent ON child.parent_organization_id=parent.id
     ) SELECT o.id,o.name,
-      COUNT(DISTINCT CASE WHEN l.owner_organization_id=o.id OR l.allocated_organization_id=o.id THEN l.id END) AS licenses,
-      COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,
+      COUNT(DISTINCT CASE WHEN l.allocated_organization_id=o.id THEN l.id END) AS licenses,
+      COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,
       COUNT(DISTINCT CASE WHEN t.status='ACTIVE' THEN t.id END) AS active_terminals,
       COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.last_seen_at > ? THEN t.id END) AS online_terminals
-      FROM organizations o LEFT JOIN licenses l ON (l.owner_organization_id=o.id OR l.allocated_organization_id=o.id)
+      FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id=o.id
       LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id
       WHERE o.type IN ('CUSTOMER','LINKED') AND o.id IN (SELECT id FROM scope) GROUP BY o.id ORDER BY o.name COLLATE NOCASE`, [orgId, orgId, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
     return { summary, organizations };
