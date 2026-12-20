@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('public/js/01-base-e-idiomas.js', 'utf8');
 const labels = source.slice(source.indexOf('// Company picker labels'), source.indexOf('// Every module and control'));
-const translate = source.slice(source.indexOf('function translateText(value)'), source.indexOf('function translateRenderedUi('));
+const translate = source.slice(source.indexOf('let interfaceReverseTranslations'), source.indexOf('function translateRenderedUi('));
 test('seletor de empresas traduz textos visíveis e acessíveis nos dois idiomas', () => {
   const context = vm.createContext({ LANGUAGE_TRANSLATIONS: { en: {}, es: {} }, currentLanguage: () => context.lang });
   vm.runInContext(labels + translate, context);

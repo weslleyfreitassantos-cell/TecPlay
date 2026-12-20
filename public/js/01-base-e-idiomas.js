@@ -583,6 +583,7 @@ function localizedText(portuguese, english, spanish) {
   }
   LANGUAGE_TRANSLATIONS.en[source] = String(english);
   LANGUAGE_TRANSLATIONS.es[source] = String(spanish);
+  interfaceTranslationsDirty = true;
   return source;
 }
 [
@@ -1342,11 +1343,30 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   ['Adicione um relógio para começar.', 'Add a clock to get started.', 'Añade un reloj para empezar.']
 ].forEach(([pt, en, es]) => localizedText(pt, en, es));
 
+let interfaceReverseTranslations = new Map();
+var interfaceTranslationsDirty = true;
+function interfaceSource(value) {
+  const text=String(value ?? ''), trimmed=text.trim();
+  if (Object.prototype.hasOwnProperty.call(LANGUAGE_TRANSLATIONS.en,trimmed) ||
+      Object.prototype.hasOwnProperty.call(LANGUAGE_TRANSLATIONS.es,trimmed)) return text;
+  if (interfaceTranslationsDirty) {
+    interfaceReverseTranslations=new Map();
+    for (const language of ['en','es']) for (const [source,translation] of Object.entries(LANGUAGE_TRANSLATIONS[language]))
+      if (!interfaceReverseTranslations.has(translation)) interfaceReverseTranslations.set(translation,source);
+    interfaceTranslationsDirty=false;
+  }
+  const source=interfaceReverseTranslations.get(trimmed);
+  return source ? text.replace(trimmed,source) : text;
+}
 function translateText(value) {
-  const text = String(value ?? '');
+  const text = interfaceSource(value);
   const lang = currentLanguage();
   if (lang === 'pt') return text;
   const trimmed = text.trim();
+  const licenseBalance=trimmed.match(/^(\d+) disponíveis · (\d+) distribuídas$/);
+  if (licenseBalance) return text.replace(trimmed, lang==='en'
+    ? `${licenseBalance[1]} available · ${licenseBalance[2]} distributed`
+    : `${licenseBalance[1]} disponibles · ${licenseBalance[2]} distribuidas`);
   const screenSummary = trimmed.match(/^(\d+) telas ativas e (\d+) telas inativas$/);
   if (screenSummary) return text.replace(trimmed, lang === 'en'
     ? `${screenSummary[1]} active screens and ${screenSummary[2]} inactive screens`
@@ -1507,10 +1527,10 @@ function translateRenderedUi(root = document) {
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node => {
-    if (node.parentElement?.closest('script,style,#themeToggle,[data-folder-display]')) return;
+    if (node.parentElement?.closest('script,style,#themeToggle,[data-folder-display],[data-i18n-ignore]')) return;
     const declaredSource = node.parentElement?.closest('[data-i18n-source]')?.getAttribute('data-i18n-source');
     if (declaredSource) languageTextSources.set(node, declaredSource);
-    else if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
+    else if (!languageTextSources.has(node)) languageTextSources.set(node, interfaceSource(node.nodeValue));
     const translated = translateText(languageTextSources.get(node));
     if (translated !== node.nodeValue) node.nodeValue = translated;
   });
@@ -1520,7 +1540,7 @@ function translateRenderedUi(root = document) {
       if (node.hasAttribute(attribute)) {
         let sources = languageAttributeSources.get(node);
         if (!sources) { sources = {}; languageAttributeSources.set(node, sources); }
-        if (!Object.prototype.hasOwnProperty.call(sources, attribute)) sources[attribute] = node.getAttribute(attribute);
+        if (!Object.prototype.hasOwnProperty.call(sources, attribute)) sources[attribute] = interfaceSource(node.getAttribute(attribute));
         const translated = translateText(sources[attribute]);
         if (translated !== node.getAttribute(attribute)) node.setAttribute(attribute, translated);
       }
@@ -1699,6 +1719,7 @@ applyLanguage(readLanguagePreference() || 'pt');
 bindHeaderLanguagePicker();
 applyTheme(readThemePreference() || 'dark');
 const languageObserver = new MutationObserver(() => window.queueMicrotask(() => translateRenderedUi(document)));
+window.addEventListener('DOMContentLoaded',()=>{ interfaceTranslationsDirty=true; translateRenderedUi(document); },{once:true});
 languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 let whiteLabelBuildToken = 0;
 let whiteLabelBuildInFlight = false;
