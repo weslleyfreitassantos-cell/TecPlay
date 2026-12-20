@@ -5823,6 +5823,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .distribution-list { padding:16px 20px; display:grid; gap:10px; }
 .distribution-company, .distribution-history-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
+.distribution-company.license-move-choice { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:center; justify-content:start; gap:14px; padding:12px 16px; cursor:pointer; }
+.license-move-choice input[type="checkbox"] { width:18px; height:18px; margin:0; accent-color:var(--brand-primary); }
+.license-move-choice > span { min-width:0; overflow-wrap:anywhere; }
+.license-move-choice:has(input:checked) { border-color:var(--brand-primary); }
 .distribution-name, .distribution-history-row { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
 .distribution-name small, .distribution-history-row small { color:var(--muted); }
 .distribution-controls { display:flex; align-items:center; gap:8px; }
