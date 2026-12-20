@@ -245,34 +245,37 @@ function terminalNameEditor(terminal) {
   const label = escapeHtml(translateText('Nome da tela'));
   return `<div class="terminal-name-editor"><button type="button" class="terminal-name-trigger" data-terminal-name-edit data-i18n-ignore title="${label}">${name}<span aria-hidden="true">${icon('edit')}</span></button>
     <form data-terminal-name-form data-id="${escapeHtml(terminal.id)}" data-org-id="${escapeHtml(terminal.organization_id || '')}" hidden>
-      <input name="name" aria-label="${label}" value="${name}" maxlength="120" required>
-      <div class="terminal-name-actions"><button class="btn btn-primary" type="submit">${escapeHtml(translateText('Salvar'))}</button><button class="btn btn-ghost" type="button" data-terminal-name-cancel>${escapeHtml(translateText('Cancelar'))}</button></div>
+      <input name="name" aria-label="${label}" value="${name}" maxlength="120">
     </form></div>`;
 }
 document.addEventListener('click', (event) => {
   const edit = event.target.closest('[data-terminal-name-edit]');
-  const cancel = event.target.closest('[data-terminal-name-cancel]');
-  if (!edit && !cancel) return;
-  const editor = (edit || cancel).closest('.terminal-name-editor');
+  if (!edit) return;
+  const editor = edit.closest('.terminal-name-editor');
   const trigger = editor.querySelector('[data-terminal-name-edit]');
   const form = editor.querySelector('[data-terminal-name-form]');
-  if (edit) {
-    trigger.hidden = true;
-    form.hidden = false;
-    form.elements.namedItem('name').focus();
-    form.elements.namedItem('name').select();
-  } else {
-    form.elements.namedItem('name').value = trigger.dataset.name || trigger.firstChild.textContent;
-    form.hidden = true;
-    trigger.hidden = false;
-    trigger.focus();
-  }
+  trigger.hidden = true;
+  form.hidden = false;
+  form.elements.namedItem('name').focus();
+  form.elements.namedItem('name').select();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && event.target.closest('[data-terminal-name-form]')) {
+  const form = event.target.closest('[data-terminal-name-form]');
+  if (event.key === 'Escape' && form && !form.dataset.saving) {
     event.preventDefault();
-    event.target.closest('form').querySelector('[data-terminal-name-cancel]').click();
+    closeTerminalNameEditor(form);
+    form.parentElement.querySelector('[data-terminal-name-edit]').focus();
   }
+});
+function closeTerminalNameEditor(form) {
+  const trigger = form.parentElement.querySelector('[data-terminal-name-edit]');
+  form.hidden = true;
+  form.elements.namedItem('name').value = trigger.dataset.name || trigger.firstChild.textContent;
+  trigger.hidden = false;
+}
+document.addEventListener('focusout', (event) => {
+  const form = event.target.closest('[data-terminal-name-form]');
+  if (form && !form.hidden && !form.dataset.saving) form.requestSubmit();
 });
 document.addEventListener('submit', async (event) => {
   const form = event.target.closest('[data-terminal-name-form]');
@@ -280,13 +283,18 @@ document.addEventListener('submit', async (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const name = form.elements.namedItem('name').value.trim();
-  if (!name) return;
+  if (form.dataset.saving) return;
   const trigger = form.parentElement.querySelector('[data-terminal-name-edit]');
+  if (!name || name === (trigger.dataset.name || trigger.firstChild.textContent)) {
+    closeTerminalNameEditor(form);
+    return;
+  }
   const base = state.user.role === 'SUPER_ADMIN'
     ? '/api/organizations/' + encodeURIComponent(form.dataset.orgId)
     : '/api/org';
-  const submit = form.querySelector('[type=submit]');
-  submit.disabled = true;
+  form.dataset.saving = 'true';
+  const input = form.elements.namedItem('name');
+  input.readOnly = true;
   try {
     const result = await request(base + '/terminals/' + encodeURIComponent(form.dataset.id) + '/name', {
       method: 'PUT', body: JSON.stringify({ name })
@@ -297,12 +305,12 @@ document.addEventListener('submit', async (event) => {
     form.elements.namedItem('name').value = savedName;
     form.hidden = true;
     trigger.hidden = false;
-    trigger.focus();
+    if (document.activeElement === input) trigger.focus();
     clearPreloadedRequestCache();
     invalidateDashboardMap();
     toast(translateText('Tela atualizada'));
   } catch (error) { toast(error.message, true); }
-  finally { submit.disabled = false; }
+  finally { delete form.dataset.saving; input.readOnly = false; }
 }, true);
 function terminalTable(terminals, admin, playlists = []) {
   if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.</div>`;
