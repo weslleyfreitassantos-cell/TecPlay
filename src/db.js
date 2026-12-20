@@ -579,6 +579,16 @@ async function migrateLegacy(db) {
     const columns = await all(db, `PRAGMA table_info(${table})`);
     if (!columns.some((item) => item.name === column)) await run(db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   };
+  await run(db, `CREATE TABLE IF NOT EXISTS deleted_memberships (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    role TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT NOT NULL,
+    account_deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, organization_id)
+  )`);
+  for (const table of ['users', 'organizations']) {
+    await addColumn(table, 'deleted_at', 'TEXT');
+    await addColumn(table, 'status_before_delete', 'TEXT');
+  }
   await addColumn('remote_agent_tokens', 'scopes_json', `TEXT NOT NULL DEFAULT '["read"]'`);
   await addColumn('remote_agent_tokens', 'tools_json', 'TEXT');
   await addColumn('licenses', 'owner_organization_id', 'TEXT REFERENCES organizations(id)');

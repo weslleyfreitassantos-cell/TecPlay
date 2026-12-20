@@ -47,8 +47,11 @@ async function sessionOrganization(db, user, sessionUser) {
 }
 async function isSuspendedOrganizationAccess(db, orgId, customerId) {
   if (orgId) {
-    const organization = await get(db, 'SELECT type, status FROM organizations WHERE id = ?', [orgId]);
-    if (organization?.type === 'LINKED' && organization.status !== 'ACTIVE') return true;
+    const blocked = await get(db, `WITH RECURSIVE ancestors(id,parent_organization_id,status) AS (
+      SELECT id,parent_organization_id,status FROM organizations WHERE id=?
+      UNION ALL SELECT o.id,o.parent_organization_id,o.status FROM organizations o JOIN ancestors a ON o.id=a.parent_organization_id
+    ) SELECT id FROM ancestors WHERE status!='ACTIVE' LIMIT 1`, [orgId]);
+    if (blocked) return true;
   }
   if (customerId) {
     const customer = await get(db, 'SELECT status FROM customers WHERE id = ?', [customerId]);

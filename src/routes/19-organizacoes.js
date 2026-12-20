@@ -73,11 +73,12 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/org/permissions', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{permissions:await ctx.all(ctx.db,'SELECT permission,enabled FROM organization_permissions WHERE organization_id=? ORDER BY permission',[req.session.user.organizationId])}));
   ctx.app.get('/api/org/audit', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{audit:await ctx.all(ctx.db,'SELECT * FROM audit_logs WHERE customer_id=? AND (metadata LIKE ? OR customer_id=?) ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${ctx.organizationId(req)}%`,req.session.user.customerId])}));
   ctx.app.get('/api/org/users', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>{
-    const users=await ctx.all(ctx.db,`SELECT u.id,u.name,u.email,u.avatar_data,u.status,m.role,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY u.name`,[req.session.user.organizationId]);
-    const { userCompanyLabels }=require('../shared/user-link-scope');
-    return ctx.ok(res,{users:await userCompanyLabels(ctx.db,users,req.session.user.organizationId)});
+    const { listOrganizationUsers } = require('../shared/organization-user-lifecycle');
+    return ctx.ok(res,{users:await listOrganizationUsers(ctx,ctx.organizationId(req),ctx.clean(req.query.status,20).toUpperCase())});
   });
   const { userLinkScope, branchUsers } = require('../shared/user-link-scope');
+  ctx.app.post('/api/org/users/:id/restore', ctx.requireOrganizationRole('ADMIN'), async (req,res) =>
+    require('../shared/organization-user-lifecycle').restoreOrganizationUser(ctx,req,res,ctx.organizationId(req),req.params.id));
   ctx.app.get('/api/org/users/available', async (req,res) => {
     const scope = await userLinkScope(req,res);
     if (!scope) return;

@@ -36,6 +36,11 @@ test('exclusão do último acesso permanece após reiniciar o banco', async () =
       name: 'Teste exclusão', email: 'delete-persistent@local.test', password: 'SenhaTeste123!', role: 'EDITOR'
     });
     assert.equal(created.status, 200);
+    const companyPath = '/api/admin/organizations/' + org.id;
+    assert.equal((await api(companyPath, 'DELETE', { confirm: true })).status, 200);
+    assert.ok((await api('/api/admin/company-directory?status=DELETED')).body.organizations.some(o => o.id === org.id));
+    assert.equal((await api(companyPath + '/restore', 'POST')).status, 200);
+    assert.ok((await api('/api/admin/company-directory')).body.organizations.some(o => o.id === org.id));
     const userId = created.body.user.id;
     const removed = await api('/api/organizations/' + org.id + '/users/' + userId, 'DELETE');
     assert.equal(removed.status, 200);
@@ -48,9 +53,14 @@ test('exclusão do último acesso permanece após reiniciar o banco', async () =
     await stop();
     await start(false);
     assert.equal((await get(runtime.db, 'SELECT COUNT(*) AS total FROM memberships WHERE user_id=?', [legacy.body.user.id])).total, 0, 'migração não recria vínculos removidos');
-    assert.equal(await get(runtime.db, 'SELECT id FROM users WHERE id=?', [userId]), null);
+    assert.ok((await get(runtime.db, 'SELECT deleted_at FROM users WHERE id=?', [userId])).deleted_at);
     assert.equal((await get(runtime.db, 'SELECT COUNT(*) AS total FROM memberships WHERE user_id=?', [userId])).total, 0);
+    const deleted = await api('/api/admin/users?status=DELETED');
+    assert.ok(deleted.body.users.some(user => user.id === userId));
+    assert.equal((await api('/api/organizations/' + org.id + '/users?status=DELETED')).body.users.some(user => user.id === userId), true);
+    assert.equal((await api('/api/organizations/' + org.id + '/users/' + userId + '/restore', 'POST')).status, 200);
+    assert.equal((await get(runtime.db, 'SELECT COUNT(*) AS total FROM memberships WHERE user_id=?', [userId])).total, 1);
     cookie = '';
-    assert.equal((await api('/api/auth/login', 'POST', { email: 'delete-persistent@local.test', password: 'SenhaTeste123!' })).status, 401);
+    assert.equal((await api('/api/auth/login', 'POST', { email: 'delete-persistent@local.test', password: 'SenhaTeste123!' })).status, 200);
   } finally { await stop(); await fs.rm(dir, { recursive: true, force: true }); }
 });

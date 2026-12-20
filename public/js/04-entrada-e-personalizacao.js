@@ -534,7 +534,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     else if (action === 'organization-tab') { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.view='organizations'; state.organizationId=recordId; state.organizationName=target.dataset.name || ''; state.organizationTab=target.dataset.tab || 'summary'; await renderView(); }
     else if (action === 'new-customer') openModal('Nova empresa', customerForm(), 'Criar empresa', async (form) => { await request('/api/admin/customers', { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Empresa criada.'); });
     else if (action === 'directory-delete') {
-      openModal('Excluir empresa', `<p><strong>${escapeHtml(target.dataset.name || '')}</strong></p><p>${escapeHtml(translateText('A empresa será removida da lista. Empresas com dados vinculados precisam ser desvinculadas antes da exclusão.'))}</p>`, 'Excluir empresa', async () => {
+      openModal('Excluir empresa', `<p><strong>${escapeHtml(target.dataset.name || '')}</strong></p><p>${escapeHtml(translateText('A empresa perderá o acesso e ficará em Excluídos. Seus dados serão preservados para restauração.'))}</p>`, 'Excluir empresa', async () => {
         await request(`/api/admin/organizations/${encodeURIComponent(recordId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
         const selected = selectedOperationsCompany();
         if (selected?.id === recordId) {

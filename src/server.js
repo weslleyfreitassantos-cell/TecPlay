@@ -427,10 +427,22 @@ async function createApp(options = {}) {
   app.use('/api', async (req, res, next) => {
     if (req.path === '/auth/login' || req.path === '/auth/logout') return next();
     if (!req.session.user?.id) return next();
-    const current = await get(db, 'SELECT role,status FROM users WHERE id=?', [req.session.user.id]);
-    if (!current || current.status !== 'ACTIVE' || (current.role !== req.session.user.role && current.role !== 'SUPER_ADMIN')) {
+    const current = await get(db, 'SELECT role,status,deleted_at FROM users WHERE id=?', [req.session.user.id]);
+    if (!current || current.deleted_at || current.status !== 'ACTIVE' || (current.role !== req.session.user.role && current.role !== 'SUPER_ADMIN')) {
       req.session.user = null;
       return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    }
+    if (req.session.user.role !== 'SUPER_ADMIN' && req.session.user.organizationId) {
+      const membership = await get(db, `WITH RECURSIVE ancestors(id,parent_organization_id) AS (
+        SELECT id,parent_organization_id FROM organizations WHERE id=?
+        UNION ALL SELECT o.id,o.parent_organization_id FROM organizations o JOIN ancestors a ON o.id=a.parent_organization_id
+      ) SELECT 1 FROM memberships m JOIN ancestors a ON a.id=m.organization_id
+        WHERE m.user_id=? AND (m.organization_id=? OR m.role='ADMIN') LIMIT 1`,
+      [req.session.user.organizationId,req.session.user.id,req.session.user.organizationId]);
+      if (!membership) {
+        req.session.user = null;
+        return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+      }
     }
     if (req.session.user.role !== 'SUPER_ADMIN' && req.path !== '/auth/logout' &&
         await isSuspendedOrganizationAccess(db, req.session.user.organizationId, req.session.user.customerId)) {
