@@ -5937,3 +5937,39 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .terminal-table .terminal-communication { vertical-align: middle; }
 .terminal-table .terminal-communication time { white-space: nowrap; }
+
+/* News creation sits above the orientation filters in the playlist editor. */
+[data-news-playlist-source] .news-context-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+[data-news-playlist-source] .news-context-actions .news-search-form label {
+  min-width: 0;
+  width: 100%;
+}
+[data-news-playlist-source] .news-context-actions > .news-context-create {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  margin: 0;
+}
+@media (max-width: 700px) {
+  [data-news-playlist-source] .news-context-actions { grid-template-columns: minmax(0, 1fr); }
+  [data-news-playlist-source] .news-context-actions > .news-search-form,
+  [data-news-playlist-source] .news-context-actions > .news-context-create,
+  [data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
