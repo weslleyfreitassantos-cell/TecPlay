@@ -37,6 +37,7 @@ async function request(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) { const error = new Error(body.code === 'ORGANIZATION_SUSPENDED' ? translateText(body.message) : CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
+  if (method !== 'GET') clearPreloadedRequestCache();
   return body;
 }
 function toast(message, isError = false) {
@@ -1322,9 +1323,9 @@ function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
   const onlineTerminals = dashboardOnlineTerminalCount(analytics);
-  const licenses = Math.max(0, Number(s.licenses ?? s.total_licenses ?? data.summary?.total_licenses ?? 0));
-  const usedLicenses = Math.max(0, Number(s.used_licenses ?? data.summary?.used_licenses ?? 0));
-  const availableLicenses = Math.max(0, Number(s.available_licenses ?? data.summary?.available_licenses ?? Math.max(0, licenses - usedLicenses)));
+  const licenses = Math.max(0, Number(data.summary?.total_licenses ?? s.licenses ?? 0));
+  const usedLicenses = Math.max(0, Number(data.summary?.used_licenses ?? s.used_licenses ?? 0));
+  const availableLicenses = Math.max(0, Number(data.summary?.available_licenses ?? s.available_licenses ?? 0));
   const playlists = Math.max(0, Number(s.playlists ?? data.summary?.total_playlists ?? 0));
   const subtitle = admin ? 'Resumo da operação de empresas, licenças e telas.' : `Operação da empresa ${escapeHtml(data.customer?.name || '')}`;
   const cards = admin
@@ -1360,8 +1361,8 @@ async function loadOverview() {
   const organizationId = state.organizationId || '';
   const query = admin && organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
   const [data, analytics] = await Promise.all([
-    requestCached(admin ? `/api/admin/summary${query}` : '/api/studio/summary'),
-    requestCached(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'),
+    request(admin ? `/api/admin/summary${query}` : '/api/studio/summary', { cache: 'no-store' }),
+    request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics', { cache: 'no-store' }),
   ]);
   dashboardWidgetData.analytics = analytics;
   const tenantData = admin ? data : { ...data, customer: data.customer };

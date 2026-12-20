@@ -13,8 +13,8 @@ test('Navegação antecipa os dados e limita o cache de leituras', () => {
   assert.match(app, /function warmNavigationData\(button\)/);
   assert.match(app, /addEventListener\('pointerover', \(event\) => \{[\s\S]*?warmNavigationData\(button\)/);
   assert.match(app, /addEventListener\('focusin', \(event\) => \{\s*warmNavigationData/);
-  assert.match(app, /requestCached\(admin \? `\/api\/admin\/summary/);
-  assert.match(app, /requestCached\(admin \? `\/api\/admin\/analytics/);
+  assert.match(app, /request\(admin \? `\/api\/admin\/summary/);
+  assert.match(app, /request\(admin \? `\/api\/admin\/analytics/);
 });
 
 test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca de empresa', () => {

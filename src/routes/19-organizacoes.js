@@ -168,18 +168,12 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/studio/summary', ctx.requireTenant, async (req, res) => {
     const customer = await ctx.getCustomer(ctx.db, ctx.tenantId(req));
     const scopeOrganization = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id = ?', [ctx.organizationId(req)]);
-    const licenseScopeColumn = scopeOrganization?.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
-    const counts = await ctx.get(ctx.db, `SELECT COUNT(*) AS total_licenses,
-      SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS used_licenses,
-      SUM(CASE WHEN status = 'AVAILABLE' THEN 1 ELSE 0 END) AS available_licenses,
-      SUM(CASE WHEN status = 'SUSPENDED' THEN 1 ELSE 0 END) AS suspended_licenses,
-      SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_licenses,
-      (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals
-      FROM licenses WHERE customer_id = ? AND ${licenseScopeColumn} = ?`, [ctx.organizationId(req), customer.id, ctx.organizationId(req)]);
+    const counts = await require('../shared/license-summary').organizationLicenseSummary(ctx, scopeOrganization);
+    const terminals = await ctx.get(ctx.db, "SELECT COUNT(*) AS active_terminals FROM terminals WHERE organization_id=? AND status='ACTIVE'", [ctx.organizationId(req)]);
     // Cada empresa tem seu próprio ambiente: o armazenamento não inclui o pai
     // nem as subempresas. A troca de empresa precisa iniciar em zero e contar
     // apenas os arquivos pertencentes à empresa atualmente selecionada.
     const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [ctx.organizationId(req)]);
-    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
+    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, ...terminals, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
   });
 };
