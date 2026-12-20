@@ -21,6 +21,7 @@ test('administrador vincula contas do ramo; editor e outras empresas são bloque
     assert.equal((await call('/api/org/switch',{organizationId:b},admin)).status,200);
     const list=await (await call('/api/org/users/available',null,admin)).json();
     assert.ok(list.users.some(u=>u.id===account));
+    assert.deepEqual(list.users.find(u=>u.id===account).organization_names,[a]);
     const editor=await login('filial-test','TechPlay123!');
     assert.equal((await call('/api/org/users/available',null,editor)).status,403);
     assert.equal((await call('/api/org/users/link',{userId:account,role:'EDITOR'},editor)).status,403);
