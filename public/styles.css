@@ -5755,3 +5755,29 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 /* The domain background is supplied before the login is rendered. */
 .host-login-active .login-screen[data-studio-background-mode]::before { display: none; }
+
+/* License management */
+.modal.license-management-modal { width:min(1040px, 100%); max-height:calc(100dvh - 32px); display:flex; flex-direction:column; overflow:hidden; }
+.license-management-modal .modal-header, .license-management-modal .modal-footer { flex:0 0 auto; padding:20px 26px; }
+.license-management-modal .modal-body { min-height:0; overflow:auto; padding:24px 26px; }
+.license-management-form { gap:18px; }
+.license-management-form h4 { margin:0 0 10px; font-size:calc(16px * var(--font-scale)); }
+.license-quantity-panel, .license-validity-panel, .license-history-panel { border:1px solid var(--line); border-radius:12px; padding:18px; background:var(--surface-2); }
+.license-quantity-panel { display:grid; grid-template-columns:1fr auto; gap:10px 20px; align-items:center; }
+.license-quantity-panel p { margin:0; }
+.license-quantity-panel > small { grid-column:1 / -1; }
+.license-stepper { display:flex; align-items:center; gap:8px; }
+.license-stepper button { width:44px; height:44px; font-size:calc(22px * var(--font-scale)); }
+.license-stepper input { width:108px; text-align:center; height:44px; }
+.license-validity-panel .field { margin:0; }
+.license-validity-panel > small { display:block; margin-top:10px; }
+.license-validity-panel .license-end-trial { margin:14px 0 0; }
+.license-history-row { display:flex; flex-wrap:wrap; gap:5px 16px; padding:10px 0; border-bottom:1px solid var(--line); align-items:center; }
+.license-history-row span, .license-history-row small { color:var(--muted); font-size:calc(12px * var(--font-scale)); }
+.license-history-pages { display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:12px; }
+.license-management-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 24px; }
+@media(max-width:620px) {
+  .license-management-modal .modal-body { padding:14px; }
+  .license-quantity-panel { grid-template-columns:1fr; }
+  .license-management-summary { grid-template-columns:1fr; }
+}
