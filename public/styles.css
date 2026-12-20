@@ -6065,3 +6065,20 @@ select option { background: var(--surface); color: var(--text); }
 @media(max-width:480px) {
   .license-management-modal [data-license-validity] .license-management-grid { grid-template-columns:1fr; }
 }
+
+/* Compact platform user filters */
+#content .platform-admin-user-filters .platform-admin-search {
+  width:min(320px, 100%); min-height:32px; height:32px; padding:0 10px;
+  border:0; border-radius:12px; background:var(--soft-field-bg);
+}
+#content .platform-admin-user-filters .platform-admin-search input[type="search"] {
+  height:32px; min-height:0; padding:0; font-size:calc(12px * var(--font-scale));
+}
+#content .platform-admin-user-filters .platform-admin-search:focus-within {
+  outline:2px solid var(--brand-primary); outline-offset:2px;
+}
+#content .platform-admin-user-filters .platform-user-role-select {
+  flex:0 0 150px; width:150px; min-height:32px; height:32px; padding:0 9px;
+  border:0; border-radius:12px; font-size:calc(12px * var(--font-scale)); font-weight:400;
+  overflow:hidden; text-overflow:ellipsis;
+}
