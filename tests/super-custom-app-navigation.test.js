@@ -10,3 +10,12 @@ test('Super Admin sempre vê aplicativo personalizado, com ou sem empresa seleci
   const editor=vm.runInNewContext(code+'; navItems()',{state:{user:{role:'TENANT_ADMIN',organizationRole:'EDITOR'},organizationId:'x'}});
   assert.ok(!editor.some(([id])=>id==='custom-app'));
 });
+
+test('Super Admin acessa o aplicativo da subempresa selecionada com seu ID original',()=>{
+  const source=fs.readFileSync('public/js/05-editor-de-playlist.js','utf8');
+  const helper=source.split(/\r?\n/).find(line=>line.startsWith('function whiteLabelOrganizationId()'));
+  for(const id of ['customer-example','org-linked-example']){
+    const result=vm.runInNewContext(helper+'; whiteLabelOrganizationId()', {state:{user:{role:'SUPER_ADMIN'},organizationId:id,directoryOrganizationId:null}});
+    assert.equal(result,id);
+  }
+});
