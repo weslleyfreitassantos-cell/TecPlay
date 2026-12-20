@@ -5934,3 +5934,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content .table-wrap > .organization-users-table td:last-child { text-align: center; }
 #content .organization-users-table .organization-user-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
 #content .table-wrap > .organization-users-table .organization-user-actions .btn { margin: 0; }
+
+.terminal-table .terminal-communication { vertical-align: middle; }
+.terminal-table .terminal-communication time { white-space: nowrap; }
