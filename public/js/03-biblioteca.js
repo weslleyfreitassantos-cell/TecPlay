@@ -223,7 +223,7 @@ function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].in
 function terminalNameEditor(terminal) {
   const name = escapeHtml(terminal.name || '');
   const label = escapeHtml(translateText('Nome da tela'));
-  return `<div class="terminal-name-editor"><button type="button" class="terminal-name-trigger" data-terminal-name-edit title="${label}">${name}<span aria-hidden="true">${icon('edit')}</span></button>
+  return `<div class="terminal-name-editor"><button type="button" class="terminal-name-trigger" data-terminal-name-edit data-i18n-ignore title="${label}">${name}<span aria-hidden="true">${icon('edit')}</span></button>
     <form data-terminal-name-form data-id="${escapeHtml(terminal.id)}" data-org-id="${escapeHtml(terminal.organization_id || '')}" hidden>
       <input name="name" aria-label="${label}" value="${name}" maxlength="120" required>
       <div class="terminal-name-actions"><button class="btn btn-primary" type="submit">${escapeHtml(translateText('Salvar'))}</button><button class="btn btn-ghost" type="button" data-terminal-name-cancel>${escapeHtml(translateText('Cancelar'))}</button></div>
@@ -268,11 +268,13 @@ document.addEventListener('submit', async (event) => {
   const submit = form.querySelector('[type=submit]');
   submit.disabled = true;
   try {
-    await request(base + '/terminals/' + encodeURIComponent(form.dataset.id) + '/name', {
+    const result = await request(base + '/terminals/' + encodeURIComponent(form.dataset.id) + '/name', {
       method: 'PUT', body: JSON.stringify({ name })
     });
-    trigger.firstChild.textContent = name;
-    trigger.dataset.name = name;
+    const savedName = result.terminal?.name ?? name;
+    trigger.firstChild.replaceWith(document.createTextNode(savedName));
+    trigger.dataset.name = savedName;
+    form.elements.namedItem('name').value = savedName;
     form.hidden = true;
     trigger.hidden = false;
     trigger.focus();
