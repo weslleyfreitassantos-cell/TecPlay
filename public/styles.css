@@ -6041,3 +6041,27 @@ select option { background: var(--surface); color: var(--text); }
 #content .content-source-tabs-grouped .content-source-tab { min-height: 34px; padding: 6px 9px; gap: 5px; }
 #content .content-source-tabs-grouped { column-gap: 3px; }
 #content .content-source-tabs-grouped .content-source-group { gap: 3px; margin-right: 4px; padding-right: 4px; }
+
+/* License validity layout */
+.modal.license-management-modal { width:min(1360px, calc(100vw - 32px)); }
+.license-management-modal [data-license-validity] { min-width:0; }
+.license-management-modal .license-validity-all,
+.license-management-modal .license-validity-row { display:flex; align-items:center; justify-content:flex-start; gap:12px; cursor:pointer; }
+.license-management-modal [data-valid-all],
+.license-management-modal .license-validity-row input[type="checkbox"] { width:18px; height:18px; min-width:18px; flex:0 0 18px; margin:0; padding:0; accent-color:var(--brand-primary); }
+.license-management-modal .license-validity-list { grid-template-columns:repeat(2,minmax(0,1fr)); max-height:none; overflow:visible; gap:8px; }
+.license-management-modal .license-validity-row { min-width:0; padding:10px 14px; }
+.license-management-modal .license-validity-row span { min-width:0; overflow-wrap:anywhere; }
+.license-management-modal .license-validity-row:has(input:checked) { border-color:var(--brand-primary); }
+.license-management-modal .license-validity-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.license-validity-pagination > div { display:flex; gap:6px; }
+.license-management-modal [data-license-validity] .license-management-grid { grid-template-columns:minmax(150px, .8fr) repeat(2,minmax(190px,1fr)); margin-top:14px; }
+.license-management-modal [data-valid-search] { max-width:420px; }
+@media(max-width:760px) {
+  .license-management-modal .license-validity-list { grid-template-columns:1fr; }
+  .license-management-modal [data-license-validity] .license-management-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .license-management-modal [data-license-validity] .license-management-grid > :first-child { grid-column:1 / -1; }
+}
+@media(max-width:480px) {
+  .license-management-modal [data-license-validity] .license-management-grid { grid-template-columns:1fr; }
+}
