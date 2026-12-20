@@ -41,12 +41,12 @@ module.exports = function register(ctx) {
       (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id AND t.status='ACTIVE') AS active_terminals
       FROM organizations o LEFT JOIN organizations p ON p.id=o.parent_organization_id
       LEFT JOIN customers c ON o.id='customer-' || c.id AND o.parent_organization_id IS NULL
-      WHERE o.type IN ('CUSTOMER','LINKED') AND (? = 'DELETED' AND o.status='CANCELLED' OR ? <> 'DELETED' AND o.status!='CANCELLED' AND o.id NOT IN (
+      WHERE o.type IN ('CUSTOMER','LINKED') AND (? = 'ALL' OR ? = 'DELETED' AND o.status='CANCELLED' OR ? <> 'DELETED' AND o.status!='CANCELLED' AND o.id NOT IN (
         WITH RECURSIVE hidden(id) AS (
           SELECT id FROM organizations WHERE status='CANCELLED'
           UNION SELECT child.id FROM organizations child JOIN hidden parent ON child.parent_organization_id=parent.id
         ) SELECT id FROM hidden
-      )) ORDER BY o.name COLLATE NOCASE`, [now,now,now,ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase()]);
+      )) ORDER BY o.name COLLATE NOCASE`, [now,now,now,ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase()]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { organizations });
   });
