@@ -49,3 +49,55 @@ document.getElementById('content').addEventListener('click', async event => {
   } catch(error) { toast(error.message,true); }
   finally { if (button.isConnected) button.disabled=false; }
 });
+async function showAdminSubcompanyLicenses(id) {
+  const endpoint='/api/admin/organizations/'+encodeURIComponent(id)+'/license-management';
+  const data=await request(endpoint);
+  const t=text=>escapeHtml(translateText(text));
+  const historyMarkup=entries=>entries.map(entry=>{
+    const m=entry.metadata || {};
+    return '<div class="license-history-row"><strong>'+t(entry.action==='LICENSE_ISSUED_TO_ORGANIZATION'?'Adicionar novas licenças':'Transferência registrada.')+' · '+Number(m.quantity || 1)+'</strong><span>'+escapeHtml(date(entry.created_at))+' · '+escapeHtml(entry.actor_name || '—')+'</span></div>';
+  }).join('');
+  openModal('Licenças · '+data.child.name,
+    '<div class="license-management-form">'+
+    '<section class="license-quantity-panel"><div><h4>'+t('Licenças da subempresa')+'</h4><p class="muted-copy">'+escapeHtml(data.child.name)+'</p></div>'+
+    '<div><strong>'+Number(data.childBalance.total)+'</strong> · '+t('Em uso')+' '+Number(data.childBalance.used)+' · '+t('Disponíveis')+' '+Number(data.childBalance.available)+'</div></section>'+
+    '<section class="license-validity-panel"><div class="license-management-grid">'+
+    '<div class="field"><label>'+t('Operação')+'</label><select name="mode"><option value="issue">'+t('Adicionar novas licenças')+'</option><option value="transfer" '+(!data.rootBalance.available?'disabled':'')+'>'+t('Transferir do saldo principal')+'</option></select></div>'+
+    '<div class="field"><label>'+t('Quantidade de licenças')+'</label><input name="quantity" type="number" min="1" max="500" step="1" value="1" required></div></div>'+
+    '<p class="muted-copy" data-license-mode-note>'+t('Novas licenças aumentam o total contratado da conta.')+'</p>'+
+    '<div class="license-management-grid" data-issue-dates><div class="field"><label>'+t('Data inicial (opcional)')+'</label><input type="datetime-local" name="validFrom"></div>'+
+    '<div class="field"><label>'+t('Validade final (opcional)')+'</label><input type="datetime-local" name="validUntil"></div></div></section>'+
+    '<section class="license-history-panel"><h4>'+t('Histórico de alterações')+'</h4><div data-sub-license-history>'+ (historyMarkup(data.history)||'<p>'+t('Sem registros.')+'</p>')+'</div>'+
+    (data.historyTotal>20?'<button type="button" class="btn btn-ghost" data-sub-license-more>'+t('Próxima')+'</button>':'')+'</section></div>',
+    'Adicionar',async form=>{
+      const quantity=Number(form.get('quantity')),mode=form.get('mode');
+      if(!Number.isInteger(quantity)||quantity<1||quantity>500){toast(translateText('Quantidade inválida.'),true);return false;}
+      if(mode==='transfer'){
+        const result=await request('/api/license-distribution',{method:'POST',body:JSON.stringify({organizationId:data.root.id,childId:id,direction:'assign',quantity})});
+        if(result.preview){
+          if(!window.confirm(translateText('Esta operação desativará telas vinculadas. Deseja continuar?')))return false;
+          await request('/api/license-distribution',{method:'POST',body:JSON.stringify({organizationId:data.root.id,childId:id,direction:'assign',quantity,confirmActive:true})});
+        }
+      }else{
+        await request(endpoint,{method:'POST',body:JSON.stringify({quantity,validFrom:form.get('validFrom'),validUntil:form.get('validUntil')})});
+      }
+      toast(translateText('Operação registrada.'));
+    },'btn-primary','license-management-modal');
+  const modal=document.getElementById('activeModal');
+  const mode=modal.querySelector('[name="mode"]'), quantity=modal.querySelector('[name="quantity"]');
+  mode.addEventListener('change',()=>{
+    const transfer=mode.value==='transfer';
+    modal.querySelector('[data-issue-dates]').hidden=transfer;
+    modal.querySelector('[data-license-mode-note]').textContent=translateText(transfer?'Transferências usam o saldo da empresa principal.':'Novas licenças aumentam o total contratado da conta.');
+    quantity.max=String(transfer?Math.min(500,Number(data.rootBalance.available)):500);
+  });
+  let page=1;
+  modal.querySelector('[data-sub-license-more]')?.addEventListener('click',async event=>{
+    const button=event.currentTarget; button.disabled=true;
+    try{
+      const next=await request(endpoint+'?page='+(page+1)); page++;
+      modal.querySelector('[data-sub-license-history]').insertAdjacentHTML('beforeend',historyMarkup(next.history));
+      button.hidden=page*20>=next.historyTotal;
+    }catch(error){toast(error.message,true);}finally{button.disabled=false;}
+  });
+}

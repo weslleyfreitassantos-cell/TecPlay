@@ -1230,8 +1230,7 @@ document.addEventListener('click', async event => {
     await loadPublicBranding(); await renderView();
   } else {
     try {
-      const data = await request(`/api/organizations/${encodeURIComponent(id)}/licenses`);
-      openModal(`Licenças · ${name}`, licenseTable(data.licenses || [], false), 'Fechar', async () => {});
+      await showAdminSubcompanyLicenses(id);
     } catch (error) { toast(error.message, true); }
   }
 }, true);

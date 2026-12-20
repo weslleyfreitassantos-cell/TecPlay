@@ -5789,3 +5789,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .distribution-controls { display:flex; align-items:center; gap:8px; }
 .distribution-controls input { width:90px; }
 @media(max-width:680px) { .distribution-company { flex-direction:column; align-items:stretch; } .distribution-controls { flex-wrap:wrap; } }
+
+[data-issue-dates][hidden] { display:none; }

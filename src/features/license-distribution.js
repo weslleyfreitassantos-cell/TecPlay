@@ -42,7 +42,7 @@ module.exports = function create(ctx) {
       return ctx.fail(res,400,'INVALID_DISTRIBUTION','Informe uma operação e quantidade válidas.');
     try {
       const result=await ctx.withTransaction(ctx.db,async()=>{
-        const child=await ctx.get(ctx.db,"SELECT id,name,status FROM organizations WHERE id=? AND parent_organization_id=? AND type='LINKED'",[childId,root.id]);
+        const child=await ctx.get(ctx.db,"WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT o.id,o.name,o.status FROM organizations o JOIN tree t ON t.id=o.id WHERE o.id=? AND o.type='LINKED'",[root.id,childId]);
         if (!child || (child.status!=='ACTIVE' && direction==='assign')) throw Object.assign(new Error('Subempresa indisponível ou fora da conta.'),{statusCode:403,code:'CHILD_FORBIDDEN'});
         const from=direction==='assign'?root:child, to=direction==='assign'?child:root, now=ctx.nowIso();
         const candidates=await ctx.all(ctx.db, "SELECT l.id,l.license_number,l.status,l.customer_id,t.id AS terminal_id FROM licenses l LEFT JOIN terminals t ON t.license_id=l.id AND t.status!='INACTIVE' WHERE l.owner_organization_id=? AND l.allocated_organization_id=? AND l.status IN ('AVAILABLE','ACTIVE') AND (l.valid_from IS NULL OR l.valid_from<=?) AND (l.valid_until IS NULL OR l.valid_until>?) AND (l.expires_at IS NULL OR l.expires_at>?) ORDER BY CASE WHEN l.status='AVAILABLE' THEN 0 ELSE 1 END,l.license_number LIMIT ?",[root.id,from.id,now,now,now,quantity]);
