@@ -116,9 +116,76 @@ function openOrganizationEdit(organizationId, name) { openModal('Editar empresa'
 function openOrganizationUserEdit(organizationId, user) { openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>Usuário ou e-mail</label><input name="email" type="text" maxlength="160" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="3" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Perfil</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' || user.role === 'VIEWER' ? 'selected' : ''}>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { await request(`/api/organizations/${encodeURIComponent(organizationId)}/users/${encodeURIComponent(user.id)}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); }); }
 function customerEditForm(customer, admin) { return `<div class="field"><label>Nome da empresa</label><input name="name" value="${escapeHtml(customer.name)}" required></div><div class="field"><label>Nome do administrador</label><input name="adminName" value="${escapeHtml(admin?.name || '')}" required></div><div class="field"><label>E-mail do administrador</label><input name="adminEmail" type="email" value="${escapeHtml(admin?.email || '')}" required></div><div class="field"><label>Nova senha (opcional)</label><input name="adminPassword" type="password" minlength="8" placeholder="Deixe em branco para manter a atual"><small class="muted-copy">A senha só é alterada se você preencher este campo.</small></div>`; }
 async function openCustomerEdit(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const admin = data.users.find((user) => user.role === 'TENANT_ADMIN') || data.users[0] || null; openModal('Editar empresa', customerEditForm(data.customer, admin), 'Salvar alterações', async (form) => { await request(`/api/admin/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Empresa atualizada.'); }); }
-function licenseForm(summary = {}) { const total = Number(summary.total_licenses || 0); return `<div class="license-management-form"><div class="license-management-note">O total existente pode ser substituído ou você pode acrescentar licenças sem alterar as que já estão em uso.</div><div class="license-management-grid"><div class="field"><label>Total existente</label><input name="totalLicenses" type="number" min="0" max="100000" value="${escapeHtml(total)}"><small class="muted-copy">Define o total final de licenças.</small></div><div class="field"><label>Adicionar mais</label><input name="additionalLicenses" type="number" min="0" max="500" value="0"><small class="muted-copy">Acrescenta esta quantidade ao total.</small></div></div><label class="license-end-trial"><input type="checkbox" name="endTrial"> Encerrar o período de teste (as licenças de teste passam a definitivas)</label><div class="license-management-grid"><div class="field"><label>Data inicial (opcional)</label><input name="validFrom" type="datetime-local"></div><div class="field"><label>Validade final (opcional)</label><input name="validUntil" type="datetime-local"></div></div><p class="muted-copy">Preencha apenas “Total existente” para substituir o total ou apenas “Adicionar mais” para somar licenças. Se usar os dois campos, deixe “Adicionar mais” em zero.</p></div>`; }
-function infoModal(title, body, modalClass = 'media-preview-modal') { openModal(title, body, 'Fechar', async () => {}, 'btn-secondary', modalClass); }
-async function showCustomerDetail(customerId) { const data = await request(`/api/admin/customers/${customerId}`); const c = data.customer; const s = data.summary || {}; openModal(`Licenças · ${c.name}`, `${licenseForm(s)}<div class="detail-list compact-list license-management-summary">${detailRow('Status', badge(c.status))}${detailRow('Em uso', s.used_licenses || 0)}${detailRow('Disponíveis', s.available_licenses || 0)}${detailRow('Suspensas', s.suspended_licenses || 0)}${detailRow('Expiradas', s.expired_licenses || 0)}${detailRow('Telas autorizadas', s.authorized_devices || 0)}${detailRow('Telas ativas', s.active_terminals || 0)}${detailRow('Usuários', data.users.length)}</div>`, 'Salvar', async (form) => { const payload = Object.fromEntries(form.entries()); const totalLicenses = String(payload.totalLicenses || '').trim(); const additionalLicenses = Number(payload.additionalLicenses || 0); if (totalLicenses !== '' && additionalLicenses > 0) { toast('Use o total existente ou adicionar mais, não os dois ao mesmo tempo.', true); return false; } if (totalLicenses === '' && additionalLicenses < 1) { toast('Informe um total ou uma quantidade para adicionar.', true); return false; } await request(`/api/admin/customers/${customerId}/licenses`, { method: 'PATCH', body: JSON.stringify({ ...payload, totalLicenses: totalLicenses === '' ? null : Number(totalLicenses), additionalLicenses }) }); toast('Licenças salvas.'); }); }
+function licenseForm(summary = {}) {
+  const total = Math.max(0, Number(summary.total_licenses || 0));
+  const t = text => escapeHtml(translateText(text));
+  return `<div class="license-management-form">
+    <section class="license-quantity-panel">
+      <div><h4>${t('Quantidade de licenças')}</h4><p class="muted-copy">${t('Total existente')}: <strong>${total}</strong></p></div>
+      <div class="license-stepper">
+        <button type="button" class="btn btn-ghost" data-license-step="-1" aria-label="${t('Diminuir licenças')}">−</button>
+        <input name="totalLicenses" type="number" min="0" max="100000" step="1" value="${total}" aria-label="${t('Quantidade de licenças')}">
+        <button type="button" class="btn btn-ghost" data-license-step="1" aria-label="${t('Adicionar licenças')}">+</button>
+      </div>
+      <small class="muted-copy" data-license-change aria-live="polite">${t('Nenhuma alteração pendente.')}</small>
+    </section>
+    <section class="license-validity-panel">
+      <h4>${t('Validade das novas licenças')}</h4>
+      <div class="license-management-grid">
+        <div class="field"><label>${t('Data inicial (opcional)')}</label><input name="validFrom" type="datetime-local"></div>
+        <div class="field"><label>${t('Validade final (opcional)')}</label><input name="validUntil" type="datetime-local"></div>
+      </div>
+      <small class="muted-copy">${t('As datas são aplicadas às licenças adicionadas. Sem data final, não há prazo definido.')}</small>
+      <label class="license-end-trial"><input type="checkbox" name="endTrial"> ${t('Encerrar o período de teste (as licenças de teste passam a definitivas)')}</label>
+    </section>
+    <section class="license-history-panel"><h4>${t('Histórico de alterações')}</h4><div data-license-history aria-live="polite"></div></section>
+  </div>`;
+}
+async function showCustomerDetail(customerId) {
+  const data = await request(`/api/admin/customers/${customerId}`);
+  const c = data.customer, s = data.summary || {}, initial = Number(s.total_licenses || 0);
+  const t = text => escapeHtml(translateText(text));
+  openModal(`Licenças · ${c.name}`, `${licenseForm(s)}
+    <div class="detail-list compact-list license-management-summary">${detailRow('Status', badge(c.status))}${detailRow('Em uso', s.used_licenses || 0)}${detailRow('Disponíveis', s.available_licenses || 0)}${detailRow('Suspensas', s.suspended_licenses || 0)}${detailRow('Expiradas', s.expired_licenses || 0)}${detailRow('Telas autorizadas', s.authorized_devices || 0)}${detailRow('Telas ativas', s.active_terminals || 0)}${detailRow('Usuários', data.users.length)}</div>`,
+    'Salvar', async form => {
+      const payload = Object.fromEntries(form.entries());
+      const total = Number(payload.totalLicenses);
+      if (!Number.isInteger(total) || total < 0 || total > 100000) { toast('Quantidade inválida.', true); return false; }
+      await request(`/api/admin/customers/${customerId}/licenses`, { method:'PATCH', body:JSON.stringify({ ...payload, totalLicenses:total }) });
+      toast('Licenças salvas.');
+    }, 'btn-primary', 'license-management-modal');
+  const modal = document.getElementById('activeModal');
+  const input = modal.querySelector('[name="totalLicenses"]');
+  const update = () => {
+    const value = Number(input.value), delta = value - initial;
+    modal.querySelector('[data-license-change]').textContent = !delta ? translateText('Nenhuma alteração pendente.') : `${delta > 0 ? '+' : ''}${delta} · ${translateText('Alteração pendente')}`;
+    modal.querySelector('[data-license-step="-1"]').disabled = value <= 0;
+    modal.querySelector('[data-license-step="1"]').disabled = value >= 100000;
+  };
+  modal.querySelectorAll('[data-license-step]').forEach(button => button.addEventListener('click', () => {
+    input.value = String(Math.max(0, Math.min(100000, (Number(input.value) || 0) + Number(button.dataset.licenseStep))));
+    update();
+  }));
+  input.addEventListener('input', update); update();
+  const history = modal.querySelector('[data-license-history]');
+  async function loadHistory(page = 1) {
+    try {
+      const result = await request(`/api/admin/customers/${customerId}/license-history?page=${page}`);
+      if (!modal.isConnected) return;
+      history.innerHTML = result.entries.length ? result.entries.map(entry => {
+        const m = entry.metadata || {};
+        const quantity = entry.action === 'LICENSE_QUANTITY_ADJUSTED' ? m.quantity : entry.action === 'LICENSE_CREATED' ? 1 : -1;
+        const change = `${quantity > 0 ? '+' : ''}${quantity || 0}`;
+        const totals = m.previousTotal !== undefined ? ` · ${m.previousTotal} → ${m.newTotal}` : '';
+        return `<div class="license-history-row"><strong>${escapeHtml(change)} ${t('Licenças')}${escapeHtml(totals)}</strong>
+          <span>${escapeHtml(date(entry.created_at))} · ${escapeHtml(entry.actor_name || '—')}</span>
+          ${m.validUntil ? `<small>${t('Validade final')}: ${escapeHtml(date(m.validUntil))}</small>` : ''}</div>`;
+      }).join('') + `<div class="license-history-pages"><button type="button" class="btn btn-ghost" data-history-page="${page-1}" ${page <= 1 ? 'disabled' : ''}>${t('Anterior')}</button><span>${page} / ${Math.ceil(result.total/20)}</span><button type="button" class="btn btn-ghost" data-history-page="${page+1}" ${page*20 >= result.total ? 'disabled' : ''}>${t('Próxima')}</button></div>` : `<p class="muted-copy">${t('Sem registros.')}</p>`;
+      history.querySelectorAll('[data-history-page]').forEach(button => button.addEventListener('click', () => void loadHistory(Number(button.dataset.historyPage))));
+    } catch (_) { if (modal.isConnected) history.textContent = translateText('Não foi possível carregar o histórico.'); }
+  }
+  void loadHistory();
+}
 async function showLicenseDetail(licenseId) { const path = state.user.role === 'SUPER_ADMIN' ? `/api/admin/licenses/${licenseId}` : `/api/studio/licenses/${licenseId}`; const data = await request(path); const l = data.license; infoModal(l.license_number, `<div class="detail-list compact-list">${detailRow('Status', badge(l.status))}${detailRow('Empresa', escapeHtml(l.customer_name))}${detailRow('Tela', escapeHtml(l.terminal_name || 'Disponível'))}${detailRow('Validade', l.valid_until ? date(l.valid_until) : 'Sem prazo')}${detailRow('Dispositivo', escapeHtml(l.device_uuid || '—'))}${detailRow('Conexão', badge(l.connection_status || 'NEVER'))}${detailRow('Último heartbeat', date(l.last_seen_at))}</div><h4>Histórico da licença</h4>${data.audit.slice(0, 8).map((a) => `<p class="audit-line">${date(a.created_at)} · <strong>${escapeHtml(a.action)}</strong></p>`).join('') || '<p class="muted-copy">Sem registros.</p>'}`); }
 async function openActivation(code = '') { const data = await request('/api/studio/licenses'); const available = data.licenses.filter((license) => license.status === 'AVAILABLE'); openModal('Ativar Player', `<div class="field"><label>Código da tela</label><input name="activationCode" value="${escapeHtml(code)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Loja Shopping Barra - TV 01"></div><div class="field"><label>Licença disponível</label><select name="licenseId" required>${available.map((l) => `<option value="${l.id}">${escapeHtml(l.license_number)}</option>`).join('')}</select></div>`, 'Confirmar ativação', async (form) => { if (!available.length) throw new Error('Todas as licenças desta empresa já estão em uso.'); await request('/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: form.get('licenseId') }) }); invalidateDashboardMap(); toast('Player ativado com sucesso.'); }); }
 function openReplacement(terminalId) { openModal('Substituir aparelho', '<p class="muted-copy">Informe o código exibido no novo aparelho. A tela e a licença atuais serão mantidas; o aparelho anterior deixará de funcionar.</p><div class="field"><label>Código do novo aparelho</label><input name="activationCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div>', 'Substituir', async (form) => { const endpoint = state.user.role === 'SUPER_ADMIN' ? `/api/admin/terminals/${terminalId}/replace-device` : `/api/studio/terminals/${terminalId}/replace-device`; await request(endpoint, { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode') }) }); toast('Aparelho substituído; licença e tela preservadas.'); }); }

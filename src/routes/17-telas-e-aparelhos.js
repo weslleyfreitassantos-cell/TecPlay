@@ -8,12 +8,16 @@ module.exports = function register(ctx) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) return ctx.fail(res, 400, 'INVALID_QUANTITY', 'A quantidade deve estar entre 1 e 500.');
     const licenseType = String(req.body.type || req.body.licenseType || 'STANDARD').toUpperCase();
     if (!['STANDARD', 'TRIAL'].includes(licenseType)) return ctx.fail(res, 400, 'INVALID_LICENSE_TYPE', 'Tipo de licença inválido.');
+    if ((req.body.validFrom && !ctx.parseOptionalDate(req.body.validFrom)) || (req.body.validUntil && !ctx.parseOptionalDate(req.body.validUntil)))
+      return ctx.fail(res, 400, 'INVALID_VALIDITY', 'Informe datas de validade válidas.');
     const validFrom = ctx.parseOptionalDate(req.body.validFrom) || ctx.nowIso();
     const validUntil = ctx.parseOptionalDate(req.body.validUntil);
     const expiresAt = licenseType === 'TRIAL' ? (ctx.parseOptionalDate(req.body.expiresAt) || validUntil) : null;
     if (licenseType === 'TRIAL' && !expiresAt) return ctx.fail(res, 400, 'TRIAL_EXPIRY_REQUIRED', 'Licença TRIAL exige validade.');
     if (validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) return ctx.fail(res, 400, 'INVALID_VALIDITY', 'A validade final deve ser posterior à data inicial.');
     await ctx.withTransaction(ctx.db, async () => {
+      const current = await ctx.get(ctx.db, 'SELECT COUNT(*) AS total FROM licenses WHERE customer_id=?', [customer.id]);
+      const adjustmentId = ctx.id();
       const last = await ctx.get(ctx.db, `SELECT MAX(CAST(SUBSTR(license_number, INSTR(license_number, '-') + 1) AS INTEGER)) AS last_number
         FROM licenses WHERE customer_id = ?`, [customer.id]);
       let next = Number(last?.last_number || 0) + 1;
@@ -22,10 +26,27 @@ module.exports = function register(ctx) {
         await ctx.run(ctx.db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at)
           VALUES (?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?)`, [licenseId, customer.id, number, validFrom, validUntil, licenseType, expiresAt, ctx.nowIso(), ctx.nowIso()]);
         await ctx.run(ctx.db, 'UPDATE licenses SET owner_organization_id = ?, allocated_organization_id = ? WHERE id = ?', [`customer-${customer.id}`, `customer-${customer.id}`, licenseId]);
-        await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number });
+        await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number, adjustmentId });
       }
+      await ctx.audit(ctx.db, req.session.user.id, customer.id, 'CUSTOMER', customer.id, 'LICENSE_QUANTITY_ADJUSTED', null,
+        { adjustmentId, previousTotal:Number(current.total), newTotal:Number(current.total)+quantity, quantity, validFrom, validUntil, licenseType });
     });
     return ctx.ok(res, { customer: (await ctx.customerSummary(ctx.db, 'c.id = ?', [customer.id]))[0] });
+  });
+
+  ctx.app.get('/api/admin/customers/:id/license-history', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const customer = await ctx.getCustomer(ctx.db, req.params.id);
+    if (!customer) return ctx.fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
+    const page = Math.max(1, Math.min(1000000, Math.floor(Number(req.query.page) || 1)));
+    const filter = "a.customer_id=? AND (a.action='LICENSE_QUANTITY_ADJUSTED' OR (a.action IN ('LICENSE_CREATED','LICENSE_DELETED') AND COALESCE(json_extract(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.adjustmentId'),'')=''))";
+    const [count, rows] = await Promise.all([
+      ctx.get(ctx.db, 'SELECT COUNT(*) AS total FROM audit_logs a WHERE '+filter, [customer.id]),
+      ctx.all(ctx.db, 'SELECT a.id,a.action,a.created_at,a.metadata,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id WHERE '+filter+' ORDER BY a.id DESC LIMIT 20 OFFSET ?', [customer.id,(page-1)*20])
+    ]);
+    return ctx.ok(res, { page, total: Number(count?.total || 0), entries: rows.map(row => {
+      let metadata = {}; try { metadata = JSON.parse(row.metadata || '{}'); } catch (_) {}
+      return { id:row.id, action:row.action, created_at:row.created_at, actor_name:row.actor_name, metadata };
+    }) });
   });
 
   ctx.app.patch('/api/admin/customers/:id/licenses', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -39,6 +60,8 @@ module.exports = function register(ctx) {
     if (hasTotal && additionalLicenses > 0) return ctx.fail(res, 400, 'LICENSE_UPDATE_MODES_CONFLICT', 'Informe o total existente ou uma quantidade adicional, não os dois.');
     const licenseType = String(req.body.type || req.body.licenseType || 'STANDARD').toUpperCase();
     if (!['STANDARD', 'TRIAL'].includes(licenseType)) return ctx.fail(res, 400, 'INVALID_LICENSE_TYPE', 'Tipo de licença inválido.');
+    if ((req.body.validFrom && !ctx.parseOptionalDate(req.body.validFrom)) || (req.body.validUntil && !ctx.parseOptionalDate(req.body.validUntil)))
+      return ctx.fail(res, 400, 'INVALID_VALIDITY', 'Informe datas de validade válidas.');
     const validFrom = ctx.parseOptionalDate(req.body.validFrom) || ctx.nowIso();
     const validUntil = ctx.parseOptionalDate(req.body.validUntil);
     const expiresAt = licenseType === 'TRIAL' ? (ctx.parseOptionalDate(req.body.expiresAt) || validUntil) : null;
@@ -51,13 +74,14 @@ module.exports = function register(ctx) {
       const protectedTotal = Number(current?.protected_total || 0);
       const targetTotal = hasTotal ? totalLicenses : currentTotal + additionalLicenses;
       if (targetTotal < protectedTotal) throw Object.assign(new Error(`O total não pode ser menor que ${protectedTotal}, pois existem licenças em uso ou com status protegido.`), { statusCode: 409, code: 'LICENSE_TOTAL_BELOW_PROTECTED' });
+      const adjustmentId = ctx.id();
       const toRemove = Math.max(0, currentTotal - targetTotal);
       if (toRemove) {
-        const removable = await ctx.all(ctx.db, 'SELECT id FROM licenses WHERE customer_id=? AND status=\'AVAILABLE\' ORDER BY license_number DESC LIMIT ?', [customer.id, toRemove]);
+        const removable = await ctx.all(ctx.db, 'SELECT id,license_number FROM licenses WHERE customer_id=? AND status=\'AVAILABLE\' ORDER BY license_number DESC LIMIT ?', [customer.id, toRemove]);
         if (removable.length !== toRemove) throw Object.assign(new Error('Não foi possível reduzir o total sem remover licenças protegidas.'), { statusCode: 409, code: 'LICENSE_REDUCTION_UNAVAILABLE' });
         for (const license of removable) {
           await ctx.run(ctx.db, 'DELETE FROM licenses WHERE id=? AND customer_id=? AND status=\'AVAILABLE\'', [license.id, customer.id]);
-          await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', license.id, 'LICENSE_DELETED', 'TOTAL_ADJUSTMENT', { reason: 'TOTAL_LICENSES_UPDATED' });
+          await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', license.id, 'LICENSE_DELETED', 'TOTAL_ADJUSTMENT', { reason: 'TOTAL_LICENSES_UPDATED', adjustmentId, licenseNumber:license.license_number });
         }
       }
       const toAdd = Math.max(0, targetTotal - currentTotal);
@@ -68,8 +92,13 @@ module.exports = function register(ctx) {
           const licenseId = ctx.id(); const number = `${customer.slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LIC'}-${String(next++).padStart(6, '0')}`; const stamp = ctx.nowIso();
           await ctx.run(ctx.db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at) VALUES (?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?)`, [licenseId, customer.id, number, validFrom, validUntil, licenseType, expiresAt, stamp, stamp]);
           await ctx.run(ctx.db, 'UPDATE licenses SET owner_organization_id=?, allocated_organization_id=? WHERE id=?', [`customer-${customer.id}`, `customer-${customer.id}`, licenseId]);
-          await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number, reason: hasTotal ? 'TOTAL_LICENSES_UPDATED' : 'ADDITIONAL_LICENSES' });
+          await ctx.audit(ctx.db, req.session.user.id, customer.id, 'LICENSE', licenseId, 'LICENSE_CREATED', null, { licenseNumber: number, adjustmentId, reason: hasTotal ? 'TOTAL_LICENSES_UPDATED' : 'ADDITIONAL_LICENSES' });
         }
+      }
+      if (targetTotal !== currentTotal) {
+        await ctx.audit(ctx.db, req.session.user.id, customer.id, 'CUSTOMER', customer.id, 'LICENSE_QUANTITY_ADJUSTED', null,
+          { adjustmentId, previousTotal:currentTotal, newTotal:targetTotal, quantity:targetTotal-currentTotal,
+            validFrom:toAdd ? validFrom : null, validUntil:toAdd ? validUntil : null, licenseType:toAdd ? licenseType : null });
       }
     });
     return ctx.ok(res, { customer: (await ctx.customerSummary(ctx.db, 'c.id = ?', [customer.id]))[0] });
