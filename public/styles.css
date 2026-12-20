@@ -6097,3 +6097,5 @@ select option { background: var(--surface); color: var(--text); }
 }
 
 #content .panel-header > [data-lifecycle-filter="companies"] { margin-left:auto; }
+
+.tenant-organization-domains .domain-centered-cell, .tenant-organization-domains .domain-action-cell { text-align:center; vertical-align:middle; }
