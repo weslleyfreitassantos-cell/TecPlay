@@ -1161,10 +1161,34 @@ function companyDirectoryRow(o) {
     (root && o.customer_id ? action('add-licenses', 'Licenças', 'plus').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : action('directory-licenses', 'Licenças', 'plus')) +
     (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : !root ? action(o.status === 'SUSPENDED' ? 'directory-reactivate' : 'directory-suspend', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
     action('directory-delete', 'Excluir', 'trash');
-  return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
+  return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}${root && Number(o.distributed_licenses) ? `<br><small class="muted-copy">${Number(o.distributed_licenses)} ${escapeHtml(translateText('Distribuídas'))} · ${Number(o.allocated_licenses)} ${escapeHtml(translateText('Na principal'))}</small>` : ''}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
 }
+Object.assign(LANGUAGE_TRANSLATIONS.en, {'Distribuídas':'Distributed','Na principal':'At the main company'});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {'Distribuídas':'Distribuidas','Na principal':'En la empresa principal'});
+let directoryBalanceRefresh = 0;
+async function refreshCompanyDirectoryBalances() {
+  if (state.view !== 'customers' || !document.querySelector('[data-directory-row]')) return;
+  const generation=++directoryBalanceRefresh;
+  try {
+    const data=await request('/api/admin/company-directory',{cache:'no-store'});
+    if (generation!==directoryBalanceRefresh || state.view!=='customers') return;
+    const companies=new Map(data.organizations.map(o=>[o.id,o]));
+    document.querySelectorAll('[data-directory-row]').forEach(row=>{
+      const o=companies.get(row.dataset.directoryRow);
+      if (!o) return;
+      const template=document.createElement('tbody');
+      template.innerHTML=companyDirectoryRow({...o,depth:row.querySelector('.directory-company-name')?.style.getPropertyValue('--directory-depth') || 0});
+      const updated=template.firstElementChild;
+      for (const index of [2,3,4,5]) if (updated?.cells[index] && row.cells[index])
+        row.cells[index].innerHTML=updated.cells[index].innerHTML;
+    });
+  } catch (_) {}
+}
+window.addEventListener('license-balances-changed',refreshCompanyDirectoryBalances);
+window.addEventListener('focus',refreshCompanyDirectoryBalances);
+document.addEventListener('visibilitychange',()=>{ if (!document.hidden) void refreshCompanyDirectoryBalances(); });
 loadCustomers = async function loadAdminCompanyDirectory() {
-  const data = await request('/api/admin/company-directory');
+  const data = await request('/api/admin/company-directory', { cache: 'no-store' });
   const organizations = companyDirectoryOrder(data.organizations || []);
   return `<div class="view-header"><div><h2>Empresas</h2><p>Empresas e acesso administrativo</p></div><div class="directory-header-actions"><div class="directory-search"><label class="directory-search-field">${icon('search')}<input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-directory-search autocomplete="off" aria-expanded="false" aria-controls="directorySuggestions"></label><div id="directorySuggestions" class="directory-suggestions" hidden></div></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Nova empresa</button></div></div><section class="panel"><div class="panel-header"><h3>Empresas cadastradas</h3><small data-directory-count>${countLabel(organizations.length, 'registro', 'registros')}</small></div><div class="table-wrap"><table class="customers-table"><thead><tr><th>Empresa</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Telas</th><th>Ações</th></tr></thead><tbody>${organizations.map(companyDirectoryRow).join('')}</tbody></table></div><div class="empty" data-directory-empty ${organizations.length ? 'hidden' : ''}>Nenhuma empresa encontrada.</div></section><div hidden data-directory-data="${escapeHtml(JSON.stringify(organizations.map(({id,name,parent_name}) => ({id,name,parent_name}))))}"></div>`;
 };
