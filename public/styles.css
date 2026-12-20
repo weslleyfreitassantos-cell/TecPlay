@@ -5781,3 +5781,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .license-quantity-panel { grid-template-columns:1fr; }
   .license-management-summary { grid-template-columns:1fr; }
 }
+
+.distribution-list { padding:16px 20px; display:grid; gap:10px; }
+.distribution-company, .distribution-history-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
+.distribution-name, .distribution-history-row { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+.distribution-name small, .distribution-history-row small { color:var(--muted); }
+.distribution-controls { display:flex; align-items:center; gap:8px; }
+.distribution-controls input { width:90px; }
+@media(max-width:680px) { .distribution-company { flex-direction:column; align-items:stretch; } .distribution-controls { flex-wrap:wrap; } }

@@ -703,6 +703,10 @@ function canAccessTecPlayStore() {
 const baseNavItemsWithStore = navItems;
 navItems = function navItemsWithoutAccountShortcuts() {
   const items = baseNavItemsWithStore().filter(([id]) => id !== 'licenses' && id !== 'store');
+  if (canAccessTecPlayStore() || (state.user?.role === 'SUPER_ADMIN' && state.organizationId)) {
+    const index=items.findIndex(([id])=>id==='organization-settings');
+    items.splice(index>=0?index:items.length,0,['licenses','Licenças']);
+  }
   if (!items.some(([id]) => id === 'contents')) {
     const programmingIndex = items.findIndex(([id]) => id === 'playlists');
     items.splice(programmingIndex >= 0 ? programmingIndex + 1 : items.length, 0, ['contents', 'Biblioteca']);

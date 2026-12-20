@@ -259,6 +259,7 @@ async function createApp(options = {}) {
     get requestedFaviconSize() { return requestedFaviconSize; },
     get requestedStudioSystemPalette() { return requestedStudioSystemPalette; },
     get requireAuth() { return requireAuth; },
+    get requireActiveOrganization() { return requireActiveOrganization; },
     get requireCompanyBrandingAdmin() { return requireCompanyBrandingAdmin; },
     get requireManageableOrganization() { return requireManageableOrganization; },
     get requireManageableOrganizationAdmin() { return requireManageableOrganizationAdmin; },
