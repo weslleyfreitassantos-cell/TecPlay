@@ -1,7 +1,7 @@
 // Rotas: organizacoes (9 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
-  require('../features/license-distribution')(ctx);
+  require('../features/license-distribution')(ctx).registerLicenseDistribution();
   ctx.app.post('/api/organizations/:orgId/licenses/bulk-suspend',ctx.requireManageableOrganization(ctx.db),async(req,res)=>ctx.targetBulk(req,res,'suspend'));
   ctx.app.post('/api/organizations/:orgId/licenses/bulk-reactivate',ctx.requireManageableOrganization(ctx.db),async(req,res)=>ctx.targetBulk(req,res,'reactivate'));
   ctx.app.post('/api/organizations/:orgId/licenses/bulk-validity',ctx.requireManageableOrganization(ctx.db),async(req,res)=>ctx.targetBulk(req,res,'validity'));

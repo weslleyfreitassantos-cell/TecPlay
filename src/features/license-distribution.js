@@ -1,4 +1,5 @@
-module.exports = function registerLicenseDistribution(ctx) {
+module.exports = function create(ctx) {
+  function registerLicenseDistribution() {
   async function account(req, res) {
     const user = req.session.user;
     const requested = ctx.clean(req.method === 'GET' ? req.query.organizationId : req.body.organizationId, 100);
@@ -65,4 +66,6 @@ module.exports = function registerLicenseDistribution(ctx) {
       return ctx.ok(res,result);
     } catch(error) { return ctx.fail(res,error.statusCode||500,error.code||'DISTRIBUTION_FAILED',error.message); }
   });
+  }
+  return { registerLicenseDistribution };
 };
