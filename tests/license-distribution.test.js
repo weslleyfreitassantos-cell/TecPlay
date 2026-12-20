@@ -65,6 +65,28 @@ test('distribution balances, reversals, audit and scope',async()=>{
     assert.equal(managed.body.history[0].metadata.quantity,2);
     assert.equal(managed.body.history[0].metadata.validUntil,'2030-01-01T00:00:00.000Z');
     assert.equal((await call(superAdmin,issuePath,{quantity:1,validUntil:'invalid'})).status,400);
+    const second=await call(parent,'/api/org/children',{name:'Santa teste'});
+    assert.equal(second.status,200);
+    const destination=second.body.organization.id;
+    const assign=await call(parent,'/api/license-distribution',{...transfer,quantity:1});
+    assert.equal(assign.status,200);
+    const inventory=await call(parent,'/api/license-distribution/inventory');
+    const selected=inventory.body.licenses.find(l=>l.organization_id===childId);
+    assert.ok(selected);
+    const now=new Date().toISOString();
+    await run(runtime.db,"INSERT INTO terminals(id,customer_id,organization_id,license_id,name,status,created_at,updated_at) SELECT ?,customer_id,allocated_organization_id,id,?,'ACTIVE',?,? FROM licenses WHERE id=?",['test-office', 'Escritório',now,now,selected.id]);
+    await run(runtime.db,"UPDATE licenses SET status='ACTIVE' WHERE id=?",[selected.id]);
+    const move={organizationId:rootId,direction:'move',fromId:childId,toId:destination,licenseIds:[selected.id]};
+    assert.equal((await call(other,'/api/license-distribution',move)).status,403);
+    assert.equal((await call(parent,'/api/license-distribution',move)).body.preview,true);
+    assert.equal((await call(parent,'/api/license-distribution',{...move,confirmActive:true})).status,200);
+    const moved=(await call(parent,'/api/license-distribution/inventory')).body.licenses.find(l=>l.id===selected.id);
+    assert.equal(moved.organization_id,destination);
+    assert.equal(moved.terminal_name,'Escritório');
+    assert.equal(moved.license_number,selected.license_number);
+    assert.equal((await call(parent,'/api/license-distribution',{...move,confirmActive:true})).status,409);
+    const history=(await call(parent,'/api/license-distribution')).body.history[0].metadata;
+    assert.equal(history.licenses[0].terminalName,'Escritório');
     assert.equal((await call({},'/api/license-distribution')).status,401);
   } finally { await new Promise(resolve=>server.close(resolve)); await runtime.close(); }
 });

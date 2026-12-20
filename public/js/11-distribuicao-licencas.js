@@ -1,3 +1,17 @@
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Mover licenças':'Move licenses','Mover':'Move','Origem':'Source','Destino':'Destination',
+  'Licença disponível':'Available license',
+  'Selecione as licenças ou telas que deseja mover. A playlist atual será desvinculada.':'Select the licenses or screens to move. The current playlist will be unassigned.',
+  'Selecione a origem, o destino e as licenças.':'Select the source, destination and licenses.',
+  'Mover telas selecionadas? As playlists atuais serão desvinculadas.':'Move selected screens? Their current playlists will be unassigned.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Mover licenças':'Mover licencias','Mover':'Mover','Origem':'Origen','Destino':'Destino',
+  'Licença disponível':'Licencia disponible',
+  'Selecione as licenças ou telas que deseja mover. A playlist atual será desvinculada.':'Seleccione las licencias o pantallas que desea mover. Se desvinculará la lista actual.',
+  'Selecione a origem, o destino e as licenças.':'Seleccione el origen, el destino y las licencias.',
+  'Mover telas selecionadas? As playlists atuais serão desvinculadas.':'¿Mover las pantallas seleccionadas? Se desvincularán sus listas actuales.'
+});
 function licenseDistributionRootId() {
   return state.user?.role === 'SUPER_ADMIN' ? String(state.organizationId || '') : String(state.user?.organizationRootId || state.user?.organizationId || '');
 }
@@ -13,11 +27,11 @@ function licenseDistributionMarkup(data) {
   const history = data.history.map(h => {
     const m=h.metadata || {};
     return '<div class="distribution-history-row"><strong>'+Number(m.quantity || 1)+' · '+escapeHtml(m.fromName || '—')+' → '+escapeHtml(m.toName || '—')+'</strong><small>'+escapeHtml(date(h.created_at))+' · '+escapeHtml(h.actor_name || '—')+'</small>'+
-      (Array.isArray(m.licenseIds) ? '<details><summary>'+t('Licenças')+'</summary>'+m.licenseIds.map(escapeHtml).join(', ')+'</details>' : '')+'</div>';
+      (Array.isArray(m.licenses) ? '<details><summary>'+t('Licenças')+'</summary>'+m.licenses.map(l=>escapeHtml((l.terminalName ? l.terminalName+' · ' : '')+l.number)).join('<br>')+'</details>' : Array.isArray(m.licenseIds) ? '<details><summary>'+t('Licenças')+'</summary>'+m.licenseIds.map(escapeHtml).join(', ')+'</details>' : '')+'</div>';
   }).join('');
   return '<div class="view-header"><div><h2>'+t('Licenças')+'</h2><p>'+escapeHtml(data.root.name)+' · '+t('Distribuição de licenças')+'</p></div></div>'+
     '<section class="panel"><div class="panel-header"><h3>'+t('Saldo da empresa principal')+'</h3></div><div class="license-summary-grid">'+cards.map(([label,value])=>'<article class="license-summary-card"><span>'+t(label)+'</span><strong>'+Number(value || 0)+'</strong></article>').join('')+'</div></section>'+
-    '<section class="panel"><div class="panel-header"><div><h3>'+t('Distribuir licenças')+'</h3><small>'+t('Uma licença permite ativar uma tela.')+'</small></div></div><div class="distribution-list">'+(rows || '<p>'+t('Nenhuma subempresa cadastrada.')+'</p>')+'</div></section>'+
+    '<section class="panel"><div class="panel-header"><div><h3>'+t('Distribuir licenças')+'</h3><small>'+t('Uma licença permite ativar uma tela.')+'</small></div><button type="button" class="btn btn-secondary" data-move-licenses>'+t('Mover licenças')+'</button></div><div class="distribution-list">'+(rows || '<p>'+t('Nenhuma subempresa cadastrada.')+'</p>')+'</div></section>'+
     '<section class="panel"><div class="panel-header"><h3>'+t('Histórico de transferências')+'</h3></div><div class="distribution-list">'+(history || '<p>'+t('Sem registros.')+'</p>')+
     '<div class="license-history-pages"><button class="btn btn-ghost" data-distribution-page="'+(data.page-1)+'" '+(data.page<=1?'disabled':'')+'>'+t('Anterior')+'</button><span>'+data.page+' / '+Math.max(1,Math.ceil(data.historyTotal/25))+'</span><button class="btn btn-ghost" data-distribution-page="'+(data.page+1)+'" '+(data.page*25>=data.historyTotal?'disabled':'')+'>'+t('Próxima')+'</button></div></div></section>';
 }
@@ -29,6 +43,7 @@ loadLicenses = async function() {
   return licenseDistributionMarkup(data);
 };
 document.getElementById('content').addEventListener('click', async event => {
+  if (event.target.closest('[data-move-licenses]')) { await showNamedLicenseTransfer(); return; }
   const page=event.target.closest('[data-distribution-page]');
   if (page) { state.distributionPage=Number(page.dataset.distributionPage); await renderViewQueued(); return; }
   const button=event.target.closest('[data-distribution-action]');
@@ -49,6 +64,43 @@ document.getElementById('content').addEventListener('click', async event => {
   } catch(error) { toast(error.message,true); }
   finally { if (button.isConnected) button.disabled=false; }
 });
+
+async function showNamedLicenseTransfer() {
+  const t=s=>escapeHtml(translateText(s)), root=licenseDistributionRootId();
+  try {
+    const [inventory, distribution]=await Promise.all([
+      request('/api/license-distribution/inventory?organizationId='+encodeURIComponent(root),{cache:'no-store'}),
+      request('/api/license-distribution?organizationId='+encodeURIComponent(root),{cache:'no-store'})
+    ]);
+    const companies=distribution.companies;
+    const options=companies.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+    openModal('Mover licenças','<div class="license-management-form"><div class="license-management-grid">'+
+      '<div class="field"><label>'+t('Origem')+'</label><select name="fromId">'+options+'</select></div>'+
+      '<div class="field"><label>'+t('Destino')+'</label><select name="toId">'+options+'</select></div></div>'+
+      '<p class="muted-copy">'+t('Selecione as licenças ou telas que deseja mover. A playlist atual será desvinculada.')+'</p>'+
+      '<div data-license-choices class="distribution-list"></div></div>','Mover',async form=>{
+        const ids=form.getAll('licenseId'), fromId=form.get('fromId'), toId=form.get('toId');
+        if (!ids.length || fromId===toId) { toast(translateText('Selecione a origem, o destino e as licenças.'),true); return false; }
+        const payload={organizationId:root,direction:'move',fromId,toId,licenseIds:ids};
+        let result=await request('/api/license-distribution',{method:'POST',body:JSON.stringify(payload)});
+        if (result.preview) {
+          if (!window.confirm(translateText('Mover telas selecionadas? As playlists atuais serão desvinculadas.'))) return false;
+          result=await request('/api/license-distribution',{method:'POST',body:JSON.stringify({...payload,confirmActive:true})});
+        }
+        state.distributionPage=1; toast(translateText('Transferência registrada.'));
+      },'btn-primary','license-management-modal');
+    const modal=document.getElementById('activeModal'), from=modal.querySelector('[name=fromId]'), to=modal.querySelector('[name=toId]');
+    if (companies.length>1) { from.value=companies[1].id; to.value=companies[0].id; }
+    const renderChoices=()=>{
+      const rows=inventory.licenses.filter(l=>l.organization_id===from.value);
+      modal.querySelector('[data-license-choices]').innerHTML=rows.map(l=>
+        '<label class="distribution-company"><input type="checkbox" name="licenseId" value="'+escapeHtml(l.id)+'"><span><strong>'+
+        escapeHtml(l.terminal_name || translateText('Licença disponível'))+'</strong><small> · '+escapeHtml(l.license_number)+'</small></span></label>'
+      ).join('') || '<p>'+t('Sem registros.')+'</p>';
+    };
+    from.addEventListener('change',renderChoices); renderChoices();
+  } catch(error) { toast(error.message,true); }
+}
 async function showAdminSubcompanyLicenses(id) {
   const endpoint='/api/admin/organizations/'+encodeURIComponent(id)+'/license-management';
   const data=await request(endpoint);
