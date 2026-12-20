@@ -686,7 +686,7 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
 test('Informações externas mantém a gestão de fontes RSS', () => {
   assert.doesNotMatch(appSource, /items\.push\(\['external-content', 'Informações externas'\]\)/);
   assert.doesNotMatch(appSource, /data-playlist-section="external"/);
-  assert.match(appSource, /\['external', 'Informações externas', 'rss'\]/);
+  assert.match(appSource, /\['external', 'Fontes \(RSS\)', 'rss'\]/);
   assert.match(appSource, /data-content-section="\$\{section\}"/);
   assert.match(appSource, /Informações externas/);
   assert.match(appSource, /data-action="external-source-new"[^>]*>.*Adicionar fonte e referência/);
