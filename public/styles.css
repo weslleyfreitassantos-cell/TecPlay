@@ -5995,3 +5995,45 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 #content .lifecycle-status-select option { background: var(--surface); color: var(--text); }
 :root[data-theme="light"] #content .lifecycle-status-select { background: var(--surface-2); }
+
+/* Shared appearance for search fields and native selection controls. */
+:root {
+  --soft-field-bg: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --soft-field-hover: color-mix(in srgb, var(--text) 13%, var(--surface));
+}
+select:not([multiple]):not([hidden]):not([aria-hidden="true"]):not([tabindex="-1"]),
+input[type="search"] {
+  border-color: transparent !important;
+  border-radius: 12px !important;
+  background-color: var(--soft-field-bg) !important;
+  color: var(--text);
+}
+select:not([multiple]):not([hidden]):not([aria-hidden="true"]):not([tabindex="-1"]):hover,
+input[type="search"]:hover {
+  background-color: var(--soft-field-hover) !important;
+}
+select:not([multiple]):not([hidden]):not([aria-hidden="true"]):not([tabindex="-1"]):focus-visible,
+input[type="search"]:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+select option { background: var(--surface); color: var(--text); }
+:root[data-theme="dark"] select { color-scheme: dark; }
+:root[data-theme="light"] select { color-scheme: light; }
+/* Search wrappers supply their own icon, padding and focus indicator. */
+.sidebar-menu-search input[type="search"],
+.directory-search-field input[type="search"],
+.platform-admin-search input[type="search"] {
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0;
+  box-shadow: none;
+}
+#content .lifecycle-status-select {
+  flex: 0 0 132px;
+  width: 132px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: calc(12px * var(--font-scale));
+}
