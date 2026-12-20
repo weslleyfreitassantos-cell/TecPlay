@@ -5848,8 +5848,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 [data-issue-dates][hidden] { display:none; }
 
-.terminal-search-wrap { padding: 12px 20px; }
-.terminal-name-search { width: min(100%, 320px); }
+.terminal-header-actions { justify-content: flex-end; }
+.terminal-header-actions .terminal-name-search { width: min(100%, 320px); }
 .terminal-table tr[hidden], [data-terminal-search-empty][hidden] { display: none !important; }
 
 .terminal-last-contact { display:block; margin-bottom:8px; color:var(--muted); line-height:1.4; }
@@ -5893,4 +5893,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (max-width: 640px) {
   .organization-settings-panel > .panel-header { flex-wrap: wrap; }
   .organization-settings-panel > .panel-header .organization-user-search { flex-basis: 100%; width: 100%; }
+}
+
+@media (max-width: 640px) {
+  .terminal-header-actions { width: 100%; }
+  .terminal-header-actions .terminal-name-search { flex: 1 1 160px; width: auto; }
 }
