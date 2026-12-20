@@ -5752,3 +5752,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .user-link-option { padding:10px; }
   .user-link-companies { margin-left:0; }
 }
+
+/* The domain background is supplied before the login is rendered. */
+.host-login-active .login-screen[data-studio-background-mode]::before { display: none; }

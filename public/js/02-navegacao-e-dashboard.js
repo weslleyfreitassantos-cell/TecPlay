@@ -829,7 +829,10 @@ function dashboardStoragePanel(summary) {
 
 let studioBrandingData = null;
 let publicBrandingLoadGeneration = 0;
-let hostTabBrandingData = null;
+let hostTabBrandingData = (() => {
+  try { return JSON.parse(document.getElementById('hostBranding')?.textContent || 'null'); }
+  catch (_) { return null; }
+})();
 let hostTabBrandingPromise = null;
 const organizationBrandingCache = new Map();
 const organizationBrandingPrefetches = new Map();
@@ -951,7 +954,9 @@ async function preloadOrganizationBranding(organizationId, force = false) {
   return pending;
 }
 function applyFavicon(branding = {}) {
-  const fallbackUrl = '/techplay-favicon.png?v=20261211-brand-default';
+  const fallbackUrl = branding.host_tenant
+    ? 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%221%22%20height=%221%22/%3E'
+    : '/techplay-favicon.png?v=20261211-brand-default';
   if (branding?.favicon) {
     const link = document.getElementById('siteFavicon') || document.querySelector('link[rel~="icon"]');
     if (link) { link.href = branding.favicon; link.type = 'image/png'; link.sizes = '512x512'; }
@@ -966,7 +971,7 @@ function applyFavicon(branding = {}) {
   [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
     const sizedLink = document.createElement('link');
     sizedLink.rel = 'icon';
-    sizedLink.type = 'image/png';
+    sizedLink.type = faviconUrl.startsWith('data:image/svg') ? 'image/svg+xml' : 'image/png';
     sizedLink.sizes = `${size}x${size}`;
     sizedLink.href = isPreloaded ? faviconUrl : `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
     sizedLink.dataset.companyFaviconSize = String(size);
@@ -992,6 +997,7 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true, organiza
     if (!image || !fallback) return;
     const defaultImage = fallback.querySelector('img');
     if (defaultImage) defaultImage.hidden = false;
+    [...fallback.children].forEach(child => { if (!child.hasAttribute('data-company-brand-initial')) child.hidden = false; });
     const initial = fallback.querySelector('[data-company-brand-initial]');
     if (initial) initial.hidden = true;
     const generation = Number(image.dataset.brandingGeneration || 0) + 1;
@@ -1005,11 +1011,16 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true, organiza
         image.removeAttribute('src');
         image.hidden = true;
         fallback.hidden = false;
-        if (organizationId) {
+        if (organizationId || studioBrandingData.host_tenant) {
           if (defaultImage) defaultImage.hidden = true;
           let label = fallback.querySelector('[data-company-brand-initial]');
           if (!label) { label = document.createElement('span'); label.dataset.companyBrandInitial = ''; fallback.appendChild(label); }
-          label.textContent = String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase() || '•';
+          label.textContent = studioBrandingData.host_tenant && !organizationId
+            ? String(studioBrandingData.organization_name || studioBrandingData.site_title || '')
+            : String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase() || '•';
+          if (studioBrandingData.host_tenant && !organizationId) {
+            [...fallback.children].forEach(child => { if (child !== label) child.hidden = true; });
+          }
           label.hidden = false;
         }
         return;
@@ -1050,12 +1061,11 @@ function applyCompanyStudioBranding(branding, organizationId = activeBrandingOrg
   if (organizationId !== activeBrandingOrganizationId()) return;
   applyPublicLoginBranding(branding, { updateTabIdentity: false, organizationId });
 }
-async function loadHostTabBranding() {
-  if (hostTabBrandingData) return hostTabBrandingData;
+async function loadHostTabBranding(force = false) {
+  if (hostTabBrandingData && !force) return hostTabBrandingData;
   if (!hostTabBrandingPromise) {
     hostTabBrandingPromise = request('/api/public/branding', { cache: 'no-store' }).then(data => {
       hostTabBrandingData = data.branding || {};
-      applyFavicon(hostTabBrandingData);
       return hostTabBrandingData;
     }).finally(() => { hostTabBrandingPromise = null; });
   }

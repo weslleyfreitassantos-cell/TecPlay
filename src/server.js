@@ -467,11 +467,13 @@ async function createApp(options = {}) {
       if (publicIndexHtml === null) publicIndexHtml = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
       const host = req.get('x-techplay-host') || req.hostname;
       const tenantBranding = await verifiedOrganizationBrandingForHostname(host);
-      const title = tenantBranding
-        ? brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title)
-        : 'TecPlay';
-      const safeTitle = String(title).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-      const html = publicIndexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+      const branding = tenantBranding
+        ? { ...publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id),
+            site_title: brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title),
+            organization_name: tenantBranding.organization.name }
+        : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
+      const { hostBrandedHtml } = require('./shared/host-branding-html');
+      const html = hostBrandedHtml(publicIndexHtml, branding, Boolean(tenantBranding));
       return res.set('Cache-Control', 'no-store').type('html').send(html);
     } catch (error) { return next(error); }
   });

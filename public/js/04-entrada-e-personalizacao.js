@@ -828,11 +828,30 @@ async function showLogin() {
   appShell.classList.add('hidden');
   loginScreen.classList.remove('hidden');
   loginScreen.classList.add('branding-pending');
+  document.body.classList.add('host-login-active');
+  if (hostTabBrandingData) {
+    applyFavicon(hostTabBrandingData);
+    applyCompanyStudioBranding(hostTabBrandingData, '');
+    document.body.style.cssText = studioBackgroundStyle(hostTabBrandingData.login_background);
+  }
   setAuthMode('login');
   document.getElementById('loginEmail').value = '';
   document.getElementById('loginPassword').value = '';
   applyLanguage(currentLanguage());
+  try { await loadHostTabBranding(true); } catch (_) { /* retain server-rendered identity */ }
   await loadPublicBranding();
+  if (hostTabBrandingData) {
+    applyFavicon(hostTabBrandingData);
+    document.body.style.cssText = studioBackgroundStyle(hostTabBrandingData.login_background);
+    const assets = [hostTabBrandingData.studio_logo_url || hostTabBrandingData.login_logo_url,
+      hostTabBrandingData.login_background?.image_url].filter(Boolean);
+    await Promise.all(assets.map(src => new Promise(resolve => {
+      const image = new Image();
+      image.onload = image.onerror = resolve;
+      image.src = src;
+      if (image.complete) resolve();
+    })));
+  }
   const resetToken = new URLSearchParams(location.search).get('reset_password') || sessionStorage.getItem('tecplay-password-reset-token');
   if (resetToken) {
     try {
@@ -889,6 +908,8 @@ async function showApp() {
   const loginScreen = document.getElementById('loginScreen');
   appShell.classList.add('hidden');
   loginScreen.classList.add('hidden', 'branding-pending');
+  document.body.classList.remove('host-login-active');
+  document.body.removeAttribute('style');
   void preloadLoginMap();
   scheduleSystemMediaWarmup();
   await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);

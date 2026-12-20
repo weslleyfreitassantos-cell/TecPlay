@@ -17,7 +17,11 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/public/branding', async (req, res) => {
     const tenantBranding = await ctx.verifiedOrganizationBrandingForHostname(req.get('x-techplay-host') || req.hostname);
     const branding = tenantBranding ? ctx.publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id) : ctx.publicStudioBranding(await ctx.get(ctx.db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
-    if (tenantBranding) branding.site_title = ctx.brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, branding.site_title);
+    if (tenantBranding) {
+      branding.site_title = ctx.brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, branding.site_title);
+      branding.organization_name = tenantBranding.organization.name;
+    }
+    if (tenantBranding) branding.host_tenant = true;
     return ctx.ok(res, { branding });
   });
   ctx.app.get('/api/public/branding/assets/:kind', async (req, res) => {
