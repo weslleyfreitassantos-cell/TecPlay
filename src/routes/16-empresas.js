@@ -41,45 +41,45 @@ module.exports = function register(ctx) {
       (SELECT COUNT(*) FROM terminals t WHERE t.organization_id=o.id AND t.status='ACTIVE') AS active_terminals
       FROM organizations o LEFT JOIN organizations p ON p.id=o.parent_organization_id
       LEFT JOIN customers c ON o.id='customer-' || c.id AND o.parent_organization_id IS NULL
-      WHERE o.type IN ('CUSTOMER','LINKED') AND o.status != 'CANCELLED' ORDER BY o.name COLLATE NOCASE`, [now,now,now]);
+      WHERE o.type IN ('CUSTOMER','LINKED') AND (? = 'DELETED' AND o.status='CANCELLED' OR ? <> 'DELETED' AND o.status!='CANCELLED' AND o.id NOT IN (
+        WITH RECURSIVE hidden(id) AS (
+          SELECT id FROM organizations WHERE status='CANCELLED'
+          UNION SELECT child.id FROM organizations child JOIN hidden parent ON child.parent_organization_id=parent.id
+        ) SELECT id FROM hidden
+      )) ORDER BY o.name COLLATE NOCASE`, [now,now,now,ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase()]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { organizations });
   });
   ctx.app.delete('/api/admin/organizations/:orgId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     if (req.body?.confirm !== true) return ctx.fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão da empresa.');
-    const org = await ctx.organizationExists(req.params.orgId);
-    if (!org || !['CUSTOMER', 'LINKED'].includes(org.type)) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-    const root = org.type === 'CUSTOMER' && !org.parent_organization_id;
-    const customer = root ? await ctx.platformCustomerOrganization(org.id) : null;
-    if (root && !customer) return ctx.fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
-    const blocked = await ctx.withTransaction(ctx.db, async () => {
-      const counts = await Promise.all([
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM organizations WHERE parent_organization_id=? AND status != \'CANCELLED\'', [org.id]),
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM licenses WHERE owner_organization_id=? OR allocated_organization_id=? OR customer_id=?', [org.id, org.id, customer?.customer_id || '']),
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM terminals WHERE organization_id=?', [org.id]),
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM media_assets WHERE organization_id=?', [org.id]),
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM playlists WHERE organization_id=?', [org.id]),
-        ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM android_build_jobs WHERE organization_id=?', [org.id]),
-        ...['media_folders', 'playlist_groupings', 'external_content_folders', 'external_content_sources', 'techplay_module_resources', 'news_items', 'terminal_groups'].map(
-          table => ctx.get(ctx.db, `SELECT COUNT(*) AS count FROM ${table} WHERE organization_id=?`, [org.id])
-        ),
-        ctx.get(ctx.db, root
-          ? 'SELECT COUNT(DISTINCT m.user_id) AS count FROM memberships m JOIN users u ON u.id=m.user_id WHERE u.customer_id=? AND m.organization_id != ?'
-          : 'SELECT COUNT(DISTINCT u.id) AS count FROM users u LEFT JOIN memberships m ON m.user_id=u.id WHERE u.organization_id=? OR m.organization_id=?',
-        root ? [customer.customer_id, org.id] : [org.id, org.id])
-      ]);
-      if (counts.some(row => Number(row?.count || 0) > 0)) return true;
+    const org = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id=? AND type IN ('CUSTOMER','LINKED')", [req.params.orgId]);
+    if (!org) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    if (org.status === 'CANCELLED') return ctx.ok(res, { deleted: true, organizationId: org.id });
+    await ctx.withTransaction(ctx.db, async () => {
       const stamp = ctx.nowIso();
-      await ctx.run(ctx.db, "UPDATE organizations SET status='CANCELLED', updated_at=? WHERE id=?", [stamp, org.id]);
-      if (root) {
-        await ctx.run(ctx.db, "UPDATE customers SET status='CANCELLED', updated_at=? WHERE id=?", [stamp, customer.customer_id]);
-        await ctx.run(ctx.db, "UPDATE users SET status='SUSPENDED', updated_at=? WHERE customer_id=? AND role='TENANT_ADMIN'", [stamp, customer.customer_id]);
+      await ctx.run(ctx.db, "UPDATE organizations SET status_before_delete=status,status='CANCELLED',deleted_at=?,updated_at=? WHERE id=?", [stamp, stamp, org.id]);
+      if (!org.parent_organization_id && org.type === 'CUSTOMER') {
+        await ctx.run(ctx.db, "UPDATE customers SET status='CANCELLED',updated_at=? WHERE 'customer-' || id=?", [stamp, org.id]);
       }
-      await ctx.audit(ctx.db, req.session.user.id, customer?.customer_id || null, 'ORGANIZATION', org.id, 'ORGANIZATION_DELETED', null, { name: org.name });
-      return false;
+      await ctx.audit(ctx.db, req.session.user.id, null, 'ORGANIZATION', org.id, 'ORGANIZATION_DELETED', null, { name: org.name, recoverable: true });
     });
-    if (blocked) return ctx.fail(res, 409, 'ORGANIZATION_NOT_EMPTY', 'Não é possível excluir uma empresa com usuários, licenças, telas, subempresas ou conteúdos vinculados.');
     return ctx.ok(res, { deleted: true, organizationId: org.id });
+  });
+  ctx.app.post('/api/admin/organizations/:orgId/restore', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id=? AND type IN ('CUSTOMER','LINKED')", [req.params.orgId]);
+    if (!org || org.status !== 'CANCELLED') return ctx.fail(res, 404, 'ORGANIZATION_NOT_DELETED', 'Empresa excluída não encontrada.');
+    if (org.parent_organization_id) {
+      const parent = await ctx.get(ctx.db, 'SELECT status FROM organizations WHERE id=?', [org.parent_organization_id]);
+      if (!parent || parent.status === 'CANCELLED') return ctx.fail(res, 409, 'PARENT_DELETED', 'Restaure primeiro a empresa principal.');
+    }
+    const status = org.status_before_delete === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+    await ctx.withTransaction(ctx.db, async () => {
+      const stamp = ctx.nowIso();
+      await ctx.run(ctx.db, 'UPDATE organizations SET status=?,deleted_at=NULL,status_before_delete=NULL,updated_at=? WHERE id=?', [status, stamp, org.id]);
+      if (!org.parent_organization_id && org.type === 'CUSTOMER') await ctx.run(ctx.db, "UPDATE customers SET status=?,updated_at=? WHERE 'customer-' || id=?", [status, stamp, org.id]);
+      await ctx.audit(ctx.db, req.session.user.id, null, 'ORGANIZATION', org.id, 'ORGANIZATION_RESTORED', null, { status });
+    });
+    return ctx.ok(res, { restored: true, status });
   });
   ctx.app.get('/api/admin/customers', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { customers: await ctx.customerSummary(ctx.db, "c.status != 'CANCELLED'") }));
   ctx.app.get('/api/admin/users', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -88,8 +88,10 @@ module.exports = function register(ctx) {
     const role = ['SUPER_ADMIN', 'TENANT_ADMIN', 'EDITOR'].includes(requestedRole) ? requestedRole : '';
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
-    const conditions = [];
+    const status = ctx.clean(req.query.status, 20).toUpperCase();
+    const conditions = [status === 'DELETED' ? 'u.deleted_at IS NOT NULL' : 'u.deleted_at IS NULL'];
     const params = [];
+    if (['ACTIVE','SUSPENDED'].includes(status)) { conditions.push('u.status=?'); params.push(status); }
     if (query) {
       conditions.push(`(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(COALESCE(c.name, '')) LIKE ? OR LOWER(COALESCE(o.name, '')) LIKE ?)`);
       const term = `%${query}%`;
@@ -106,7 +108,7 @@ module.exports = function register(ctx) {
       LEFT JOIN memberships m ON m.user_id = u.id
       LEFT JOIN organizations o ON o.id = m.organization_id`;
     const total = await ctx.get(ctx.db, `SELECT COUNT(DISTINCT u.id) AS total ${joins} ${where}`, params);
-    const users = await ctx.all(ctx.db, `SELECT u.id, u.name, u.email, u.role, u.status, u.customer_id,
+    const users = await ctx.all(ctx.db, `SELECT u.id, u.name, u.email, u.role, u.status, u.deleted_at, u.customer_id,
         c.name AS customer_name, u.created_at,
         COALESCE(GROUP_CONCAT(DISTINCT o.name), '') AS organizations,
         COALESCE(GROUP_CONCAT(DISTINCT m.role), '') AS organization_roles
@@ -126,8 +128,9 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { users, pagination: { total: Number(total?.total || 0), limit, offset } });
   });
   ctx.app.patch('/api/admin/users/:id', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
-    const user = await ctx.get(ctx.db, 'SELECT id,name,email,status,role,customer_id FROM users WHERE id=?', [req.params.id]);
+    const user = await ctx.get(ctx.db, 'SELECT id,name,email,status,role,customer_id,deleted_at FROM users WHERE id=?', [req.params.id]);
     if (!user) return ctx.fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    if (user.deleted_at) return ctx.fail(res, 409, 'USER_DELETED', 'Restaure o usuário antes de editar.');
     const name = ctx.clean(req.body.name, 120), email = ctx.email(req.body.email);
     const status = req.body.status || user.status, password = String(req.body.password || '');
     if (!name || !email || !['ACTIVE','SUSPENDED'].includes(status)) return ctx.fail(res, 400, 'INVALID_USER', 'Dados do usuário inválidos.');
@@ -152,13 +155,29 @@ module.exports = function register(ctx) {
         const remaining = await ctx.get(ctx.db, "SELECT COUNT(*) AS total FROM users WHERE role='SUPER_ADMIN' AND status='ACTIVE' AND id<>?", [user.id]);
         if (!Number(remaining.total)) return 'last';
       }
-      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_DELETED', null, {});
-      await ctx.run(ctx.db, 'DELETE FROM users WHERE id=?', [user.id]);
+      const stamp = ctx.nowIso();
+      await ctx.run(ctx.db, "UPDATE users SET status_before_delete=COALESCE(status_before_delete,status),status='SUSPENDED',deleted_at=COALESCE(deleted_at,?),updated_at=? WHERE id=?", [stamp,stamp,user.id]);
+      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_DELETED', null, { recoverable: true });
       return 'deleted';
     });
     if (result === 'missing') return ctx.fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
     if (result === 'last') return ctx.fail(res, 409, 'LAST_SUPER_ADMIN', 'É necessário manter um Super Admin ativo.');
     return ctx.ok(res, { deleted: true });
+  });
+  ctx.app.post('/api/admin/users/:id/restore', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=? AND deleted_at IS NOT NULL', [req.params.id]);
+    if (!user) return ctx.fail(res, 404, 'USER_NOT_DELETED', 'Usuário excluído não encontrado.');
+    await ctx.withTransaction(ctx.db, async () => {
+      const status = user.status_before_delete === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+      await ctx.run(ctx.db, 'UPDATE users SET status=?,deleted_at=NULL,status_before_delete=NULL,updated_at=? WHERE id=?', [status,ctx.nowIso(),user.id]);
+      const archived = await ctx.all(ctx.db, 'SELECT * FROM deleted_memberships WHERE user_id=? AND account_deleted=1', [user.id]);
+      for (const m of archived) {
+        await ctx.run(ctx.db, 'INSERT OR IGNORE INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,?,?)', [m.user_id,m.organization_id,m.role,m.created_at]);
+        await ctx.run(ctx.db, 'DELETE FROM deleted_memberships WHERE user_id=? AND organization_id=?', [m.user_id,m.organization_id]);
+      }
+      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_RESTORED', null, {});
+    });
+    return ctx.ok(res, { restored: true });
   });
   ctx.app.post('/api/admin/customers', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const name = ctx.clean(req.body.name, 120);

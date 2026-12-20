@@ -34,7 +34,7 @@ test('diretório ordena a árvore e busca ignora acentos', () => {
   assert.deepEqual(JSON.parse(result), [[['root',0],['child',1]],'emedia']);
 });
 
-test('exclusão administrativa confirma, protege vínculos e remove empresas vazias do diretório', async () => {
+test('exclusão recuperável preserva vínculos e permite restaurar empresas', async () => {
   const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
   const server = await new Promise(resolve => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -49,10 +49,14 @@ test('exclusão administrativa confirma, protege vínculos e remove empresas vaz
     const remove = (id, confirm) => fetch(base + '/api/admin/organizations/' + id, { method: 'DELETE', headers, body: JSON.stringify({ confirm }) });
     assert.equal((await fetch(base + '/api/admin/organizations/' + child, { method: 'DELETE' })).status, 401);
     assert.equal((await remove(child, false)).status, 400);
-    assert.equal((await remove(root, true)).status, 409);
+    assert.equal((await remove(root, true)).status, 200);
     await run(runtime.db, 'INSERT INTO media_folders(id,organization_id,name,created_at,updated_at) VALUES(?,?,?,?,?)', [crypto.randomUUID(),child,'Pasta',now,now]);
-    assert.equal((await remove(child, true)).status, 409);
-    await run(runtime.db, 'DELETE FROM media_folders WHERE organization_id=?', [child]);
+    assert.equal((await remove(child, true)).status, 200);
+    const restore = id => fetch(base + '/api/admin/organizations/' + id + '/restore', { method:'POST', headers });
+    assert.equal((await restore(child)).status, 409);
+    assert.equal((await restore(root)).status, 200);
+    assert.equal((await restore(child)).status, 200);
+    assert.equal((await get(runtime.db, 'SELECT COUNT(*) AS n FROM media_folders WHERE organization_id=?', [child])).n, 1);
     assert.equal((await remove(child, true)).status, 200);
     assert.equal((await remove(root, true)).status, 200);
     const directory = await (await fetch(base + '/api/admin/company-directory', { headers })).json();
@@ -118,6 +122,11 @@ test('Super Admin identifica subempresa e exclui conta com revogação da sessã
     assert.equal((await remove(self.id, true)).status, 409);
     assert.equal((await remove(user, true)).status, 200);
     assert.equal((await fetch(base + '/api/auth/me', { headers: { Cookie: tenant } })).status, 401);
-    assert.equal(await get(runtime.db, 'SELECT id FROM users WHERE id=?', [user]), null);
+    assert.ok((await get(runtime.db, 'SELECT deleted_at FROM users WHERE id=?', [user])).deleted_at);
+    const deleted = await (await fetch(base + '/api/admin/users?status=DELETED&q=teste%40local.test', { headers: { Cookie: admin } })).json();
+    assert.equal(deleted.users[0].id, user);
+    const restored = await fetch(base + '/api/admin/users/' + user + '/restore', { method:'POST', headers: { Cookie: admin } });
+    assert.equal(restored.status, 200);
+    await login('teste@local.test', 'SenhaTeste123!');
   } finally { await new Promise(resolve => server.close(resolve)); await runtime.close(); }
 });

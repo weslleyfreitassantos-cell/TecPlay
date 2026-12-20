@@ -2,8 +2,8 @@
   if (typeof state === 'undefined' || typeof request !== 'function') return;
   LANGUAGE_TRANSLATIONS.en['Excluir usuário'] = 'Delete user';
   LANGUAGE_TRANSLATIONS.es['Excluir usuário'] = 'Eliminar usuario';
-  LANGUAGE_TRANSLATIONS.en['A conta será excluída e perderá o acesso a todas as empresas vinculadas.'] = 'The account will be deleted and will lose access to all linked companies.';
-  LANGUAGE_TRANSLATIONS.es['A conta será excluída e perderá o acesso a todas as empresas vinculadas.'] = 'La cuenta se eliminará y perderá el acceso a todas las empresas vinculadas.';
+  LANGUAGE_TRANSLATIONS.en['A conta perderá o acesso e poderá ser restaurada em Excluídos.'] = 'The account will be deleted and will lose access to all linked companies.';
+  LANGUAGE_TRANSLATIONS.es['A conta perderá o acesso e poderá ser restaurada em Excluídos.'] = 'La cuenta se eliminará y perderá el acceso a todas las empresas vinculadas.';
   LANGUAGE_TRANSLATIONS.en['Usuário excluído.'] = 'User deleted.';
   LANGUAGE_TRANSLATIONS.es['Usuário excluído.'] = 'Usuario eliminado.';
   LANGUAGE_TRANSLATIONS.en['Sem empresa vinculada'] = 'No linked company';
@@ -262,6 +262,7 @@
   async function loadAdminUsers(role = '') {
     const query = new URLSearchParams({ limit: '50', offset: String(state.platformAdminUserOffset || 0) });
     if (state.platformAdminUserQuery) query.set('q', state.platformAdminUserQuery);
+    if (state.platformAdminUserStatus) query.set('status', state.platformAdminUserStatus);
     if (role) query.set('role', role);
     else if (state.platformAdminUserRole) query.set('role', state.platformAdminUserRole);
     const data = await request(`/api/admin/users?${query}`);
@@ -270,13 +271,13 @@
     const rows = users.length ? users.map((user) => {
       const links = user.company_links || [];
       const companies = links.length ? links.map(link => `<div><strong>${escape(link.name)}</strong><small>${escape(translateText(link.parent_organization_id ? 'Subempresa' : 'Empresa principal'))}${link.parent_organization_id && link.parent_name ? ' · ' + escape(link.parent_name) : ''}</small></div>`).join('') : escape(user.customer_name || (user.role === 'SUPER_ADMIN' ? 'Acesso à plataforma' : 'Sem empresa vinculada'));
-      const edit = `<button type="button" class="btn btn-ghost" data-action="platform-admin-edit-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}" data-email="${escape(user.email)}" data-status="${escape(user.status)}">${icon('edit')}Editar</button>`;
-      const remove = user.id === state.user.id ? '' : `<button type="button" class="btn btn-ghost directory-delete-button" aria-label="Excluir" title="Excluir" data-action="platform-admin-delete-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}">${icon('trash')}</button>`;
+      const edit = user.deleted_at ? '' : `<button type="button" class="btn btn-ghost" data-action="platform-admin-edit-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}" data-email="${escape(user.email)}" data-status="${escape(user.status)}">${icon('edit')}Editar</button>`;
+      const remove = user.deleted_at ? `<button type="button" class="btn btn-ghost" data-action="platform-admin-restore-user" data-id="${escape(user.id)}">${escape(translateText('Restaurar'))}</button>` : user.id === state.user.id ? '' : `<button type="button" class="btn btn-ghost directory-delete-button" aria-label="Excluir" title="Excluir" data-action="platform-admin-delete-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}">${icon('trash')}</button>`;
       const actions = `<div class="actions">${edit}${remove}</div>`;
-      return `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : (user.organization_roles || '').split(',').includes('EDITOR') && !(user.organization_roles || '').split(',').includes('ADMIN') ? 'Editor' : 'Administrador de empresa'}</td><td>${companies}</td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td><td>${actions}</td></tr>`;
+      return `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : (user.organization_roles || '').split(',').includes('EDITOR') && !(user.organization_roles || '').split(',').includes('ADMIN') ? 'Editor' : 'Administrador de empresa'}</td><td>${companies}</td><td>${user.deleted_at ? 'Excluído' : user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td><td>${actions}</td></tr>`;
     }).join('') : '<tr><td colspan="6" class="platform-admin-empty">Nenhum usuário corresponde à busca.</td></tr>';
     return `<div class="platform-admin-section-heading"><div><p class="eyebrow">ACESSO GLOBAL</p><h2>Usuários</h2><p>Consulta de contas e empresas associadas. Papéis são definidos no servidor.</p></div></div>
-      <form class="platform-admin-user-filters" data-platform-user-search-form><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input name="q" value="${escape(state.platformAdminUserQuery)}" placeholder="Buscar nome, e-mail ou empresa" aria-label="Buscar usuários"></label><select name="role" aria-label="Filtrar papel"><option value="" ${!state.platformAdminUserRole ? 'selected' : ''}>Todos os papéis</option><option value="TENANT_ADMIN" ${state.platformAdminUserRole === 'TENANT_ADMIN' ? 'selected' : ''}>Administradores de empresa</option><option value="EDITOR" ${state.platformAdminUserRole === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="SUPER_ADMIN" ${state.platformAdminUserRole === 'SUPER_ADMIN' ? 'selected' : ''}>Super Admins</option></select></form>
+      <form class="platform-admin-user-filters" data-platform-user-search-form><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input name="q" value="${escape(state.platformAdminUserQuery)}" placeholder="Buscar nome, e-mail ou empresa" aria-label="Buscar usuários"></label><select name="role" aria-label="Filtrar papel"><option value="" ${!state.platformAdminUserRole ? 'selected' : ''}>Todos os papéis</option><option value="TENANT_ADMIN" ${state.platformAdminUserRole === 'TENANT_ADMIN' ? 'selected' : ''}>Administradores de empresa</option><option value="EDITOR" ${state.platformAdminUserRole === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="SUPER_ADMIN" ${state.platformAdminUserRole === 'SUPER_ADMIN' ? 'selected' : ''}>Super Admins</option></select><select name="status" aria-label="Filtrar status">${[['','Ativos e suspensos'],['ACTIVE','Ativos'],['SUSPENDED','Suspensos'],['DELETED','Excluídos']].map(([key,label]) => `<option value="${key}" ${(state.platformAdminUserStatus || '')===key?'selected':''}>${escape(translateText(label))}</option>`).join('')}</select></form>
       <section class="panel platform-admin-panel"><div class="panel-header"><h3>Contas</h3><small>${number(page.total)} registros</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Conta</th><th>Papel</th><th>Empresa</th><th>Status</th><th>Criada em</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div><footer class="platform-admin-pagination"><span>${page.total ? `${page.offset + 1}–${Math.min(page.offset + users.length, page.total)} de ${page.total}` : '0 registros'}</span><div><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${Math.max(0, page.offset - page.limit)}" ${page.offset <= 0 ? 'disabled' : ''}>Anterior</button><button class="btn btn-ghost" type="button" data-action="platform-admin-users-page" data-offset="${page.offset + page.limit}" ${page.offset + users.length >= page.total ? 'disabled' : ''}>Próxima</button></div></footer></section>`;
   }
 
@@ -403,7 +404,7 @@
     }
   });
 
-  document.getElementById('content')?.addEventListener('click', (event) => {
+  document.getElementById('content')?.addEventListener('click', async (event) => {
     const edit = event.target.closest('[data-action="platform-admin-edit-user"]');
     if (edit) {
       const self = edit.dataset.id === state.user.id;
@@ -413,16 +414,22 @@
       });
       return;
     }
+    const restore = event.target.closest('[data-action="platform-admin-restore-user"]');
+    if (restore) {
+      try { await request(`/api/admin/users/${encodeURIComponent(restore.dataset.id)}/restore`, { method:'POST' }); await renderViewQueued(); }
+      catch (error) { toast(error.message, true); }
+      return;
+    }
     const button = event.target.closest('[data-action="platform-admin-delete-user"]');
     if (!button) return;
-    openModal('Excluir usuário', `<p><strong>${escape(button.dataset.name)}</strong></p><p>A conta será excluída e perderá o acesso a todas as empresas vinculadas.</p>`, 'Excluir', async () => {
+    openModal('Excluir usuário', `<p><strong>${escape(button.dataset.name)}</strong></p><p>A conta perderá o acesso e poderá ser restaurada em Excluídos.</p>`, 'Excluir', async () => {
       await request(`/api/admin/users/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
       toast('Usuário excluído.');
     }, 'btn-danger');
   });
 
   document.getElementById('content')?.addEventListener('change', (event) => {
-    if (!event.target.matches('[data-platform-user-search-form] select[name="role"]')) return;
+    if (!event.target.matches('[data-platform-user-search-form] select')) return;
     event.target.form.requestSubmit();
   });
 
@@ -433,6 +440,7 @@
     const values = new FormData(form);
     state.platformAdminUserQuery = String(values.get('q') || '').trim();
     state.platformAdminUserRole = String(values.get('role') || '');
+    state.platformAdminUserStatus = String(values.get('status') || '');
     state.platformAdminUserOffset = 0;
     await renderViewQueued();
   });
