@@ -9,12 +9,12 @@ test('associa telas selecionadas e preserva as demais no escopo da empresa', asy
   let submit;
   const context = vm.createContext({
     state: { user: { role: 'SUPER_ADMIN' } },
-    document: { getElementById: () => ({ addEventListener() {}, querySelector: () => null }) },
+    document: { getElementById: () => ({ addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }) },
     escapeHtml: String, translateText: String, toast() {},
     openModal: (_title, _body, _label, callback) => { submit = callback; },
     request: async (url, options) => {
       calls.push([url, options]);
-      if (!options) return { terminals: [
+      if (!options?.method) return { terminals: [
         { id: 'a', name: 'A', playlist_id: 'p' },
         { id: 'b', name: 'B', playlist_id: 'other' },
         { id: 'c', name: 'C' }

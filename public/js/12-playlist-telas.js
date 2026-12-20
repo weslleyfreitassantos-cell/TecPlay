@@ -1,49 +1,61 @@
-// Associate a playlist with screens belonging to its company.
+// Associate a playlist with individual screens belonging to its company.
+function playlistScreenSelection(screens, playlistId) {
+  return new Set(screens.filter(screen => screen.playlist_id === playlistId).map(screen => String(screen.id)));
+}
 async function openPlaylistScreenSelector(button) {
   const playlistId = button.dataset.id;
   const organizationId = button.dataset.orgId;
   if (!playlistId || !organizationId) return;
   const admin = state.user.role === 'SUPER_ADMIN';
   const base = admin ? '/api/organizations/' + encodeURIComponent(organizationId) : '/api/org';
-  const data = await request(admin ? base + '/terminals' : '/api/studio/terminals');
+  const data = await request(admin ? base + '/terminals' : '/api/studio/terminals', { cache: 'no-store' });
   const screens = (data.terminals || []).filter(screen => screen.status !== 'INACTIVE');
-  const assigned = new Set(screens.filter(screen => screen.playlist_id === playlistId).map(screen => screen.id));
+  const assigned = playlistScreenSelection(screens, playlistId);
   const tr = value => escapeHtml(translateText(value));
-  const rows = screens.map(screen => `<label class="terminal-group-screen"><input type="checkbox" name="screenIds" value="${escapeHtml(screen.id)}" ${assigned.has(screen.id) ? 'checked' : ''}><span>${escapeHtml(screen.name)}${screen.playlist_name ? ` <small>· ${escapeHtml(screen.playlist_name)}</small>` : ''}</span></label>`).join('');
+  const rows = screens.map(screen => `<label class="playlist-screen-card">
+    <span class="playlist-screen-info"><strong data-i18n-ignore>${escapeHtml(screen.name)}</strong>
+      <small data-i18n-ignore>${escapeHtml(screen.playlist_name || '')}</small></span>
+    <input type="checkbox" role="switch" class="playlist-screen-switch" name="screenIds"
+      value="${escapeHtml(screen.id)}" ${assigned.has(String(screen.id)) ? 'checked' : ''}>
+  </label>`).join('');
   const body = screens.length
-    ? `<label class="terminal-group-screen"><input type="checkbox" data-playlist-screens-all><strong>${tr('Selecionar todas as telas')}</strong></label><div class="terminal-group-screens">${rows}</div><p class="muted-copy">${tr('A playlist selecionada substituirá a playlist atual das telas marcadas.')}</p>`
+    ? `<div class="playlist-screen-toolbar"><button type="button" class="btn btn-ghost" data-playlist-select-all>${tr('Selecionar todas as telas')}</button>
+      <small data-playlist-selection-count aria-live="polite"></small></div>
+      <div class="playlist-screen-grid">${rows}</div>
+      <p class="muted-copy">${tr('A playlist selecionada substituirá a playlist atual das telas marcadas.')}</p>`
     : `<p>${tr('Nenhuma tela disponível para esta empresa.')}</p>`;
-  openModal(translateText('Associar às telas') + ' · ' + button.dataset.name, body, screens.length ? translateText('Salvar associações') : 'Fechar', async form => {
-    const selected = new Set(form.getAll('screenIds'));
-    for (const screen of screens) {
-      const shouldAssign = selected.has(screen.id);
-      if (shouldAssign === assigned.has(screen.id)) continue;
-      try {
-        await request(base + '/terminals/' + encodeURIComponent(screen.id) + '/playlist', {
-          method: 'PUT', body: JSON.stringify({ playlistId: shouldAssign ? playlistId : null })
-        });
-        if (shouldAssign) assigned.add(screen.id); else assigned.delete(screen.id);
-      } catch (error) {
-        toast(error.message, true);
-        return false;
+  openModal(translateText('Associar às telas') + ' · ' + button.dataset.name, body,
+    screens.length ? translateText('Salvar associações') : 'Fechar', async form => {
+      const selected = new Set(form.getAll('screenIds'));
+      for (const screen of screens) {
+        const id = String(screen.id), shouldAssign = selected.has(id);
+        if (shouldAssign === assigned.has(id)) continue;
+        try {
+          await request(base + '/terminals/' + encodeURIComponent(id) + '/playlist', {
+            method: 'PUT', body: JSON.stringify({ playlistId: shouldAssign ? playlistId : null })
+          });
+          if (shouldAssign) assigned.add(id); else assigned.delete(id);
+        } catch (error) { toast(error.message, true); return false; }
       }
-    }
-    toast(translateText('Associações salvas.'));
-  }, 'btn-primary', 'playlist-screen-selector');
+      toast(translateText('Associações salvas.'));
+    }, 'btn-primary', 'playlist-screen-selector');
   const modal = document.getElementById('activeModal');
-  const all = modal?.querySelector('[data-playlist-screens-all]');
-  if (!all) return;
-  const checks = [...modal.querySelectorAll('[name="screenIds"]')];
+  const switches = [...(modal?.querySelectorAll('[name="screenIds"]') || [])];
+  const selectAll = modal?.querySelector('[data-playlist-select-all]');
+  const count = modal?.querySelector('[data-playlist-selection-count]');
   const sync = () => {
-    const count = checks.filter(check => check.checked).length;
-    all.checked = count === checks.length;
-    all.indeterminate = count > 0 && count < checks.length;
+    const selected = switches.filter(input => input.checked).length;
+    if (count) count.textContent = translateText('Selecionadas') + ': ' + selected + ' / ' + switches.length;
+    switches.forEach(input => input.closest('.playlist-screen-card')?.classList.toggle('is-selected', input.checked));
+    if (selectAll) {
+      selectAll.disabled = selected === switches.length;
+      selectAll.textContent = translateText('Selecionar todas as telas');
+    }
   };
-  all.addEventListener('change', () => { checks.forEach(check => { check.checked = all.checked; }); sync(); });
-  checks.forEach(check => check.addEventListener('change', sync));
+  selectAll?.addEventListener('click', () => { switches.forEach(input => { input.checked = true; }); sync(); });
+  switches.forEach(input => input.addEventListener('change', sync));
   sync();
 }
-
 document.getElementById('content').addEventListener('click', event => {
   const button = event.target.closest('[data-action="playlist-assign-screens"]');
   if (!button) return;
