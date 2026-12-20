@@ -14,6 +14,11 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -51,6 +56,58 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
+    private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
+    private var lastDeviceLocation: Location? = null
+    private var playerAuthorized = false
+    private var activityResumed = false
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (lastDeviceLocation == null || location.time > lastDeviceLocation!!.time) lastDeviceLocation = location
+        }
+        @Deprecated("Legacy callback")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+    }
+    private fun hasLocationPermission() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun startDeviceLocation() {
+        if (!playerAuthorized || !activityResumed || !hasLocationPermission()) return
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                if (!locationManager.isProviderEnabled(provider)) continue
+                locationManager.getLastKnownLocation(provider)?.let { locationListener.onLocationChanged(it) }
+                locationManager.requestLocationUpdates(provider, 60_000L, 0f, locationListener)
+            } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
+        }
+    }
+    private fun enableDeviceLocation() {
+        if (playerAuthorized) return
+        playerAuthorized = true
+        if (!hasLocationPermission() && !prefs.getBoolean("location_permission_asked", false)) {
+            prefs.edit().putBoolean("location_permission_asked", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 701)
+        } else startDeviceLocation()
+    }
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+        startDeviceLocation()
+    }
+    override fun onPause() {
+        activityResumed = false
+        try { locationManager.removeUpdates(locationListener) } catch (_: SecurityException) {}
+        super.onPause()
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 701) startDeviceLocation()
+    }
+    private fun deviceLocationPayload(): JSONObject? {
+        val location = lastDeviceLocation ?: return null
+        if (!hasLocationPermission() || System.currentTimeMillis() - location.time !in 0..300_000L) return null
+        return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude).put("capturedAt", location.time)
+    }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
@@ -279,6 +336,7 @@ class MainActivity : Activity() {
     private fun handleDeviceState(state: JSONObject) {
         when (state.optString("status")) {
             "AUTHORIZED" -> {
+                enableDeviceLocation()
                 if (!heartbeatStarted) sendHeartbeat()
                 refreshManifest()
             }
@@ -305,6 +363,7 @@ class MainActivity : Activity() {
         apiRequest("POST", "/api/player/heartbeat",
             telemetry()
                 .put("deviceUuid", deviceUuid)
+                .put("location", deviceLocationPayload())
                 .put("manufacturer", android.os.Build.MANUFACTURER)
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),

@@ -1234,7 +1234,6 @@ const dashboardMapWarmups = new Map();
 const dashboardMapWarmupInstances = new Map();
 let dashboardMapStyleWarmup = null;
 const dashboardMapDefaultCenter = [-54.5, -14.2];
-const dashboardDemoTerminalLocations = [[-60.02, -3.1], [-60.67, 2.82], [-51.07, 0.03], [-48.5, -1.45], [-63.9, -8.76], [-67.81, -9.97], [-48.33, -10.18], [-44.3, -2.53], [-42.8, -5.09], [-38.54, -3.72], [-35.21, -5.79], [-34.88, -8.05], [-35.74, -9.65], [-38.5, -12.97], [-47.88, -15.79], [-49.26, -16.68], [-43.94, -19.92], [-40.31, -20.32], [-43.2, -22.91], [-46.63, -23.55], [-49.27, -25.43], [-48.55, -27.59], [-51.23, -30.03], [-54.62, -20.47], [-56.1, -15.6], [-52.33, -31.77]];
 function dashboardMapStyleUrl() { return window.TECPLAY_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty'; }
 function preloadDashboardMapStyle() {
   if (dashboardMapStyleWarmup) return dashboardMapStyleWarmup;
@@ -1250,7 +1249,7 @@ function preloadDashboardMapStyle() {
   return dashboardMapStyleWarmup;
 }
 function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
-  const validPoints = (points || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const validPoints = (points || []).filter((point) => point.latitude != null && point.longitude != null && Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const firstPoint = validPoints[0];
   const center = preferredCenter?.length === 2 ? [Number(preferredCenter[0]), Number(preferredCenter[1])] : firstPoint ? [Number(firstPoint.longitude), Number(firstPoint.latitude)] : dashboardMapDefaultCenter;
   const zoom = validPoints.length > 1 ? 4 : validPoints.length === 1 ? 14 : 3.15;
@@ -1322,6 +1321,24 @@ async function loadDashboardMap(admin) {
   dashboardMapShouldFit = true;
   return map;
 }
+let dashboardMapPollInFlight = false;
+window.setInterval(async () => {
+  if (state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
+  dashboardMapPollInFlight = true;
+  const scope = state.organizationId;
+  try {
+    const endpoint = state.user.role === 'SUPER_ADMIN'
+      ? `/api/admin/terminal-map${scope ? `?organizationId=${encodeURIComponent(scope)}` : ''}`
+      : '/api/studio/terminal-map';
+    const fresh = await request(endpoint, { cache: 'no-store' });
+    if (state.view !== 'overview' || state.organizationId !== scope || !dashboardWidgetData.map ||
+        JSON.stringify(fresh) === JSON.stringify(dashboardWidgetData.map)) return;
+    dashboardWidgetData.map = fresh;
+    disposeDashboardMap();
+    dashboardMapShouldFit = !dashboardMapViewState.center;
+    initDashboardWidgets();
+  } catch (_) {} finally { dashboardMapPollInFlight = false; }
+}, 30000);
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
@@ -1421,7 +1438,7 @@ function initDashboardWidgets() {
   }
   if (dashboardMapInstance) disposeDashboardMap();
   dashboardMapRoot = root;
-  const points = (dashboardWidgetData.map?.terminals || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const points = (dashboardWidgetData.map?.terminals || []).filter((point) => point.latitude != null && point.longitude != null && Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const fallback = () => { root.innerHTML = points.length ? `<div class="map-pin-list">${points.map((point) => `<div class="map-pin-row"><span class="map-pin-dot"></span><div><strong>${escapeHtml(point.name)}</strong><small>${escapeHtml(point.organization_name || '')} · ${escapeHtml(point.location_label || `${point.latitude}, ${point.longitude}`)}</small></div>${badge(point.connection_status || (point.last_seen_at ? 'ONLINE' : 'OFFLINE'))}</div>`).join('')}</div>` : ''; };
   if (!window.maplibregl) {
     fallback();
@@ -1464,24 +1481,10 @@ function initDashboardWidgets() {
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
-      const overlayTitle = document.createElement('strong');
-      overlayTitle.textContent = translateText('Marcadores de demonstração');
       const overlayDescription = document.createElement('span');
-      overlayDescription.textContent = translateText('Exemplo visual. Nenhuma tela com localização cadastrada.');
-      emptyOverlay.replaceChildren(overlayTitle, overlayDescription);
+      overlayDescription.textContent = translateText('Nenhuma tela com localização cadastrada.');
+      emptyOverlay.replaceChildren(overlayDescription);
       mapContainer.appendChild(emptyOverlay);
-      const showDemoMarkers = () => {
-        if (dashboardMapInstance !== map || mapContainer.dataset.demoMarkers === 'true') return;
-        mapContainer.dataset.demoMarkers = 'true';
-        dashboardDemoTerminalLocations.forEach(([longitude, latitude], index) => {
-          const marker = new window.maplibregl.Marker({ color: '#328bd1' })
-            .setLngLat([longitude, latitude])
-            .setPopup(new window.maplibregl.Popup({ offset: 22 }).setText(translateText('Player de demonstração ' + (index + 1) + ', localização simulada')))
-            .addTo(map);
-          marker.getElement().setAttribute('aria-label', translateText('Player de demonstração ' + (index + 1) + ', localização simulada'));
-        });
-      };
-      showDemoMarkers();
       if (!savedView) {
         const fitBrazil = () => {
           if (dashboardMapInstance !== map) return;
@@ -1497,7 +1500,7 @@ function initDashboardWidgets() {
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
     const bounds = new window.maplibregl.LngLatBounds();
-    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#58b9ff'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
+    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#ef5350'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
     if (map.isStyleLoaded?.()) addTerminalLayers(); else map.once('load', addTerminalLayers);
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }

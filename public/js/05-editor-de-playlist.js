@@ -701,10 +701,10 @@ function initLocationPickerMap() {
   mapRoot.dataset.ready = 'true';
   const currentLatitude = Number(latitudeInput.value);
   const currentLongitude = Number(longitudeInput.value);
-  const hasLocation = Number.isFinite(currentLatitude) && Number.isFinite(currentLongitude)
+  const hasLocation = latitudeInput.value.trim() !== '' && longitudeInput.value.trim() !== '' && Number.isFinite(currentLatitude) && Number.isFinite(currentLongitude)
     && currentLatitude >= -90 && currentLatitude <= 90
     && currentLongitude >= -180 && currentLongitude <= 180;
-  const defaultCenter = [-38.5016, -12.9777];
+  const defaultCenter = [-54.5, -14.2];
   const validLngLat = (lngLat) => Number.isFinite(Number(lngLat?.lng)) && Number.isFinite(Number(lngLat?.lat))
     && Number(lngLat.lat) >= -90 && Number(lngLat.lat) <= 90
     && Number(lngLat.lng) >= -180 && Number(lngLat.lng) <= 180;
@@ -721,7 +721,7 @@ function initLocationPickerMap() {
       container: mapRoot,
       style: window.TECPLAY_MAP_STYLE_URL,
       center: hasLocation ? [currentLongitude, currentLatitude] : defaultCenter,
-      zoom: 14,
+      zoom: hasLocation ? 14 : 3.15,
       minZoom: 2,
       maxZoom: 20,
       attributionControl: true
@@ -740,6 +740,7 @@ function initLocationPickerMap() {
     };
     if (hasLocation) setMarker({ lng: currentLongitude, lat: currentLatitude });
     const syncMarkerFromInputs = () => {
+      if (!latitudeInput.value.trim() || !longitudeInput.value.trim()) { marker?.remove(); marker = null; return; }
       const latitude = Number(latitudeInput.value);
       const longitude = Number(longitudeInput.value);
       if (validLngLat({ lat: latitude, lng: longitude })) setMarker({ lat: latitude, lng: longitude }, { center: true });
