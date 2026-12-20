@@ -41,6 +41,18 @@ test('distribution balances, reversals, audit and scope',async()=>{
     assert.equal(pending.body.preview,true);
     assert.equal((await call(parent,'/api/license-distribution')).body.historyTotal,data.historyTotal);
     assert.equal((await call(parent,'/api/license-distribution',{...transfer,direction:'return',quantity:1,confirmActive:true})).status,200);
+    const superAdmin={};
+    assert.equal((await call(superAdmin,'/api/auth/login',{email:'admin@techplay.local',password:'TechPlay123!'})).status,200);
+    const issuePath='/api/admin/organizations/'+childId+'/license-management';
+    assert.equal((await call(parent,issuePath,{quantity:1})).status,403);
+    const issued=await call(superAdmin,issuePath,{quantity:2,validUntil:'2030-01-01T00:00:00.000Z'});
+    assert.equal(issued.status,200);
+    const managed=await call(superAdmin,issuePath);
+    assert.equal(managed.status,200);
+    assert.equal(managed.body.history[0].action,'LICENSE_ISSUED_TO_ORGANIZATION');
+    assert.equal(managed.body.history[0].metadata.quantity,2);
+    assert.equal(managed.body.history[0].metadata.validUntil,'2030-01-01T00:00:00.000Z');
+    assert.equal((await call(superAdmin,issuePath,{quantity:1,validUntil:'invalid'})).status,400);
     assert.equal((await call({},'/api/license-distribution')).status,401);
   } finally { await new Promise(resolve=>server.close(resolve)); await runtime.close(); }
 });

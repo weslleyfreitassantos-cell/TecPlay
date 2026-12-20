@@ -1,6 +1,7 @@
 // Rotas: telas e aparelhos (20 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  require('../features/admin-subcompany-licenses')(ctx).registerAdminSubcompanyLicenses();
   ctx.app.post('/api/admin/customers/:id/licenses', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await ctx.getCustomer(ctx.db, req.params.id);
     const quantity = Math.floor(Number(req.body.quantity));
