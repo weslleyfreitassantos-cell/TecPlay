@@ -15,7 +15,14 @@ const context = vm.createContext({
   terminalPlaylistPicker: (terminal, options) => `<select data-terminal-inline-playlist>${options}</select><button class="terminal-playlist-trigger"></button>`,
   icon: () => ''
 });
+vm.runInContext(source.slice(source.indexOf('function terminalNameEditor('), source.indexOf("document.addEventListener('click'", source.indexOf('function terminalNameEditor('))), context);
 vm.runInContext(tableSource, context);
+test('nome editável e código da licença são exibidos juntos', () => {
+  const html = context.terminalTable([{ id: 's1', organization_id: 'o1', name: 'Recepção', license_number: 'LIC-001' }], false, []);
+  assert.match(html, /data-terminal-name-edit[^>]*>Recepção/);
+  assert.match(html, /data-terminal-name-form/);
+  assert.match(html, /class="terminal-name-license">LIC-001/);
+});
 test('tabela não oferece seleção em lote e mantém o seletor individual', () => {
   const html = context.terminalTable([{ id: 'screen-1', name: 'Recepção', playlist_id: 'p1' }], false, [{ id: 'p1', name: 'Teste' }]);
   assert.doesNotMatch(html, /data-terminal-bulk|terminal-select-col|type="checkbox"/);

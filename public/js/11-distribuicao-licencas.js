@@ -95,7 +95,7 @@ async function showNamedLicenseTransfer() {
       const rows=inventory.licenses.filter(l=>l.organization_id===from.value);
       modal.querySelector('[data-license-choices]').innerHTML=rows.map(l=>
         '<label class="distribution-company license-move-choice"><input type="checkbox" name="licenseId" value="'+escapeHtml(l.id)+'"><span><strong>'+
-        escapeHtml(l.terminal_name || translateText('Licença disponível'))+'</strong><small> · '+escapeHtml(l.license_number)+'</small></span></label>'
+        escapeHtml(l.terminal_name || translateText('Licença disponível'))+'</strong><small class="terminal-name-license">'+escapeHtml(l.license_number)+'</small></span></label>'
       ).join('') || '<p>'+t('Sem registros.')+'</p>';
     };
     from.addEventListener('change',renderChoices); renderChoices();

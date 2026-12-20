@@ -1,4 +1,7 @@
 // Static interface translations for Portuguese, English and Spanish.
+localizedText('Nome da tela','Screen name','Nombre de la pantalla');
+localizedText('Tela atualizada','Screen updated','Pantalla actualizada');
+localizedText('Nome da tela alterado','Screen name changed','Nombre de pantalla cambiado');
 localizedText('Selecionadas','Selected','Seleccionadas');
 localizedText('Mover licenças','Move licenses','Mover licencias');
 localizedText('Distribuir licenças','Distribute licenses','Distribuir licencias');

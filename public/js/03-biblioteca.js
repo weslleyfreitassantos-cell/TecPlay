@@ -220,11 +220,73 @@ function terminalPreview(t) { const hasContent = Boolean(t.preview_asset_id && [
 function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
 function applyTerminalFilter(filter) { const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL'; document.querySelectorAll('[data-terminal-filter]').forEach((button) => { const active = button.dataset.terminalFilter === selected; button.classList.toggle('is-selected', active); button.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('.terminal-table tbody tr').forEach((row) => { const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE'; row.hidden = selected !== 'ALL' && connection !== selected; }); }
+function terminalNameEditor(terminal) {
+  const name = escapeHtml(terminal.name || '');
+  const label = escapeHtml(translateText('Nome da tela'));
+  return `<div class="terminal-name-editor"><button type="button" class="terminal-name-trigger" data-terminal-name-edit title="${label}">${name}<span aria-hidden="true">${icon('edit')}</span></button>
+    <form data-terminal-name-form data-id="${escapeHtml(terminal.id)}" data-org-id="${escapeHtml(terminal.organization_id || '')}" hidden>
+      <input name="name" aria-label="${label}" value="${name}" maxlength="120" required>
+      <div class="terminal-name-actions"><button class="btn btn-primary" type="submit">${escapeHtml(translateText('Salvar'))}</button><button class="btn btn-ghost" type="button" data-terminal-name-cancel>${escapeHtml(translateText('Cancelar'))}</button></div>
+    </form></div>`;
+}
+document.addEventListener('click', (event) => {
+  const edit = event.target.closest('[data-terminal-name-edit]');
+  const cancel = event.target.closest('[data-terminal-name-cancel]');
+  if (!edit && !cancel) return;
+  const editor = (edit || cancel).closest('.terminal-name-editor');
+  const trigger = editor.querySelector('[data-terminal-name-edit]');
+  const form = editor.querySelector('[data-terminal-name-form]');
+  if (edit) {
+    trigger.hidden = true;
+    form.hidden = false;
+    form.elements.namedItem('name').focus();
+    form.elements.namedItem('name').select();
+  } else {
+    form.elements.namedItem('name').value = trigger.dataset.name || trigger.firstChild.textContent;
+    form.hidden = true;
+    trigger.hidden = false;
+    trigger.focus();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && event.target.closest('[data-terminal-name-form]')) {
+    event.preventDefault();
+    event.target.closest('form').querySelector('[data-terminal-name-cancel]').click();
+  }
+});
+document.addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-terminal-name-form]');
+  if (!form) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const name = form.elements.namedItem('name').value.trim();
+  if (!name) return;
+  const trigger = form.parentElement.querySelector('[data-terminal-name-edit]');
+  const base = state.user.role === 'SUPER_ADMIN'
+    ? '/api/organizations/' + encodeURIComponent(form.dataset.orgId)
+    : '/api/org';
+  const submit = form.querySelector('[type=submit]');
+  submit.disabled = true;
+  try {
+    await request(base + '/terminals/' + encodeURIComponent(form.dataset.id) + '/name', {
+      method: 'PUT', body: JSON.stringify({ name })
+    });
+    trigger.firstChild.textContent = name;
+    trigger.dataset.name = name;
+    form.hidden = true;
+    trigger.hidden = false;
+    trigger.focus();
+    clearPreloadedRequestCache();
+    invalidateDashboardMap();
+    toast(translateText('Tela atualizada'));
+  } catch (error) { toast(error.message, true); }
+  finally { submit.disabled = false; }
+}, true);
 function terminalTable(terminals, admin, playlists = []) {
   if (!terminals.length) return `<div class="empty"><strong>Nenhuma tela cadastrada</strong>Adicione uma tela para começar a acompanhar reprodução e conectividade.</div>`;
   const hasInline = Array.isArray(playlists);
   const playlistOptions = (selectedId, organizationId) => `<option value="">Nenhuma playlist</option>${playlists.filter(p => state.user.role !== 'SUPER_ADMIN' || p.organization_id === organizationId).map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}`;
-  return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th class="terminal-col-screen">Tela</th>${admin ? '<th>Empresa</th>' : ''}<th class="terminal-col-device">Aparelho</th><th class="terminal-col-status">Status</th><th class="terminal-col-playlist">Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela"><strong>${escapeHtml(t.name)}</strong><br><small class="muted-copy">${escapeHtml(t.description || '')}</small><br><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${hasInline ? `${terminalPlaylistPicker(t, playlistOptions(t.playlist_id || '', t.organization_id))}` : escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" type="button" title="${escapeHtml(translateText('Ferramentas remotas'))}" aria-label="${escapeHtml(translateText('Ferramentas remotas'))}" data-action="terminal-remote-tools" data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('wrench')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-wrap terminal-table-wrap"><table class="terminal-table"><thead><tr><th>Prévia</th><th class="terminal-col-screen">Tela</th>${admin ? '<th>Empresa</th>' : ''}<th class="terminal-col-device">Aparelho</th><th class="terminal-col-status">Status</th><th class="terminal-col-playlist">Playlist</th><th>Ações</th></tr></thead><tbody>${terminals.map((t) => `<tr><td data-label="Prévia">${terminalPreview(t)}</td><td data-label="Tela">${terminalNameEditor(t)}<small class="terminal-name-license">${escapeHtml(t.license_number || '')}</small><small class="muted-copy">${escapeHtml(t.location_label || 'Sem localização')}</small></td>${admin ? `<td data-label="Empresa">${escapeHtml(t.customer_name)}</td>` : ''}<td data-label="Aparelho" title="Identificador: ${escapeHtml(t.device_uuid || '—')}">${escapeHtml(t.manufacturer || '—')} · ${escapeHtml(t.model || '—')}<br><small class="muted-copy">Licença ${escapeHtml(t.license_number)}</small><br><code class="terminal-ip">${escapeHtml(t.last_ip_address || '—')}</code></td><td data-label="Status" class="terminal-status-cell"><div class="terminal-connection-status">${terminalConnectionState(t)}</div></td><td data-label="Playlist">${hasInline ? `${terminalPlaylistPicker(t, playlistOptions(t.playlist_id || '', t.organization_id))}` : escapeHtml(t.playlist_name || 'Nenhuma playlist')}</td><td data-label="Ações"><div class="actions terminal-actions table-actions"><button class="btn btn-ghost icon-btn" type="button" title="${escapeHtml(translateText('Ferramentas remotas'))}" aria-label="${escapeHtml(translateText('Ferramentas remotas'))}" data-action="terminal-remote-tools" data-id="${escapeHtml(t.id)}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('wrench')}</button><button class="btn btn-ghost icon-btn" title="${t.playlist_id ? 'Editar playlist' : 'Nenhuma playlist vinculada'}" aria-label="Editar playlist" data-action="terminal-edit-playlist" data-playlist-id="${escapeHtml(t.playlist_id || '')}" data-org-id="${escapeHtml(t.organization_id || '')}" ${t.playlist_id ? '' : 'disabled'}>${icon('edit')}</button><button class="btn btn-ghost icon-btn" title="Definir localização" aria-label="Definir localização" data-action="terminal-location" data-id="${t.id}" data-org-id="${escapeHtml(t.organization_id || '')}">${icon('location')}</button>${t.status === 'INACTIVE' ? `<button class="btn btn-ghost icon-btn" title="Reativar tela" aria-label="Reativar tela" data-action="reactivate-terminal" data-id="${t.id}">${icon('play')}</button>` : `<button class="btn btn-ghost icon-btn" title="Substituir aparelho" aria-label="Substituir aparelho" data-action="replace-device" data-id="${t.id}">${icon('replace')}</button><button class="btn btn-danger icon-btn" title="Desativar tela" aria-label="Desativar tela" data-action="deactivate-terminal" data-id="${t.id}">${icon('power')}</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function loadTerminals() {
   const admin = state.user.role === 'SUPER_ADMIN';
