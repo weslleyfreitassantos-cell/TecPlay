@@ -20,6 +20,7 @@ vm.runInContext(tableSource, context);
 test('nome editável e código da licença são exibidos juntos', () => {
   const html = context.terminalTable([{ id: 's1', organization_id: 'o1', name: 'Recepção', license_number: 'LIC-001' }], false, []);
   assert.match(html, /data-terminal-name-edit[^>]*>Recepção/);
+  assert.match(html, /data-terminal-name-edit data-i18n-ignore/);
   assert.match(html, /data-terminal-name-form/);
   assert.match(html, /class="terminal-name-license">LIC-001/);
 });
