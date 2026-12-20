@@ -5721,31 +5721,34 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .organization-users-table .organization-user-company { display: block; margin-top: 4px; color: var(--muted, #aab7cb); font-size: calc(12px * var(--font-scale)); font-weight: 400; line-height: 1.35; }
 
-.modal.user-link-modal { display:flex; flex-direction:column; width:min(900px, 100%); max-height:calc(100dvh - 32px); overflow:hidden; }
-.user-link-modal .modal-body { min-height:0; overflow:auto; padding:24px; }
+.modal.user-link-modal { display:flex; flex-direction:column; width:min(1720px, 96vw); max-height:calc(100dvh - 32px); overflow:hidden; }
+.user-link-modal .modal-body { min-height:0; overflow:auto; padding:clamp(16px, 2vw, 30px); }
 .user-link-modal .modal-header, .user-link-modal .modal-footer { flex-shrink:0; }
-.user-link-picker { display:grid; gap:16px; }
+.user-link-picker { display:grid; gap:18px; }
+.user-link-controls { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(240px, 1fr); gap:20px; align-items:start; }
+.user-link-controls .field { min-width:0; margin:0; }
 .user-link-list-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.user-link-list-heading > span, .user-link-companies > span { color:var(--muted, #aab7cb); font-size:calc(12px * var(--font-scale)); }
-.user-link-list { display:grid; gap:10px; max-height:min(48dvh, 460px); overflow:auto; padding:2px 5px 2px 2px; }
-.user-link-option { border:1px solid var(--line-strong); border-radius:12px; padding:13px 16px; background:var(--surface-2, rgba(120,140,170,.07)); }
+.user-link-list-heading > span, .user-link-companies > span { color:var(--muted); font-size:calc(12px * var(--font-scale)); }
+.user-link-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap:12px; align-items:start; }
+.user-link-option { border:1px solid var(--line-strong); border-radius:12px; padding:13px 16px; background:var(--surface-2); min-width:0; }
 .user-link-option[hidden] { display:none; }
-.user-link-option:has(input:checked) { border-color:var(--primary, #2b6fd6); background:rgba(43,111,214,.12); }
+.user-link-option:has(input:checked) { border-color:var(--brand-primary); background:var(--green-soft); }
 .user-link-choice { display:flex; align-items:center; gap:12px; cursor:pointer; }
 .user-link-choice input { width:19px; height:19px; flex-shrink:0; accent-color:#2b6fd6; }
 .user-link-person { display:grid; min-width:0; gap:3px; overflow-wrap:anywhere; }
-.user-link-person small { color:var(--muted, #aab7cb); }
+.user-link-person small { color:var(--muted); }
 .user-link-companies { display:grid; gap:6px; margin:10px 0 0 31px; }
-.user-link-companies > div { display:flex; flex-wrap:wrap; gap:6px; max-height:100px; overflow:auto; }
+.user-link-companies > div { display:flex; flex-wrap:wrap; gap:6px; }
 .user-link-company { border:1px solid var(--line-strong); border-radius:8px; padding:3px 8px; font-size:calc(12px * var(--font-scale)); overflow-wrap:anywhere; }
+.user-link-companies details { color:var(--muted); font-size:calc(12px * var(--font-scale)); }
+.user-link-companies summary { cursor:pointer; width:fit-content; }
+.user-link-companies ul { margin:8px 0 0; padding:6px 12px; list-style:none; border:1px solid var(--line); border-radius:8px; }
+.user-link-companies li { padding:5px 2px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.user-link-companies li:last-child { border-bottom:0; }
 @media (max-width:640px) {
+  .modal.user-link-modal { width:100%; max-height:calc(100dvh - 16px); }
   .user-link-modal .modal-body { padding:14px; }
+  .user-link-controls { grid-template-columns:1fr; gap:12px; }
   .user-link-option { padding:10px; }
   .user-link-companies { margin-left:0; }
 }
-
-.user-link-companies details { color:var(--muted); font-size:calc(12px * var(--font-scale)); }
-.user-link-companies summary { cursor:pointer; width:fit-content; }
-.user-link-companies ul { margin:8px 0 0; padding:6px 12px; list-style:none; max-height:170px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
-.user-link-companies li { padding:5px 2px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-.user-link-companies li:last-child { border-bottom:0; }
