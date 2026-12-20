@@ -1306,3 +1306,6 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   "Ver todas": "Ver todo",
   "Voltar à administração": "Volver a administración"
 });
+
+LANGUAGE_TRANSLATIONS.en['Fontes (RSS)'] = 'Sources (RSS)';
+LANGUAGE_TRANSLATIONS.es['Fontes (RSS)'] = 'Fuentes (RSS)';

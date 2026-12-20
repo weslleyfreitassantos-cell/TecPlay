@@ -573,6 +573,7 @@ async function createApp(options = {}) {
   const mediaUpload = multer({ defParamCharset: 'utf8',  storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
   const newsLogoUpload = multer({ defParamCharset: 'utf8',  storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   require('./routes/04-noticias')(routeContext);
+  require('./routes/04-noticias')(routeContext, true);
 
   const moduleViewer = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('content.view')];
   const moduleManager = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('content.create')];

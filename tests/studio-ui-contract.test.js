@@ -521,7 +521,7 @@ test('Notícias na playlist usam uma ação única no topo e entram apenas por a
   assert.doesNotMatch(appSource, /Notícia salva e adicionada à playlist/);
   assert.doesNotMatch(appSource, /news-source-library-hint/);
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="news"\] \.playlist-layout/);
-  assert.match(serverSource, /app\.post\('\/api\/org\/news/);
+  assert.match(serverSource, /routes\.post\('\/api\/org\/news/);
 });
 
 test('Nova notícia abre seleção de templates antes do editor de conteúdo', () => {
@@ -664,9 +664,9 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
   assert.match(appSource, /Informações externas/);
   assert.doesNotMatch(appSource, /data-playlist-section="external"/);
   assert.match(appSource, /api\/org\/external-content\/sources/);
-  assert.match(serverSource, /app\.post\('\/api\/org\/news\/logo'/);
+  assert.match(serverSource, /routes\.post\('\/api\/org\/news\/logo'/);
   assert.match(serverSource, /newsLogoUpload/);
-  assert.match(serverSource, /app\.get\('\/api\/org\/external-content\/sources\/:sourceId\/preview'/);
+  assert.match(serverSource, /routes\.get\('\/api\/org\/external-content\/sources\/:sourceId\/preview'/);
   assert.match(serverSource, /qrCodeDataUrl/);
   assert.match(appSource, /data-action="external-source-preview"/);
   assert.match(appSource, /function externalRssPreviewMarkup\(content, sourceName\)/);
@@ -693,7 +693,7 @@ test('Informações externas mantém a gestão de fontes RSS', () => {
   assert.doesNotMatch(appSource, /data-action="external-folder-new"/);
   assert.doesNotMatch(appSource, /<label>Pasta<\/label>/);
   assert.match(appSource, /external-reference-card/);
-  assert.match(appSource, /function tenantNewsEnabled\(\) \{ return state\.user\?\.role === 'TENANT_ADMIN' && state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'; \}/);
+  assert.match(appSource, /function tenantNewsEnabled\(\) \{ return \(state\.user\?\.role === 'SUPER_ADMIN' && Boolean\(selectedOperationsCompany\(\)\?\.id\)\)/);
 });
 
 test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {

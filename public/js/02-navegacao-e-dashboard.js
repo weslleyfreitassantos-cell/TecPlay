@@ -18,7 +18,7 @@ LANGUAGE_TRANSLATIONS.es['E-mail ou senha inválidos.'] = 'Correo electrónico o
 const preloadedRequestCache = new Map();
 function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
 function requestCached(path) {
-  const key = String(path || '');
+  const key = scopedNewsUrl(String(path || ''));
   if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
   const cached = preloadedRequestCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.promise;
@@ -32,6 +32,7 @@ function requestCached(path) {
   return entry.promise;
 }
 async function request(path, options = {}) {
+  path = scopedNewsUrl(path);
   const method = String(options.method || 'GET').toUpperCase();
   if (method !== 'GET') clearPreloadedRequestCache();
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });

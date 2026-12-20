@@ -22,7 +22,12 @@ function tabRequestHeaders(headers = {}) {
   const company = state.user?.role === 'SUPER_ADMIN' && ['tenant-personalization', 'domain', 'custom-app'].includes(state.view) ? state.organizationId : '';
   return { ...headers, 'X-TecPlay-Tab': TAB_ID, ...(company ? { 'X-TecPlay-Branding-Organization': company } : {}) };
 }
-function tabUrl(url) { if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
+function scopedNewsUrl(url) {
+  if (state.user?.role !== 'SUPER_ADMIN' || !/^\/api\/org\/(news|external-content|media)(?:[/?]|$)/.test(url)) return url;
+  const orgId = state.view === 'playlists' && state.playlistId ? playlistTargetOrg() : selectedOperationsCompany()?.id;
+  return orgId ? url.replace('/api/org/', '/api/organizations/' + encodeURIComponent(orgId) + '/') : url;
+}
+function tabUrl(url) { url = scopedNewsUrl(url); if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
