@@ -343,6 +343,8 @@ const LANGUAGE_TRANSLATIONS = {
 };
 LANGUAGE_TRANSLATIONS.en['Playlists'] = 'Programming';
 LANGUAGE_TRANSLATIONS.es['Playlists'] = 'Programación';
+Object.assign(LANGUAGE_TRANSLATIONS.en, { 'Usuários disponíveis': 'Available users', 'selecionados': 'selected', 'Ver todas as empresas': 'View all companies', 'Selecione um usuário.': 'Select a user.', 'Usuários vinculados à empresa.': 'Users linked to the company.' });
+Object.assign(LANGUAGE_TRANSLATIONS.es, { 'Usuários disponíveis': 'Usuarios disponibles', 'selecionados': 'seleccionados', 'Ver todas as empresas': 'Ver todas las empresas', 'Selecione um usuário.': 'Selecciona un usuario.', 'Usuários vinculados à empresa.': 'Usuarios vinculados a la empresa.' });
 Object.assign(LANGUAGE_TRANSLATIONS.en, { 'Usuário ou e-mail': 'Username or email', 'Usuário ou e-mail da conta': 'Account username or email', 'Senha atual': 'Current password', 'Senha atual inválida.': 'Invalid current password.', 'Senha fora dos limites permitidos.': 'Password outside allowed limits.', 'Informe um usuário ou e-mail.': 'Enter a username or email.' });
 Object.assign(LANGUAGE_TRANSLATIONS.es, { 'Usuário ou e-mail': 'Usuario o correo electrónico', 'Usuário ou e-mail da conta': 'Usuario o correo de la cuenta', 'Senha atual': 'Contraseña actual', 'Senha atual inválida.': 'Contraseña actual incorrecta.', 'Senha fora dos limites permitidos.': 'Contraseña fuera de los límites permitidos.', 'Informe um usuário ou e-mail.': 'Ingrese un usuario o correo.' });
 LANGUAGE_TRANSLATIONS.en['Perfil'] = 'Role';

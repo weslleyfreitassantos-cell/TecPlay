@@ -206,7 +206,64 @@ function organizationUsersPath(orgId) { return state.user?.role === 'SUPER_ADMIN
 function canLinkExistingOrganizationUser(user) {
   return user?.role === 'SUPER_ADMIN' || (user?.role === 'TENANT_ADMIN' && user.organizationRole === 'ADMIN' && Boolean(user.organizationRootId));
 }
-function openLinkExistingOrganizationUser() { if (!canLinkExistingOrganizationUser(state.user)) return; const orgId = state.organizationId || state.user?.organizationId; const admin = state.user?.role === 'SUPER_ADMIN'; const base = admin ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org/users'; const listPath = admin ? `${base}/available-users` : `${base}/available`; const linkPath = admin ? `${base}/users/link` : `${base}/link`; request(listPath).then(data => { const users = data.users || []; if (!users.length) { toast('Não há contas disponíveis para vincular a esta empresa.'); return; } const options = users.map(user => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name)} — ${escapeHtml(user.email)}${user.organization_names ? ` · ${escapeHtml(user.organization_names)}` : ''}</option>`).join(''); openModal('Vincular usuário existente', `<div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div><div class="field"><label for="existing-user-id">Usuário</label><select id="existing-user-id" name="userId" required>${options}</select></div><div class="field"><label>Nível de acesso nesta empresa</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>`, 'Vincular', async form => { await request(linkPath, {method:'POST', body:JSON.stringify(Object.fromEntries(form.entries()))}); toast('Usuário vinculado à empresa.'); }); const search=document.getElementById('existing-user-search'), select=document.getElementById('existing-user-id'); search?.addEventListener('input',()=>{ const query=search.value.trim().toLocaleLowerCase(); for(const option of select.options) option.hidden=!!query&&!option.textContent.toLocaleLowerCase().includes(query); const current=select.selectedOptions[0]; if(current?.hidden) select.selectedIndex=[...select.options].findIndex(option=>!option.hidden); }); }).catch(error=>toast(error.message||'Não foi possível carregar os usuários.')); }
+function openLinkExistingOrganizationUser() {
+  if (!canLinkExistingOrganizationUser(state.user)) return;
+  const orgId = state.organizationId || state.user?.organizationId;
+  const admin = state.user?.role === 'SUPER_ADMIN';
+  const base = admin ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org/users';
+  const listPath = admin ? `${base}/available-users` : `${base}/available`;
+  const linkPath = admin ? `${base}/users/link` : `${base}/link`;
+  request(listPath).then(data => {
+    const users = data.users || [];
+    if (!users.length) { toast('Não há contas disponíveis para vincular a esta empresa.'); return; }
+    const rows = users.map(user => {
+      const companies = Array.isArray(user.organization_names) ? user.organization_names : [];
+      return `<div class="user-link-option" data-user-link-option>
+        <label class="user-link-choice"><input type="checkbox" name="userId" value="${escapeHtml(user.id)}">
+        <span class="user-link-person"><strong>${escapeHtml(user.name)}</strong><small>${escapeHtml(user.email)}</small></span></label>
+        ${companies.length ? `<div class="user-link-companies"><span>Empresas vinculadas</span><div>${companies.slice(0,3).map(name=>`<span class="user-link-company">${escapeHtml(name)}</span>`).join('')}</div>${companies.length>3 ? `<details><summary><span>Ver todas as empresas</span> (${companies.length})</summary><ul>${companies.map(name=>`<li>${escapeHtml(name)}</li>`).join('')}</ul></details>` : ''}</div>` : ''}
+      </div>`;
+    }).join('');
+    openModal('Vincular usuário existente', `<div class="user-link-picker">
+      <div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div>
+      <div class="user-link-list-heading"><strong>Usuários disponíveis</strong><span><b data-user-link-count>0</b> selecionados</span></div>
+      <div class="user-link-list">${rows}</div><p class="hidden muted-copy" data-user-link-empty>Nenhum usuário encontrado.</p>
+      <div class="field"><label>Nível de acesso nesta empresa</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>
+    </div>`, 'Vincular', async form => {
+      const ids = form.getAll('userId');
+      if (!ids.length) { toast('Selecione um usuário.', true); return false; }
+      let linked = 0;
+      for (const userId of ids) {
+        try {
+          await request(linkPath, { method:'POST', body:JSON.stringify({userId, role:form.get('role')}) });
+          linked++;
+          const input = [...document.querySelectorAll('.user-link-choice input')].find(item=>item.value===userId);
+          input?.closest('[data-user-link-option]')?.remove();
+        } catch (error) {
+          toast(error.message || 'Não foi possível vincular o usuário.', true);
+          updateUserLinkCount();
+          return false;
+        }
+      }
+      toast(linked === 1 ? 'Usuário vinculado à empresa.' : 'Usuários vinculados à empresa.');
+    }, 'btn-primary', 'user-link-modal');
+    const modal = document.getElementById('activeModal');
+    const search = modal.querySelector('#existing-user-search');
+    search.addEventListener('input', () => {
+      const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+      const query = normalize(search.value);
+      const options = [...modal.querySelectorAll('[data-user-link-option]')];
+      for (const option of options) option.hidden = !normalize(option.textContent).includes(query);
+      modal.querySelector('[data-user-link-empty]').classList.toggle('hidden', options.some(option=>!option.hidden));
+    });
+    modal.addEventListener('change', updateUserLinkCount);
+  }).catch(error=>toast(error.message || 'Não foi possível carregar os usuários.', true));
+}
+function updateUserLinkCount() {
+  const modal=document.getElementById('activeModal');
+  const count=modal?.querySelector('[data-user-link-count]');
+  if(count) count.textContent=String(modal.querySelectorAll('.user-link-choice input:checked').length);
+}
 function openScopedOrganizationUserEdit(user) { const orgId = state.organizationId || state.user?.organizationId; openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>Usuário ou e-mail</label><input name="email" type="text" maxlength="160" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="3" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' || user.role === 'VIEWER' ? 'selected' : ''}>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; await request(path, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Usuário atualizado.'); }); }
 async function removeScopedOrganizationUser(user) { const orgName = state.organizationName || state.user?.organizationName || 'esta empresa'; if (!window.confirm(`Remover ${user.name || 'este usuário'} de ${orgName}? A conta e os acessos a outras empresas serão preservados.`)) return; const orgId = state.organizationId || state.user?.organizationId; const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; try { await request(path, { method: 'DELETE' }); toast('Acesso removido desta empresa.'); await renderView(); } catch (error) { toast(error.message || 'Não foi possível remover o acesso.', true); } }
 document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target) return; if (/^target-/.test(target.dataset.action)) state.organizationId = state.organizationId || state.user?.organizationId || ''; if (!state.organizationId) return; if (target.dataset.action === 'target-link-existing-user') { event.preventDefault(); event.stopImmediatePropagation(); openLinkExistingOrganizationUser(); } else if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>Usuário ou e-mail</label><input name="email" type="text" maxlength="160" required></div><div class="field"><label>Senha (opcional)</label><input name="password" type="password" minlength="3"><small class="muted-copy">Em branco, você recebe um link para a pessoa criar a própria senha.</small></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>', 'Criar', async (form) => { const created = await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); showAccessLink(created.accessPath); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } else if (target.dataset.action === 'target-delete-user') { event.preventDefault(); event.stopImmediatePropagation(); void removeScopedOrganizationUser({ id: target.dataset.id, name: target.dataset.name }); } }, true);
