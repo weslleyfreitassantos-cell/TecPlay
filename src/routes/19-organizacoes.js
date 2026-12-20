@@ -174,6 +174,6 @@ module.exports = function register(ctx) {
     // nem as subempresas. A troca de empresa precisa iniciar em zero e contar
     // apenas os arquivos pertencentes à empresa atualmente selecionada.
     const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [ctx.organizationId(req)]);
-    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, ...terminals, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: 500 * 1024 * 1024 } });
+    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, ...terminals, storage_used_bytes: Number(storage?.used_bytes || 0) } });
   });
 };
