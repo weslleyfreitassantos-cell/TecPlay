@@ -1591,7 +1591,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .dashboard-storage-heading strong { font-size: calc(12px * var(--font-scale)); }
 .dashboard-storage-info { display: grid; width: 14px; height: 14px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: calc(9px * var(--font-scale)); font-weight: 800; }
 .dashboard-storage-heading b { margin-left: auto; padding: 5px 9px; border-radius: 999px; color: color-mix(in srgb, var(--dashboard-card-accent) 82%, var(--text)); background: color-mix(in srgb, var(--dashboard-card-accent) 14%, var(--surface)); font-size: calc(11px * var(--font-scale)); }
-.dashboard-storage-total { display: flex; align-items: baseline; gap: 7px; padding: 0 18px 9px; }
+.dashboard-storage-total { display: flex; align-items: baseline; gap: 7px; padding: 24px 18px 9px; }
 .dashboard-storage-total strong { color: var(--text); font-size: calc(28px * var(--font-scale)); line-height: 1; }
 .dashboard-storage-total span { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .dashboard-storage-track { height: 7px; margin: 0 18px; overflow: hidden; border-radius: 4px; background: var(--surface-3); }
