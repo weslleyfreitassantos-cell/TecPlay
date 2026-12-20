@@ -5883,3 +5883,14 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .wl-preview-panel > .wl-generated-grid,
   .wl-generated-panel > .wl-generated-grid { padding: 16px; gap: 16px; }
 }
+
+
+.organization-settings-panel > .panel-header .organization-user-search {
+  flex: 0 1 320px;
+  width: min(100%, 320px);
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .organization-settings-panel > .panel-header { flex-wrap: wrap; }
+  .organization-settings-panel > .panel-header .organization-user-search { flex-basis: 100%; width: 100%; }
+}
