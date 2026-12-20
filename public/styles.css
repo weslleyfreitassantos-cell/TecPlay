@@ -5899,3 +5899,26 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .terminal-header-actions { width: 100%; }
   .terminal-header-actions .terminal-name-search { flex: 1 1 160px; width: auto; }
 }
+
+
+#content .view-header .terminal-header-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+#content .view-header .terminal-header-actions .terminal-name-search {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+#content .view-header .terminal-header-actions .terminal-panel-add-screen {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  #content .view-header .terminal-header-actions { width: 100%; }
+  #content .view-header .terminal-header-actions .terminal-name-search { flex: 1 1 0; width: auto; }
+}
