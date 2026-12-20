@@ -6037,3 +6037,7 @@ select option { background: var(--surface); color: var(--text); }
   padding: 0 9px;
   font-size: calc(12px * var(--font-scale));
 }
+
+#content .content-source-tabs-grouped .content-source-tab { min-height: 34px; padding: 6px 9px; gap: 5px; }
+#content .content-source-tabs-grouped { column-gap: 3px; }
+#content .content-source-tabs-grouped .content-source-group { gap: 3px; margin-right: 4px; padding-right: 4px; }

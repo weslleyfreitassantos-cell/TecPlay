@@ -112,7 +112,7 @@ function navItems() {
   return items;
 }
 const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock'], ['rss', 'RSS', 'rss'], ['grouping', 'Agrupamento', 'folderTree']];
-const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Informações externas', 'rss']];
+const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Fontes (RSS)', 'rss']];
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Telas ativas', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
@@ -128,10 +128,10 @@ function contentsSubnavMarkup() {
    return `<div id="contentsSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Biblioteca de mídias e conteúdos especiais">${beforeYouTube}${renderSection(contentNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
 }
 
-const contentSourceGroups = [['Arquivos', ['files', 'drive', 'grouping']], ['Conteúdos prontos', ['news', 'weather', 'flights', 'championships', 'clock']], ['Integrações', ['youtube', 'instagram', 'tiktok', 'music']]];
+const contentSourceGroups = [['Arquivos', ['files', 'drive', 'grouping']], ['Conteúdos prontos', ['news', 'weather', 'flights', 'championships', 'clock']], ['Integrações', ['youtube', 'instagram', 'tiktok', 'external', 'music']]];
 function groupedSourceTabs(sections, button) {
   return contentSourceGroups.map(([title, keys]) => {
-    const buttons = sections.filter(([section]) => keys.includes(section)).map(button).join('');
+    const buttons = keys.map((key) => sections.find(([section]) => section === key)).filter(Boolean).map(button).join('');
     return buttons ? `<span class="content-source-group" role="group" aria-label="${escapeHtml(title)}">${buttons}</span>` : '';
   }).join('');
 }
@@ -140,14 +140,12 @@ function withTabsAfterHeader(html, tabs) {
   return header ? header[0] + tabs + html.slice(header[0].length) : tabs + html;
 }
 function contentsSourceTabsMarkup() {
-  const inNews = state.contentSection === 'news' || state.contentSection === 'external';
   const tabs = groupedSourceTabs(contentNavigationSections, ([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Biblioteca' : sourceLabel;
-    const active = state.contentSection === section || (section === 'news' && inNews);
+    const active = state.contentSection === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
   });
-  const newsTabs = inNews ? `<span class="content-source-group"><small>Notícias</small>${[['news', 'Minhas notícias', 'news'], ['external', 'Fontes (RSS)', 'rss']].map(([section, label, iconName]) => `<button type="button" class="content-source-tab${state.contentSection === section ? ' active' : ''}" data-view="contents" data-content-section="${section}">${icon(iconName)}<span>${label}</span></button>`).join('')}</span>` : '';
-  return `<nav class="content-source-tabs content-source-tabs-grouped" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}${newsTabs}</nav>`;
+  return `<nav class="content-source-tabs content-source-tabs-grouped" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}</nav>`;
 }
 
 let playlistSourceOverflowObserver = null;
