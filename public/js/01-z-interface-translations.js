@@ -1,4 +1,5 @@
 // Static interface translations for Portuguese, English and Spanish.
+localizedText('Selecionadas','Selected','Seleccionadas');
 localizedText('Mover licenças','Move licenses','Mover licencias');
 localizedText('Distribuir licenças','Distribute licenses','Distribuir licencias');
 localizedText('Na principal','At the main company','En la empresa principal');
