@@ -325,56 +325,6 @@
   }
 
   const originalRenderView = renderView;
-  const originalLoadTenantDomainView = loadTenantDomainView;
-  loadTenantDomainView = async function loadTenantDomainViewForSuperAdmin() {
-    const organizationId = state.organizationId || state.user?.organizationId || state.user?.organizationRootId;
-    if (state.user?.role !== 'SUPER_ADMIN' || !organizationId) return originalLoadTenantDomainView();
-    const data = await request(`/api/admin/organizations/${encodeURIComponent(organizationId)}/domains`);
-    const organizations = data.organizations || [];
-    const rows = organizations.map((item) => {
-      const domain = item.domain;
-      const status = domain?.status === 'VERIFIED' ? 'Ativo e validado' : domain?.status === 'ERROR' ? 'Erro no apontamento' : domain?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
-      const type = domain?.domain_type === 'ROOT' ? 'Domínio próprio' : domain ? 'Subdomínio' : '—';
-      const address = domain?.access_url ? `<a href="${escape(domain.access_url)}" target="_blank" rel="noopener">${escape(domain.hostname)}</a>` : escape(domain?.hostname || '—');
-      const name = `${item.depth ? '↳ ' : ''}${escape(item.organization_name)}`;
-      return `<tr><td><strong>${name}</strong>${item.parent_organization_name ? `<small>Empresa: ${escape(item.parent_organization_name)}</small>` : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${domain?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td><td><button type="button" class="btn btn-secondary" data-configure-company-domain="${escape(item.organization_id)}" data-company-name="${escape(item.organization_name)}">Configurar</button></td></tr>`;
-    }).join('');
-    return `<div class="view-header"><div><h2>Domínios</h2><p>Domínios de ${escape(state.organizationName || organizations[0]?.organization_name || 'esta empresa')} e das empresas vinculadas.</p></div></div><section class="panel platform-admin-panel"><div class="panel-header"><div><h3>Domínios da empresa</h3><small>Esta lista inclui a empresa selecionada e todas as suas subempresas.</small></div><small>${number(organizations.length)} empresas</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="platform-admin-empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
-  };
-
-  async function openScopedDomainConfiguration(orgId, orgName) {
-    const data = await request(`/api/admin/organizations/${encodeURIComponent(orgId)}/domain`);
-    const domain = data.domain || {};
-    const type = domain.domain_type || 'SUBDOMAIN';
-    const body = `<p><strong>${escape(orgName)}</strong></p>
-      <div class="field"><label>Tipo de domínio</label><select name="domain_type"><option value="SUBDOMAIN" ${type === 'SUBDOMAIN' ? 'selected' : ''}>Subdomínio</option><option value="ROOT" ${type === 'ROOT' ? 'selected' : ''}>Domínio próprio</option></select></div>
-      <div class="field"><label>Endereço</label><input name="hostname" required autocomplete="off" value="${escape(domain.hostname || '')}" placeholder="painel.suaempresa.com.br"></div>
-      <p class="muted-copy">Destino DNS: <strong>${escape(data.cname_target || '')}</strong></p>
-      ${domain.hostname ? '<button type="button" class="btn btn-secondary" data-configure-domain-verify>Validar apontamento</button>' : ''}
-      ${domain.last_error ? `<p class="tenant-domain-message is-error">${escape(domain.last_error)}</p>` : ''}`;
-    openModal('Configurar domínio', body, 'Salvar domínio', async (form) => {
-      await request(`/api/admin/organizations/${encodeURIComponent(orgId)}/domain`, { method: 'PUT', body: JSON.stringify({ hostname: form.get('hostname'), domain_type: form.get('domain_type') }) });
-      toast('Domínio salvo para esta empresa.');
-    });
-    document.querySelector('[data-configure-domain-verify]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const result = await request(`/api/admin/organizations/${encodeURIComponent(orgId)}/domain/verify`, { method: 'POST', body: JSON.stringify({}) });
-        document.getElementById('modalRoot').innerHTML = '';
-        toast(result.domain?.status === 'VERIFIED' ? 'Domínio validado.' : result.domain?.last_error || 'DNS pendente.', result.domain?.status !== 'VERIFIED');
-        await renderView();
-      } catch (error) { button.disabled = false; toast(error.message, true); }
-    });
-  }
-  document.getElementById('content')?.addEventListener('click', async (event) => {
-    const button = event.target.closest('[data-configure-company-domain]');
-    if (!button || state.user?.role !== 'SUPER_ADMIN') return;
-    button.disabled = true;
-    try { await openScopedDomainConfiguration(button.dataset.configureCompanyDomain, button.dataset.companyName); }
-    catch (error) { toast(error.message, true); }
-    finally { button.disabled = false; }
-  });
   renderView = async function renderViewWithPlatformAdmin() {
     if (state.view !== 'platform-admin' || state.user?.role !== 'SUPER_ADMIN') {
       document.getElementById('appShell')?.classList.remove('platform-admin-mode');
