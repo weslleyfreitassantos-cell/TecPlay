@@ -41,6 +41,17 @@ module.exports = function register(ctx) {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
     if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    const fix = require('../shared/device-location').deviceLocationFix(req.body.location);
+    if (fix && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id) {
+      const capturedAt = new Date(fix.capturedAt).toISOString();
+      // A newer manual correction stays in place until the player obtains a fresh fix.
+      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,
+        location_updated_at=?,device_location_at=?,updated_at=?
+        WHERE id=? AND organization_id=? AND status='ACTIVE'
+        AND (location_updated_at IS NULL OR location_updated_at < ?)`,
+        [fix.latitude, fix.longitude, capturedAt, capturedAt, ctx.nowIso(),
+          device.terminal_id, device.organization_id, capturedAt]);
+    }
     await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
     const state = await ctx.playerState(ctx.db, deviceUuid);
