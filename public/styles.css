@@ -5836,10 +5836,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .terminal-name-trigger .icon { width:13px; height:13px; }
 .terminal-name-trigger:hover, .terminal-name-trigger:focus-visible { color:var(--brand-primary); }
 .terminal-name-editor form[hidden], .terminal-name-trigger[hidden] { display:none; }
-.terminal-name-editor form:not([hidden]) { display:grid; gap:6px; }
-.terminal-name-editor input { width:100%; min-width:110px; }
-.terminal-name-actions { display:flex; gap:5px; }
-.terminal-name-actions .btn { padding:4px 8px; font-size:calc(11px * var(--font-scale)); }
+.terminal-name-editor form:not([hidden]) { display:block; }
+.terminal-name-editor input { width:100%; min-width:110px; padding:6px 9px; font:inherit; }
 .distribution-name, .distribution-history-row { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
 .distribution-name small, .distribution-history-row small { color:var(--muted); }
 .distribution-controls { display:flex; align-items:center; gap:8px; }

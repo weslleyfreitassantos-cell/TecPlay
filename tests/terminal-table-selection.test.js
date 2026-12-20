@@ -23,6 +23,7 @@ test('nome editável sem exposição do código da licença', () => {
   assert.match(html, /data-terminal-name-edit[^>]*>Recepção/);
   assert.match(html, /data-terminal-name-edit data-i18n-ignore/);
   assert.match(html, /data-terminal-name-form/);
+  assert.doesNotMatch(html, /terminal-name-actions|data-terminal-name-cancel/);
   assert.doesNotMatch(html, /LIC-001|terminal-name-license/);
 });
 test('tabela não oferece seleção em lote e mantém o seletor individual', () => {
