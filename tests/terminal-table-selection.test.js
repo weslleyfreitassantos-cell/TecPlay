@@ -10,6 +10,7 @@ const context = vm.createContext({
   state: { user: { role: 'SUPER_ADMIN' } },
   escapeHtml: String,
   translateText: String,
+  currentLanguage: () => 'pt',
   terminalPreview: () => '<span>Prévia</span>',
   terminalConnectionState: () => '<span>OFF</span>',
   terminalPlaylistPicker: (terminal, options) => `<select data-terminal-inline-playlist>${options}</select><button class="terminal-playlist-trigger"></button>`,
@@ -47,4 +48,13 @@ test('administrador usa o seletor individual com playlists da empresa da tela', 
   assert.match(html, /data-terminal-inline-playlist/);
   assert.match(html, /value="p1" selected/);
   assert.doesNotMatch(html, /value="p2"/);
+});
+
+
+test('exibe a última comunicação antes do aparelho e informa ausência de registro', () => {
+  const html = context.terminalTable([{ id: 's1', name: 'Recepção', manufacturer: 'Lenovo', last_seen_at: '2026-12-20T12:30:00Z' }], false);
+  assert.match(html, /Última comunicação/);
+  assert.match(html, /datetime="2026-12-20T12:30:00.000Z"/);
+  assert.ok(html.indexOf('Última comunicação') < html.indexOf('Lenovo'));
+  assert.match(context.terminalTable([{ id: 's2', name: 'Sala' }], false), /Sem comunicação registrada/);
 });

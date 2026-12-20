@@ -426,6 +426,31 @@
     await renderViewQueued();
   });
 
+  let globalUserSearchTimer;
+  let globalUserSearchVersion = 0;
+  document.getElementById('content')?.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-platform-user-search-form] input[name="q"]');
+    if (!input) return;
+    const form = input.form;
+    const version = ++globalUserSearchVersion;
+    clearTimeout(globalUserSearchTimer);
+    globalUserSearchTimer = setTimeout(async () => {
+      if (!form?.isConnected) return;
+      state.platformAdminUserQuery = input.value.trim();
+      state.platformAdminUserOffset = 0;
+      try {
+        const html = await loadAdminUsers();
+        if (version !== globalUserSearchVersion || !form.isConnected) return;
+        const fragment = document.createElement('div');
+        fragment.innerHTML = html;
+        const next = fragment.querySelector('.platform-admin-panel');
+        const current = form.parentElement.querySelector('.platform-admin-panel');
+        if (next && current) current.replaceWith(next);
+      } catch (error) {
+        if (version === globalUserSearchVersion && form.isConnected) toast(error.message, true);
+      }
+    }, 250);
+  });
   document.getElementById('content')?.addEventListener('input', (event) => {
     const domainInput = event.target.closest('[data-platform-domain-search]');
     if (domainInput) {
