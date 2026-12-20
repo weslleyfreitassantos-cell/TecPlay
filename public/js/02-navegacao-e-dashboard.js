@@ -826,10 +826,11 @@ function dashboardQuickActions(admin) {
 }
 function dashboardStoragePanel(summary) {
   const used = Math.max(0, Number(summary?.storage_used_bytes || 0));
-  const limit = Math.max(1, Number(summary?.storage_limit_bytes || 500 * 1024 * 1024));
-  const percent = Math.min(100, used / limit * 100);
-  const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB` : `${Math.round(bytes / 1024)} KB`;
-  return `<section class="panel dashboard-overview-panel dashboard-storage-panel"><div class="dashboard-storage-heading"><span class="dashboard-storage-icon">${icon('database')}</span><strong>Armazenamento</strong><span class="dashboard-storage-info" title="Espaço usado pela mídia da empresa">i</span><b>${Math.round(percent)}%</b></div><div class="dashboard-storage-total"><strong>${formatBytes(used)}</strong><span>de ${formatBytes(limit)}</span></div><div class="dashboard-storage-track" role="progressbar" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent}%"></span></div><div class="dashboard-storage-thresholds"><span>70%</span><span>90%</span></div><div class="dashboard-storage-empty">${used ? `Você está usando ${formatBytes(used)} do armazenamento disponível.` : `${icon('check')}<span>Nenhum conteúdo parado ocupando espaço.</span>`}</div></section>`;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  const unit = used > 0 ? Math.min(units.length - 1, Math.floor(Math.log(used) / Math.log(1024))) : 0;
+  const amount = used / Math.pow(1024, unit);
+  const formatted = `${Number(amount.toFixed(unit ? 1 : 0))} ${units[unit]}`;
+  return `<section class="panel dashboard-overview-panel dashboard-storage-panel"><div class="dashboard-storage-heading"><span class="dashboard-storage-icon">${icon('database')}</span><strong>Armazenamento</strong><span class="dashboard-storage-info" title="Espaço usado pela mídia da empresa">i</span></div><div class="dashboard-storage-total"><strong>${formatted}</strong><span>utilizados</span></div></section>`;
 }
 
 let studioBrandingData = null;
