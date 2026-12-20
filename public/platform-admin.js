@@ -270,8 +270,10 @@
     const rows = users.length ? users.map((user) => {
       const links = user.company_links || [];
       const companies = links.length ? links.map(link => `<div><strong>${escape(link.name)}</strong><small>${escape(translateText(link.parent_organization_id ? 'Subempresa' : 'Empresa principal'))}${link.parent_organization_id && link.parent_name ? ' · ' + escape(link.parent_name) : ''}</small></div>`).join('') : escape(user.customer_name || (user.role === 'SUPER_ADMIN' ? 'Acesso à plataforma' : 'Sem empresa vinculada'));
-      const remove = user.id === state.user.id ? '—' : `<button type="button" class="btn btn-ghost directory-delete-button" data-action="platform-admin-delete-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}">${icon('trash')}Excluir</button>`;
-      return `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : (user.organization_roles || '').split(',').includes('EDITOR') && !(user.organization_roles || '').split(',').includes('ADMIN') ? 'Editor' : 'Administrador de empresa'}</td><td>${companies}</td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td><td>${remove}</td></tr>`;
+      const edit = `<button type="button" class="btn btn-ghost" data-action="platform-admin-edit-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}" data-email="${escape(user.email)}" data-status="${escape(user.status)}">${icon('edit')}Editar</button>`;
+      const remove = user.id === state.user.id ? '' : `<button type="button" class="btn btn-ghost directory-delete-button" aria-label="Excluir" title="Excluir" data-action="platform-admin-delete-user" data-id="${escape(user.id)}" data-name="${escape(user.name)}">${icon('trash')}</button>`;
+      const actions = `<div class="actions">${edit}${remove}</div>`;
+      return `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.role === 'SUPER_ADMIN' ? 'Super Admin' : (user.organization_roles || '').split(',').includes('EDITOR') && !(user.organization_roles || '').split(',').includes('ADMIN') ? 'Editor' : 'Administrador de empresa'}</td><td>${companies}</td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td><td>${actions}</td></tr>`;
     }).join('') : '<tr><td colspan="6" class="platform-admin-empty">Nenhum usuário corresponde à busca.</td></tr>';
     return `<div class="platform-admin-section-heading"><div><p class="eyebrow">ACESSO GLOBAL</p><h2>Usuários</h2><p>Consulta de contas e empresas associadas. Papéis são definidos no servidor.</p></div></div>
       <form class="platform-admin-user-filters" data-platform-user-search-form><label class="platform-admin-search"><span class="icon" aria-hidden="true">⌕</span><input name="q" value="${escape(state.platformAdminUserQuery)}" placeholder="Buscar nome, e-mail ou empresa" aria-label="Buscar usuários"></label><select name="role" aria-label="Filtrar papel"><option value="" ${!state.platformAdminUserRole ? 'selected' : ''}>Todos os papéis</option><option value="TENANT_ADMIN" ${state.platformAdminUserRole === 'TENANT_ADMIN' ? 'selected' : ''}>Administradores de empresa</option><option value="EDITOR" ${state.platformAdminUserRole === 'EDITOR' ? 'selected' : ''}>Editor</option><option value="SUPER_ADMIN" ${state.platformAdminUserRole === 'SUPER_ADMIN' ? 'selected' : ''}>Super Admins</option></select></form>
@@ -402,6 +404,15 @@
   });
 
   document.getElementById('content')?.addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-action="platform-admin-edit-user"]');
+    if (edit) {
+      const self = edit.dataset.id === state.user.id;
+      openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escape(edit.dataset.name)}"></div><div class="field"><label>Usuário ou e-mail</label><input name="email" required maxlength="160" value="${escape(edit.dataset.email)}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" placeholder="Deixe em branco para manter a senha"></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${edit.dataset.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${edit.dataset.status === 'SUSPENDED' ? 'selected' : ''} ${self ? 'disabled' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async form => {
+        await request('/api/admin/users/'+encodeURIComponent(edit.dataset.id), { method:'PATCH', body:JSON.stringify(Object.fromEntries(form.entries())) });
+        toast('Usuário atualizado.');
+      });
+      return;
+    }
     const button = event.target.closest('[data-action="platform-admin-delete-user"]');
     if (!button) return;
     openModal('Excluir usuário', `<p><strong>${escape(button.dataset.name)}</strong></p><p>A conta será excluída e perderá o acesso a todas as empresas vinculadas.</p>`, 'Excluir', async () => {

@@ -1362,6 +1362,36 @@ function interfaceSource(value) {
   const source=interfaceReverseTranslations.get(trimmed);
   return source ? text.replace(trimmed,source) : text;
 }
+LANGUAGE_TRANSLATIONS.en["Validade das licenças existentes"] = "Existing license validity";
+LANGUAGE_TRANSLATIONS.es["Validade das licenças existentes"] = "Validez de licencias existentes";
+LANGUAGE_TRANSLATIONS.en["Selecione licenças específicas ou todas. A alteração é salva ao aplicar."] = "Select specific licenses or all. Changes are saved when applied.";
+LANGUAGE_TRANSLATIONS.es["Selecione licenças específicas ou todas. A alteração é salva ao aplicar."] = "Selecciona licencias específicas o todas. Los cambios se guardan al aplicar.";
+LANGUAGE_TRANSLATIONS.en["Todas as licenças"] = "All licenses";
+LANGUAGE_TRANSLATIONS.es["Todas as licenças"] = "Todas las licencias";
+LANGUAGE_TRANSLATIONS.en["Buscar licença ou tela"] = "Search license or screen";
+LANGUAGE_TRANSLATIONS.es["Buscar licença ou tela"] = "Buscar licencia o pantalla";
+LANGUAGE_TRANSLATIONS.en["Período de teste"] = "Trial period";
+LANGUAGE_TRANSLATIONS.es["Período de teste"] = "Período de prueba";
+LANGUAGE_TRANSLATIONS.en["Licença definitiva"] = "Standard license";
+LANGUAGE_TRANSLATIONS.es["Licença definitiva"] = "Licencia definitiva";
+LANGUAGE_TRANSLATIONS.en["Aplicar validade"] = "Apply validity";
+LANGUAGE_TRANSLATIONS.es["Aplicar validade"] = "Aplicar validez";
+LANGUAGE_TRANSLATIONS.en["Selecione pelo menos uma licença."] = "Select at least one license.";
+LANGUAGE_TRANSLATIONS.es["Selecione pelo menos uma licença."] = "Selecciona al menos una licencia.";
+LANGUAGE_TRANSLATIONS.en["Validade atualizada."] = "Validity updated.";
+LANGUAGE_TRANSLATIONS.es["Validade atualizada."] = "Validez actualizada.";
+LANGUAGE_TRANSLATIONS.en["Nenhuma licença encontrada."] = "No licenses found.";
+LANGUAGE_TRANSLATIONS.es["Nenhuma licença encontrada."] = "No se encontraron licencias.";
+LANGUAGE_TRANSLATIONS.en["Selecione uma data inicial e uma data final posterior para o teste."] = "Select a start date and a later end date for the trial.";
+LANGUAGE_TRANSLATIONS.es["Selecione uma data inicial e uma data final posterior para o teste."] = "Selecciona una fecha inicial y una fecha final posterior para la prueba.";
+LANGUAGE_TRANSLATIONS.en["Mostrando os primeiros 100 resultados. Refine a busca."] = "Showing the first 100 results. Refine your search.";
+LANGUAGE_TRANSLATIONS.es["Mostrando os primeiros 100 resultados. Refine a busca."] = "Se muestran los primeros 100 resultados. Refina la búsqueda.";
+LANGUAGE_TRANSLATIONS.en["Selecionadas"] = "Selected";
+LANGUAGE_TRANSLATIONS.es["Selecionadas"] = "Seleccionadas";
+LANGUAGE_TRANSLATIONS.en["Não foi possível carregar as licenças."] = "Could not load licenses.";
+LANGUAGE_TRANSLATIONS.es["Não foi possível carregar as licenças."] = "No se pudieron cargar las licencias.";
+LANGUAGE_TRANSLATIONS.en["Carregando…"] = "Loading…";
+LANGUAGE_TRANSLATIONS.es["Carregando…"] = "Cargando…";
 function translateText(value) {
   const text = interfaceSource(value);
   const lang = currentLanguage();

@@ -119,6 +119,7 @@ async function showAdminSubcompanyLicenses(id) {
     '<p class="muted-copy" data-license-mode-note>'+t('Novas licenças aumentam o total contratado da conta.')+'</p>'+
     '<div class="license-management-grid" data-issue-dates><div class="field"><label>'+t('Data inicial (opcional)')+'</label><input type="datetime-local" name="validFrom"></div>'+
     '<div class="field"><label>'+t('Validade final (opcional)')+'</label><input type="datetime-local" name="validUntil"></div></div></section>'+
+    '<section class="license-validity-panel" data-license-validity></section>'+
     '<section class="license-history-panel"><h4>'+t('Histórico de alterações')+'</h4><div data-sub-license-history>'+ (historyMarkup(data.history)||'<p>'+t('Sem registros.')+'</p>')+'</div>'+
     (data.historyTotal>20?'<button type="button" class="btn btn-ghost" data-sub-license-more>'+t('Próxima')+'</button>':'')+'</section></div>',
     'Adicionar',async form=>{
@@ -136,6 +137,7 @@ async function showAdminSubcompanyLicenses(id) {
       toast(translateText('Operação registrada.'));
     },'btn-primary','license-management-modal');
   const modal=document.getElementById('activeModal');
+  void mountLicenseValidity(modal, id);
   const mode=modal.querySelector('[name="mode"]'), quantity=modal.querySelector('[name="quantity"]');
   mode.addEventListener('change',()=>{
     const transfer=mode.value==='transfer';

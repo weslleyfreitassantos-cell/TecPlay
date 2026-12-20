@@ -250,8 +250,10 @@ async function loadInstallAppView(platform = 'android') {
   let html = installAppViewMarkup(selected);
   let builds = [];
   let loadError = null;
+  const admin = state.user?.role === 'SUPER_ADMIN';
+  if (admin && !state.organizationId) return companySelectionRequired();
   if (selected === 'android') {
-    try { builds = (await requestCached('/api/studio/android-builds')).builds || []; }
+    try { builds = (await requestCached(admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/android-builds` : '/api/studio/android-builds')).builds || []; }
     catch (error) { loadError = error; }
   }
   const currentBuild = builds.find((job) => job.is_current && job.status === 'SUCCESS' && job.artifact_path);
@@ -259,10 +261,10 @@ async function loadInstallAppView(platform = 'android') {
   const latestFailure = builds.find((job) => job.is_current && job.status === 'FAILED');
   let defaultApk = null;
   if (selected === 'android' && !currentBuild) {
-    try { const info = await requestCached('/api/studio/default-apk'); if (info.available) defaultApk = info; }
+    try { const info = await requestCached(admin ? '/api/admin/default-apk' : '/api/studio/default-apk'); if (info.available) defaultApk = info; }
     catch (_) { defaultApk = null; }
   }
-  const apkPath = currentBuild ? `/api/studio/android-builds/${encodeURIComponent(currentBuild.id)}/download` : defaultApk?.path || '';
+  const apkPath = currentBuild ? `/api/${admin ? 'admin' : 'studio'}/android-builds/${encodeURIComponent(currentBuild.id)}/download` : defaultApk?.path || '';
   const status = selected === 'windows'
     ? '<span class="badge badge-pending">Indisponível</span>'
     : currentBuild ? '<span class="badge badge-active">APK atual pronto</span>'
