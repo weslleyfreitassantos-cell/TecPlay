@@ -5757,6 +5757,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
   border-color: rgba(246,189,79,.35);
   background: var(--amber-soft, rgba(246,189,79,.12));
 }
+.customers-table td:last-child { width:1%; min-width:max-content; }
+.customers-table .company-directory-actions { display:inline-flex; flex-wrap:nowrap; gap:8px; white-space:nowrap; }
+.company-directory-actions .btn { flex:0 0 auto; padding-inline:10px; }
 
 .organization-users-table .organization-user-company { display: block; margin-top: 4px; color: var(--muted, #aab7cb); font-size: calc(12px * var(--font-scale)); font-weight: 400; line-height: 1.35; }
 
