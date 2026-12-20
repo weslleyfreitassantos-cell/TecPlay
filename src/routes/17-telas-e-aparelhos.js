@@ -2,6 +2,7 @@
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
   require('../features/admin-subcompany-licenses')(ctx).registerAdminSubcompanyLicenses();
+  require('../features/license-validity')(ctx).registerLicenseValidity();
   ctx.app.post('/api/admin/customers/:id/licenses', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const customer = await ctx.getCustomer(ctx.db, req.params.id);
     const quantity = Math.floor(Number(req.body.quantity));
@@ -39,7 +40,7 @@ module.exports = function register(ctx) {
     const customer = await ctx.getCustomer(ctx.db, req.params.id);
     if (!customer) return ctx.fail(res, 404, 'CUSTOMER_NOT_FOUND', 'Empresa não encontrada.');
     const page = Math.max(1, Math.min(1000000, Math.floor(Number(req.query.page) || 1)));
-    const filter = "a.customer_id=? AND (a.action='LICENSE_QUANTITY_ADJUSTED' OR (a.action IN ('LICENSE_CREATED','LICENSE_DELETED') AND COALESCE(json_extract(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.adjustmentId'),'')=''))";
+    const filter = "a.customer_id=? AND (a.action='LICENSE_QUANTITY_ADJUSTED' OR (a.action IN ('LICENSE_CREATED','LICENSE_DELETED','LICENSE_VALIDITY_CHANGED') AND COALESCE(json_extract(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.adjustmentId'),'')=''))";
     const [count, rows] = await Promise.all([
       ctx.get(ctx.db, 'SELECT COUNT(*) AS total FROM audit_logs a WHERE '+filter, [customer.id]),
       ctx.all(ctx.db, 'SELECT a.id,a.action,a.created_at,a.metadata,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id WHERE '+filter+' ORDER BY a.id DESC LIMIT 20 OFFSET ?', [customer.id,(page-1)*20])

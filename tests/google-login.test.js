@@ -117,7 +117,13 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     assert.notEqual(account.organizationId,original.organizationId); assert.equal(account.organizationName,'New Google Company');
     assert.equal((await me(tab)).id,account.id); assert.equal((await me(other)).id,original.id);
     assert.equal((await all(runtime.db,'SELECT feature FROM organization_entitlements WHERE organization_id=? AND enabled=1',[account.organizationId])).length,8);
-    assert.equal((await get(runtime.db,'SELECT count(*) AS n FROM licenses WHERE customer_id=?',[account.customerId])).n,0);
+    const licenses=await all(runtime.db,'SELECT * FROM licenses WHERE customer_id=?',[account.customerId]);
+    assert.equal(licenses.length,1);
+    assert.equal(licenses[0].license_type,'TRIAL');
+    assert.equal(licenses[0].allocated_organization_id,account.organizationId);
+    assert.equal(licenses[0].owner_organization_id,account.organizationId);
+    assert.equal(Date.parse(licenses[0].valid_until)-Date.parse(licenses[0].valid_from),14*24*60*60*1000);
+    assert.equal(licenses[0].expires_at,licenses[0].valid_until);
     assert.equal((await get(runtime.db,'SELECT user_id FROM google_login_identities WHERE subject=?',['google-new-2'])).user_id,account.id);
     assert.equal((await submit(payload)).status,401);
     await api('/api/auth/logout',{method:'POST',headers});

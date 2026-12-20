@@ -125,6 +125,23 @@ module.exports = function register(ctx) {
     }
     return ctx.ok(res, { users, pagination: { total: Number(total?.total || 0), limit, offset } });
   });
+  ctx.app.patch('/api/admin/users/:id', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const user = await ctx.get(ctx.db, 'SELECT id,name,email,status,role,customer_id FROM users WHERE id=?', [req.params.id]);
+    if (!user) return ctx.fail(res, 404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    const name = ctx.clean(req.body.name, 120), email = ctx.email(req.body.email);
+    const status = req.body.status || user.status, password = String(req.body.password || '');
+    if (!name || !email || !['ACTIVE','SUSPENDED'].includes(status)) return ctx.fail(res, 400, 'INVALID_USER', 'Dados do usuário inválidos.');
+    if (password && password.length < (email.includes('@') ? 8 : 3)) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'Senha fora dos limites permitidos.');
+    if (user.id === req.session.user.id && status !== 'ACTIVE') return ctx.fail(res, 409, 'CANNOT_SUSPEND_SELF', 'Não é possível suspender sua própria conta.');
+    const duplicate = await ctx.get(ctx.db, 'SELECT id FROM users WHERE email=? AND id<>?', [email,user.id]);
+    if (duplicate) return ctx.fail(res, 409, 'EMAIL_IN_USE', 'Este usuário ou e-mail já pertence a outra conta.');
+    const hash = password ? await ctx.bcrypt.hash(password, 10) : null;
+    await ctx.withTransaction(ctx.db, async () => {
+      await ctx.run(ctx.db, 'UPDATE users SET name=?,email=?,status=?,password_hash=COALESCE(?,password_hash),updated_at=? WHERE id=?', [name,email,status,hash,ctx.nowIso(),user.id]);
+      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_UPDATED', null, { previousStatus:user.status, status, passwordChanged:Boolean(hash) });
+    });
+    return ctx.ok(res, { user: { id:user.id,name,email,status } });
+  });
   ctx.app.delete('/api/admin/users/:id', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     if (req.body?.confirm !== true) return ctx.fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão do usuário.');
     if (req.session.user.id === req.params.id) return ctx.fail(res, 409, 'CANNOT_REMOVE_SELF', 'Não é possível excluir sua própria conta.');

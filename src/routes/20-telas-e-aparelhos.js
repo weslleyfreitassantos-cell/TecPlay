@@ -6,6 +6,7 @@ module.exports = function register(ctx) {
     res.type('application/vnd.android.package-archive');
     return res.download(ctx.defaultApkPath, 'TecPlay.apk', { dotfiles: 'allow' });
   });
+  ctx.app.get('/api/admin/default-apk', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
   ctx.app.get('/api/studio/default-apk', ctx.requireTenant, async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
   ctx.app.get('/api/studio/licenses', ctx.requireTenant, async (req, res) => ctx.ok(res, { licenses: await ctx.all(ctx.db, `SELECT l.*, t.name AS terminal_name
     FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'

@@ -105,7 +105,7 @@ function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
 function navItems() {
   const platformOrganization = state.user?.role === 'SUPER_ADMIN' && state.view === 'platform-admin' ? state.platformAdminOrganizationId : null;
   const activeOrganization = state.organizationId || platformOrganization || state.user?.organizationId || state.user?.organizationRootId;
-  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], [activeOrganization ? 'tenant-personalization' : 'personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínios'], ['organization-settings', 'Usuários']] : [])];
+  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], ['custom-app', 'Aplicativo Personalizado'], [activeOrganization ? 'tenant-personalization' : 'personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínio'], ['organization-settings', 'Usuários']] : [])];
   const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Playlists']];
   if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização'], ['organization-settings', 'Usuários']);
   return items;
@@ -596,7 +596,7 @@ async function navigateAppView(button) {
     if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
   }
   const superAdminCompany = state.user?.role === 'SUPER_ADMIN' && Boolean(state.organizationId);
-  if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany) { toast('Selecione uma empresa', true); return; }
+  if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany && !(view === 'custom-app' && state.user?.role === 'SUPER_ADMIN')) { toast('Selecione uma empresa', true); return; }
 
   if (view === 'licenses') state.distributionPage=1;
   if (view === 'store' || view === 'licenses') {

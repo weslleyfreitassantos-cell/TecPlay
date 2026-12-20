@@ -5922,3 +5922,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
   #content .view-header .terminal-header-actions { width: 100%; }
   #content .view-header .terminal-header-actions .terminal-name-search { flex: 1 1 0; width: auto; }
 }
+
+.license-validity-list { max-height: 220px; overflow: auto; display: grid; gap: 6px; margin: 10px 0; }
+.license-validity-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.license-validity-row small { display: block; opacity: .75; }
+[data-license-validity] > [data-valid-search] { display: block; width: 100%; margin-top: 10px; }
+[data-license-validity] > [data-valid-apply] { margin-top: 12px; }

@@ -55,6 +55,11 @@ document.addEventListener('click', (event) => { if (!event.target.closest('.user
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view === 'custom-app' && !state.organizationId) {
+    setHeader(); renderNav();
+    document.getElementById('content').innerHTML = companySelectionRequired();
+    return;
+  }
   if (state.user?.role === 'SUPER_ADMIN' && ['terminals', 'activations', 'playlists', 'contents'].includes(state.view)) {
     const company = selectedOperationsCompany();
     state.organizationId = company?.id || null;
@@ -657,9 +662,10 @@ document.addEventListener('click', async (event) => {
       prepareCompanyBranding(id);
       syncActiveCompanySwitcherAvatar();
       try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
-      state.organizationTab = 'summary';
+      const openCustomApp = state.view === 'custom-app';
+      state.organizationTab = openCustomApp ? 'white-label' : 'summary';
       state.organizationReturnView = 'organizations';
-      state.view = 'overview';
+      state.view = openCustomApp ? 'custom-app' : 'overview';
       state.playlistOrganizationId = id;
       resetDashboardMapState();
       await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
