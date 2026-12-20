@@ -6099,3 +6099,12 @@ select option { background: var(--surface); color: var(--text); }
 #content .panel-header > [data-lifecycle-filter="companies"] { margin-left:auto; }
 
 .tenant-organization-domains .domain-centered-cell, .tenant-organization-domains .domain-action-cell { text-align:center; vertical-align:middle; }
+
+/* Company user directory filters */
+#content .organization-user-filters { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto; min-width:0; }
+#content .organization-user-filters .organization-user-search { flex:0 1 210px; width:210px; min-width:0; height:32px; }
+#content .organization-user-filters .lifecycle-status-select { flex:0 0 112px; width:112px; }
+@media(max-width:640px) {
+  #content .organization-user-filters { width:100%; }
+  #content .organization-user-filters .organization-user-search { flex:1 1 120px; width:auto; }
+}
