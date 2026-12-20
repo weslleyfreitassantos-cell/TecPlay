@@ -36,4 +36,19 @@ async function branchUsers(db, scope) {
     AND NOT EXISTS(SELECT 1 FROM memberships existing WHERE existing.user_id=u.id AND existing.organization_id=?)
     GROUP BY u.id ORDER BY u.name COLLATE NOCASE`, [scope.root, scope.customerId, scope.target]);
 }
-module.exports = { userLinkScope, organizationLinkScope, branchUsers };
+async function userCompanyLabels(db, users, target) {
+  const scope=await organizationLinkScope(db,target);
+  if(!scope || !users.length)return users;
+  const memberships=await all(db, `WITH RECURSIVE tree(id) AS (
+    SELECT id FROM organizations WHERE id=?
+    UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id
+  ) SELECT m.user_id,o.name FROM memberships m JOIN organizations o ON o.id=m.organization_id
+    JOIN tree t ON t.id=o.id ORDER BY o.name COLLATE NOCASE`, [scope.root]);
+  const names=new Map();
+  for(const membership of memberships){
+    if(!names.has(membership.user_id))names.set(membership.user_id,[]);
+    names.get(membership.user_id).push(membership.name);
+  }
+  return users.map(user=>({...user,company_names:names.get(user.id)||[]}));
+}
+module.exports = { userLinkScope, organizationLinkScope, branchUsers, userCompanyLabels };
