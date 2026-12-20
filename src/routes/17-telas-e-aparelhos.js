@@ -236,11 +236,10 @@ module.exports = function register(ctx) {
       const admins = await ctx.get(ctx.db, "SELECT COUNT(*) AS total FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? AND m.role='ADMIN' AND u.status='ACTIVE'", [req.params.orgId]);
       if (Number(admins?.total || 0) <= 1) return ctx.fail(res, 409, 'LAST_ORGANIZATION_ADMIN', 'A empresa precisa manter pelo menos um administrador ativo.');
     }
-    await ctx.withTransaction(ctx.db, async () => {
-      await ctx.run(ctx.db, 'DELETE FROM memberships WHERE user_id=? AND organization_id=?', [req.params.userId, req.params.orgId]);
-      await ctx.audit(ctx.db, req.session.user.id, member.customer_id, 'MEMBERSHIP', req.params.userId, 'MEMBERSHIP_REMOVED', null, { organizationId: req.params.orgId });
+    const result = await require('../shared/remove-organization-user').removeOrganizationUser(ctx, {
+      userId: req.params.userId, organizationId: req.params.orgId, actorId: req.session.user.id, customerId: member.customer_id
     });
-    return ctx.ok(res, { removed: true });
+    return ctx.ok(res, result);
   });
   ctx.app.get('/api/organizations/:orgId/licenses', ctx.requireManageableOrganization(ctx.db), async(req,res)=>ctx.ok(res,{licenses:await ctx.all(ctx.db,'SELECT * FROM licenses WHERE allocated_organization_id=? ORDER BY license_number',[req.params.orgId])}));
   ctx.app.get('/api/organizations/:orgId/entitlements', ctx.requireManageableOrganization(ctx.db), async(req,res)=>ctx.ok(res,{entitlements:await ctx.all(ctx.db,'SELECT feature,enabled FROM organization_entitlements WHERE organization_id=? ORDER BY feature',[req.params.orgId])}));

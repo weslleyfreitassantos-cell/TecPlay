@@ -923,8 +923,13 @@ async function migrateLegacy(db) {
     await run(db, 'UPDATE licenses SET owner_organization_id = COALESCE(owner_organization_id, ?), allocated_organization_id = COALESCE(allocated_organization_id, ?) WHERE customer_id = ?', [organizationId, organizationId, customer.id]);
     await run(db, 'UPDATE terminals SET organization_id = COALESCE(organization_id, ?) WHERE customer_id = ?', [organizationId, customer.id]);
     await run(db, 'UPDATE devices SET organization_id = COALESCE(organization_id, ?) WHERE customer_id = ?', [organizationId, customer.id]);
-    const users = await all(db, 'SELECT id, role, created_at FROM users WHERE customer_id = ?', [customer.id]);
-    for (const user of users) { await run(db, 'UPDATE users SET organization_id = COALESCE(organization_id, ?) WHERE id = ?', [organizationId, user.id]); await run(db, `INSERT OR IGNORE INTO memberships (user_id,organization_id,role,created_at) VALUES (?,?,?,?)`, [user.id, organizationId, user.role === 'TENANT_ADMIN' ? 'ADMIN' : 'EDITOR', user.created_at]); }
+    // Import only legacy accounts without an organization. Existing accounts may
+    // have had their membership explicitly removed after the initial migration.
+    const users = await all(db, 'SELECT id, role, created_at FROM users WHERE customer_id = ? AND organization_id IS NULL', [customer.id]);
+    for (const user of users) {
+      await run(db, 'UPDATE users SET organization_id = ? WHERE id = ? AND organization_id IS NULL', [organizationId, user.id]);
+      await run(db, `INSERT OR IGNORE INTO memberships (user_id,organization_id,role,created_at) VALUES (?,?,?,?)`, [user.id, organizationId, user.role === 'TENANT_ADMIN' ? 'ADMIN' : 'EDITOR', user.created_at]);
+    }
     for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db, 'INSERT OR IGNORE INTO organization_entitlements (organization_id,feature,enabled) VALUES (?,?,1)', [organizationId, feature]);
     for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db, 'INSERT OR IGNORE INTO organization_permissions (organization_id,permission,enabled) VALUES (?,?,1)', [organizationId, permission]);
   }
