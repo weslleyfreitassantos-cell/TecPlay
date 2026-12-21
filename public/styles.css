@@ -6086,7 +6086,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .ops-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; }
 .ops-fleet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px 4px; border-bottom: 1px solid var(--line); }
 .ops-chip-btn { min-height: 32px; padding: 5px 11px; font-size: calc(12px * var(--font-scale)); }
-.ops-media-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.media-library-card-body > .ops-media-usage { color: var(--muted); font-size: inherit; font-weight: inherit; }
 .ops-mini-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: calc(10.5px * var(--font-scale)); font-weight: 700; }
 .ops-mini-badge.is-active { color: var(--text); border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); }
 .ops-mini-badge.is-tpl { color: var(--text); border-color: color-mix(in srgb, var(--green) 50%, var(--line)); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }

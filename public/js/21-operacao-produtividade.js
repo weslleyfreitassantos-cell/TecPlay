@@ -152,12 +152,12 @@ async function enhanceLibraryProductivity(root) {
       card.dataset.opsUsage = count > 0 ? 'in-use' : 'unused';
       card.dataset.opsTemplate = isTpl ? '1' : '0';
       const body = card.querySelector('.media-library-card-body');
-      if (body && !body.querySelector('.ops-media-badges')) {
-        const badgeRow = document.createElement('div');
-        badgeRow.className = 'ops-media-badges';
+      if (body && !body.querySelector('.ops-media-usage')) {
+        const usageRow = document.createElement('small');
+        usageRow.className = 'media-file-meta ops-media-usage';
         const usageText = count === 1 ? translateText('Em 1 playlist') : (count > 1 ? `${count} ${translateText('playlists')}` : translateText('Sem uso'));
-        badgeRow.innerHTML = `<span class="ops-mini-badge ${count > 0 ? 'is-active' : ''}">${escapeHtml(usageText)}</span>${isTpl ? `<span class="ops-mini-badge is-tpl">${t('Template')}</span>` : ''}`;
-        body.appendChild(badgeRow);
+        usageRow.textContent = isTpl ? usageText + ' · ' + translateText('Template') : usageText;
+        body.prepend(usageRow);
       }
     });
     applyOpsMediaFilter(root);
