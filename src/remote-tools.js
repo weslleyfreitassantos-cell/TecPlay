@@ -19,7 +19,10 @@ function diagnostics(input) {
     const value = input[key];
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER) out[key] = value;
   }
-  if (['WIFI', 'ETHERNET', 'CELLULAR', 'OTHER', 'OFFLINE'].includes(input.network)) out.network = input.network;
+  if (['WIFI', 'ETHERNET', 'CELLULAR', 'VPN', 'OTHER', 'OFFLINE'].includes(input.network)) out.network = input.network;
+  for (const key of ['networkInternet', 'networkValidated', 'networkCaptivePortal']) {
+    if (typeof input[key] === 'boolean') out[key] = input[key];
+  }
   if (['landscape', 'portrait'].includes(input.orientation)) out.orientation = input.orientation;
   if (typeof input.playing === 'boolean') out.playing = input.playing;
   return out;
