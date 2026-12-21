@@ -8173,3 +8173,20 @@ select option { background: var(--surface); color: var(--text); }
   grid-row: 2;
 }
 [data-news-playlist-source] .news-source-body { margin-top: 16px; }
+
+/* Keep inline playlist controls on the same surface in the light theme. */
+:root[data-theme="light"] #content .playlist-editor .playlist-item-controls,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-settings,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-duration-setting,
+:root[data-theme="light"] #content .playlist-editor .playlist-duration,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-actions {
+  background: transparent;
+}
+:root[data-theme="light"] #content .playlist-editor .playlist-duration input {
+  background: transparent;
+  color: var(--text);
+}
+:root[data-theme="light"] #content .playlist-editor .playlist-duration input:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
