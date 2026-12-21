@@ -1,0 +1,31 @@
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeJson = value => JSON.stringify(value).replace(/</g, String.fromCharCode(92)+'u003c').replaceAll(String.fromCharCode(0x2028), String.fromCharCode(92)+'u2028').replaceAll(String.fromCharCode(0x2029), String.fromCharCode(92)+'u2029');
+function loginBackgroundCss(background={}) {
+  const color=/^#[0-9a-f]{6}$/i.test(background.color || '')?background.color:'#0A111E';
+  const color2=/^#[0-9a-f]{6}$/i.test(background.color2 || '')?background.color2:'#101114';
+  const direction=['to right','to left','to bottom','to top','45deg','90deg','135deg','180deg'].includes(background.direction)?background.direction:'to right';
+  const opacity=Math.max(0,Math.min(1,Number(background.overlay_opacity ?? .35)||0));
+  const url=String(background.image_url || '');
+  const image=/^\/api\/public\/branding\/assets\/login-background\?v=[A-Za-z0-9%:._+-]+$/.test(url)?'url("'+url+'")':'';
+  const rgb=[1,3,5].map(i=>parseInt(color2.slice(i,i+2),16)).join(',');
+  const gradient='linear-gradient('+direction+', rgba('+rgb+',0) 0%, rgba('+rgb+','+opacity*.2+') 38%, rgba('+rgb+','+opacity*.72+') 72%, rgba('+rgb+','+opacity+') 100%)';
+  const layers=background.mode==='IMAGE_GRADIENT' && image?gradient+', '+image:background.mode==='IMAGE'?image:'';
+  return 'background-color:'+color+';'+(layers?'background-image:'+layers+';':'')+'background-size:cover;background-position:center;background-repeat:no-repeat;';
+}
+function hostBrandedHtml(template, branding, tenant) {
+  const title=escapeHtml(branding.site_title || (tenant?branding.organization_name:'TecPlay') || '');
+  const logo=branding.studio_logo_url || branding.login_logo_url;
+  const favicon=branding.favicon || branding.favicon_url || (!tenant?'/techplay-favicon.png?v=20261209':'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%221%22%20height=%221%22/%3E');
+  const css=escapeHtml(loginBackgroundCss(branding.login_background || {}));
+  let html=template.replace(/<title>[\s\S]*?<\/title>/i,()=>'<title>'+title+'</title>');
+  html=html.replace(/(<link id="siteFavicon"[^>]*href=")[^"]*(")/,(_,a,b)=>a+escapeHtml(favicon)+b);
+  if (favicon.startsWith('data:image/svg')) html=html.replace('id="siteFavicon" rel="icon" type="image/png"', 'id="siteFavicon" rel="icon" type="image/svg+xml"');
+  html=html.replace('</head>',()=>'<script id="hostBranding" type="application/json">'+safeJson({...branding,host_tenant:tenant})+'</script></head>');
+  html=html.replace('<body>',()=>'<body class="host-login-active" style="'+css+'">');
+  html=html.replace('<section id="loginScreen" class="login-screen branding-pending">',()=>'<section id="loginScreen" class="login-screen branding-pending" data-studio-background-mode="'+escapeHtml(branding.login_background?.mode || 'SOLID')+'" data-login-layout="'+escapeHtml(['CARD','SPLIT','SPLIT_RIGHT'].includes(branding.login_layout) ? branding.login_layout : 'CARD')+'" style="'+css+'">');
+  if(logo) html=html.replace(/(<img class="brand-logo brand-logo-login" data-studio-logo="login"[^>]*?) hidden>/,(_,prefix)=>prefix+' src="'+escapeHtml(logo)+'">')
+    .replace('<span data-studio-brand-fallback="login">','<span data-studio-brand-fallback="login" hidden>');
+  else if(tenant) html=html.replace(/(<span data-studio-brand-fallback="login">)[\s\S]*?(<\/span>)/,(_,a,b)=>a+escapeHtml(branding.organization_name || branding.site_title || '')+b);
+  return html;
+}
+module.exports={hostBrandedHtml,loginBackgroundCss};

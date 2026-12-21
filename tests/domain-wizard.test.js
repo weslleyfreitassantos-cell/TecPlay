@@ -120,6 +120,16 @@ test('Super Admin lista domínio da organização e subempresas sem misturar out
     assert.equal(scoped.body.organizations.find((item) => item.organization_id === rootId).domain.domain_type, 'ROOT');
     assert.equal(scoped.body.organizations.find((item) => item.organization_id === childId).domain.status, 'VERIFIED');
 
+    const selected = await app.api('super', `/api/admin/organizations/${encodeURIComponent(childId)}/domains`);
+    assert.equal(selected.status, 200);
+    assert.deepEqual(selected.body.organizations.map(item => item.organization_id), [childId]);
+    assert.equal(selected.body.organizations[0].domain.hostname, 'sub.emedia.example.com.br');
+    const selectedDomain = await app.api('super', `/api/admin/organizations/${encodeURIComponent(childId)}/domain`);
+    assert.equal(selectedDomain.status, 200);
+    assert.equal(selectedDomain.body.domain.hostname, 'sub.emedia.example.com.br');
+    const childForbidden = await app.api('tenant', `/api/admin/organizations/${encodeURIComponent(childId)}/domains`);
+    assert.equal(childForbidden.status, 403);
+
     const forbidden = await app.api('tenant', `/api/admin/organizations/${encodeURIComponent(rootId)}/domains`);
     assert.equal(forbidden.status, 403);
   } finally {

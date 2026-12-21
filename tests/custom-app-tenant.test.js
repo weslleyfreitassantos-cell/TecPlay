@@ -162,6 +162,14 @@ test('cada empresa gerencia seu aplicativo e pode herdar identidade de qualquer 
     assert.equal(afterOwnershipChange.body.branding.studio_primary_color, '#2B6FD6');
 
     await login(s.api, 'super', 'admin@techplay.local');
+    const selectedChildId = child.body.organization.id;
+    const adminProfile = await s.api('super', `/api/admin/organizations/${selectedChildId}/white-label`);
+    assert.equal(adminProfile.status, 200);
+    assert.equal(adminProfile.body.profile.organization_id, selectedChildId);
+    const adminBuilds = await s.api('super', `/api/admin/organizations/${selectedChildId}/android-builds`);
+    assert.equal(adminBuilds.status, 200);
+    assert.ok(Array.isArray(adminBuilds.body.builds));
+    assert.equal((await s.api('linked', `/api/admin/organizations/${selectedChildId}/white-label`)).status, 403);
     assert.equal((await s.api('super', '/api/studio/white-label')).status, 403);
   } finally {
     await s.close();

@@ -17,15 +17,17 @@ function activeTenantDomainOrganizationId() {
 function renderTenantOrganizationDomains() {
   const organizations = tenantOrganizationDomains;
   const selectedOrganizationId = activeTenantDomainOrganizationId();
+  const canConfigure = state.user?.role === 'SUPER_ADMIN' && Boolean(selectedOrganizationId);
   const rows = organizations.map((item) => {
     const registered = item.domain;
     const selected = String(item.organization_id || item.id || '') === selectedOrganizationId;
     const status = registered?.status === 'VERIFIED' ? 'Ativo e validado' : registered?.status === 'ERROR' ? 'Erro no apontamento' : registered?.status === 'PENDING' ? 'Aguardando apontamento' : 'Não configurado';
     const type = registered?.domain_type === 'ROOT' ? 'Domínio próprio' : registered ? 'Subdomínio' : '—';
     const address = registered?.access_url ? `<a href="${escapeHtml(registered.access_url)}" target="_blank" rel="noopener">${escapeHtml(registered.hostname)}</a>` : escapeHtml(registered?.hostname || '—');
-    return `<tr class="${selected ? 'is-selected' : ''}"><td><strong>${item.depth ? '↳ ' : ''}${escapeHtml(item.organization_name)}</strong>${item.parent_organization_name ? `<small>Empresa: ${escapeHtml(item.parent_organization_name)}</small>` : ''}${selected ? '<small>Empresa selecionada</small>' : ''}</td><td>${address}</td><td>${type}</td><td><span class="platform-admin-status ${registered?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td></tr>`;
+    const action = canConfigure ? `<td class="domain-action-cell"><button type="button" class="btn btn-secondary" data-configure-tenant-domain="${escapeHtml(item.organization_id || item.id)}" data-company-name="${escapeHtml(item.organization_name)}">Configurar</button></td>` : '';
+    return `<tr class="${selected ? 'is-selected' : ''}"><td><strong>${item.depth ? '↳ ' : ''}${escapeHtml(item.organization_name)}</strong>${item.parent_organization_name ? `<small>Empresa: ${escapeHtml(item.parent_organization_name)}</small>` : ''}${selected ? '<small>Empresa selecionada</small>' : ''}</td><td>${address}</td><td class="domain-centered-cell">${type}</td><td class="domain-centered-cell"><span class="platform-admin-status ${registered?.status === 'VERIFIED' ? 'is-active' : 'is-paused'}">${status}</span></td>${action}</tr>`;
   }).join('');
-  return `<section class="panel tenant-organization-domains"><div class="panel-header"><div><h3>Domínios da empresa</h3><small>Registros de ${escapeHtml(state.user?.organizationRootName || state.organizationName || 'sua empresa')} e das empresas vinculadas.</small></div><small>${countLabel(organizations.length, 'empresa', 'empresas')}</small></div><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th>Tipo</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
+  return `<section class="panel tenant-organization-domains"><div class="panel-header"><div><h3>Domínios da empresa</h3><small>Registros de ${escapeHtml(state.user?.organizationRootName || state.organizationName || 'sua empresa')} e das empresas vinculadas.</small></div><small>${countLabel(organizations.length, 'empresa', 'empresas')}</small></div><div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Endereço</th><th class="domain-centered-cell">Tipo</th><th class="domain-centered-cell">Status</th>${canConfigure ? '<th class="domain-action-cell">Ações</th>' : ''}</tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">Nenhuma empresa encontrada.</td></tr>'}</tbody></table></div></section>`;
 }
 function renderTenantExistingDomainNotice() {
   const domain = tenantDomainCurrent;
@@ -348,8 +350,7 @@ function syncTenantBackgroundFields() {
       const visible = String(fields.dataset.tenantBackgroundFields || '').split(/\s+/).includes(mode);
       fields.hidden = !visible; fields.style.display = visible ? 'block' : 'none'; fields.setAttribute('aria-hidden', String(!visible));
     });
-    const cardColorFields = card.querySelector('[data-tenant-login-card-color-fields]');
-    if (cardColorFields) cardColorFields.hidden = Boolean(card.querySelector('[data-tenant-login-card-transparent]')?.checked);
+
   });
 }
 function markTenantBackgroundDirty() {
@@ -550,6 +551,29 @@ renderView = async function renderViewWithTenantSections() {
   } catch (error) { if (renderGeneration !== renderViewGeneration) return; if (error.status === 401) return showLogin(); renderViewLoadError(error); }
 };
 document.getElementById('content').addEventListener('click', async event => {
+  const button = event.target.closest('[data-configure-tenant-domain]');
+  if (!button || state.user?.role !== 'SUPER_ADMIN' || state.view !== 'domain') return;
+  event.preventDefault();
+  button.disabled = true;
+  try {
+    const id = button.dataset.configureTenantDomain, name = button.dataset.companyName || '';
+    if (String(state.organizationId) !== String(id)) {
+      state.organizationId = id; state.organizationName = name; state.playlistOrganizationId = id;
+      try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
+      await loadPublicBranding();
+      await renderView();
+    }
+    if (state.view !== 'domain' || String(state.organizationId) !== String(id)) return;
+    tenantDomainWizard = createTenantDomainDraft(tenantDomainCurrent);
+    tenantDomainWizardOrganizationId = id;
+    tenantDomainWizardDismissed = false;
+    tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
+    renderTenantDomainLocally();
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+document.getElementById('content').addEventListener('click', async event => {
   const target = event.target.closest('[data-action]');
   if (!target || !['domain', 'tenant-personalization'].includes(state.view)) return;
   const action = target.dataset.action;
@@ -742,15 +766,16 @@ const baseWhiteLabelRenderer = loadWhiteLabelView;
   };
 });
 
-function tenantNewsEnabled() { return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
+function tenantNewsEnabled() { return (state.user?.role === 'SUPER_ADMIN' && Boolean(selectedOperationsCompany()?.id)) || state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && state.user.organizationType === 'CUSTOMER'; }
 function newsViewShellMarkup() {
   return '<div class="view-header news-view-header"><div><h2>Notícias</h2><p>Escolha um template, personalize o conteúdo e adicione à playlist.</p></div><div class="view-actions news-view-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar por nome da notícia ou canal"></label></form><button class="btn btn-primary" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-view class="news-view"><div class="panel"><div class="empty">Carregando templates…</div></div></div>';
 }
 function externalContentShellMarkup() {
-  return '<div class="view-header"><div><h2>Informações externas</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
+  return '<div class="view-header"><div><h2>Fontes (RSS)</h2><p>Cadastre os RSS que alimentarão os templates de notícias.</p></div><div class="view-actions"><button class="btn btn-primary" data-action="external-source-new">' + icon('rss') + '<span>Adicionar fonte e referência</span></button></div></div><div data-external-content-view class="external-content-view"><div class="panel"><div class="empty">Carregando informações externas…</div></div></div>';
 }
 const baseLoadProgrammingPlaceholderWithNews = loadProgrammingPlaceholder;
 loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section) {
+  if (['news', 'external'].includes(section) && state.user?.role === 'SUPER_ADMIN' && !selectedOperationsCompany()?.id) return companySelectionRequired();
   if (section === 'news' && tenantNewsEnabled()) return newsViewShellMarkup();
   if (section === 'external' && tenantNewsEnabled()) return externalContentShellMarkup();
   return baseLoadProgrammingPlaceholderWithNews(section);
@@ -758,7 +783,7 @@ loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithNews(section
 const basePlaylistContextualSourceMarkupWithNews = playlistContextualSourceMarkup;
 playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews(source) {
   if (source !== 'news') return basePlaylistContextualSourceMarkupWithNews(source);
-  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie ou selecione uma notícia para adicionar à playlist.</small></div><div class="news-context-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar notícias por nome ou canal"></label></form><button class="btn btn-secondary news-context-create" type="button" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
+  return '<div class="playlist-context-source" data-playlist-context-source="news" data-news-playlist-source><div class="playlist-source-heading"><div><h3>Notícias</h3><small>Crie ou selecione uma notícia para adicionar à playlist.</small></div></div><div class="news-context-actions"><form class="news-search-form" data-news-search-form><label><span>Buscar notícia</span><input type="search" data-news-search placeholder="Nome ou canal" aria-label="Buscar notícias por nome ou canal"></label></form><button class="btn btn-secondary news-context-create" type="button" data-action="news-create">' + icon('plus') + '<span>Nova notícia</span></button></div><div data-news-source-body class="news-source-body"><div class="empty">Carregando notícias…</div></div></div>';
 };
 const baseRenderNavWithExternalContent = renderNav;
 renderNav = function renderNavWithExternalContent() {

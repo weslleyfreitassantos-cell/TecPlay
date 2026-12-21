@@ -5,7 +5,7 @@ const STATUS_LABELS = { ACTIVE: 'Ativo', AUTHORIZED: 'Autorizado', AVAILABLE: 'D
 const AUDIT_GROUP_LABELS = { insertions: 'Inserções', updates: 'Alterações', deletions: 'Exclusões e recolhimentos', disablements: 'Suspensões e desativações', activations: 'Ativações e reativações', licenses: 'Licenças', users: 'Usuários e acessos', content: 'Mídia e playlists', personalization: 'Personalização e builds' };
 const AUDIT_ACTION_LABELS = { LOGIN_TEXTS_UPDATED: 'Textos do login alterados', PLAYLIST_ZONE_FIT_CHANGED: 'Exibição de uma área alterada', TERMINAL_GROUP_SAVED: 'Grupo de telas salvo', TERMINAL_GROUP_DELETED: 'Grupo de telas excluído', PLAYLIST_ITEM_SCHEDULED: 'Agendamento da mídia alterado', PLAYLIST_ITEM_SCHEDULE_UPDATED: 'Agendamento do item alterado', PLAYLIST_ITEM_SCHEDULE_DELETED: 'Agendamento do item removido', MEDIA_ASSET_SCHEDULE_UPDATED: 'Agendamento do arquivo alterado', MEDIA_ASSET_SCHEDULE_DELETED: 'Agendamento do arquivo removido', TECHPLAY_MODULE_RESOURCE_SCHEDULE_UPDATED: 'Agendamento do conteúdo alterado', TECHPLAY_MODULE_RESOURCE_SCHEDULE_DELETED: 'Agendamento do conteúdo removido', ACCESS_LINK_CREATED: 'Link de acesso criado', ACTIVATION_REQUEST_CREATED: 'Pedido de ativação criado', BRANDING_INHERITANCE_CHANGED: 'Identidade visual herdada alterada', BRANDING_INHERITANCE_DISABLED: 'Identidade visual própria', DOMAIN_UPDATED: 'Domínio atualizado', DOMAIN_VERIFIED: 'Domínio verificado', EXTERNAL_CONTENT_FOLDER_CREATED: 'Pasta de fontes criada', EXTERNAL_CONTENT_FOLDER_DELETED: 'Pasta de fontes excluída', EXTERNAL_CONTENT_SOURCE_CREATED: 'Fonte RSS criada', EXTERNAL_CONTENT_SOURCE_DELETED: 'Fonte RSS excluída', EXTERNAL_CONTENT_SOURCE_UPDATED: 'Fonte RSS atualizada', GOOGLE_DRIVE_FOLDER_INSTANCE_REMOVED: 'Pasta do Google Drive removida', GOOGLE_DRIVE_SOURCE_ATTACHED: 'Google Drive adicionado à playlist', GOOGLE_DRIVE_SOURCE_CREATED: 'Google Drive conectado', GOOGLE_DRIVE_SOURCE_DELETED: 'Google Drive desconectado', GOOGLE_DRIVE_SOURCE_DETACHED: 'Google Drive removido da playlist', GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED: 'Modo de exibição do Google Drive alterado', GOOGLE_DRIVE_SOURCE_REORDERED: 'Ordem do Google Drive alterada', GOOGLE_DRIVE_SOURCE_SYNCED: 'Google Drive sincronizado', GOOGLE_DRIVE_SOURCE_UPDATED: 'Google Drive atualizado', GOOGLE_SELF_REGISTRATION: 'Cadastro pelo Google', SELF_REGISTRATION_TRIAL: 'Período de teste', TERMINAL_REACTIVATION: 'Tela reativada', TOTAL_ADJUSTMENT: 'Ajuste do total', TOTAL_LICENSES_UPDATED: 'Total de licenças alterado', TRIAL_ENDED: 'Período de teste encerrado', MEDIA_ASSETS_CLEARED: 'Arquivos removidos', MEDIA_ASSET_ADDED_TO_PLAYLIST: 'Arquivo adicionado à playlist', MEDIA_ASSET_DUPLICATED: 'Arquivo duplicado', MEDIA_ASSET_IMPORTED: 'Arquivo importado', MEDIA_ASSET_MOVED: 'Arquivo movido', MEDIA_ASSET_RENAMED: 'Arquivo renomeado', MEDIA_ASSET_REPLACED: 'Arquivo substituído', MEDIA_FOLDER_CREATED: 'Pasta criada', MEDIA_FOLDER_DELETED: 'Pasta excluída', MEDIA_FOLDER_UPDATED: 'Pasta alterada', MEMBERSHIP_LINKED: 'Usuário vinculado', NEWS_CREATED: 'Notícia criada', NEWS_DELETED: 'Notícia excluída', NEWS_UPDATED: 'Notícia alterada', ORGANIZATION_DELETED: 'Empresa excluída', ORGANIZATION_PERMISSION_CHANGED: 'Permissão da empresa alterada', PLAYLIST_GROUPING_ATTACHED: 'Agrupamento adicionado à playlist', PLAYLIST_GROUPING_DELETED: 'Agrupamento excluído', PLAYLIST_GROUPING_DUPLICATED: 'Agrupamento duplicado', PLAYLIST_GROUPING_UPDATED: 'Agrupamento alterado', TECHPLAY_MODULE_RESOURCE_ATTACHED: 'Conteúdo pronto adicionado à playlist', TECHPLAY_MODULE_RESOURCE_CREATED: 'Conteúdo pronto criado', TECHPLAY_MODULE_RESOURCE_DELETED: 'Conteúdo pronto excluído', TECHPLAY_MODULE_RESOURCE_UPDATED: 'Conteúdo pronto alterado', TECHPLAY_TIKTOK_METADATA_REFRESHED: 'Dados do TikTok atualizados', TECHPLAY_TIKTOK_VIDEO_CREATED: 'Vídeo do TikTok adicionado', TECHPLAY_TIKTOK_VIDEO_DELETED: 'Vídeo do TikTok excluído', TECHPLAY_TIKTOK_VIDEO_REORDERED: 'Ordem dos vídeos do TikTok alterada', TECHPLAY_TIKTOK_VIDEO_UPDATED: 'Vídeo do TikTok alterado', TECHPLAY_YOUTUBE_LIVE_CREATED: 'Transmissão do YouTube adicionada', TECHPLAY_YOUTUBE_LIVE_STOPPED: 'Transmissão do YouTube encerrada', CUSTOMER_CREATED: 'Empresa criada', CUSTOMER_UPDATED: 'Empresa atualizada', CUSTOMER_SUSPENDED: 'Empresa suspensa', CUSTOMER_REACTIVATED: 'Empresa reativada', LICENSE_CREATED: 'Licença criada', LICENSE_ALLOCATED: 'Licença alocada', LICENSE_UNALLOCATED: 'Licença recolhida', LICENSE_SUSPENDED: 'Licença suspensa', LICENSE_REACTIVATED: 'Licença reativada', LICENSE_BULK_SUSPENDED: 'Licenças suspensas em massa', LICENSE_BULK_REACTIVATED: 'Licenças reativadas em massa', LICENSE_BULK_VALIDITY_UPDATED: 'Validade atualizada em massa', LICENSE_EXPIRED: 'Licença expirada', MEMBERSHIP_CREATED: 'Usuário criado', MEMBERSHIP_UPDATED: 'Usuário atualizado', ORGANIZATION_CREATED: 'Empresa criada', ORGANIZATION_UPDATED: 'Empresa atualizada', ORGANIZATION_SUSPENDED: 'Empresa suspensa', ORGANIZATION_REACTIVATED: 'Empresa reativada', TERMINAL_CREATED: 'Tela criada', TERMINAL_DEACTIVATED: 'Tela desativada', TERMINAL_REACTIVATED: 'Tela reativada', TERMINAL_LOCATION_UPDATED: 'Localização atualizada', DEVICE_ACTIVATED: 'Tela ativada', DEVICE_REACTIVATED: 'Tela reativada', DEVICE_REPLACED: 'Aparelho substituído', MEDIA_ASSET_UPLOADED: 'Arquivo enviado', MEDIA_ASSET_DELETED: 'Arquivo excluído', PLAYLIST_CREATED: 'Playlist criada', PLAYLIST_UPDATED: 'Playlist atualizada', PLAYLIST_DELETED: 'Playlist excluída', TERMINAL_PLAYLIST_ASSIGNED: 'Playlist atribuída à tela', TERMINAL_PLAYLIST_UNASSIGNED: 'Playlist removida da tela', ENTITLEMENT_ENABLED: 'Módulo habilitado', ENTITLEMENT_DISABLED: 'Módulo desabilitado', PERMISSION_CHANGED: 'Permissão alterada', WHITE_LABEL_UPDATED: 'Personalização atualizada', WHITE_LABEL_ASSET_UPLOADED: 'Asset de marca enviado', WHITE_LABEL_LOGO_BACKGROUND_REMOVED: 'Fundo da logo removido', WHITE_LABEL_LOGO_ORIGINAL_RESTORED: 'Logo original restaurada', WHITE_LABEL_RESTORED_DEFAULT: 'Personalização restaurada', WHITE_LABEL_ASSET_DERIVED: 'Asset derivado gerado', ANDROID_BUILD_QUEUED: 'APK colocado na fila', ANDROID_BUILD_DELETED: 'Build excluído', ANDROID_APK_DOWNLOADED: 'APK baixado' };
 function countLabel(count, singular, plural) { const n = Number(count || 0); return `${n} ${n === 1 ? singular : plural}`; }
-function auditActionLabel(action) { if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action]; const text = String(action || '').toLowerCase().replace(/_/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); }
+function auditActionLabel(action) { if (action === 'TERMINAL_RENAMED') return 'Nome da tela alterado'; if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action]; const text = String(action || '').toLowerCase().replace(/_/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); }
 function auditBadge(action) { return `<span class="badge audit-action-badge">${escapeHtml(auditActionLabel(action))}</span>`; }
 function badge(value) { const status = String(value || '—'); const className = ['ACTIVE', 'AUTHORIZED', 'AVAILABLE', 'ONLINE'].includes(status) ? 'badge-active' : ['SUSPENDED', 'PENDING'].includes(status) ? 'badge-suspended' : ['REVOKED', 'EXPIRED', 'CANCELLED', 'INACTIVE', 'OFFLINE'].includes(status) ? 'badge-danger' : ''; return `<span class="badge ${className}">${escapeHtml(STATUS_LABELS[status] || status)}</span>`; }
 function detailRow(label, value) { return `<div class="detail-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`; }
@@ -18,7 +18,7 @@ LANGUAGE_TRANSLATIONS.es['E-mail ou senha inválidos.'] = 'Correo electrónico o
 const preloadedRequestCache = new Map();
 function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
 function requestCached(path) {
-  const key = String(path || '');
+  const key = scopedNewsUrl(String(path || ''));
   if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
   const cached = preloadedRequestCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.promise;
@@ -32,11 +32,16 @@ function requestCached(path) {
   return entry.promise;
 }
 async function request(path, options = {}) {
+  path = scopedNewsUrl(path);
   const method = String(options.method || 'GET').toUpperCase();
   if (method !== 'GET') clearPreloadedRequestCache();
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: tabRequestHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) }) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) { const error = new Error(body.code === 'ORGANIZATION_SUSPENDED' ? translateText(body.message) : CLIENT_ERROR_MESSAGE); error.status = response.status; error.code = body.code; error.detail = body.message; throw error; }
+  if (method !== 'GET') {
+    clearPreloadedRequestCache();
+    if (/license-distribution|license-management|\/licenses/.test(path)) window.dispatchEvent(new Event('license-balances-changed'));
+  }
   return body;
 }
 function toast(message, isError = false) {
@@ -101,13 +106,13 @@ function goToOverview() { resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1;
 function navItems() {
   const platformOrganization = state.user?.role === 'SUPER_ADMIN' && state.view === 'platform-admin' ? state.platformAdminOrganizationId : null;
   const activeOrganization = state.organizationId || platformOrganization || state.user?.organizationId || state.user?.organizationRootId;
-  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], [activeOrganization ? 'tenant-personalization' : 'personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínios'], ['organization-settings', 'Usuários']] : [])];
+  if (state.user.role === 'SUPER_ADMIN') return [['overview', 'Dashboard'], ['customers', 'Empresas'], ['terminals', 'Telas'], ['playlists', 'Playlists'], ['audit', 'Auditoria'], ['custom-app', 'Aplicativo Personalizado'], [activeOrganization ? 'tenant-personalization' : 'personalization', 'Personalização'], ...(activeOrganization ? [['domain', 'Domínio'], ['organization-settings', 'Usuários']] : [])];
   const items = [['overview', 'Dashboard'], ['terminals', 'Telas'], ['playlists', 'Playlists']];
   if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && activeOrganization) items.push(['custom-app', 'Aplicativo Personalizado'], ['domain', 'Domínio'], ['tenant-personalization', 'Personalização'], ['organization-settings', 'Usuários']);
   return items;
 }
 const playlistContentSourceSections = [['files', 'Biblioteca', 'folder'], ['drive', 'Google Drive', 'drive'], ['news', 'Notícias', 'news'], ['weather', 'Previsão do tempo', 'weather'], ['youtube', 'YouTube', 'youtube'], ['instagram', 'Instagram', 'instagram'], ['music', 'Música / Rádio', 'music'], ['tiktok', 'TikTok', 'tiktok'], ['flights', 'Voos', 'flights'], ['championships', 'Campeonatos', 'trophy'], ['clock', 'Hora certa', 'clock'], ['rss', 'RSS', 'rss'], ['grouping', 'Agrupamento', 'folderTree']];
-const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Informações externas', 'rss']];
+const contentNavigationSections = [...playlistContentSourceSections.filter(([section]) => section !== 'frame' && section !== 'rss'), ['external', 'Fontes (RSS)', 'rss']];
 const youtubeSubnavigationSections = [['lives', 'Lives', 'video'], ['devices', 'Telas ativas', 'simulator'], ['shorts', 'Shorts', 'play'], ['playlist', 'Playlist YouTube', 'playlists'], ['download', 'Baixar mídia', 'download'], ['subtitles', 'Adicionar legendas', 'news']];
 function contentsSubnavMarkup() {
   const youtubeIndex = contentNavigationSections.findIndex(([section]) => section === 'youtube');
@@ -123,26 +128,20 @@ function contentsSubnavMarkup() {
    return `<div id="contentsSubnav" class="nav-subnav ${state.youtubeSubnavExpanded ? 'nav-subnav-youtube-expanded' : ''} ${state.tiktokSubnavExpanded ? 'nav-subnav-tiktok-expanded' : ''}" aria-label="Biblioteca de mídias e conteúdos especiais">${beforeYouTube}${renderSection(contentNavigationSections[youtubeIndex])}${youtubeChildren}${betweenYouTubeTikTok}${renderSection(contentNavigationSections[tiktokIndex])}${children}${afterTikTok}</div>`;
 }
 
-const contentSourceGroups = [['Arquivos', ['files', 'drive', 'grouping']], ['Conteúdos prontos', ['news', 'weather', 'flights', 'championships', 'clock']], ['Integrações', ['youtube', 'instagram', 'tiktok', 'music']]];
+const contentSourceGroups = [['Arquivos', ['files', 'drive', 'grouping']], ['Conteúdos prontos', ['news', 'weather', 'flights', 'championships', 'clock']], ['Integrações', ['youtube', 'instagram', 'tiktok', 'external', 'music']]];
 function groupedSourceTabs(sections, button) {
   return contentSourceGroups.map(([title, keys]) => {
-    const buttons = sections.filter(([section]) => keys.includes(section)).map(button).join('');
+    const buttons = keys.map((key) => sections.find(([section]) => section === key)).filter(Boolean).map(button).join('');
     return buttons ? `<span class="content-source-group" role="group" aria-label="${escapeHtml(title)}">${buttons}</span>` : '';
   }).join('');
 }
-function withTabsAfterHeader(html, tabs) {
-  const header = /^\s*<div class="view-header"><div>[\s\S]*?<\/p><\/div>(?:<div class="actions">[\s\S]*?<\/div>)?<\/div>/.exec(html);
-  return header ? header[0] + tabs + html.slice(header[0].length) : tabs + html;
-}
 function contentsSourceTabsMarkup() {
-  const inNews = state.contentSection === 'news' || state.contentSection === 'external';
   const tabs = groupedSourceTabs(contentNavigationSections, ([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Biblioteca' : sourceLabel;
-    const active = state.contentSection === section || (section === 'news' && inNews);
+    const active = state.contentSection === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
   });
-  const newsTabs = inNews ? `<span class="content-source-group"><small>Notícias</small>${[['news', 'Minhas notícias', 'news'], ['external', 'Fontes (RSS)', 'rss']].map(([section, label, iconName]) => `<button type="button" class="content-source-tab${state.contentSection === section ? ' active' : ''}" data-view="contents" data-content-section="${section}">${icon(iconName)}<span>${label}</span></button>`).join('')}</span>` : '';
-  return `<nav class="content-source-tabs content-source-tabs-grouped" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}${newsTabs}</nav>`;
+  return `<nav class="content-source-tabs content-source-tabs-grouped" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${tabs}</nav>`;
 }
 
 let playlistSourceOverflowObserver = null;
@@ -371,9 +370,9 @@ function renderNav() {
   const nav = document.getElementById('mainNav');
   const items = navItems().filter(([id]) => !companyPickerMode);
   const groups = companyPickerMode ? [] : [
-    ['operations', 'Operação', new Set(['overview', 'organizations', 'licenses', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
+    ['operations', 'Operação', new Set(['overview', 'organizations', 'store', 'terminals', 'playlists', 'contents', 'install-app'])],
     ['reports', 'Relatórios', new Set(['reports'])],
-    ['administration', 'Administração', new Set(['customers', 'audit', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
+    ['administration', 'Administração', new Set(['customers', 'audit', 'licenses', 'personalization', 'tenant-personalization', 'custom-app', 'domain', 'organization-settings'])],
   ];
   const renderButton = ([id, label]) => {
     const active = state.view === id;
@@ -592,8 +591,9 @@ async function navigateAppView(button) {
     if (['overview', 'companies', 'domains', 'licenses', 'terminals', 'activations', 'users', 'access', 'audit', 'reports'].includes(platformSection)) state.platformAdminSection = platformSection;
   }
   const superAdminCompany = state.user?.role === 'SUPER_ADMIN' && Boolean(state.organizationId);
-  if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany) { toast('Selecione uma empresa', true); return; }
+  if (['custom-app', 'domain', 'tenant-personalization'].includes(view) && !canAccessTenantCustomApp() && !superAdminCompany && !(view === 'custom-app' && state.user?.role === 'SUPER_ADMIN')) { toast('Selecione uma empresa', true); return; }
 
+  if (view === 'licenses') state.distributionPage=1;
   if (view === 'store' || view === 'licenses') {
     const user = state.user;
     const isAccountOwner = user?.role === 'TENANT_ADMIN' && user?.organizationRole === 'ADMIN' && Boolean(user.organizationRootId || user.organizationId);
@@ -743,6 +743,25 @@ document.getElementById('content')?.addEventListener('wheel', (event) => {
   nav.scrollLeft += event.deltaY;
   event.preventDefault();
 }, { passive: false });
+// Close the overflow menu when focus or a pointer moves outside it.
+document.addEventListener('click', (event) => {
+  document.querySelectorAll('[data-playlist-more-sources][open]').forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+}, true);
+document.addEventListener('focusin', (event) => {
+  document.querySelectorAll('[data-playlist-more-sources][open]').forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const menu = document.querySelector('[data-playlist-more-sources][open]');
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector('summary')?.focus();
+  event.preventDefault();
+});
 document.addEventListener('click', (event) => {
   if (!sidebarFlyoutOpenKey || document.getElementById('appShell')?.classList.contains('sidebar-collapsed') !== true) return;
   const group = [...document.querySelectorAll('#mainNav .nav-group[data-nav-group]')].find(item => item.dataset.navGroup === sidebarFlyoutOpenKey);
@@ -821,15 +840,19 @@ function dashboardQuickActions(admin) {
 }
 function dashboardStoragePanel(summary) {
   const used = Math.max(0, Number(summary?.storage_used_bytes || 0));
-  const limit = Math.max(1, Number(summary?.storage_limit_bytes || 500 * 1024 * 1024));
-  const percent = Math.min(100, used / limit * 100);
-  const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB` : `${Math.round(bytes / 1024)} KB`;
-  return `<section class="panel dashboard-overview-panel dashboard-storage-panel"><div class="dashboard-storage-heading"><span class="dashboard-storage-icon">${icon('database')}</span><strong>Armazenamento</strong><span class="dashboard-storage-info" title="Espaço usado pela mídia da empresa">i</span><b>${Math.round(percent)}%</b></div><div class="dashboard-storage-total"><strong>${formatBytes(used)}</strong><span>de ${formatBytes(limit)}</span></div><div class="dashboard-storage-track" role="progressbar" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent}%"></span></div><div class="dashboard-storage-thresholds"><span>70%</span><span>90%</span></div><div class="dashboard-storage-empty">${used ? `Você está usando ${formatBytes(used)} do armazenamento disponível.` : `${icon('check')}<span>Nenhum conteúdo parado ocupando espaço.</span>`}</div></section>`;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  const unit = used > 0 ? Math.min(units.length - 1, Math.floor(Math.log(used) / Math.log(1024))) : 0;
+  const amount = used / Math.pow(1024, unit);
+  const formatted = `${Number(amount.toFixed(unit ? 1 : 0))} ${units[unit]}`;
+  return `<section class="panel dashboard-overview-panel dashboard-storage-panel"><div class="dashboard-storage-heading"><span class="dashboard-storage-icon">${icon('database')}</span><strong>Armazenamento</strong><span class="dashboard-storage-info" title="Espaço usado pela mídia da empresa">i</span></div><div class="dashboard-storage-total"><strong>${formatted}</strong><span>utilizados</span></div></section>`;
 }
 
 let studioBrandingData = null;
 let publicBrandingLoadGeneration = 0;
-let hostTabBrandingData = null;
+let hostTabBrandingData = (() => {
+  try { return JSON.parse(document.getElementById('hostBranding')?.textContent || 'null'); }
+  catch (_) { return null; }
+})();
 let hostTabBrandingPromise = null;
 const organizationBrandingCache = new Map();
 const organizationBrandingPrefetches = new Map();
@@ -951,7 +974,9 @@ async function preloadOrganizationBranding(organizationId, force = false) {
   return pending;
 }
 function applyFavicon(branding = {}) {
-  const fallbackUrl = '/techplay-favicon.png?v=20261211-brand-default';
+  const fallbackUrl = branding.host_tenant
+    ? 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%221%22%20height=%221%22/%3E'
+    : '/techplay-favicon.png?v=20261211-brand-default';
   if (branding?.favicon) {
     const link = document.getElementById('siteFavicon') || document.querySelector('link[rel~="icon"]');
     if (link) { link.href = branding.favicon; link.type = 'image/png'; link.sizes = '512x512'; }
@@ -966,7 +991,7 @@ function applyFavicon(branding = {}) {
   [16, 32, 48, 64, 96, 128, 180, 192, 256, 384, 512].forEach(size => {
     const sizedLink = document.createElement('link');
     sizedLink.rel = 'icon';
-    sizedLink.type = 'image/png';
+    sizedLink.type = faviconUrl.startsWith('data:image/svg') ? 'image/svg+xml' : 'image/png';
     sizedLink.sizes = `${size}x${size}`;
     sizedLink.href = isPreloaded ? faviconUrl : `${faviconUrl}${faviconUrl.includes('?') ? '&' : '?'}size=${size}`;
     sizedLink.dataset.companyFaviconSize = String(size);
@@ -992,6 +1017,7 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true, organiza
     if (!image || !fallback) return;
     const defaultImage = fallback.querySelector('img');
     if (defaultImage) defaultImage.hidden = false;
+    [...fallback.children].forEach(child => { if (!child.hasAttribute('data-company-brand-initial')) child.hidden = false; });
     const initial = fallback.querySelector('[data-company-brand-initial]');
     if (initial) initial.hidden = true;
     const generation = Number(image.dataset.brandingGeneration || 0) + 1;
@@ -1005,11 +1031,16 @@ function applyPublicLoginBranding(branding, { updateTabIdentity = true, organiza
         image.removeAttribute('src');
         image.hidden = true;
         fallback.hidden = false;
-        if (organizationId) {
+        if (organizationId || studioBrandingData.host_tenant) {
           if (defaultImage) defaultImage.hidden = true;
           let label = fallback.querySelector('[data-company-brand-initial]');
           if (!label) { label = document.createElement('span'); label.dataset.companyBrandInitial = ''; fallback.appendChild(label); }
-          label.textContent = String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase() || '•';
+          label.textContent = studioBrandingData.host_tenant && !organizationId
+            ? String(studioBrandingData.organization_name || studioBrandingData.site_title || '')
+            : String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase() || '•';
+          if (studioBrandingData.host_tenant && !organizationId) {
+            [...fallback.children].forEach(child => { if (child !== label) child.hidden = true; });
+          }
           label.hidden = false;
         }
         return;
@@ -1050,12 +1081,11 @@ function applyCompanyStudioBranding(branding, organizationId = activeBrandingOrg
   if (organizationId !== activeBrandingOrganizationId()) return;
   applyPublicLoginBranding(branding, { updateTabIdentity: false, organizationId });
 }
-async function loadHostTabBranding() {
-  if (hostTabBrandingData) return hostTabBrandingData;
+async function loadHostTabBranding(force = false) {
+  if (hostTabBrandingData && !force) return hostTabBrandingData;
   if (!hostTabBrandingPromise) {
     hostTabBrandingPromise = request('/api/public/branding', { cache: 'no-store' }).then(data => {
       hostTabBrandingData = data.branding || {};
-      applyFavicon(hostTabBrandingData);
       return hostTabBrandingData;
     }).finally(() => { hostTabBrandingPromise = null; });
   }
@@ -1178,7 +1208,7 @@ function studioBackgroundCard(branding, previewExtra = '') {
   const previewLanguages = branding.show_login_language_picker === false ? '' : '<div class="studio-login-preview-languages" aria-label="Idiomas disponíveis"><span class="language-flag flag-pt" title="Português"></span><span class="language-flag flag-en" title="English"></span><span class="language-flag flag-es" title="Español"></span></div>';
   const previewCard = `<div class="studio-login-preview-card" data-studio-preview-card>${previewLanguages}<div class="studio-login-preview-brand">${logo}</div><h4>Entre na sua conta</h4><p ${loginMessageForDisplay(branding.login_message) ? '' : 'hidden'}>${escapeHtml(loginMessageForDisplay(branding.login_message))}</p><label>E-mail</label><span class="studio-login-preview-input">seuemail@empresa.com</span><label>Senha</label><span class="studio-login-preview-input"></span><b class="studio-login-preview-submit">↪&nbsp; Entrar</b><div class="studio-login-preview-divider"><span>ou</span></div><span class="studio-login-preview-google"><strong>G</strong> Continuar com Google</span><small class="studio-login-preview-social-note">Entre ou crie sua conta com Google.</small><a class="studio-login-preview-forgot">Esqueci minha senha</a><footer>Não tem uma conta? <strong>Criar conta</strong></footer></div>`;
   const preview = device => `<div class="studio-login-device studio-login-device-${device}"><strong>${device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><div class="studio-login-preview-screen" data-studio-login-preview data-studio-preview-zoom="${device}" role="button" tabindex="0" aria-label="${escapeHtml(translateText('Abrir prévia ampliada'))}" data-login-card-mode="${cardMode}" data-image-url="${escapeHtml(backgroundImageUrl)}" style="${previewStyle}">${previewCard}</div></div>`;
-  return `<div class="studio-login-customization"><article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Personalização da tela de login</h3><small>Configure a aparência do cartão de acesso sem depender do tema interno do sistema.</small></div><span class="badge">${cardMode === 'TRANSPARENT' ? 'Transparente' : 'Cor personalizada'}</span></div><div class="studio-login-editor-layout"><div class="studio-login-editor-controls"><section class="studio-login-card-settings"><h4>Cartão de login</h4><label class="studio-login-transparent-toggle"><input type="checkbox" data-studio-login-card-transparent ${cardMode === 'TRANSPARENT' ? 'checked' : ''}><span><strong>Fundo transparente</strong><small>Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.</small></span></label></section><section class="studio-login-background-settings"><h4>Fundo da tela</h4><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-image-field"><div class="field"><label>Imagem de fundo</label><div class="studio-background-image-actions"><label class="btn btn-secondary studio-background-upload"><span data-studio-background-upload-label>${branding.login_background_has_image ? 'Trocar imagem' : 'Selecionar imagem'}</span><input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label>${branding.login_background_has_image ? '<button class="btn btn-danger" type="button" data-action="studio-background-remove">Excluir imagem</button>' : ''}</div><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><section class="studio-login-colors"><h4>Cores</h4><div class="studio-login-color-grid" data-studio-login-color-grid><div class="studio-background-fields" data-studio-background-fields="SOLID"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX do fundo do login"></div></div></div><div class="field studio-login-card-color-field" data-studio-login-card-color-fields ${cardMode === 'TRANSPARENT' ? 'hidden' : ''}><label for="studio-login-card-color">Cor do cartão</label><div class="wl-color-control"><input id="studio-login-card-color" type="color" data-studio-login-card-color value="${escapeHtml(cardColor)}"><input class="wl-hex-input" type="text" data-studio-login-card-hex value="${escapeHtml(cardColor)}" maxlength="7" inputmode="text" aria-label="HEX da cor do cartão de login"></div></div></div></section><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div></section></div><section class="studio-login-preview-column" tabindex="0" aria-label="Pré-visualização e identidade do sistema"><div class="studio-login-preview-heading"><div><h4>Pré-visualização</h4><p>A imagem de fundo, a logo e a opção do cartão aparecem como no login.</p></div></div><div class="studio-login-device-previews">${preview('desktop')}${preview('mobile')}</div>${previewExtra}</section></div></article><footer class="studio-login-save-footer"><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar personalização</button></div></footer></div>`;
+  return `<div class="studio-login-customization"><article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Personalização da tela de login</h3><small>Configure a aparência do cartão de acesso sem depender do tema interno do sistema.</small></div><span class="badge">${cardMode === 'TRANSPARENT' ? 'Transparente' : 'Cor personalizada'}</span></div><div class="studio-login-editor-layout"><div class="studio-login-editor-controls"><section class="studio-login-card-settings"><h4>Cartão de login</h4><label class="studio-login-transparent-toggle"><input type="checkbox" data-studio-login-card-transparent ${cardMode === 'TRANSPARENT' ? 'checked' : ''}><span><strong>Fundo transparente</strong><small>Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.</small></span></label></section><section class="studio-login-background-settings"><h4>Fundo da tela</h4><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-image-field"><div class="field"><label>Imagem de fundo</label><div class="studio-background-image-actions"><label class="btn btn-secondary studio-background-upload"><span data-studio-background-upload-label>${branding.login_background_has_image ? 'Trocar imagem' : 'Selecionar imagem'}</span><input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label>${branding.login_background_has_image ? '<button class="btn btn-danger" type="button" data-action="studio-background-remove">Excluir imagem</button>' : ''}</div><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><section class="studio-login-colors"><h4>Cores</h4><div class="studio-login-color-grid" data-studio-login-color-grid><div class="studio-background-fields" data-studio-background-fields="SOLID IMAGE IMAGE_GRADIENT"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX do fundo do login"></div></div></div><div class="field studio-login-card-color-field" data-studio-login-card-color-fields><label for="studio-login-card-color">Cor do cartão</label><div class="wl-color-control"><input id="studio-login-card-color" type="color" data-studio-login-card-color value="${escapeHtml(cardColor)}"><input class="wl-hex-input" type="text" data-studio-login-card-hex value="${escapeHtml(cardColor)}" maxlength="7" inputmode="text" aria-label="HEX da cor do cartão de login"></div></div></div></section><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div></section></div><section class="studio-login-preview-column" tabindex="0" aria-label="Pré-visualização e identidade do sistema"><div class="studio-login-preview-heading"><div><h4>Pré-visualização</h4><p>A imagem de fundo, a logo e a opção do cartão aparecem como no login.</p></div></div><div class="studio-login-device-previews">${preview('desktop')}${preview('mobile')}</div>${previewExtra}</section></div></article><footer class="studio-login-save-footer"><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar personalização</button></div></footer></div>`;
 }
 async function loadPersonalizationView() {
   resetStudioBackgroundDraft();
@@ -1219,7 +1249,6 @@ const dashboardMapWarmups = new Map();
 const dashboardMapWarmupInstances = new Map();
 let dashboardMapStyleWarmup = null;
 const dashboardMapDefaultCenter = [-54.5, -14.2];
-const dashboardDemoTerminalLocations = [[-60.02, -3.1], [-60.67, 2.82], [-51.07, 0.03], [-48.5, -1.45], [-63.9, -8.76], [-67.81, -9.97], [-48.33, -10.18], [-44.3, -2.53], [-42.8, -5.09], [-38.54, -3.72], [-35.21, -5.79], [-34.88, -8.05], [-35.74, -9.65], [-38.5, -12.97], [-47.88, -15.79], [-49.26, -16.68], [-43.94, -19.92], [-40.31, -20.32], [-43.2, -22.91], [-46.63, -23.55], [-49.27, -25.43], [-48.55, -27.59], [-51.23, -30.03], [-54.62, -20.47], [-56.1, -15.6], [-52.33, -31.77]];
 function dashboardMapStyleUrl() { return window.TECPLAY_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty'; }
 function preloadDashboardMapStyle() {
   if (dashboardMapStyleWarmup) return dashboardMapStyleWarmup;
@@ -1235,7 +1264,7 @@ function preloadDashboardMapStyle() {
   return dashboardMapStyleWarmup;
 }
 function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
-  const validPoints = (points || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const validPoints = (points || []).filter((point) => point.latitude != null && point.longitude != null && Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const firstPoint = validPoints[0];
   const center = preferredCenter?.length === 2 ? [Number(preferredCenter[0]), Number(preferredCenter[1])] : firstPoint ? [Number(firstPoint.longitude), Number(firstPoint.latitude)] : dashboardMapDefaultCenter;
   const zoom = validPoints.length > 1 ? 4 : validPoints.length === 1 ? 14 : 3.15;
@@ -1307,13 +1336,31 @@ async function loadDashboardMap(admin) {
   dashboardMapShouldFit = true;
   return map;
 }
+let dashboardMapPollInFlight = false;
+window.setInterval(async () => {
+  if (state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
+  dashboardMapPollInFlight = true;
+  const scope = state.organizationId;
+  try {
+    const endpoint = state.user.role === 'SUPER_ADMIN'
+      ? `/api/admin/terminal-map${scope ? `?organizationId=${encodeURIComponent(scope)}` : ''}`
+      : '/api/studio/terminal-map';
+    const fresh = await request(endpoint, { cache: 'no-store' });
+    if (state.view !== 'overview' || state.organizationId !== scope || !dashboardWidgetData.map ||
+        JSON.stringify(fresh) === JSON.stringify(dashboardWidgetData.map)) return;
+    dashboardWidgetData.map = fresh;
+    disposeDashboardMap();
+    dashboardMapShouldFit = !dashboardMapViewState.center;
+    initDashboardWidgets();
+  } catch (_) {} finally { dashboardMapPollInFlight = false; }
+}, 30000);
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
   const onlineTerminals = dashboardOnlineTerminalCount(analytics);
-  const licenses = Math.max(0, Number(s.licenses ?? s.total_licenses ?? data.summary?.total_licenses ?? 0));
-  const usedLicenses = Math.max(0, Number(s.used_licenses ?? data.summary?.used_licenses ?? 0));
-  const availableLicenses = Math.max(0, Number(s.available_licenses ?? data.summary?.available_licenses ?? Math.max(0, licenses - usedLicenses)));
+  const licenses = Math.max(0, Number(data.summary?.total_licenses ?? s.licenses ?? 0));
+  const usedLicenses = Math.max(0, Number(data.summary?.used_licenses ?? s.used_licenses ?? 0));
+  const availableLicenses = Math.max(0, Number(data.summary?.available_licenses ?? s.available_licenses ?? 0));
   const playlists = Math.max(0, Number(s.playlists ?? data.summary?.total_playlists ?? 0));
   const subtitle = admin ? 'Resumo da operação de empresas, licenças e telas.' : `Operação da empresa ${escapeHtml(data.customer?.name || '')}`;
   const cards = admin
@@ -1349,8 +1396,8 @@ async function loadOverview() {
   const organizationId = state.organizationId || '';
   const query = admin && organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
   const [data, analytics] = await Promise.all([
-    requestCached(admin ? `/api/admin/summary${query}` : '/api/studio/summary'),
-    requestCached(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics'),
+    request(admin ? `/api/admin/summary${query}` : '/api/studio/summary', { cache: 'no-store' }),
+    request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics', { cache: 'no-store' }),
   ]);
   dashboardWidgetData.analytics = analytics;
   const tenantData = admin ? data : { ...data, customer: data.customer };
@@ -1406,7 +1453,7 @@ function initDashboardWidgets() {
   }
   if (dashboardMapInstance) disposeDashboardMap();
   dashboardMapRoot = root;
-  const points = (dashboardWidgetData.map?.terminals || []).filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
+  const points = (dashboardWidgetData.map?.terminals || []).filter((point) => point.latitude != null && point.longitude != null && Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
   const fallback = () => { root.innerHTML = points.length ? `<div class="map-pin-list">${points.map((point) => `<div class="map-pin-row"><span class="map-pin-dot"></span><div><strong>${escapeHtml(point.name)}</strong><small>${escapeHtml(point.organization_name || '')} · ${escapeHtml(point.location_label || `${point.latitude}, ${point.longitude}`)}</small></div>${badge(point.connection_status || (point.last_seen_at ? 'ONLINE' : 'OFFLINE'))}</div>`).join('')}</div>` : ''; };
   if (!window.maplibregl) {
     fallback();
@@ -1449,24 +1496,10 @@ function initDashboardWidgets() {
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
-      const overlayTitle = document.createElement('strong');
-      overlayTitle.textContent = translateText('Marcadores de demonstração');
       const overlayDescription = document.createElement('span');
-      overlayDescription.textContent = translateText('Exemplo visual. Nenhuma tela com localização cadastrada.');
-      emptyOverlay.replaceChildren(overlayTitle, overlayDescription);
+      overlayDescription.textContent = translateText('Nenhuma tela com localização cadastrada.');
+      emptyOverlay.replaceChildren(overlayDescription);
       mapContainer.appendChild(emptyOverlay);
-      const showDemoMarkers = () => {
-        if (dashboardMapInstance !== map || mapContainer.dataset.demoMarkers === 'true') return;
-        mapContainer.dataset.demoMarkers = 'true';
-        dashboardDemoTerminalLocations.forEach(([longitude, latitude], index) => {
-          const marker = new window.maplibregl.Marker({ color: '#328bd1' })
-            .setLngLat([longitude, latitude])
-            .setPopup(new window.maplibregl.Popup({ offset: 22 }).setText(translateText('Player de demonstração ' + (index + 1) + ', localização simulada')))
-            .addTo(map);
-          marker.getElement().setAttribute('aria-label', translateText('Player de demonstração ' + (index + 1) + ', localização simulada'));
-        });
-      };
-      showDemoMarkers();
       if (!savedView) {
         const fitBrazil = () => {
           if (dashboardMapInstance !== map) return;
@@ -1482,7 +1515,7 @@ function initDashboardWidgets() {
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
     const bounds = new window.maplibregl.LngLatBounds();
-    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#58b9ff'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
+    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#ef5350'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
     if (map.isStyleLoaded?.()) addTerminalLayers(); else map.once('load', addTerminalLayers);
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }

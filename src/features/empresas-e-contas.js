@@ -98,10 +98,11 @@ module.exports = function create(ctx) {
         for (const feature of features) await ctx.run(ctx.db, 'INSERT INTO organization_entitlements(organization_id,feature,enabled) VALUES(?,?,1)', [organizationId, feature]);
         for (const permission of permissions) await ctx.run(ctx.db, 'INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES(?,?,1)', [organizationId, permission]);
         if (googleSubject) await ctx.run(ctx.db, 'INSERT INTO google_login_identities(subject,user_id,created_at) VALUES(?,?,?)', [googleSubject,userId,stamp]);
-        if (ctx.trialDays > 0) {
+        const registrationTrialDays = googleSubject ? 14 : ctx.trialDays;
+        if (registrationTrialDays > 0) {
           // Período de teste: 1 tela; vence sozinha e o player passa a LICENSE_EXPIRED.
           const licenseId = ctx.id();
-          const trialEnd = new Date(Date.parse(stamp) + ctx.trialDays * 24 * 60 * 60 * 1000).toISOString();
+          const trialEnd = new Date(Date.parse(stamp) + registrationTrialDays * 24 * 60 * 60 * 1000).toISOString();
           const number = `${customerSlug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LIC'}-000001`;
           await ctx.run(ctx.db, `INSERT INTO licenses (id, customer_id, license_number, status, valid_from, valid_until, license_type, expires_at, created_at, updated_at) VALUES (?, ?, ?, 'AVAILABLE', ?, ?, 'TRIAL', ?, ?, ?)`, [licenseId, customerId, number, stamp, trialEnd, trialEnd, stamp, stamp]);
           await ctx.run(ctx.db, 'UPDATE licenses SET owner_organization_id = ?, allocated_organization_id = ? WHERE id = ?', [organizationId, organizationId, licenseId]);

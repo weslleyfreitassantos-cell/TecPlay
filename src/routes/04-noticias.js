@@ -1,7 +1,20 @@
 // Rotas: noticias (15 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
-module.exports = function register(ctx) {
-  ctx.app.get('/api/org/news', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+module.exports = function register(ctx, scoped = false) {
+  const authorize = (...roles) => scoped ? async (req, res, next) => {
+    if (!req.session.user) return ctx.fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    if (req.session.user.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'FORBIDDEN', 'Acesso negado.');
+    const org = await ctx.organizationExists(req.params.orgId);
+    const rootId = org && await ctx.organizationAccountRootId(org.id);
+    const customer = rootId && await ctx.get(ctx.db, "SELECT id FROM customers WHERE 'customer-' || id = ?", [rootId]);
+    if (!org || org.status !== 'ACTIVE' || !customer) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    req.screenScope = { organizationId: org.id, customerId: customer.id };
+    return next();
+  } : ctx.requireOrganizationRole(...roles);
+  const routes = Object.fromEntries(['get', 'post', 'put', 'patch', 'delete'].map(method => [method, (path, ...handlers) =>
+    ctx.app[method](scoped ? path.replace('/api/org/', '/api/organizations/:orgId/') : path, ...handlers)
+  ]));
+  routes.get('/api/org/news', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     try {
       const orgId = ctx.organizationId(req);
       if (req.query.editor === '1') {
@@ -18,7 +31,7 @@ module.exports = function register(ctx) {
       return ctx.ok(res, await ctx.newsData(orgId, req.query.search));
     } catch (error) { return ctx.fail(res, 500, 'NEWS_LIST_FAILED', 'Não foi possível carregar as notícias.'); }
   });
-  ctx.app.post('/api/org/news/logo', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), (req, res, next) => ctx.newsLogoUpload.array('file', 1)(req, res, (error) => error ? ctx.fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Escolha uma imagem PNG, JPG ou WEBP de até 5 MB.') : next()), async (req, res) => {
+  routes.post('/api/org/news/logo', authorize('ADMIN', 'EDITOR'), (req, res, next) => ctx.newsLogoUpload.array('file', 1)(req, res, (error) => error ? ctx.fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Escolha uma imagem PNG, JPG ou WEBP de até 5 MB.') : next()), async (req, res) => {
     const file = req.files?.[0];
     if (!file) return ctx.fail(res, 400, 'IMAGE_REQUIRED', 'Envie uma imagem válida para a logo.');
     try {
@@ -29,18 +42,18 @@ module.exports = function register(ctx) {
       file.size = normalizedBuffer.length;
       file.mimetype = 'image/png';
       file.originalname = `${originalName}.png`;
-      return await ctx.saveMediaUploads(req, res, ctx.organizationId(req), '/api/org/media');
+      return await ctx.saveMediaUploads(req, res, ctx.organizationId(req), scoped ? `/api/organizations/${encodeURIComponent(ctx.organizationId(req))}/media` : '/api/org/media');
     } catch (_) {
       return ctx.fail(res, 400, 'INVALID_NEWS_LOGO_UPLOAD', 'Não foi possível preparar a logo. Escolha uma imagem PNG, JPG ou WEBP válida.');
     }
   });
-  ctx.app.post('/api/org/news', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.post('/api/org/news', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     try { return await ctx.createNews(req, res, ctx.organizationId(req)); } catch (error) { return ctx.fail(res, error.statusCode || 500, error.code || 'NEWS_CREATE_FAILED', error.statusCode ? error.message : 'Não foi possível criar a notícia.'); }
   });
-  ctx.app.put('/api/org/news/:newsId', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.put('/api/org/news/:newsId', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     try { return await ctx.updateNews(req, res, ctx.organizationId(req), ctx.clean(req.params.newsId, 100)); } catch (error) { return ctx.fail(res, error.statusCode || 500, error.code || 'NEWS_UPDATE_FAILED', error.statusCode ? error.message : 'Não foi possível atualizar a notícia.'); }
   });
-  ctx.app.delete('/api/org/news/:newsId', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.delete('/api/org/news/:newsId', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = ctx.organizationId(req), newsId = ctx.clean(req.params.newsId, 100);
     const item = await ctx.get(ctx.db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
     if (!item) return ctx.fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
@@ -61,7 +74,7 @@ module.exports = function register(ctx) {
     if (renderedAsset?.storage_key) await ctx.fs.promises.rm(ctx.mediaStoragePath(renderedAsset.storage_key), { force: true }).catch(() => {});
     return ctx.ok(res, { deleted: true, newsId, removedFromPlaylists: playlistIds.length });
   });
-  ctx.app.post('/api/org/news/:newsId/add-to-playlist', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.post('/api/org/news/:newsId/add-to-playlist', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = ctx.organizationId(req), newsId = ctx.clean(req.params.newsId, 100);
     let item = await ctx.get(ctx.db, 'SELECT * FROM news_items WHERE id=? AND organization_id=?', [newsId, orgId]);
     if (!item) return ctx.fail(res, 404, 'NEWS_NOT_FOUND', 'Notícia não encontrada.');
@@ -70,7 +83,7 @@ module.exports = function register(ctx) {
     if (req.body?.durationSeconds === undefined) req.body.durationSeconds = item.duration_seconds;
     return ctx.addMediaAssetToPlaylist(req, res, orgId, item.rendered_asset_id);
   });
-  ctx.app.get('/api/org/external-content', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.get('/api/org/external-content', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = ctx.organizationId(req);
     const [folders, sources] = await Promise.all([
       ctx.all(ctx.db, 'SELECT * FROM external_content_folders WHERE organization_id=? ORDER BY name COLLATE NOCASE', [orgId]),
@@ -78,7 +91,7 @@ module.exports = function register(ctx) {
     ]);
     return ctx.ok(res, { folders, sources });
   });
-  ctx.app.get('/api/org/external-content/sources/:sourceId/preview', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.get('/api/org/external-content/sources/:sourceId/preview', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = ctx.organizationId(req), sourceId = ctx.clean(req.params.sourceId, 100);
     const source = await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']);
     if (!source) return ctx.fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
@@ -117,7 +130,7 @@ module.exports = function register(ctx) {
     res.set('Cache-Control', 'private, max-age=10, stale-while-revalidate=30');
     return ctx.ok(res, { content });
   });
-  ctx.app.get('/api/org/external-content/sources/:sourceId/preview-image/:imageIndex', ctx.requireOrganizationRole('ADMIN', 'EDITOR'), async (req, res) => {
+  routes.get('/api/org/external-content/sources/:sourceId/preview-image/:imageIndex', authorize('ADMIN', 'EDITOR'), async (req, res) => {
     const orgId = ctx.organizationId(req), sourceId = ctx.clean(req.params.sourceId, 100), imageIndex = Number(req.params.imageIndex);
     if (!Number.isInteger(imageIndex) || imageIndex < 0) return ctx.fail(res, 400, 'EXTERNAL_PREVIEW_IMAGE_INVALID', 'Miniatura inválida.');
     const source = await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=? AND status=?', [sourceId, orgId, 'ACTIVE']);
@@ -131,7 +144,7 @@ module.exports = function register(ctx) {
     res.set('Content-Type', image.contentType).set('Cache-Control', 'private, max-age=300, stale-while-revalidate=900');
     return res.send(image.buffer);
   });
-  ctx.app.post('/api/org/external-content/folders', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.post('/api/org/external-content/folders', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), name = ctx.clean(req.body.name, 120);
     if (!name) return ctx.fail(res, 400, 'INVALID_EXTERNAL_FOLDER', 'Informe o nome da pasta.');
     const folderId = ctx.id(), stamp = ctx.nowIso();
@@ -141,7 +154,7 @@ module.exports = function register(ctx) {
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_FOLDER', folderId, 'EXTERNAL_CONTENT_FOLDER_CREATED', null, { organizationId: orgId, name });
     return ctx.ok(res, { folder: await ctx.get(ctx.db, 'SELECT * FROM external_content_folders WHERE id=?', [folderId]) });
   });
-  ctx.app.patch('/api/org/external-content/folders/:folderId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.patch('/api/org/external-content/folders/:folderId', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), folderId = ctx.clean(req.params.folderId, 100), folder = await ctx.get(ctx.db, 'SELECT * FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
     if (!folder) return ctx.fail(res, 404, 'EXTERNAL_FOLDER_NOT_FOUND', 'Pasta RSS não encontrada.');
     const name = ctx.clean(req.body.name, 120);
@@ -149,14 +162,14 @@ module.exports = function register(ctx) {
     try { await ctx.run(ctx.db, 'UPDATE external_content_folders SET name=?,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.nowIso(), folderId, orgId]); } catch (error) { if (String(error.message || '').includes('UNIQUE')) return ctx.fail(res, 409, 'EXTERNAL_FOLDER_EXISTS', 'Já existe uma pasta com esse nome.'); throw error; }
     return ctx.ok(res, { folder: await ctx.get(ctx.db, 'SELECT * FROM external_content_folders WHERE id=?', [folderId]) });
   });
-  ctx.app.delete('/api/org/external-content/folders/:folderId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.delete('/api/org/external-content/folders/:folderId', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), folderId = ctx.clean(req.params.folderId, 100), folder = await ctx.get(ctx.db, 'SELECT * FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
     if (!folder) return ctx.fail(res, 404, 'EXTERNAL_FOLDER_NOT_FOUND', 'Pasta RSS não encontrada.');
     await ctx.run(ctx.db, 'DELETE FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]);
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_FOLDER', folderId, 'EXTERNAL_CONTENT_FOLDER_DELETED', null, { organizationId: orgId, name: folder.name });
     return ctx.ok(res, { deleted: true, folderId });
   });
-  ctx.app.post('/api/org/external-content/sources', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.post('/api/org/external-content/sources', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), name = ctx.clean(req.body.name, 140), sourceUrl = ctx.validExternalUrl(req.body.url), folderId = ctx.clean(req.body.folderId, 100) || null;
     if (!name || !sourceUrl) return ctx.fail(res, 400, 'INVALID_EXTERNAL_SOURCE', 'Informe o nome e um endereço HTTP ou HTTPS válido.');
     if (folderId && !(await ctx.get(ctx.db, 'SELECT id FROM external_content_folders WHERE id=? AND organization_id=?', [folderId, orgId]))) return ctx.fail(res, 403, 'EXTERNAL_FOLDER_SCOPE_FORBIDDEN', 'Pasta RSS fora do escopo da empresa.');
@@ -165,7 +178,7 @@ module.exports = function register(ctx) {
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'EXTERNAL_CONTENT_SOURCE', sourceId, 'EXTERNAL_CONTENT_SOURCE_CREATED', null, { organizationId: orgId, folderId, url: sourceUrl });
     return ctx.ok(res, { source: await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=?', [sourceId]) });
   });
-  ctx.app.patch('/api/org/external-content/sources/:sourceId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.patch('/api/org/external-content/sources/:sourceId', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), sourceId = ctx.clean(req.params.sourceId, 100), source = await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);
     if (!source) return ctx.fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
     const name = ctx.clean(req.body.name ?? source.name, 140), sourceUrl = ctx.validExternalUrl(req.body.url ?? source.url), folderId = ctx.clean(req.body.folderId ?? source.folder_id, 100) || null, status = ['ACTIVE', 'INACTIVE'].includes(req.body.status) ? req.body.status : source.status;
@@ -174,7 +187,7 @@ module.exports = function register(ctx) {
     await ctx.run(ctx.db, 'UPDATE external_content_sources SET folder_id=?,name=?,url=?,status=?,updated_at=? WHERE id=? AND organization_id=?', [folderId, name, sourceUrl, status, ctx.nowIso(), sourceId, orgId]);
     return ctx.ok(res, { source: await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=?', [sourceId]) });
   });
-  ctx.app.delete('/api/org/external-content/sources/:sourceId', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
+  routes.delete('/api/org/external-content/sources/:sourceId', authorize('ADMIN'), async (req, res) => {
     const orgId = ctx.organizationId(req), sourceId = ctx.clean(req.params.sourceId, 100), source = await ctx.get(ctx.db, 'SELECT * FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);
     if (!source) return ctx.fail(res, 404, 'EXTERNAL_SOURCE_NOT_FOUND', 'Fonte RSS não encontrada.');
     await ctx.run(ctx.db, 'DELETE FROM external_content_sources WHERE id=? AND organization_id=?', [sourceId, orgId]);

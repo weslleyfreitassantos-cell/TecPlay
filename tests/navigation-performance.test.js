@@ -13,8 +13,8 @@ test('Navegação antecipa os dados e limita o cache de leituras', () => {
   assert.match(app, /function warmNavigationData\(button\)/);
   assert.match(app, /addEventListener\('pointerover', \(event\) => \{[\s\S]*?warmNavigationData\(button\)/);
   assert.match(app, /addEventListener\('focusin', \(event\) => \{\s*warmNavigationData/);
-  assert.match(app, /requestCached\(admin \? `\/api\/admin\/summary/);
-  assert.match(app, /requestCached\(admin \? `\/api\/admin\/analytics/);
+  assert.match(app, /request\(admin \? `\/api\/admin\/summary/);
+  assert.match(app, /request\(admin \? `\/api\/admin\/analytics/);
 });
 
 test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca de empresa', () => {
@@ -27,7 +27,7 @@ test('Trocas de área mantêm a tela visível no mesmo escopo e protegem a troca
 
 test('Biblioteca e editor de playlist exibem suas fontes na barra superior', () => {
   assert.match(app, /function contentsSourceTabsMarkup\(\)/);
-  assert.match(app, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
+  assert.match(app, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
   assert.match(app, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : state\.contentSection === 'grouping' \? await loadContentGroupings\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(app, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
 });

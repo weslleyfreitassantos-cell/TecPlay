@@ -418,11 +418,19 @@ function refreshLoginPreview() {
 }
 function applyLoginTheme(theme) {
   const card = document.querySelector('.studio-background-card');
-  const scope = document.querySelector('[data-action="studio-background-save"]') ? 'studio' : 'tenant';
+  // Determine the editor from its own controls, including the company editor.
+  const scope = card.querySelector('[data-tenant-background-mode]') ? 'tenant' : 'studio';
   const set = (selector, value) => { const input = card.querySelector(selector); if (input) input.value = value; };
-  const transparent = card.querySelector(`[data-${scope}-login-card-transparent]`);
-  if (transparent) transparent.checked = Boolean(theme.transparent);
-  set(`[data-${scope}-background-mode]`, 'SOLID');
+  // The transparency switch is independent of the selected theme.
+  const modeControl = card.querySelector(`[data-${scope}-background-mode]`);
+  const preview = card.querySelector(`[data-${scope}-login-preview]`);
+  const branding = scope === 'tenant' ? tenantBrandingData : studioBrandingData;
+  const pending = scope === 'tenant' ? tenantBackgroundPendingPreviewUrl : studioBackgroundPendingPreviewUrl;
+  // A saved image can remain stored while the selected mode is SOLID.
+  const hasImage = Boolean(pending || branding?.login_background_has_image ||
+    branding?.login_background?.image_url || preview?.dataset.imageUrl ||
+    preview?.dataset.previewImageUrl || card.querySelector(`[data-action="${scope}-background-remove"]`));
+  if (modeControl?.value === 'SOLID' && hasImage) modeControl.value = 'IMAGE';
   for (const [name, hexName, value] of [['background-color', 'background-hex', theme.background], ['login-card-color', 'login-card-hex', theme.card], ['primary-color', 'primary-hex', theme.accent]]) {
     set(`[data-${scope}-${name}]`, value);
     set(`[data-${scope}-${hexName}]`, value);

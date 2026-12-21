@@ -5,7 +5,15 @@ const { requestTabId } = require('../src/shared/http');
 
 const app = readAppSource();
 const line = app.split('\n').find((l) => l.startsWith('function tabUrl('));
-const tabUrl = new Function('TAB_ID', `${line}; return tabUrl;`)('aba-123456');
+const scopedHelper = app.slice(app.indexOf('function scopedNewsUrl('), app.indexOf('function tabUrl('));
+const makeTabUrl = new Function('TAB_ID', 'state', 'selectedOperationsCompany', 'playlistTargetOrg', `${scopedHelper}; ${line}; return tabUrl;`);
+const tabUrl = makeTabUrl('aba-123456', { user: { role: 'TENANT_ADMIN' } }, () => null, () => '');
+
+test('Super Admin usa a empresa selecionada em notícias e RSS', () => {
+  const scoped = makeTabUrl('aba-123456', { user: { role: 'SUPER_ADMIN' }, view: 'contents' }, () => ({ id: 'company-1' }), () => '');
+  assert.equal(scoped('/api/org/external-content'), '/api/organizations/company-1/external-content?tab=aba-123456');
+  assert.equal(scoped('/api/org/news?summary=1'), '/api/organizations/company-1/news?summary=1&tab=aba-123456');
+});
 
 test('o endereço de mídia leva o parâmetro tab uma vez só', () => {
   assert.equal(tabUrl('/api/org/media/1/file'), '/api/org/media/1/file?tab=aba-123456');

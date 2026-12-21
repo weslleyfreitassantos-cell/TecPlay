@@ -63,7 +63,8 @@ function createDeviceAuth(db, { mode } = {}) {
     return secret;
   }
 
-  return { requireDevice, registrationCredential, issueSecret };
+  return { requireDevice, registrationCredential, issueSecret,
+    hasDeviceCredential: (req, device) => Boolean(device && secretMatches(device, secretFromRequest(req))) };
 }
 
 module.exports = { createDeviceAuth };

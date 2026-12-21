@@ -590,7 +590,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /function dashboardLicenseComparison/);
   assert.match(app, /dashboard-license-track/);
   assert.match(app, /dashboard-license-values/);
-  assert.match(app, /dashboardDemoTerminalLocations/);
+  assert.doesNotMatch(app, /dashboardDemoTerminalLocations/);
   assert.match(app, /\[-74\.2, -34\.1\]/);
   assert.match(app, /\[-34\.6, 5\.5\]/);
   assert.match(app, /Nenhuma tela com localização cadastrada/);

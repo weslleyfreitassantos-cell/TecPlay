@@ -55,6 +55,11 @@ document.addEventListener('click', (event) => { if (!event.target.closest('.user
 document.addEventListener('click', async (event) => { const target = event.target.closest('[data-action="go-overview"]'); if (!target) return; event.preventDefault(); state.organizationId = null; state.organizationName = ''; state.view = 'overview'; document.getElementById('appShell')?.classList.remove('company-picker-mode'); await renderView(); });
 const baseRenderViewWithPickerShell = renderView;
 renderView = async function renderViewWithPickerShell() {
+  if (state.user?.role === 'SUPER_ADMIN' && state.view === 'custom-app' && !state.organizationId) {
+    setHeader(); renderNav();
+    document.getElementById('content').innerHTML = companySelectionRequired();
+    return;
+  }
   if (state.user?.role === 'SUPER_ADMIN' && ['terminals', 'activations', 'playlists', 'contents'].includes(state.view)) {
     const company = selectedOperationsCompany();
     state.organizationId = company?.id || null;
@@ -225,10 +230,12 @@ function openLinkExistingOrganizationUser() {
       </div>`;
     }).join('');
     openModal('Vincular usuário existente', `<div class="user-link-picker">
-      <div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div>
+      <div class="user-link-controls">
+        <div class="field"><label for="existing-user-search">Buscar por nome ou e-mail</label><input id="existing-user-search" type="search" placeholder="Digite para filtrar" autocomplete="off"></div>
+        <div class="field"><label for="user-link-role">Nível de acesso nesta empresa</label><select id="user-link-role" name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>
+      </div>
       <div class="user-link-list-heading"><strong>Usuários disponíveis</strong><span><b data-user-link-count>0</b> selecionados</span></div>
       <div class="user-link-list">${rows}</div><p class="hidden muted-copy" data-user-link-empty>Nenhum usuário encontrado.</p>
-      <div class="field"><label>Nível de acesso nesta empresa</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>
     </div>`, 'Vincular', async form => {
       const ids = form.getAll('userId');
       if (!ids.length) { toast('Selecione um usuário.', true); return false; }
@@ -265,9 +272,9 @@ function updateUserLinkCount() {
   if(count) count.textContent=String(modal.querySelectorAll('.user-link-choice input:checked').length);
 }
 function openScopedOrganizationUserEdit(user) { const orgId = state.organizationId || state.user?.organizationId; openModal('Editar usuário', `<div class="field"><label>Nome</label><input name="name" required maxlength="120" value="${escapeHtml(user.name || '')}"></div><div class="field"><label>Usuário ou e-mail</label><input name="email" type="text" maxlength="160" required value="${escapeHtml(user.email || '')}"></div><div class="field"><label>Nova senha</label><input name="password" type="password" minlength="3" placeholder="Deixe em branco para manter a atual"></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>Administrador</option><option value="EDITOR" ${user.role === 'EDITOR' || user.role === 'VIEWER' ? 'selected' : ''}>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div><div class="field"><label>Status</label><select name="status"><option value="ACTIVE" ${user.status === 'ACTIVE' ? 'selected' : ''}>Ativo</option><option value="SUSPENDED" ${user.status === 'SUSPENDED' ? 'selected' : ''}>Suspenso</option></select></div>`, 'Salvar alterações', async (form) => { const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; await request(path, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(form.entries())) }); toast('Usuário atualizado.'); }); }
-async function removeScopedOrganizationUser(user) { const orgName = state.organizationName || state.user?.organizationName || 'esta empresa'; if (!window.confirm(`Remover ${user.name || 'este usuário'} de ${orgName}? A conta e os acessos a outras empresas serão preservados.`)) return; const orgId = state.organizationId || state.user?.organizationId; const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; try { await request(path, { method: 'DELETE' }); toast('Acesso removido desta empresa.'); await renderView(); } catch (error) { toast(error.message || 'Não foi possível remover o acesso.', true); } }
+async function removeScopedOrganizationUser(user) { const orgName = state.organizationName || state.user?.organizationName || 'esta empresa'; if (!window.confirm(`Remover ${user.name || 'este usuário'} de ${orgName}? Se não houver outros acessos, a conta será excluída. Os acessos a outras empresas serão preservados.`)) return; const orgId = state.organizationId || state.user?.organizationId; const path = state.user?.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(orgId)}/users/${encodeURIComponent(user.id)}` : `/api/org/users/${encodeURIComponent(user.id)}`; try { await request(path, { method: 'DELETE' }); toast('Acesso removido desta empresa.'); await renderView(); } catch (error) { toast(error.message || 'Não foi possível remover o acesso.', true); } }
 document.getElementById('content')?.addEventListener('click', (event) => { const target = event.target.closest('[data-action]'); if (!target) return; if (/^target-/.test(target.dataset.action)) state.organizationId = state.organizationId || state.user?.organizationId || ''; if (!state.organizationId) return; if (target.dataset.action === 'target-link-existing-user') { event.preventDefault(); event.stopImmediatePropagation(); openLinkExistingOrganizationUser(); } else if (target.dataset.action === 'target-new-user') { event.preventDefault(); event.stopImmediatePropagation(); openModal('Novo usuário', '<div class="field"><label>Nome</label><input name="name" required></div><div class="field"><label>Usuário ou e-mail</label><input name="email" type="text" maxlength="160" required></div><div class="field"><label>Senha (opcional)</label><input name="password" type="password" minlength="3"><small class="muted-copy">Em branco, você recebe um link para a pessoa criar a própria senha.</small></div><div class="field"><label>Nível de acesso</label><select name="role"><option value="ADMIN">Administrador</option><option value="EDITOR" selected>Editor</option></select><small class="muted-copy">Administrador: gerencia usuários, telas e a empresa. Editor: cuida de mídias e playlists.</small></div>', 'Criar', async (form) => { const created = await request(organizationUsersPath(state.organizationId), { method: 'POST', body: JSON.stringify(Object.fromEntries(form.entries())) }); showAccessLink(created.accessPath); toast('Usuário criado.'); }); } else if (target.dataset.action === 'target-edit-user') { event.preventDefault(); event.stopImmediatePropagation(); openScopedOrganizationUserEdit({ id: target.dataset.id, name: target.dataset.name, email: target.dataset.email, role: target.dataset.role, status: target.dataset.status }); } else if (target.dataset.action === 'target-delete-user') { event.preventDefault(); event.stopImmediatePropagation(); void removeScopedOrganizationUser({ id: target.dataset.id, name: target.dataset.name }); } }, true);
-loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const data = await request(organizationUsersPath(orgId)); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong>${user.company_names?.length ? `<small class="organization-user-company">${user.company_names.map(escapeHtml).join(' · ')}</small>` : ''}</td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${badge(user.status)}</td><td><button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions">${canLinkExistingOrganizationUser(state.user) ? `<button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button>` : ''}<button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><span>${countLabel(users.length, 'usuário', 'usuários')}</span></div>${rows ? `<div class="organization-user-search-wrap"><label class="sidebar-menu-search organization-user-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input type="search" data-organization-user-search placeholder="Buscar usuário" aria-label="Buscar usuário" autocomplete="off"></label></div><div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div><div class="empty hidden" data-organization-user-empty>Nenhum usuário encontrado.</div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
+loadOrganizationSettingsScreen = async function loadOrganizationSettingsScreenScoped() { const orgId = state.organizationId || state.user?.organizationId; if (!orgId) return '<div class="empty">Nenhuma empresa selecionada.</div>'; const orgName = state.organizationName || state.user?.organizationName || 'Empresa selecionada'; const filter = state.organizationUserLifecycleStatus || 'ACTIVE'; const data = await request(organizationUsersPath(orgId) + (filter ? '?status=' + filter : '')); const users = data.users || []; const roleLabel = role => role === 'ADMIN' ? 'Administrador' : role === 'EDITOR' ? 'Editor' : 'Editor'; const rows = users.map(user => `<tr><td><strong>${escapeHtml(user.name)}</strong>${user.company_names?.length ? `<small class="organization-user-company">${user.company_names.map(escapeHtml).join(' · ')}</small>` : ''}</td><td>${escapeHtml(user.email)}</td><td>${roleLabel(user.role)}</td><td>${user.status === 'DELETED' ? '<span class="badge">' + escapeHtml(translateText('Excluído')) + '</span>' : badge(user.status)}</td><td><div class="organization-user-actions">${user.status === 'DELETED' ? `<button type="button" class="btn btn-ghost" data-action="target-restore-user" data-id="${escapeHtml(user.id)}">${icon('play')}${escapeHtml(translateText('Restaurar'))}</button>` : `<button type="button" class="btn btn-ghost organization-user-edit-button" data-action="target-edit-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}" data-email="${escapeHtml(user.email)}" data-role="${escapeHtml(user.role)}" data-status="${escapeHtml(user.status)}">${icon('edit')}Editar</button> <button type="button" class="btn btn-ghost icon-btn organization-user-delete-button" title="Excluir usuário desta empresa" aria-label="Excluir ${escapeHtml(user.name)} desta empresa" data-action="target-delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.name)}">${icon('trash')}</button>`}</div></td></tr>`).join(''); return `<div class="view-header"><div><h2>Usuários</h2><p>Usuários e níveis de acesso de <strong>${escapeHtml(orgName)}</strong>.</p></div><div class="view-actions">${canLinkExistingOrganizationUser(state.user) ? `<button class="btn btn-secondary" data-action="target-link-existing-user">${icon('users')}Vincular usuário existente</button>` : ''}<button class="btn btn-primary" data-action="target-new-user">${icon('plus')}Novo usuário</button></div></div><section class="panel organization-settings-panel"><div class="panel-header"><div><h3>Usuários da empresa</h3><small>Esses acessos pertencem somente à empresa selecionada.</small></div><div class="organization-user-filters"><label class="sidebar-menu-search organization-user-search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input type="search" data-organization-user-search placeholder="Buscar usuário" aria-label="Buscar usuário" autocomplete="off"></label>${lifecycleFilter('users',filter)}</div></div>${rows ? `<div class="table-wrap"><table class="organization-users-table"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div><div class="empty hidden" data-organization-user-empty>Nenhum usuário encontrado.</div>` : '<div class="empty">Nenhum usuário cadastrado para esta empresa.</div>'}</section>`; };
 function restoreSamCompanySwitcher() { const button = document.getElementById('companySwitcherTrigger'); if (button && button.dataset.action === 'open-company-picker') button.dataset.action = 'open-company-picker-dropdown'; }
 // Only restore a logo after the current session identifies the user and company.
 const COMPANY_AVATAR_STORAGE_PREFIX = 'tecplay-company-avatar:v2:';
@@ -655,9 +662,10 @@ document.addEventListener('click', async (event) => {
       prepareCompanyBranding(id);
       syncActiveCompanySwitcherAvatar();
       try { localStorage.setItem(`tecplay-scoped-organization-${state.user.id}`, JSON.stringify({ id, name })); } catch (_) {}
-      state.organizationTab = 'summary';
+      const openCustomApp = state.view === 'custom-app';
+      state.organizationTab = openCustomApp ? 'white-label' : 'summary';
       state.organizationReturnView = 'organizations';
-      state.view = 'overview';
+      state.view = openCustomApp ? 'custom-app' : 'overview';
       state.playlistOrganizationId = id;
       resetDashboardMapState();
       await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
@@ -701,6 +709,10 @@ function canAccessTecPlayStore() {
 const baseNavItemsWithStore = navItems;
 navItems = function navItemsWithoutAccountShortcuts() {
   const items = baseNavItemsWithStore().filter(([id]) => id !== 'licenses' && id !== 'store');
+  if (canAccessTecPlayStore() || (state.user?.role === 'SUPER_ADMIN' && state.organizationId)) {
+    const index=items.findIndex(([id])=>id==='organization-settings');
+    items.splice(index>=0?index:items.length,0,['licenses','Licenças']);
+  }
   if (!items.some(([id]) => id === 'contents')) {
     const programmingIndex = items.findIndex(([id]) => id === 'playlists');
     items.splice(programmingIndex >= 0 ? programmingIndex + 1 : items.length, 0, ['contents', 'Biblioteca']);
@@ -1146,21 +1158,55 @@ function companyDirectoryOrder(organizations) {
 function companyDirectorySearchText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
 }
+Object.assign(LANGUAGE_TRANSLATIONS.en, {'A empresa perderá o acesso e ficará em Excluídos. Seus dados serão preservados para restauração.':'The company will lose access and appear under Deleted. Its data will be preserved for restoration.'});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {'A empresa perderá o acesso e ficará em Excluídos. Seus dados serão preservados para restauração.':'La empresa perderá el acceso y aparecerá en Eliminados. Sus datos se conservarán para restaurarlos.'});
+function lifecycleFilter(name, value = '') {
+  const options = name === 'users' ? [['ACTIVE','Ativos'],['DELETED','Excluídos'],['SUSPENDED','Suspensos']] : [['ALL','Todos'],['ACTIVE','Ativos'],['SUSPENDED','Suspensos'],['DELETED','Excluídos']];
+  const selected = value || (name === 'users' ? 'ACTIVE' : 'ALL');
+  return `<select class="lifecycle-status-select" aria-label="${escapeHtml(translateText('Filtrar status'))}" data-lifecycle-filter="${name}">${options.map(([key,label]) => `<option value="${key}" ${selected===key?'selected':''}>${escapeHtml(translateText(label))}</option>`).join('')}</select>`;
+}
+Object.assign(LANGUAGE_TRANSLATIONS.en, {'Filtrar status':'Filter status','Ativos e suspensos':'Active and suspended','Ativos':'Active','Suspensos':'Suspended','Excluídos':'Deleted','Restaurar':'Restore','Excluído':'Deleted'});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {'Filtrar status':'Filtrar estado','Ativos e suspensos':'Activos y suspendidos','Ativos':'Activos','Suspensos':'Suspendidos','Excluídos':'Eliminados','Restaurar':'Restaurar','Excluído':'Eliminado'});
 function companyDirectoryRow(o) {
   const id = escapeHtml(o.id), name = escapeHtml(o.name), root = !o.parent_organization_id;
-  const action = (key, label, symbol, extra = '') => `<button type="button" class="btn btn-ghost${key === 'directory-delete' ? ' directory-delete-button' : ''}" data-action="${key}" data-id="${id}" data-name="${name}" ${extra}>${icon(symbol)}${label}</button>`;
-  const actions = action('directory-open', 'Ver', 'eye') +
+  const action = (key, label, symbol, extra = '') => `<button type="button" class="btn btn-ghost${key === 'directory-delete' ? ' directory-delete-button' : ''}" data-action="${key}" data-id="${id}" data-name="${name}" ${['reactivate-customer','directory-reactivate'].includes(key) ? 'title="Reativar empresa" aria-label="Reativar empresa"' : ''} ${extra}>${icon(symbol)}${label}</button>`;
+  const actions = o.status === 'CANCELLED' ? action('directory-restore', 'Restaurar', 'play') : action('directory-open', 'Ver', 'eye') +
     (root && o.customer_id ? action('edit-customer', 'Editar', 'edit').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : !root ? action('directory-edit', 'Editar', 'edit') : '') +
     action('directory-app', 'Aplicativo', 'personalization') +
     (root && o.customer_id ? action('add-licenses', 'Licenças', 'plus').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`) : action('directory-licenses', 'Licenças', 'plus')) +
-    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : !root ? action(o.status === 'SUSPENDED' ? 'directory-reactivate' : 'directory-suspend', o.status === 'SUSPENDED' ? 'Suspenso · Reativar' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
+    (root && o.customer_id ? action(o.status === 'SUSPENDED' ? 'reactivate-customer' : 'suspend-customer', o.status === 'SUSPENDED' ? 'Suspenso' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace(`data-id="${id}"`, `data-id="${escapeHtml(o.customer_id)}"`).replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : !root ? action(o.status === 'SUSPENDED' ? 'directory-reactivate' : 'directory-suspend', o.status === 'SUSPENDED' ? 'Suspenso' : 'Suspender', o.status === 'SUSPENDED' ? 'play' : 'pause').replace('btn btn-ghost', o.status === 'SUSPENDED' ? 'btn btn-suspended' : 'btn btn-ghost') : '') +
     action('directory-delete', 'Excluir', 'trash');
-  return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${badge(o.status)}</td><td>${o.total_licenses}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions">${actions}</div></td></tr>`;
+  return `<tr data-directory-row="${id}"><td><div class="directory-company-name" style="--directory-depth:${o.depth}"><strong>${name}</strong><small>${root ? 'Empresa principal' : 'Subempresa'}${o.parent_name ? ' · ' + escapeHtml(o.parent_name) : ''}</small></div></td><td>${o.status === 'CANCELLED' ? '<span class="badge">' + escapeHtml(translateText('Excluído')) + '</span>' : badge(o.status)}</td><td>${o.total_licenses}${root && Number(o.distributed_licenses) ? `<br><small class="muted-copy">${Number(o.distributed_licenses)} ${escapeHtml(translateText('Distribuídas'))} · ${Number(o.allocated_licenses)} ${escapeHtml(translateText('Na principal'))}</small>` : ''}</td><td>${o.used_licenses}</td><td>${o.available_licenses}</td><td>${o.active_terminals}/${o.total_terminals}</td><td><div class="actions company-directory-actions">${actions}</div></td></tr>`;
 }
+Object.assign(LANGUAGE_TRANSLATIONS.en, {'Distribuídas':'Distributed','Na principal':'At the main company'});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {'Distribuídas':'Distribuidas','Na principal':'En la empresa principal'});
+let directoryBalanceRefresh = 0;
+async function refreshCompanyDirectoryBalances() {
+  if (state.view !== 'customers' || !document.querySelector('[data-directory-row]')) return;
+  const generation=++directoryBalanceRefresh;
+  try {
+    const data=await request('/api/admin/company-directory',{cache:'no-store'});
+    if (generation!==directoryBalanceRefresh || state.view!=='customers') return;
+    const companies=new Map(data.organizations.map(o=>[o.id,o]));
+    document.querySelectorAll('[data-directory-row]').forEach(row=>{
+      const o=companies.get(row.dataset.directoryRow);
+      if (!o) return;
+      const template=document.createElement('tbody');
+      template.innerHTML=companyDirectoryRow({...o,depth:row.querySelector('.directory-company-name')?.style.getPropertyValue('--directory-depth') || 0});
+      const updated=template.firstElementChild;
+      for (const index of [2,3,4,5]) if (updated?.cells[index] && row.cells[index])
+        row.cells[index].innerHTML=updated.cells[index].innerHTML;
+    });
+  } catch (_) {}
+}
+window.addEventListener('license-balances-changed',refreshCompanyDirectoryBalances);
+window.addEventListener('focus',refreshCompanyDirectoryBalances);
+document.addEventListener('visibilitychange',()=>{ if (!document.hidden) void refreshCompanyDirectoryBalances(); });
 loadCustomers = async function loadAdminCompanyDirectory() {
-  const data = await request('/api/admin/company-directory');
-  const organizations = companyDirectoryOrder(data.organizations || []);
-  return `<div class="view-header"><div><h2>Empresas</h2><p>Empresas e acesso administrativo</p></div><div class="directory-header-actions"><div class="directory-search"><label class="directory-search-field">${icon('search')}<input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-directory-search autocomplete="off" aria-expanded="false" aria-controls="directorySuggestions"></label><div id="directorySuggestions" class="directory-suggestions" hidden></div></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Nova empresa</button></div></div><section class="panel"><div class="panel-header"><h3>Empresas cadastradas</h3><small data-directory-count>${countLabel(organizations.length, 'registro', 'registros')}</small></div><div class="table-wrap"><table class="customers-table"><thead><tr><th>Empresa</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Telas</th><th>Ações</th></tr></thead><tbody>${organizations.map(companyDirectoryRow).join('')}</tbody></table></div><div class="empty" data-directory-empty ${organizations.length ? 'hidden' : ''}>Nenhuma empresa encontrada.</div></section><div hidden data-directory-data="${escapeHtml(JSON.stringify(organizations.map(({id,name,parent_name}) => ({id,name,parent_name}))))}"></div>`;
+  const filter = state.directoryLifecycleStatus || 'ALL';
+  const data = await request('/api/admin/company-directory' + (filter === 'DELETED' ? '?status=DELETED' : filter === 'ALL' ? '?status=ALL' : ''), { cache: 'no-store' });
+  const organizations = companyDirectoryOrder((data.organizations || []).filter(o => !['ACTIVE','SUSPENDED'].includes(filter) || o.status === filter));
+  return `<div class="view-header"><div><h2>Empresas</h2><p>Empresas e acesso administrativo</p></div><div class="directory-header-actions"><div class="directory-search"><label class="directory-search-field">${icon('search')}<input type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" data-directory-search autocomplete="off" aria-expanded="false" aria-controls="directorySuggestions"></label><div id="directorySuggestions" class="directory-suggestions" hidden></div></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')}Nova empresa</button></div></div><section class="panel"><div class="panel-header"><h3>Empresas cadastradas</h3>${lifecycleFilter('companies',filter)}</div><div class="table-wrap"><table class="customers-table"><thead><tr><th>Empresa</th><th>Status</th><th>Licenças</th><th>Utilizadas</th><th>Disponíveis</th><th>Telas</th><th>Ações</th></tr></thead><tbody>${organizations.map(companyDirectoryRow).join('')}</tbody></table></div><div class="empty" data-directory-empty ${organizations.length ? 'hidden' : ''}>Nenhuma empresa encontrada.</div></section><div hidden data-directory-data="${escapeHtml(JSON.stringify(organizations.map(({id,name,parent_name}) => ({id,name,parent_name}))))}"></div>`;
 };
 function directorySearchData() {
   try { return JSON.parse(document.querySelector('[data-directory-data]')?.dataset.directoryData || '[]'); } catch (_) { return []; }
@@ -1224,8 +1270,7 @@ document.addEventListener('click', async event => {
     await loadPublicBranding(); await renderView();
   } else {
     try {
-      const data = await request(`/api/organizations/${encodeURIComponent(id)}/licenses`);
-      openModal(`Licenças · ${name}`, licenseTable(data.licenses || [], false), 'Fechar', async () => {});
+      await showAdminSubcompanyLicenses(id);
     } catch (error) { toast(error.message, true); }
   }
 }, true);
@@ -1269,3 +1314,23 @@ document.addEventListener('input', (event) => {
   });
   panel.querySelector('[data-organization-user-empty]')?.classList.toggle('hidden', visible > 0);
 });
+
+document.addEventListener('change', event => {
+  const filter = event.target.closest?.('[data-lifecycle-filter]');
+  if (!filter) return;
+  if (filter.dataset.lifecycleFilter === 'companies') state.directoryLifecycleStatus = filter.value;
+  else state.organizationUserLifecycleStatus = filter.value;
+  void renderViewQueued();
+});
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-action="directory-restore"], [data-action="target-restore-user"]');
+  if (!button) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  try {
+    const id = encodeURIComponent(button.dataset.id);
+    const path = button.dataset.action === 'directory-restore' ? `/api/admin/organizations/${id}/restore` : `${organizationUsersPath(state.organizationId || state.user.organizationId)}/${id}/restore`;
+    await request(path, { method:'POST' });
+    toast(translateText('Restaurar') + ' ✓');
+    await renderViewQueued();
+  } catch (error) { toast(error.message, true); }
+}, true);

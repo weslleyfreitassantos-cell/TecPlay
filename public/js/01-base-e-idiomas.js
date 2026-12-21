@@ -22,7 +22,12 @@ function tabRequestHeaders(headers = {}) {
   const company = state.user?.role === 'SUPER_ADMIN' && ['tenant-personalization', 'domain', 'custom-app'].includes(state.view) ? state.organizationId : '';
   return { ...headers, 'X-TecPlay-Tab': TAB_ID, ...(company ? { 'X-TecPlay-Branding-Organization': company } : {}) };
 }
-function tabUrl(url) { if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
+function scopedNewsUrl(url) {
+  if (state.user?.role !== 'SUPER_ADMIN' || !/^\/api\/org\/(news|external-content|media)(?:[/?]|$)/.test(url)) return url;
+  const orgId = state.view === 'playlists' && state.playlistId ? playlistTargetOrg() : selectedOperationsCompany()?.id;
+  return orgId ? url.replace('/api/org/', '/api/organizations/' + encodeURIComponent(orgId) + '/') : url;
+}
+function tabUrl(url) { url = scopedNewsUrl(url); if (!url || !url.startsWith('/') || /[?&]tab=/.test(url)) return url; return `${url}${url.includes('?') ? '&' : '?'}tab=${encodeURIComponent(TAB_ID)}`; }
 const MEDIA_VIEW_MODE_STORAGE_KEY = 'tecplay-media-view-mode';
 function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VIEW_MODE_STORAGE_KEY); return ['large', 'small', 'list'].includes(value) ? value : 'large'; } catch (_) { return 'large'; } }
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
@@ -528,6 +533,22 @@ function readLanguagePreference() { try { return localStorage.getItem(LANGUAGE_S
   ['LICENÇAS', 'LICENSES', 'LICENCIAS'],
   ['Licenças por empresa', 'Licenses by customer', 'Licencias por cliente'],
   ['Cada barra representa uma empresa. O total contratado é dividido entre licenças utilizadas e disponíveis.', 'Each bar represents a company. The contracted total is split into used and available licenses.', 'Cada barra representa una empresa. El total contratado se divide entre licencias utilizadas y disponibles.'],
+  ['Adicionar novas licenças', 'Issue new licenses', 'Añadir nuevas licencias'],
+  ['Transferir do saldo principal', 'Transfer from main balance', 'Transferir del saldo principal'],
+  ['Licenças da subempresa', 'Subsidiary licenses', 'Licencias de la subempresa'],
+  ['Novas licenças aumentam o total contratado da conta.', 'New licenses increase the account total.', 'Las nuevas licencias aumentan el total contratado de la cuenta.'],
+  ['Transferências usam o saldo da empresa principal.', 'Transfers use the main company balance.', 'Las transferencias usan el saldo de la empresa principal.'],
+  ['Operação registrada.', 'Operation recorded.', 'Operación registrada.'],
+  ['Total da conta', 'Account total', 'Total de la cuenta'],
+  ['Saldo da empresa principal', 'Main company balance', 'Saldo de la empresa principal'],
+  ['Disponíveis para distribuir', 'Available to distribute', 'Disponibles para distribuir'],
+  ['Distribuição de licenças', 'License distribution', 'Distribución de licencias'],
+  ['Atribuir', 'Assign', 'Asignar'],
+  ['Devolver', 'Return', 'Devolver'],
+  ['Histórico de transferências', 'Transfer history', 'Historial de transferencias'],
+  ['Transferência registrada.', 'Transfer recorded.', 'Transferencia registrada.'],
+  ['Esta operação desativará telas vinculadas. Deseja continuar?', 'This will deactivate linked screens. Continue?', 'Esta operación desactivará pantallas vinculadas. ¿Continuar?'],
+  ['Nenhuma subempresa cadastrada.', 'No subsidiaries registered.', 'No hay subempresas registradas.'],
   ['Quantidade de licenças', 'Number of licenses', 'Cantidad de licencias'],
   ['Dados atuais da operação', 'Current operation data', 'Datos actuales de la operación'],
   ['Nenhuma empresa com licenças para exibir.', 'No customers with licenses to display.', 'No hay clientes con licencias para mostrar.'],
@@ -567,6 +588,7 @@ function localizedText(portuguese, english, spanish) {
   }
   LANGUAGE_TRANSLATIONS.en[source] = String(english);
   LANGUAGE_TRANSLATIONS.es[source] = String(spanish);
+  interfaceTranslationsDirty = true;
   return source;
 }
 [
@@ -582,6 +604,10 @@ function localizedText(portuguese, english, spanish) {
   ['Esta empresa está suspensa. Procure a administração para obter ajuda.', 'This company is suspended. Contact your administrator for help.', 'Esta empresa está suspendida. Contacta con la administración para obtener ayuda.'],
   ['Suspenso · Reativar', 'Suspended · Reactivate', 'Suspendida · Reactivar'],
   ['Buscar usuário', 'Search users', 'Buscar usuario'],
+  ['Última comunicação', 'Last communication', 'Última comunicación'],
+  ['Sem comunicação registrada', 'No communication recorded', 'Sin comunicación registrada'],
+  ['Buscar tela', 'Search screens', 'Buscar pantalla'],
+  ['Nenhuma tela encontrada.', 'No screens found.', 'No se encontraron pantallas.'],
   ['Nenhum usuário encontrado.', 'No users found.', 'No se encontraron usuarios.'],
   ['Filtrar arquivos por tipo e orientação', 'Filter files by type and orientation', 'Filtrar archivos por tipo y orientación'],
   ['Filtrar por orientação', 'Filter by orientation', 'Filtrar por orientación'],
@@ -1023,6 +1049,38 @@ function localizedText(portuguese, english, spanish) {
   ['E-mail de suporte', 'Support email', 'Correo de soporte'],
   ['Em branco, você recebe um link para a pessoa criar a própria senha.', 'If left blank, you get a link for the person to create their own password.', 'En blanco, recibes un enlace para que la persona cree su propia contraseña.'],
   ['Empresas vinculadas do seu escopo TecPlay', 'Linked companies in your TecPlay scope', 'Empresas vinculadas de tu alcance TecPlay'],
+  ['Adicionar novas licenças', 'Issue new licenses', 'Añadir nuevas licencias'],
+  ['Transferir do saldo principal', 'Transfer from main balance', 'Transferir del saldo principal'],
+  ['Licenças da subempresa', 'Subsidiary licenses', 'Licencias de la subempresa'],
+  ['Novas licenças aumentam o total contratado da conta.', 'New licenses increase the account total.', 'Las nuevas licencias aumentan el total contratado de la cuenta.'],
+  ['Transferências usam o saldo da empresa principal.', 'Transfers use the main company balance.', 'Las transferencias usan el saldo de la empresa principal.'],
+  ['Operação registrada.', 'Operation recorded.', 'Operación registrada.'],
+  ['Total da conta', 'Account total', 'Total de la cuenta'],
+  ['Saldo da empresa principal', 'Main company balance', 'Saldo de la empresa principal'],
+  ['Disponíveis para distribuir', 'Available to distribute', 'Disponibles para distribuir'],
+  ['Distribuição de licenças', 'License distribution', 'Distribución de licencias'],
+  ['Atribuir', 'Assign', 'Asignar'],
+  ['Devolver', 'Return', 'Devolver'],
+  ['Histórico de transferências', 'Transfer history', 'Historial de transferencias'],
+  ['Transferência registrada.', 'Transfer recorded.', 'Transferencia registrada.'],
+  ['Esta operação desativará telas vinculadas. Deseja continuar?', 'This will deactivate linked screens. Continue?', 'Esta operación desactivará pantallas vinculadas. ¿Continuar?'],
+  ['Nenhuma subempresa cadastrada.', 'No subsidiaries registered.', 'No hay subempresas registradas.'],
+  ['Quantidade de licenças', 'License quantity', 'Cantidad de licencias'],
+  ['Total existente', 'Current total', 'Total existente'],
+  ['Diminuir licenças', 'Decrease licenses', 'Reducir licencias'],
+  ['Adicionar licenças', 'Add licenses', 'Añadir licencias'],
+  ['Nenhuma alteração pendente.', 'No pending changes.', 'No hay cambios pendientes.'],
+  ['Alteração pendente', 'Pending change', 'Cambio pendiente'],
+  ['Validade das novas licenças', 'Validity of new licenses', 'Validez de las nuevas licencias'],
+  ['Data inicial (opcional)', 'Start date (optional)', 'Fecha inicial (opcional)'],
+  ['Validade final (opcional)', 'Expiration (optional)', 'Vencimiento (opcional)'],
+  ['Validade final', 'Expiration', 'Vencimiento'],
+  ['As datas são aplicadas às licenças adicionadas. Sem data final, não há prazo definido.', 'Dates apply to added licenses. Without an end date, there is no expiration.', 'Las fechas se aplican a las licencias añadidas. Sin fecha final, no hay vencimiento.'],
+  ['Histórico de alterações', 'Change history', 'Historial de cambios'],
+  ['Não foi possível carregar o histórico.', 'Could not load history.', 'No se pudo cargar el historial.'],
+  ['Sem registros.', 'No records.', 'Sin registros.'],
+  ['Anterior', 'Previous', 'Anterior'],
+  ['Próxima', 'Next', 'Siguiente'],
   ['Encerrar o período de teste (as licenças de teste passam a definitivas)', 'End the trial period (trial licenses become permanent)', 'Finalizar el período de prueba (las licencias de prueba pasan a definitivas)'],
   ['Envie este link à pessoa. Vale por 48 horas e só funciona uma vez.', 'Send this link to the person. It is valid for 48 hours and works only once.', 'Envía este enlace a la persona. Vale por 48 horas y funciona una sola vez.'],
   ['Envie sua logo e o TecPlay prepara automaticamente a identidade do aplicativo.', 'Upload your logo and TecPlay automatically prepares the app identity.', 'Sube tu logo y TecPlay prepara automáticamente la identidad de la aplicación.'],
@@ -1294,11 +1352,60 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   ['Adicione um relógio para começar.', 'Add a clock to get started.', 'Añade un reloj para empezar.']
 ].forEach(([pt, en, es]) => localizedText(pt, en, es));
 
+let interfaceReverseTranslations = new Map();
+var interfaceTranslationsDirty = true;
+function interfaceSource(value) {
+  const text=String(value ?? ''), trimmed=text.trim();
+  if (Object.prototype.hasOwnProperty.call(LANGUAGE_TRANSLATIONS.en,trimmed) ||
+      Object.prototype.hasOwnProperty.call(LANGUAGE_TRANSLATIONS.es,trimmed)) return text;
+  if (interfaceTranslationsDirty) {
+    interfaceReverseTranslations=new Map();
+    for (const language of ['en','es']) for (const [source,translation] of Object.entries(LANGUAGE_TRANSLATIONS[language]))
+      if (!interfaceReverseTranslations.has(translation)) interfaceReverseTranslations.set(translation,source);
+    interfaceTranslationsDirty=false;
+  }
+  const source=interfaceReverseTranslations.get(trimmed);
+  return source ? text.replace(trimmed,source) : text;
+}
+LANGUAGE_TRANSLATIONS.en["Validade das licenças existentes"] = "Existing license validity";
+LANGUAGE_TRANSLATIONS.es["Validade das licenças existentes"] = "Validez de licencias existentes";
+LANGUAGE_TRANSLATIONS.en["Selecione licenças específicas ou todas. A alteração é salva ao aplicar."] = "Select specific licenses or all. Changes are saved when applied.";
+LANGUAGE_TRANSLATIONS.es["Selecione licenças específicas ou todas. A alteração é salva ao aplicar."] = "Selecciona licencias específicas o todas. Los cambios se guardan al aplicar.";
+LANGUAGE_TRANSLATIONS.en["Todas as licenças"] = "All licenses";
+LANGUAGE_TRANSLATIONS.es["Todas as licenças"] = "Todas las licencias";
+LANGUAGE_TRANSLATIONS.en["Buscar licença ou tela"] = "Search license or screen";
+LANGUAGE_TRANSLATIONS.es["Buscar licença ou tela"] = "Buscar licencia o pantalla";
+LANGUAGE_TRANSLATIONS.en["Período de teste"] = "Trial period";
+LANGUAGE_TRANSLATIONS.es["Período de teste"] = "Período de prueba";
+LANGUAGE_TRANSLATIONS.en["Licença definitiva"] = "Standard license";
+LANGUAGE_TRANSLATIONS.es["Licença definitiva"] = "Licencia definitiva";
+LANGUAGE_TRANSLATIONS.en["Aplicar validade"] = "Apply validity";
+LANGUAGE_TRANSLATIONS.es["Aplicar validade"] = "Aplicar validez";
+LANGUAGE_TRANSLATIONS.en["Selecione pelo menos uma licença."] = "Select at least one license.";
+LANGUAGE_TRANSLATIONS.es["Selecione pelo menos uma licença."] = "Selecciona al menos una licencia.";
+LANGUAGE_TRANSLATIONS.en["Validade atualizada."] = "Validity updated.";
+LANGUAGE_TRANSLATIONS.es["Validade atualizada."] = "Validez actualizada.";
+LANGUAGE_TRANSLATIONS.en["Nenhuma licença encontrada."] = "No licenses found.";
+LANGUAGE_TRANSLATIONS.es["Nenhuma licença encontrada."] = "No se encontraron licencias.";
+LANGUAGE_TRANSLATIONS.en["Selecione uma data inicial e uma data final posterior para o teste."] = "Select a start date and a later end date for the trial.";
+LANGUAGE_TRANSLATIONS.es["Selecione uma data inicial e uma data final posterior para o teste."] = "Selecciona una fecha inicial y una fecha final posterior para la prueba.";
+LANGUAGE_TRANSLATIONS.en["Mostrando os primeiros 100 resultados. Refine a busca."] = "Showing the first 100 results. Refine your search.";
+LANGUAGE_TRANSLATIONS.es["Mostrando os primeiros 100 resultados. Refine a busca."] = "Se muestran los primeros 100 resultados. Refina la búsqueda.";
+LANGUAGE_TRANSLATIONS.en["Selecionadas"] = "Selected";
+LANGUAGE_TRANSLATIONS.es["Selecionadas"] = "Seleccionadas";
+LANGUAGE_TRANSLATIONS.en["Não foi possível carregar as licenças."] = "Could not load licenses.";
+LANGUAGE_TRANSLATIONS.es["Não foi possível carregar as licenças."] = "No se pudieron cargar las licencias.";
+LANGUAGE_TRANSLATIONS.en["Carregando…"] = "Loading…";
+LANGUAGE_TRANSLATIONS.es["Carregando…"] = "Cargando…";
 function translateText(value) {
-  const text = String(value ?? '');
+  const text = interfaceSource(value);
   const lang = currentLanguage();
   if (lang === 'pt') return text;
   const trimmed = text.trim();
+  const licenseBalance=trimmed.match(/^(\d+) disponíveis · (\d+) distribuídas$/);
+  if (licenseBalance) return text.replace(trimmed, lang==='en'
+    ? `${licenseBalance[1]} available · ${licenseBalance[2]} distributed`
+    : `${licenseBalance[1]} disponibles · ${licenseBalance[2]} distribuidas`);
   const screenSummary = trimmed.match(/^(\d+) telas ativas e (\d+) telas inativas$/);
   if (screenSummary) return text.replace(trimmed, lang === 'en'
     ? `${screenSummary[1]} active screens and ${screenSummary[2]} inactive screens`
@@ -1459,10 +1566,10 @@ function translateRenderedUi(root = document) {
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node => {
-    if (node.parentElement?.closest('script,style,#themeToggle,[data-folder-display]')) return;
+    if (node.parentElement?.closest('script,style,#themeToggle,[data-folder-display],[data-i18n-ignore]')) return;
     const declaredSource = node.parentElement?.closest('[data-i18n-source]')?.getAttribute('data-i18n-source');
     if (declaredSource) languageTextSources.set(node, declaredSource);
-    else if (!languageTextSources.has(node)) languageTextSources.set(node, node.nodeValue);
+    else if (!languageTextSources.has(node)) languageTextSources.set(node, interfaceSource(node.nodeValue));
     const translated = translateText(languageTextSources.get(node));
     if (translated !== node.nodeValue) node.nodeValue = translated;
   });
@@ -1472,7 +1579,7 @@ function translateRenderedUi(root = document) {
       if (node.hasAttribute(attribute)) {
         let sources = languageAttributeSources.get(node);
         if (!sources) { sources = {}; languageAttributeSources.set(node, sources); }
-        if (!Object.prototype.hasOwnProperty.call(sources, attribute)) sources[attribute] = node.getAttribute(attribute);
+        if (!Object.prototype.hasOwnProperty.call(sources, attribute)) sources[attribute] = interfaceSource(node.getAttribute(attribute));
         const translated = translateText(sources[attribute]);
         if (translated !== node.getAttribute(attribute)) node.setAttribute(attribute, translated);
       }
@@ -1651,6 +1758,7 @@ applyLanguage(readLanguagePreference() || 'pt');
 bindHeaderLanguagePicker();
 applyTheme(readThemePreference() || 'dark');
 const languageObserver = new MutationObserver(() => window.queueMicrotask(() => translateRenderedUi(document)));
+window.addEventListener('DOMContentLoaded',()=>{ interfaceTranslationsDirty=true; translateRenderedUi(document); },{once:true});
 languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 let whiteLabelBuildToken = 0;
 let whiteLabelBuildInFlight = false;

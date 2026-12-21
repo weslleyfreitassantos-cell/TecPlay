@@ -259,6 +259,7 @@ async function createApp(options = {}) {
     get requestedFaviconSize() { return requestedFaviconSize; },
     get requestedStudioSystemPalette() { return requestedStudioSystemPalette; },
     get requireAuth() { return requireAuth; },
+    get requireActiveOrganization() { return requireActiveOrganization; },
     get requireCompanyBrandingAdmin() { return requireCompanyBrandingAdmin; },
     get requireManageableOrganization() { return requireManageableOrganization; },
     get requireManageableOrganizationAdmin() { return requireManageableOrganizationAdmin; },
@@ -290,6 +291,7 @@ async function createApp(options = {}) {
     get saveStudioLoginBackgroundConfig() { return saveStudioLoginBackgroundConfig; },
     get saveTerminalGroup() { return saveTerminalGroup; },
     get saveTerminalLocation() { return saveTerminalLocation; },
+    get renameTerminal() { return renameTerminal; },
     get saveZoneFit() { return saveZoneFit; },
     get addSpatialBlock() { return addSpatialBlock; },
     get sendAccessLink() { return sendAccessLink; },
@@ -358,7 +360,7 @@ async function createApp(options = {}) {
   const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
   const { weatherJson, weatherLocationFromResult, weatherGeocodeLocations, weatherGeocode, weatherReverseGeocode, weatherForecast, refreshWeatherResource } = require('./features/previsao-do-tempo')(routeContext);
   const { reportBoundary, analyticsForOrganization } = require('./features/relatorios')(routeContext);
-  const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
+  const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
   const secret = sessionSecret(options); // falha antes de abrir banco ou criar arquivos
   const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
   const db = await openDatabase(databasePath);
@@ -427,10 +429,22 @@ async function createApp(options = {}) {
   app.use('/api', async (req, res, next) => {
     if (req.path === '/auth/login' || req.path === '/auth/logout') return next();
     if (!req.session.user?.id) return next();
-    const current = await get(db, 'SELECT role,status FROM users WHERE id=?', [req.session.user.id]);
-    if (!current || current.status !== 'ACTIVE' || (current.role !== req.session.user.role && current.role !== 'SUPER_ADMIN')) {
+    const current = await get(db, 'SELECT role,status,deleted_at FROM users WHERE id=?', [req.session.user.id]);
+    if (!current || current.deleted_at || current.status !== 'ACTIVE' || (current.role !== req.session.user.role && current.role !== 'SUPER_ADMIN')) {
       req.session.user = null;
       return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+    }
+    if (req.session.user.role !== 'SUPER_ADMIN' && req.session.user.organizationId) {
+      const membership = await get(db, `WITH RECURSIVE ancestors(id,parent_organization_id) AS (
+        SELECT id,parent_organization_id FROM organizations WHERE id=?
+        UNION ALL SELECT o.id,o.parent_organization_id FROM organizations o JOIN ancestors a ON o.id=a.parent_organization_id
+      ) SELECT 1 FROM memberships m JOIN ancestors a ON a.id=m.organization_id
+        WHERE m.user_id=? AND (m.organization_id=? OR m.role='ADMIN') LIMIT 1`,
+      [req.session.user.organizationId,req.session.user.id,req.session.user.organizationId]);
+      if (!membership) {
+        req.session.user = null;
+        return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
+      }
     }
     if (req.session.user.role !== 'SUPER_ADMIN' && req.path !== '/auth/logout' &&
         await isSuspendedOrganizationAccess(db, req.session.user.organizationId, req.session.user.customerId)) {
@@ -469,11 +483,13 @@ async function createApp(options = {}) {
       if (publicIndexHtml === null) publicIndexHtml = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
       const host = req.get('x-techplay-host') || req.hostname;
       const tenantBranding = await verifiedOrganizationBrandingForHostname(host);
-      const title = tenantBranding
-        ? brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title)
-        : 'TecPlay';
-      const safeTitle = String(title).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-      const html = publicIndexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+      const branding = tenantBranding
+        ? { ...publicOrganizationBranding(tenantBranding.branding, tenantBranding.brandingOrganization.id),
+            site_title: brandingSiteTitle(tenantBranding.hostname, tenantBranding.organization.name, tenantBranding.branding.site_title),
+            organization_name: tenantBranding.organization.name }
+        : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
+      const { hostBrandedHtml } = require('./shared/host-branding-html');
+      const html = hostBrandedHtml(publicIndexHtml, branding, Boolean(tenantBranding));
       return res.set('Cache-Control', 'no-store').type('html').send(html);
     } catch (error) { return next(error); }
   });
@@ -559,6 +575,7 @@ async function createApp(options = {}) {
   const mediaUpload = multer({ defParamCharset: 'utf8',  storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
   const newsLogoUpload = multer({ defParamCharset: 'utf8',  storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   require('./routes/04-noticias')(routeContext);
+  require('./routes/04-noticias')(routeContext, true);
 
   const moduleViewer = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('content.view')];
   const moduleManager = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('content.create')];

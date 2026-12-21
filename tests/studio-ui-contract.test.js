@@ -521,7 +521,7 @@ test('Notícias na playlist usam uma ação única no topo e entram apenas por a
   assert.doesNotMatch(appSource, /Notícia salva e adicionada à playlist/);
   assert.doesNotMatch(appSource, /news-source-library-hint/);
   assert.match(stylesSource, /\.playlist-editor\[data-playlist-library-source="news"\] \.playlist-layout/);
-  assert.match(serverSource, /app\.post\('\/api\/org\/news/);
+  assert.match(serverSource, /routes\.post\('\/api\/org\/news/);
 });
 
 test('Nova notícia abre seleção de templates antes do editor de conteúdo', () => {
@@ -664,9 +664,9 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
   assert.match(appSource, /Informações externas/);
   assert.doesNotMatch(appSource, /data-playlist-section="external"/);
   assert.match(appSource, /api\/org\/external-content\/sources/);
-  assert.match(serverSource, /app\.post\('\/api\/org\/news\/logo'/);
+  assert.match(serverSource, /routes\.post\('\/api\/org\/news\/logo'/);
   assert.match(serverSource, /newsLogoUpload/);
-  assert.match(serverSource, /app\.get\('\/api\/org\/external-content\/sources\/:sourceId\/preview'/);
+  assert.match(serverSource, /routes\.get\('\/api\/org\/external-content\/sources\/:sourceId\/preview'/);
   assert.match(serverSource, /qrCodeDataUrl/);
   assert.match(appSource, /data-action="external-source-preview"/);
   assert.match(appSource, /function externalRssPreviewMarkup\(content, sourceName\)/);
@@ -686,19 +686,19 @@ test('Logo da notícia é escolhida do computador e o canal é cadastrado em Inf
 test('Informações externas mantém a gestão de fontes RSS', () => {
   assert.doesNotMatch(appSource, /items\.push\(\['external-content', 'Informações externas'\]\)/);
   assert.doesNotMatch(appSource, /data-playlist-section="external"/);
-  assert.match(appSource, /\['external', 'Informações externas', 'rss'\]/);
+  assert.match(appSource, /\['external', 'Fontes \(RSS\)', 'rss'\]/);
   assert.match(appSource, /data-content-section="\$\{section\}"/);
   assert.match(appSource, /Informações externas/);
   assert.match(appSource, /data-action="external-source-new"[^>]*>.*Adicionar fonte e referência/);
   assert.doesNotMatch(appSource, /data-action="external-folder-new"/);
   assert.doesNotMatch(appSource, /<label>Pasta<\/label>/);
   assert.match(appSource, /external-reference-card/);
-  assert.match(appSource, /function tenantNewsEnabled\(\) \{ return state\.user\?\.role === 'TENANT_ADMIN' && state\.user\.organizationRole === 'ADMIN' && state\.user\.organizationType === 'CUSTOMER'; \}/);
+  assert.match(appSource, /function tenantNewsEnabled\(\) \{ return \(state\.user\?\.role === 'SUPER_ADMIN' && Boolean\(selectedOperationsCompany\(\)\?\.id\)\)/);
 });
 
 test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {
   assert.match(appSource, /function contentsSourceTabsMarkup\(\)/);
-  assert.match(appSource, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
+  assert.match(appSource, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : state\.contentSection === 'grouping' \? await loadContentGroupings\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
   assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
@@ -727,7 +727,7 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
 
 test('Biblioteca abre independente, mantém abas de fontes e aceita formatos suportados pelo servidor', () => {
   assert.doesNotMatch(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
-  assert.match(appSource, /state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
+  assert.match(appSource, /state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
   assert.match(appSource, /class="btn btn-primary media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<span>Enviar arquivos<\/span><\/button>/);

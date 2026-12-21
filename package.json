@@ -10,7 +10,8 @@
     "start": "node src/server.js",
     "seed": "node src/seed.js",
     "create-admin": "node scripts/create-admin.js",
-    "test": "node --test"
+    "test": "node --test",
+    "i18n:check": "node scripts/audit-interface-translations.js --check"
   },
   "engines": {
     "node": ">=20"
@@ -27,5 +28,8 @@
     "qrcode": "^1.5.4",
     "sharp": "^0.35.4",
     "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.2"
   }
 }

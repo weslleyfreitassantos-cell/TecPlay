@@ -143,3 +143,22 @@ test('fonte RSS apontando para a rede interna não é buscada', async () => {
     await new Promise((resolve) => internal.close(resolve));
   }
 });
+
+test('Super Admin gerencia fontes e consulta notícias somente na empresa indicada', async () => {
+  const fixture = await createFixture();
+  try {
+    const login = await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' }) });
+    assert.equal(login.status, 200);
+    const { get } = require('../src/db');
+    const customer = await get(fixture.runtime.db, "SELECT id FROM customers WHERE slug='coca-cola'");
+    const base = '/api/organizations/customer-' + customer.id;
+    const created = await fixture.api(base + '/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'Fonte exclusiva', url: 'https://g1.globo.com/rss/g1/' }) });
+    assert.equal(created.status, 200);
+    const sources = await fixture.api(base + '/external-content');
+    assert.ok(sources.body.sources.some(source => source.id === created.body.source.id));
+    assert.equal((await fixture.api(base + '/news?summary=1')).status, 200);
+    assert.equal((await fixture.api('/api/organizations/missing/external-content')).status, 404);
+    await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
+    assert.equal((await fixture.api(base + '/external-content')).status, 403);
+  } finally { await fixture.close(); }
+});
