@@ -176,31 +176,16 @@ function applyOpsMediaFilter(root) {
 async function enhanceFleetScreensProductivity(root) {
   if (!root || state.view !== 'terminals') return;
   const table = root.querySelector('.terminal-table, table');
-  if (!table || root.querySelector('[data-ops-fleet-bar]')) return;
-  const t = (text) => escapeHtml(translateText(text));
-  const panel = table.closest('.panel') || root;
+  if (!table || table.dataset.opsFleetLoaded) return;
+  table.dataset.opsFleetLoaded = 'loading';
 
   try {
     const admin = state.user?.role === 'SUPER_ADMIN';
     const orgFilter = state.organizationId || state.platformAdminOrganizationId || '';
     const url = admin ? `/api/admin/fleet/summary${orgFilter ? `?organizationId=${encodeURIComponent(orgFilter)}` : ''}` : '/api/org/fleet/summary';
     const data = await requestCached(url);
-    if (!root.isConnected || root.querySelector('[data-ops-fleet-bar]')) return;
-    const s = data.summary || {};
+    if (!root.isConnected) return;
     const byId = new Map((data.screens || []).map((item) => [item.id, item]));
-
-    const bar = document.createElement('div');
-    bar.className = 'ops-fleet-bar';
-    bar.dataset.opsFleetBar = 'true';
-    const pills = [
-      ['all', `${translateText('Todas')} (${Number(s.total_screens || 0)})`],
-      ['online', `Online (${Number(s.online_screens || 0)})`],
-      ['offline', `Offline (${Number(s.offline_screens || 0)})`],
-      ['no-playlist', `${translateText('Sem playlist')} (${Number(s.without_playlist || 0)})`]
-    ];
-    bar.innerHTML = `<div class="ops-filter-bar">${pills.map(([key, label]) => `<button type="button" class="btn ${opsFleetFilter === key ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-ops-fleet-filter="${key}" aria-pressed="${opsFleetFilter === key}">${escapeHtml(label)}</button>`).join('')}</div>
-      ${Number(s.never_connected || 0) > 0 ? `<small class="muted">${Number(s.never_connected)} ${t('Nunca conectaram')}</small>` : ''}`;
-    panel.insertBefore(bar, panel.querySelector('.table-wrap') || table);
 
     table.querySelectorAll('tbody tr[data-terminal-id]').forEach((tr) => {
       const info = byId.get(tr.dataset.terminalId);
@@ -212,30 +197,9 @@ async function enhanceFleetScreensProductivity(root) {
         if (firstTd) firstTd.insertAdjacentHTML('beforeend', ` <span class="ops-mini-badge ops-app-ver">v${escapeHtml(info.app_version)}</span>`);
       }
     });
-    applyOpsFleetFilter(root);
-  } catch (_) {}
-}
 
-function applyOpsFleetFilter(root) {
-  const scope = root || document.getElementById('content');
-  if (!scope) return;
-  scope.querySelectorAll('[data-ops-fleet-filter]').forEach((btn) => {
-    const active = btn.dataset.opsFleetFilter === opsFleetFilter;
-    btn.classList.toggle('btn-primary', active);
-    btn.classList.toggle('btn-ghost', !active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
-  const selectedStatus = document.querySelector('[data-terminal-filter].is-selected')?.dataset.terminalFilter || 'ALL';
-  if (typeof applyTerminalFilter === 'function') {
-    applyTerminalFilter(selectedStatus);
-    return;
-  }
-  scope.querySelectorAll('tbody tr[data-terminal-id]').forEach((tr) => {
-    if (opsFleetFilter === 'all') { tr.hidden = false; return; }
-    if (opsFleetFilter === 'online') { tr.hidden = tr.dataset.opsOnline !== '1'; return; }
-    if (opsFleetFilter === 'offline') { tr.hidden = tr.dataset.opsOnline !== '0'; return; }
-    if (opsFleetFilter === 'no-playlist') { tr.hidden = tr.dataset.opsHasPlaylist !== '0'; }
-  });
+    table.dataset.opsFleetLoaded = 'true';
+  } catch (_) { delete table.dataset.opsFleetLoaded; }
 }
 
 async function enhanceDashboardOnboardingChecklist(root) {
@@ -327,10 +291,5 @@ document.addEventListener('click', async (event) => {
     opsMediaUsageFilter = mediaFilter.dataset.opsMediaFilter || 'all';
     applyOpsMediaFilter(document.getElementById('content'));
     return;
-  }
-  const fleetFilter = event.target.closest('[data-ops-fleet-filter]');
-  if (fleetFilter) {
-    opsFleetFilter = fleetFilter.dataset.opsFleetFilter || 'all';
-    applyOpsFleetFilter(document.getElementById('content'));
   }
 });
