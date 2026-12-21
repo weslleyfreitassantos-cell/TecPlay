@@ -109,6 +109,24 @@ async function renderView() {
   }
 }
 
+function infoModal(title, body, modalClass = '') {
+  const root = document.getElementById('modalRoot');
+  const previousFocus = document.activeElement;
+  root.innerHTML = `<div class="modal-backdrop"><section class="modal ${escapeHtml(modalClass)}" id="activeModal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(translateText('Fechar'))}</button></div></section></div>`;
+  const backdrop = root.querySelector('.modal-backdrop');
+  const close = () => {
+    if (!backdrop.isConnected) return;
+    root.replaceChildren();
+    if (previousFocus?.isConnected) previousFocus.focus();
+  };
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop || event.target.closest('[data-close-modal]')) close();
+  });
+  backdrop.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+  });
+  backdrop.querySelector('[data-close-modal]')?.focus();
+}
 function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') { const root = document.getElementById('modalRoot'); root.innerHTML = `<div class="modal-backdrop" data-close-modal><form class="modal ${escapeHtml(modalClass)}" id="activeModal"><div class="modal-header"><h3>${escapeHtml(title)}</h3></div><div class="modal-body">${body}</div><div class="modal-footer">${submitLabel === 'Fechar' ? `<button type="button" class="btn ${submitTone}" data-close-modal>Fechar</button>` : `<button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ${submitTone}">${escapeHtml(submitLabel)}</button>`}</div></form></div>`; root.querySelector('.modal-backdrop').addEventListener('click', (event) => { if (event.target.dataset.closeModal !== undefined) root.innerHTML = ''; }); root.querySelector('#activeModal').addEventListener('submit', async (event) => { event.preventDefault(); const button = event.currentTarget.querySelector('button[type=submit]'); button.disabled = true; try { const result = await onSubmit(new FormData(event.currentTarget)); if (result === false) { button.disabled = false; return; } root.innerHTML = ''; await renderView(); } catch (error) { toast(error.message, true); button.disabled = false; } }); }
 function customerForm() { return `<div class="field"><label>Nome da empresa</label><input name="name" required placeholder="Coca-Cola"></div><div class="field"><label>Nome do administrador (opcional)</label><input name="adminName" placeholder="Administrador"></div><div class="field"><label>E-mail do administrador (opcional)</label><input name="adminEmail" type="email" placeholder="admin@cliente.local"></div><div class="field"><label>Senha inicial</label><input name="adminPassword" type="password" minlength="8" placeholder="mínimo 8 caracteres"></div>`; }
 function organizationEditForm(name) { return `<div class="field"><label>Nome da empresa</label><input name="name" value="${escapeHtml(name)}" maxlength="120" required></div>`; }
