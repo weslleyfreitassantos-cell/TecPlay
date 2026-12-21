@@ -6208,3 +6208,21 @@ select option { background: var(--surface); color: var(--text); }
   #content .news-view-actions > .content-orientation-filter,
   [data-news-playlist-source] .news-context-actions > .content-orientation-filter { grid-column: 1; grid-row: 3; }
 }
+
+/* Split preview has a single vertical centering transform. */
+.studio-login-preview-screen[data-login-layout^="SPLIT"] .studio-login-preview-card {
+  top: 50%;
+  translate: none;
+  transform: translateY(-50%) scale(var(--studio-preview-scale, 1));
+  justify-content: center;
+}
+.studio-login-preview-screen[data-login-layout="SPLIT"] .studio-login-preview-card {
+  left: 0;
+  right: auto;
+  transform-origin: left center;
+}
+.studio-login-preview-screen[data-login-layout="SPLIT_RIGHT"] .studio-login-preview-card {
+  right: 0;
+  left: auto;
+  transform-origin: right center;
+}
