@@ -8278,3 +8278,29 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-width: 640px) {
   .table-pager { justify-content: flex-start; }
 }
+
+/* Align playlist news orientation filters with the search input. */
+#content [data-news-playlist-source] .news-context-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+#content [data-news-playlist-source] .news-context-actions > .news-search-form {
+  flex: 1 1 180px;
+  width: auto;
+  max-width: 360px;
+  min-width: 0;
+}
+#content [data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+}
+#content [data-news-playlist-source] .content-orientation-option {
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: calc(11px * var(--font-scale));
+}
