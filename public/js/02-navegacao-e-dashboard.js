@@ -144,18 +144,11 @@ function contentsSourceTabsMarkup() {
     const active = state.contentSection === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
   };
-  const primaryTabs = primaryKeys
-    .map((key) => contentNavigationSections.find(([section]) => section === key))
-    .filter(Boolean)
-    .map(renderTab)
-    .join('');
-  const extraSections = contentNavigationSections.filter(([section]) => !primaryKeys.includes(section));
-  const activeExtra = extraSections.find(([section]) => section === state.contentSection);
-  const extraMenu = extraSections.length
-    ? `<details class="content-more-sources"><summary class="content-source-tab${activeExtra ? ' active' : ''}">${icon('plus')}<span>${escapeHtml(translateText('Mais fontes'))}</span></summary><div class="content-more-popover">${extraSections.map(renderTab).join('')}</div></details>`
-    : '';
-  const activeExtraBadge = activeExtra ? renderTab(activeExtra) : '';
-  return `<nav class="content-source-tabs content-source-tabs-clean" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${primaryTabs}${activeExtraBadge}${extraMenu}</nav>`;
+  const orderedSections = [
+    ...primaryKeys.map((key) => contentNavigationSections.find(([section]) => section === key)).filter(Boolean),
+    ...contentNavigationSections.filter(([section]) => !primaryKeys.includes(section))
+  ];
+  return `<nav class="content-source-tabs content-source-tabs-clean" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${orderedSections.map(renderTab).join('')}</nav>`;
 }
 
 let playlistSourceOverflowObserver = null;
@@ -701,9 +694,22 @@ function warmNavigationData(button) {
     warm(admin ? '/api/admin/licenses' : canAccessTecPlayStore() ? '/api/org/children' : '/api/studio/licenses/summary');
   }
 }
+let navigationWarmTimer = 0;
+let navigationWarmTarget = null;
 document.getElementById('mainNav')?.addEventListener('pointerover', (event) => {
   const button = event.target.closest?.('.nav-btn, .nav-subnav-btn');
-  if (button && !(event.relatedTarget && button.contains(event.relatedTarget))) warmNavigationData(button);
+  if (!button || button === navigationWarmTarget) return;
+  window.clearTimeout(navigationWarmTimer);
+  navigationWarmTarget = button;
+  navigationWarmTimer = window.setTimeout(() => {
+    if (!document.hidden && !navigator.connection?.saveData) warmNavigationData(button);
+  }, 180);
+}, { passive: true });
+document.getElementById('mainNav')?.addEventListener('pointerout', (event) => {
+  if (navigationWarmTarget && !navigationWarmTarget.contains(event.relatedTarget)) {
+    window.clearTimeout(navigationWarmTimer);
+    navigationWarmTarget = null;
+  }
 }, { passive: true });
 document.getElementById('mainNav')?.addEventListener('focusin', (event) => {
   warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
@@ -1346,7 +1352,7 @@ async function loadDashboardMap(admin) {
 }
 let dashboardMapPollInFlight = false;
 window.setInterval(async () => {
-  if (state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
+  if (document.hidden || state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
   dashboardMapPollInFlight = true;
   const scope = state.organizationId;
   try {

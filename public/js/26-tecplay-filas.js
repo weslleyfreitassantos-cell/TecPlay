@@ -319,18 +319,42 @@ async function loadTecPlayFilasView() {
 }
 
 const filasBaseRenderNav = renderNav;
+let filasNavSubscription = null;
+
+function filasNavScope() {
+  if (!state.user || state.user.commercialProfile || document.getElementById('appShell')?.classList.contains('company-picker-mode')) return '';
+  const orgId = state.user.role === 'SUPER_ADMIN' ? state.organizationId : state.user.organizationId;
+  return orgId ? JSON.stringify([state.user.id, orgId]) : '';
+}
+
 renderNav = function renderNavWithTecPlayFilas() {
   filasBaseRenderNav();
   const nav = document.getElementById('mainNav');
-  if (!nav || !state.user || state.user.commercialProfile || document.getElementById('appShell')?.classList.contains('company-picker-mode')) return;
-  if (nav.querySelector('[data-view="tecplay-filas"]')) return;
-  const t = (text) => escapeHtml(translateText(text));
-  const commGroup = nav.querySelector('[data-nav-group="commercial-ads"]');
-  const btnHtml = `<button type="button" class="nav-btn ${state.view === 'tecplay-filas' ? 'active' : ''}" data-view="tecplay-filas">${icon('clock')}<span>${t('TecPlay Filas')}</span></button>`;
-  if (commGroup) commGroup.insertAdjacentHTML('afterend', `<div style="margin:6px 0;">${btnHtml}</div>`);
-  else nav.insertAdjacentHTML('beforeend', btnHtml);
-};
+  const scope = filasNavScope();
+  if (!nav || !scope) return;
 
+  if (!filasNavSubscription || filasNavSubscription.scope !== scope || Date.now() > filasNavSubscription.expires) {
+    const entry = { scope, licensed: false, expires: Infinity };
+    filasNavSubscription = entry;
+    const orgId = JSON.parse(scope)[1];
+    const url = commercialApiUrl('/api/org/queues/subscription', { organizationId: orgId });
+    request(url).then((result) => {
+      if (filasNavSubscription !== entry) return;
+      entry.licensed = result.licensed === true;
+      entry.expires = Date.now() + 15000;
+      if (filasNavScope() === scope) renderNav();
+    }).catch(() => {
+      if (filasNavSubscription === entry) entry.expires = Date.now() + 15000;
+    });
+    return;
+  }
+
+  if (!filasNavSubscription.licensed || nav.querySelector('[data-view="tecplay-filas"]')) return;
+  const t = (text) => escapeHtml(translateText(text));
+  const operations = nav.querySelector('[data-nav-group="operations"] > .nav-group-items');
+  const btnHtml = `<button type="button" class="nav-btn ${state.view === 'tecplay-filas' ? 'active' : ''}" data-view="tecplay-filas">${icon('clock')}<span>${t('TecPlay Filas')}</span></button>`;
+  (operations || nav).insertAdjacentHTML('beforeend', btnHtml);
+};
 const filasBaseRenderView = renderView;
 renderView = async function renderViewWithTecPlayFilas(requestedGeneration, loadingMessage) {
   if (state.view !== 'tecplay-filas') return filasBaseRenderView(requestedGeneration, loadingMessage);
@@ -388,6 +412,8 @@ document.addEventListener('click', async (event) => {
         method: 'PUT',
         body: JSON.stringify({ status: 'ACTIVE', planName: String(form.get('planName') || 'TecPlay Filas'), maxUnits: Number(form.get('maxUnits') || 5), maxDesks: Number(form.get('maxDesks') || 15) })
       });
+      filasNavSubscription = null;
+      renderNav();
       toast(translateText('Assinatura TecPlay Filas ativada.'));
     });
     return;

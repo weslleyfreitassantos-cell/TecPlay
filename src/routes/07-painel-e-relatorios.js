@@ -154,7 +154,8 @@ module.exports = function register(ctx) {
         }
       }
     }
-    if (!frame && row.playlist_id && (row.zone_fit_json || row.zone_position_json)) {
+    // Default to automatic framing for ordinary playlists as well as layouts.
+    if (!frame && row.playlist_id && manifestItems.length) {
       const fit = ctx.parseZoneFit(row.zone_fit_json);
       const positions = ctx.parseZonePositions(row.zone_position_json);
       frame = { sequence_mode: true, zones: [...new Set(manifestItems.map((item) => item.zone_id || 'main'))].map((id) => ({ id, fit: fit[id] || 'contain', position: positions[id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => (item.zone_id || 'main') === id) })) };

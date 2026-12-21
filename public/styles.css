@@ -5080,6 +5080,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .linked-company-cover .company-favorite-button.is-favorite { color: #946500; }
 
 .company-brand-avatar { overflow: hidden; }
+/* Keep white transparent logos visible while their pixels are being analyzed. */
+.company-brand-avatar:has(img):not([data-logo-tone]) { background: #263746; color: #fff; }
 .linked-company-avatar.company-brand-avatar { width: 68px; height: 68px; top: -34px; }
 .linked-company-body:has(.company-brand-avatar) { padding-top: 42px; }
 .topbar-company-option-avatar.company-brand-avatar { width: 40px; height: 40px; flex-basis: 40px; }
@@ -6143,10 +6145,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .ops-prod-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .ops-prod-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ops-stat-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: calc(12px * var(--font-scale)); color: var(--text); }
+.ops-orientation-filters { display: flex; flex-wrap: wrap; gap: 6px; border-left: 1px solid var(--line); padding-left: 8px; }
 .ops-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; }
 .ops-fleet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px 4px; border-bottom: 1px solid var(--line); }
 .ops-chip-btn { min-height: 32px; padding: 5px 11px; font-size: calc(12px * var(--font-scale)); }
-.ops-media-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.media-library-card-body > .ops-media-usage { color: var(--muted); font-size: inherit; font-weight: inherit; }
 .ops-mini-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: calc(10.5px * var(--font-scale)); font-weight: 700; }
 .ops-mini-badge.is-active { color: var(--text); border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface)); }
 .ops-mini-badge.is-tpl { color: var(--text); border-color: color-mix(in srgb, var(--green) 50%, var(--line)); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
@@ -8184,3 +8187,10 @@ select option { background: var(--surface); color: var(--text); }
 .tpl-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .tpl-section-head h3 { margin: 0 0 4px; }
 .tpl-section-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+#content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
+
+.remote-token-list { display: grid; gap: 12px; margin: 16px 0; }
+.remote-token-row { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.remote-token-row time { text-align: right; }
+.remote-tools-dialog [data-remote-token-create] { display: block; margin: 10px 0 0 auto; }

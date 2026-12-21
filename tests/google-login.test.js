@@ -23,6 +23,7 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     return Response.json({id_token:h+'.'+p+'.'+(badSignature ? 'AAAA' : sig)},{headers:{Date:new Date(Date.now()+providerOffset*1000).toUTCString()}});
   };
   const runtime = await createApp({dbPath:':memory:',persistSessions:false,sessionSecret:crypto.randomUUID(),googleOAuth:{clientId:'test-id',clientSecret:'test-secret',origin},googleOAuthFetch:http});
+  runtime.app.set('trust proxy', 1);
   const server = await new Promise(resolve => {const s=runtime.app.listen(0,'127.0.0.1',()=>resolve(s));});
   const base='http://127.0.0.1:'+server.address().port;
   const jar = {};
@@ -56,6 +57,37 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     const registration=await api('/api/auth/register',{method:'POST',headers:{'X-TecPlay-Tab':other},body:JSON.stringify({name:'Test User',companyName:'Test Company',email:'example@gmail.com',password:'TestPassword123',passwordConfirm:'TestPassword123'})});
     assert.equal(registration.status,201);
     const original=(await registration.json()).user;
+    {
+    const account = await get(runtime.db,'SELECT organization_id FROM users WHERE id=?',[original.id]);
+    const stamp = new Date().toISOString();
+    await run(runtime.db,'INSERT INTO organization_domains(id,organization_id,hostname,target_host,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+      [crypto.randomUUID(),account.organization_id,'painel.example.com','app.example.com','VERIFIED',stamp,stamp]);
+    const custom = {};
+    const customHeaders = { 'X-Techplay-Host':'painel.example.com', 'X-Forwarded-Proto':'https' };
+    const customStatus = await api('/api/auth/google/status',{headers:customHeaders},custom);
+    assert.equal((await customStatus.json()).enabled,true);
+    const customStart = await api('/api/v1/auth/oauth/google/start?tab='+tab,{headers:customHeaders},custom);
+    const centralStart = new URL(customStart.headers.get('location'));
+    assert.equal(centralStart.searchParams.get('return_host'),'painel.example.com');
+    const central = await api(centralStart.pathname+centralStart.search);
+    const google = new URL(central.headers.get('location'));
+    const nowCustom = Math.floor(Date.now()/1000);
+    claims={iss:'https://accounts.google.com',aud:'test-id',iat:nowCustom,exp:nowCustom+300,nonce:google.searchParams.get('nonce'),sub:'google-user-1',email:'example@gmail.com',email_verified:true};
+    const callback = await api('/api/v1/auth/oauth/google/callback?code=code&state='+google.searchParams.get('state'));
+    const finish = new URL(callback.headers.get('location'));
+    assert.equal(finish.hostname,'painel.example.com');
+    const rejected = await api(finish.pathname+finish.search,{headers:customHeaders},{});
+    assert.match(rejected.headers.get('location'),/failed$/);
+    const completed = await api(finish.pathname+finish.search,{headers:customHeaders},custom);
+    assert.equal(completed.headers.get('location'),'/');
+    const customMe = await api('/api/auth/me',{headers:{...customHeaders,'X-TecPlay-Tab':tab}},custom);
+    assert.equal((await customMe.json()).user.id,original.id);
+    const replay = await api(finish.pathname+finish.search,{headers:customHeaders},custom);
+    assert.match(replay.headers.get('location'),/failed$/);
+    await api('/api/auth/logout',{method:'POST',headers:{...customHeaders,'X-TecPlay-Tab':tab}},custom);
+    calls = 0;
+    }
+
     const path=await start();
     const invalid=await api(path,{}, {});
     assert.match(invalid.headers.get('location'),/failed$/);

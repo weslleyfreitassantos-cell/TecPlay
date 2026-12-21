@@ -135,7 +135,7 @@ async function loadProgrammingCalendarView() {
 
   const conflictHtml = conflicts.length
     ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Conflitos e avisos')}</h3></div><div class="actions"><span class="rpt-stat-chip">${conflicts.length}</span>${Number(s.without_playlist || 0) > 0 ? `<button type="button" class="btn btn-secondary ops-chip-btn" data-prog-fix-unassigned>${t('Resolver telas sem playlist')}</button>` : ''}</div></div><div class="comm-alert-list">${conflicts.map((c) => `<div class="comm-alert-row is-${escapeHtml(c.severity)}"><div><strong>${escapeHtml(c.terminal_name)}</strong> — ${escapeHtml(c.message)}</div></div>`).join('')}</div></section>`
-    : `<div class="rpt-notice is-info"><span>${t('Nenhum conflito ou aviso detectado.')}</span></div>`;
+    : '';
 
   const rows = screens.map((sc) => `<tr>
     <td><input type="checkbox" data-bulk-term="${escapeHtml(sc.id)}" data-has-playlist="${sc.has_playlist ? '1' : '0'}" aria-label="${escapeHtml(sc.name)}"></td>
@@ -152,12 +152,6 @@ async function loadProgrammingCalendarView() {
         <div class="rpt-pills" role="group" aria-label="${t('Calendário e escala')}">${[['month', 'Mês'], ['week', 'Semana'], ['table', 'Tabela e ações em lote']].map(([key, label]) => `<button type="button" class="rpt-pill${progCalState.mode === key ? ' is-active' : ''}" data-prog-mode="${key}" aria-pressed="${progCalState.mode === key}">${t(label)}</button>`).join('')}</div>
       </div>
     </div>
-    <section class="rpt-kpi-grid rpt-kpi-grid--4">
-      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Telas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('monitor')}</span></div><strong class="rpt-kpi-value">${Number(s.total_screens || 0)}</strong></article>
-      <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Sem playlist')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('eye')}</span></div><strong class="rpt-kpi-value">${Number(s.without_playlist || 0)}</strong></article>
-      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Conflitos e avisos')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('clock')}</span></div><strong class="rpt-kpi-value">${Number(s.conflicts_count || 0)}</strong></article>
-      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Campanhas publicitárias')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('playlists')}</span></div><strong class="rpt-kpi-value">${Number(s.active_campaigns || 0)}</strong></article>
-    </section>
     ${conflictHtml}
     ${progCalState.mode === 'month' ? `<section class="panel rpt-card pcal-panel">${progCalMonthHtml(data, t)}</section>` : progCalState.mode === 'week' ? `<section class="panel rpt-card pcal-panel">${progCalWeekHtml(data, t)}</section>` : `<section class="panel rpt-filterbar">
       <div class="rpt-filterbar-grid">

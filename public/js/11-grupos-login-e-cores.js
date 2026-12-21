@@ -28,7 +28,7 @@ document.getElementById('content').addEventListener('click', (event) => {
 });
 
 // Cada área da tela dividida: o usuário escolhe como o conteúdo ocupa o espaço.
-const ZONE_FIT_OPTIONS = [['fill', 'Preencher a área (corta as bordas)'], ['contain', 'Ajustar automaticamente (mostrar inteiro)'], ['stretch', 'Esticar para caber (pode distorcer)']];
+const ZONE_FIT_OPTIONS = [['fill', 'Preencher a área (corta as bordas)'], ['contain', 'Ajustar automaticamente'], ['stretch', 'Esticar para caber (pode distorcer)']];
 let zoneFitLoad = { id: null, promise: null };
 function syncZoneFitSelects() {
   const editor = document.querySelector('[data-playlist-editor]');
@@ -55,7 +55,7 @@ function syncZoneFitSelects() {
 }
 
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Auto fit (show entire media)', 'Esquerda': 'Left', 'Direita': 'Right', 'Não foi possível carregar a prévia.': 'Could not load the preview.',
+  'Ajustar automaticamente': 'Auto fit', 'Esquerda': 'Left', 'Direita': 'Right', 'Não foi possível carregar a prévia.': 'Could not load the preview.',
   'Enquadramento da área': 'Area framing', 'Arraste a mídia na prévia ou ajuste a posição.': 'Drag the media in the preview or adjust its position.',
   'Topo': 'Top', 'Centro': 'Center', 'Base': 'Bottom', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Save framing', 'Enquadramento salvo.': 'Framing saved.',
@@ -64,7 +64,7 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
   'Mostrar inteiro (pode sobrar faixa)': 'Show entire media (may leave bars)', 'Esticar para caber (pode distorcer)': 'Stretch to fit (may distort)'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
-  'Ajustar automaticamente (mostrar inteiro)': 'Ajustar automáticamente (mostrar completo)', 'Esquerda': 'Izquierda', 'Direita': 'Derecha', 'Não foi possível carregar a prévia.': 'No se pudo cargar la vista previa.',
+  'Ajustar automaticamente': 'Ajustar automáticamente', 'Esquerda': 'Izquierda', 'Direita': 'Derecha', 'Não foi possível carregar a prévia.': 'No se pudo cargar la vista previa.',
   'Enquadramento da área': 'Encuadre del área', 'Arraste a mídia na prévia ou ajuste a posição.': 'Arrastre el contenido en la vista previa o ajuste su posición.',
   'Topo': 'Arriba', 'Centro': 'Centro', 'Base': 'Abajo', 'Horizontal': 'Horizontal', 'Vertical': 'Vertical',
   'Salvar enquadramento': 'Guardar encuadre', 'Enquadramento salvo.': 'Encuadre guardado.',
