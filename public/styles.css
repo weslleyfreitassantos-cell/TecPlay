@@ -8131,6 +8131,11 @@ select option { background: var(--surface); color: var(--text); }
 .remote-token-list { display: grid; flex: 1; min-width: 0; gap: 8px; margin: 0; }
 .remote-token-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remote-token-row time { text-align: right; }
+.remote-token-row select { width: auto; max-width: 100%; min-width: 0; }
+.remote-token-copy-row { display: flex; align-items: center; gap: 8px; }
+.remote-token-copy-row input { flex: 1 1 0; min-width: 0; }
+.remote-token-copy-row button { flex: 0 0 auto; }
+
 .remote-tools-dialog [data-remote-token-create] { flex: 0 0 auto; margin: 0; }
 @media (max-width: 440px) {
   .remote-token-row { flex-wrap: wrap; }
