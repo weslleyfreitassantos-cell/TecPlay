@@ -743,6 +743,25 @@ document.getElementById('content')?.addEventListener('wheel', (event) => {
   nav.scrollLeft += event.deltaY;
   event.preventDefault();
 }, { passive: false });
+// Close the overflow menu when focus or a pointer moves outside it.
+document.addEventListener('click', (event) => {
+  document.querySelectorAll('[data-playlist-more-sources][open]').forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+}, true);
+document.addEventListener('focusin', (event) => {
+  document.querySelectorAll('[data-playlist-more-sources][open]').forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const menu = document.querySelector('[data-playlist-more-sources][open]');
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector('summary')?.focus();
+  event.preventDefault();
+});
 document.addEventListener('click', (event) => {
   if (!sidebarFlyoutOpenKey || document.getElementById('appShell')?.classList.contains('sidebar-collapsed') !== true) return;
   const group = [...document.querySelectorAll('#mainNav .nav-group[data-nav-group]')].find(item => item.dataset.navGroup === sidebarFlyoutOpenKey);
