@@ -87,16 +87,26 @@ module.exports = function create(ctx) {
   async function companyOnboardingReadiness(orgId) {
     if (!orgId) return { steps: [], completed: 0, total: 0, completion_pct: 0 };
     const [branding, usersRow, licRow, termRow, mediaRow, assignRow] = await Promise.all([
-      ctx.get(ctx.db, 'SELECT site_title, studio_logo_path, login_logo_path, studio_primary_color FROM organization_branding WHERE organization_id=?', [orgId]).catch(() => null),
+      ctx.resolveOrganizationBranding(orgId),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM memberships WHERE organization_id=?', [orgId]),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM licenses WHERE allocated_organization_id=?', [orgId]),
       ctx.get(ctx.db, "SELECT COUNT(*) AS cnt FROM terminals WHERE organization_id=? AND status='ACTIVE'", [orgId]),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM media_assets WHERE organization_id=?', [orgId]),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM terminal_playlist_assignments WHERE organization_id=? AND active=1', [orgId])
     ]);
-    const hasBranding = Boolean(branding && (branding.studio_logo_path || branding.login_logo_path || (branding.site_title && branding.site_title !== 'TecPlay') || (branding.studio_primary_color && branding.studio_primary_color !== '#2B6FD6')));
+    const settings = branding?.branding;
+    const hasBranding = Boolean(settings && (
+      branding.organization?.id !== orgId || settings.updated_by_user_id ||
+      settings.studio_logo_original_path || settings.login_logo_original_path ||
+      settings.studio_logo_processed_path || settings.login_logo_processed_path ||
+      settings.login_background_image_path || settings.favicon_path || settings.system_palette_json ||
+      (settings.site_title && settings.site_title !== 'TecPlay') ||
+      (settings.studio_primary_color && settings.studio_primary_color !== '#2B6FD6') ||
+      (settings.login_background_color && settings.login_background_color !== '#0A111E') ||
+      settings.login_background_mode !== 'SOLID' || settings.login_card_mode === 'SOLID'
+    ));
     const steps = [
-      { key: 'branding', label: 'Configurar identidade visual', done: hasBranding, view: 'personalization' },
+      { key: 'branding', label: 'Configurar identidade visual', done: hasBranding, view: 'tenant-personalization' },
       { key: 'team', label: 'Cadastrar equipe e usuários', done: Number(usersRow?.cnt || 0) >= 1, view: 'organization-settings' },
       { key: 'licenses', label: 'Alocar licenças de telas', done: Number(licRow?.cnt || 0) >= 1, view: 'licenses' },
       { key: 'screens', label: 'Vincular primeira tela', done: Number(termRow?.cnt || 0) >= 1, view: 'terminals' },
