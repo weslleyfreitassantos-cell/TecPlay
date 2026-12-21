@@ -294,6 +294,10 @@ document.addEventListener('click', async (event) => {
   }
   const gotoView = event.target.closest('[data-ops-goto-view]');
   if (gotoView) {
+    if (gotoView.dataset.opsGotoView === 'tenant-personalization') {
+      await navigateAppView({ dataset: { view: 'tenant-personalization' } });
+      return;
+    }
     state.view = gotoView.dataset.opsGotoView;
     await renderView();
     return;

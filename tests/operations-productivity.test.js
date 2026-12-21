@@ -31,6 +31,12 @@ test('produtividade operacional: dayparting em lote, playlist_count/is_template,
     const cookie = await loginCookie(base, 'admin@cocacola.local', 'TechPlay123!');
     const me = await (await fetch(`${base}/api/auth/me`, { headers: { Cookie: cookie } })).json();
     const orgId = me.user.organizationId;
+    const onboarding = async () => (await (await fetch(`${base}/api/org/onboarding/status?organizationId=${encodeURIComponent(orgId)}`, { headers: { Cookie: cookie } })).json()).steps.find(step => step.key === 'branding');
+    const brandingBefore = await onboarding();
+    assert.equal(brandingBefore.view, 'tenant-personalization');
+    await run(db, "UPDATE organization_branding_settings SET login_background_color='#123456' WHERE organization_id=?", [orgId]);
+    assert.equal((await onboarding()).done, true);
+
 
     // 1. Create a template and check mediaRows returns is_template=1 and playlist_count=0 -> 1
     const tpl = (await (await fetch(`${base}/api/org/content-templates`, {
