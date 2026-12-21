@@ -6282,3 +6282,29 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-width: 560px) {
   .login-screen[data-login-layout^="SPLIT"] .login-card { border-radius: var(--card-corner-radius) var(--card-corner-radius) 0 0; }
 }
+
+/* Keep transparent login previews free of light spill around form fields. */
+.studio-login-preview-screen[data-login-card-mode="TRANSPARENT"] .studio-login-preview-card {
+  background: rgba(20, 30, 48, .55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .22);
+}
+.studio-login-preview-screen[data-login-card-mode="TRANSPARENT"][data-login-layout^="SPLIT"] .studio-login-preview-card {
+  background: transparent;
+  box-shadow: none;
+}
+.studio-login-preview-screen[data-login-card-mode="TRANSPARENT"][data-login-layout^="SPLIT"]::before {
+  background: rgba(20, 30, 48, .55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.studio-login-preview-screen[data-login-card-mode="TRANSPARENT"] .studio-login-preview-input {
+  background: #dce1e8;
+  color: #34495b;
+  border-color: #b7c2cf;
+  box-shadow: none;
+  filter: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
