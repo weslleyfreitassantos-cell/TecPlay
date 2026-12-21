@@ -8190,3 +8190,40 @@ select option { background: var(--surface); color: var(--text); }
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
 }
+
+/* Content search fields follow the content surface, including custom palettes.
+   Sidebar colors can differ from the page colors. */
+#content {
+  --content-search-bg: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --content-search-hover: color-mix(in srgb, var(--text) 13%, var(--surface));
+  --content-search-hint: color-mix(in srgb, var(--text) 76%, var(--surface));
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) {
+  background: var(--content-search-bg) !important;
+  color: var(--content-search-hint);
+  border: 0;
+  border-radius: 12px;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):hover,
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):focus-within {
+  background: var(--content-search-hover) !important;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) input[type="search"] {
+  color: var(--text);
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0;
+  box-shadow: none;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) input::placeholder {
+  color: var(--content-search-hint);
+  opacity: 1;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):focus-within {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+#content :is(.organization-user-filters, .platform-admin-user-filters) .lifecycle-status-select {
+  color: var(--text);
+  background: var(--content-search-bg);
+}
