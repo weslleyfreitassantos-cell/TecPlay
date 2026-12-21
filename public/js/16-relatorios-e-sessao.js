@@ -1,3 +1,56 @@
+let exposureFilters = { assetId: '', terminalId: '', playlistId: '' };
+
+function exposureTodayIso() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function exposureShiftIso(iso, deltaDays) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + Number(deltaDays || 0), 12, 0, 0));
+  return dt.toISOString().slice(0, 10);
+}
+
+function exposurePreset(key) {
+  const today = exposureTodayIso();
+  const [y, m] = today.split('-').map(Number);
+  if (key === '1') return { from: today, to: today };
+  if (key === '7') return { from: exposureShiftIso(today, -6), to: today };
+  if (key === '90') return { from: exposureShiftIso(today, -89), to: today };
+  if (key === 'month') return { from: `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-01`, to: today };
+  if (key === 'previous') {
+    const firstPrev = new Date(Date.UTC(y, m - 2, 1, 12, 0, 0));
+    const lastPrev = new Date(Date.UTC(y, m - 1, 0, 12, 0, 0));
+    return { from: firstPrev.toISOString().slice(0, 10), to: lastPrev.toISOString().slice(0, 10) };
+  }
+  return { from: exposureShiftIso(today, -29), to: today };
+}
+
+function reportLocalTimestamp(iso) {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return String(iso);
+  const lang = typeof currentLanguage === 'function' ? currentLanguage() : 'pt';
+  const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: 'America/Sao_Paulo',
+      dateStyle: 'short',
+      timeStyle: 'short'
+    }).format(dt);
+  } catch {
+    return dt.toLocaleString(locale);
+  }
+}
+
 localizedText("Aplicar período", "Apply period", "Aplicar período");
 localizedText("Média por dia com exibição (Brasília)", "Average per active day (Brasília)", "Promedio por día con reproducciones (Brasília)");
 localizedText("Dia de pico (Brasília)", "Peak day (Brasília)", "Día de mayor actividad (Brasília)");
