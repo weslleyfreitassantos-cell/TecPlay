@@ -226,7 +226,6 @@ function applyTerminalFilter(filter) {
     button.classList.toggle('is-selected', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  const activeOpsFilter = typeof opsFleetFilter === 'string' ? opsFleetFilter : 'all';
   document.querySelectorAll('.terminal-table tbody tr').forEach((row) => {
     const connection = row.querySelector('.terminal-connection-state')?.classList.contains('is-online') ? 'ONLINE' : 'OFFLINE';
     const name = row.querySelector('.terminal-name-trigger')?.firstChild?.textContent || '';
