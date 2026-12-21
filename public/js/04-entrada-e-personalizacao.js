@@ -78,7 +78,7 @@ async function renderView() {
     const contentRoot = document.getElementById('content');
     contentRoot.innerHTML = state.view === 'playlists' && state.playlistId
         ? `${programmingSourceTabsMarkup()}${html}`
-        : state.view === 'contents' ? withTabsAfterHeader(html, contentsSourceTabsMarkup()) : html;
+        : state.view === 'contents' ? `${contentsSourceTabsMarkup()}${html}` : html;
     if (state.view !== 'tenant-personalization') syncSavedInternalLogoColor();
     revealActiveContentSourceTab(contentRoot);
     bindImageThumbnails(contentRoot);

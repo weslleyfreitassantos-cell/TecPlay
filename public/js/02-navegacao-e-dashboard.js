@@ -135,10 +135,6 @@ function groupedSourceTabs(sections, button) {
     return buttons ? `<span class="content-source-group" role="group" aria-label="${escapeHtml(title)}">${buttons}</span>` : '';
   }).join('');
 }
-function withTabsAfterHeader(html, tabs) {
-  const header = /^\s*<div class="view-header"><div>[\s\S]*?<\/p><\/div>(?:<div class="actions">[\s\S]*?<\/div>)?<\/div>/.exec(html);
-  return header ? header[0] + tabs + html.slice(header[0].length) : tabs + html;
-}
 function contentsSourceTabsMarkup() {
   const tabs = groupedSourceTabs(contentNavigationSections, ([section, sourceLabel, iconName]) => {
     const label = section === 'files' ? 'Biblioteca' : sourceLabel;

@@ -698,7 +698,7 @@ test('Informações externas mantém a gestão de fontes RSS', () => {
 
 test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas rotas no menu', () => {
   assert.match(appSource, /function contentsSourceTabsMarkup\(\)/);
-  assert.match(appSource, /: state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
+  assert.match(appSource, /: state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\) : state\.contentSection === 'grouping' \? await loadContentGroupings\(\) : await loadProgrammingPlaceholder\(state\.contentSection\)/);
   assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
   assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
@@ -727,7 +727,7 @@ test('Programação e Arquivos são entradas separadas; fontes especiais ficam n
 
 test('Biblioteca abre independente, mantém abas de fontes e aceita formatos suportados pelo servidor', () => {
   assert.doesNotMatch(appSource, /if \(state\.view === 'contents'\) state\.contentSection = 'files';/);
-  assert.match(appSource, /state\.view === 'contents' \? withTabsAfterHeader\(html, contentsSourceTabsMarkup\(\)\) : html/);
+  assert.match(appSource, /state\.view === 'contents' \? `\$\{contentsSourceTabsMarkup\(\)\}\$\{html\}` : html/);
   assert.match(appSource, /state\.contentSection === 'files' \? await loadMediaLibrary\(\)/);
   assert.match(appSource, /data-action="media-open-upload"/);
   assert.match(appSource, /class="btn btn-primary media-library-upload-button"[^>]*title="\$\{allOrganizations \? 'Selecione uma empresa para enviar arquivos\.' : 'Enviar arquivos'\}" aria-label="Enviar arquivos"[^>]*>\$\{icon\('upload'\)\}<span>Enviar arquivos<\/span><\/button>/);
