@@ -8227,3 +8227,28 @@ select option { background: var(--surface); color: var(--text); }
   color: var(--text);
   background: var(--content-search-bg);
 }
+
+/* Distribute system palette choices across the available width on each row. */
+.palette-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.palette-presets > .palette-preset {
+  flex: 1 0 130px;
+  min-width: 0;
+  align-content: center;
+}
+@media (max-width: 360px) {
+  .palette-presets > .palette-preset { flex-basis: 115px; }
+}
+
+@supports (container-type: inline-size) {
+  .palette-studio { container-type: inline-size; }
+  @container (min-width: 1000px) {
+    .palette-presets {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+  }
+}

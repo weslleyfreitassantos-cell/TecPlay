@@ -1166,6 +1166,8 @@ function localizedText(portuguese, english, spanish) {
   ['Esvaziar playlist', 'Empty playlist', 'Vaciar playlist'],
   ['Claro Corporativo', 'Corporate Light', 'Claro Corporativo'],
   ['Âmbar Varejo', 'Retail Amber', 'Ámbar Minorista'],
+  ['Safira', 'Sapphire', 'Zafiro'], ['Jade', 'Jade', 'Jade'],
+  ['Ardósia', 'Slate', 'Pizarra'],
   ['Tamanho da letra', 'Font size', 'Tamaño de letra'],
   ['Descartar', 'Discard', 'Descartar'],
   ['Marcadores de demonstração', 'Demo markers', 'Marcadores de demostración'],
