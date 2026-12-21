@@ -144,18 +144,11 @@ function contentsSourceTabsMarkup() {
     const active = state.contentSection === section;
     return `<button type="button" class="content-source-tab${active ? ' active' : ''}" data-view="contents" data-content-section="${escapeHtml(section)}" data-content-source-tab${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
   };
-  const primaryTabs = primaryKeys
-    .map((key) => contentNavigationSections.find(([section]) => section === key))
-    .filter(Boolean)
-    .map(renderTab)
-    .join('');
-  const extraSections = contentNavigationSections.filter(([section]) => !primaryKeys.includes(section));
-  const activeExtra = extraSections.find(([section]) => section === state.contentSection);
-  const extraMenu = extraSections.length
-    ? `<details class="content-more-sources"><summary class="content-source-tab${activeExtra ? ' active' : ''}">${icon('plus')}<span>${escapeHtml(translateText('Mais fontes'))}</span></summary><div class="content-more-popover">${extraSections.map(renderTab).join('')}</div></details>`
-    : '';
-  const activeExtraBadge = activeExtra ? renderTab(activeExtra) : '';
-  return `<nav class="content-source-tabs content-source-tabs-clean" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${primaryTabs}${activeExtraBadge}${extraMenu}</nav>`;
+  const orderedSections = [
+    ...primaryKeys.map((key) => contentNavigationSections.find(([section]) => section === key)).filter(Boolean),
+    ...contentNavigationSections.filter(([section]) => !primaryKeys.includes(section))
+  ];
+  return `<nav class="content-source-tabs content-source-tabs-clean" data-content-source-tabs aria-label="Fontes da biblioteca de mídias">${orderedSections.map(renderTab).join('')}</nav>`;
 }
 
 let playlistSourceOverflowObserver = null;

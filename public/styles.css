@@ -8121,3 +8121,5 @@ select option { background: var(--surface); color: var(--text); }
 .tpl-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .tpl-section-head h3 { margin: 0 0 4px; }
 .tpl-section-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+#content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
