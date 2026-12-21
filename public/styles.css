@@ -6082,6 +6082,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .ops-prod-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .ops-prod-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ops-stat-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: calc(12px * var(--font-scale)); color: var(--text); }
+.ops-orientation-filters { display: flex; flex-wrap: wrap; gap: 6px; border-left: 1px solid var(--line); padding-left: 8px; }
 .ops-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; }
 .ops-fleet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px 4px; border-bottom: 1px solid var(--line); }
 .ops-chip-btn { min-height: 32px; padding: 5px 11px; font-size: calc(12px * var(--font-scale)); }
