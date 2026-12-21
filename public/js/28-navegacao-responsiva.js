@@ -29,11 +29,6 @@ renderNav = function renderNavWithSidebarPolish() {
     if (group.dataset.navGroup === 'commercial-ads') {
       const collapsed = document.getElementById('appShell')?.classList.contains('sidebar-collapsed');
       group.open = collapsed ? false : state.navGroupExpanded['commercial-ads'] !== false;
-      group.addEventListener('toggle', () => {
-        if (document.getElementById('appShell')?.classList.contains('sidebar-collapsed')) return;
-        state.navGroupExpanded['commercial-ads'] = group.open;
-        try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
-      });
     }
   });
   applySidebarMenuSearch();
