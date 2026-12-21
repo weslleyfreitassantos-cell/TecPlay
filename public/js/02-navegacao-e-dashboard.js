@@ -694,9 +694,22 @@ function warmNavigationData(button) {
     warm(admin ? '/api/admin/licenses' : canAccessTecPlayStore() ? '/api/org/children' : '/api/studio/licenses/summary');
   }
 }
+let navigationWarmTimer = 0;
+let navigationWarmTarget = null;
 document.getElementById('mainNav')?.addEventListener('pointerover', (event) => {
   const button = event.target.closest?.('.nav-btn, .nav-subnav-btn');
-  if (button && !(event.relatedTarget && button.contains(event.relatedTarget))) warmNavigationData(button);
+  if (!button || button === navigationWarmTarget) return;
+  window.clearTimeout(navigationWarmTimer);
+  navigationWarmTarget = button;
+  navigationWarmTimer = window.setTimeout(() => {
+    if (!document.hidden && !navigator.connection?.saveData) warmNavigationData(button);
+  }, 180);
+}, { passive: true });
+document.getElementById('mainNav')?.addEventListener('pointerout', (event) => {
+  if (navigationWarmTarget && !navigationWarmTarget.contains(event.relatedTarget)) {
+    window.clearTimeout(navigationWarmTimer);
+    navigationWarmTarget = null;
+  }
 }, { passive: true });
 document.getElementById('mainNav')?.addEventListener('focusin', (event) => {
   warmNavigationData(event.target.closest?.('.nav-btn, .nav-subnav-btn'));
@@ -1339,7 +1352,7 @@ async function loadDashboardMap(admin) {
 }
 let dashboardMapPollInFlight = false;
 window.setInterval(async () => {
-  if (state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
+  if (document.hidden || state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
   dashboardMapPollInFlight = true;
   const scope = state.organizationId;
   try {
