@@ -5017,6 +5017,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .linked-company-cover .company-favorite-button.is-favorite { color: #946500; }
 
 .company-brand-avatar { overflow: hidden; }
+/* Keep white transparent logos visible while their pixels are being analyzed. */
+.company-brand-avatar:has(img):not([data-logo-tone]) { background: #263746; color: #fff; }
 .linked-company-avatar.company-brand-avatar { width: 68px; height: 68px; top: -34px; }
 .linked-company-body:has(.company-brand-avatar) { padding-top: 42px; }
 .topbar-company-option-avatar.company-brand-avatar { width: 40px; height: 40px; flex-basis: 40px; }

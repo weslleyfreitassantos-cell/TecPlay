@@ -77,6 +77,10 @@ renderView = async function renderViewWithPickerShell() {
   const renderGeneration = activeRenderGeneration;
   const result = await baseRenderViewWithPickerShell();
   const linkedCards = document.querySelectorAll('.linked-company-card [data-company-avatar]');
+  linkedCards.forEach(avatar => {
+    const source = avatar.querySelector('img')?.getAttribute('src');
+    if (source) showCompanyAvatarLogo(avatar, source);
+  });
   if (linkedCards.length) preloadCompanyAvatars([...linkedCards].map(avatar => ({ id: avatar.dataset.companyAvatar })));
   if (renderGeneration === renderViewGeneration && typeof refreshUserProfileHeader === 'function') refreshUserProfileHeader();
   return result;
@@ -378,7 +382,16 @@ function companyLogoContrastTone(image) {
 }
 function showCompanyAvatarLogo(avatar, source) {
   if (!source) return;
-  if (avatar.querySelector('img')?.getAttribute('src') === source) { companyAvatarRequests.delete(avatar); return; }
+  const current = avatar.querySelector('img');
+  if (current?.getAttribute('src') === source) {
+    companyAvatarRequests.delete(avatar);
+    if (current.complete && current.naturalWidth) applyCompanyAvatarContrast(avatar, current);
+    else if (!current.dataset.contrastBound) {
+      current.dataset.contrastBound = '1';
+      current.addEventListener('load', () => applyCompanyAvatarContrast(avatar, current), { once: true });
+    }
+    return;
+  }
   if (companyAvatarRequests.get(avatar) === source) return;
   companyAvatarRequests.set(avatar, source);
   const companyId = avatar.dataset.companyAvatar;
