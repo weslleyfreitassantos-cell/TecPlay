@@ -6264,3 +6264,29 @@ select option { background: var(--surface); color: var(--text); }
   #content .weather-view-actions > .btn { grid-column: 1; grid-row: 2; }
   #content .weather-view-actions > .content-orientation-filter { grid-column: 1; grid-row: 3; }
 }
+
+/* Keep the TecPlay transparent login surface uniform, without glossy highlights. */
+#loginScreen[data-login-card-mode="TRANSPARENT"] > .login-card {
+  background: rgba(12, 22, 38, .76);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .22);
+}
+#loginScreen[data-login-card-mode="TRANSPARENT"] > .login-card::after {
+  display: none;
+}
+.studio-login-preview-screen:not([data-login-card-mode="SOLID"]) .studio-login-preview-card {
+  background: rgba(12, 22, 38, .76);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .22);
+}
+.studio-login-preview-screen[data-login-layout^="SPLIT"]:not([data-login-card-mode="SOLID"])::before {
+  background: rgba(12, 22, 38, .76);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.studio-login-preview-screen[data-login-layout^="SPLIT"]:not([data-login-card-mode="SOLID"]) .studio-login-preview-card {
+  background: transparent;
+  box-shadow: none;
+}
