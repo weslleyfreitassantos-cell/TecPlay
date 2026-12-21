@@ -6829,7 +6829,7 @@ select option { background: var(--surface); color: var(--text); }
 @media (min-width:641px) {
   #content .customers-table th:not(:first-child),
   #content .customers-table td:not(:first-child) { text-align:center; vertical-align:middle; }
-  #content .customers-table .company-directory-actions { justify-content:center; }
+  #content .customers-table .company-directory-actions { justify-content:start ; }
   #content .customers-table td:nth-child(3) small { display:inline-block; text-align:center; }
 }
 
