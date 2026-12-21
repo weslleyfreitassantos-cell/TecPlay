@@ -119,8 +119,10 @@ function openRemoteTools(orgId, screenId) {
         <details><summary>${tr('Restringir ferramentas por token')}</summary>
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
-      <div data-remote-tokens class="remote-token-list"></div>
-      <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
+      <div class="remote-token-footer">
+        <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
+        <div data-remote-tokens class="remote-token-list"></div>
+      </div>
       <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div></section>
     <p data-remote-error role="alert"></p>`;
   document.body.append(dialog);
@@ -199,7 +201,7 @@ function openRemoteTools(orgId, screenId) {
         row.append(time);
         button.type = 'button'; button.textContent = tr('Revogar');
         button.onclick = async () => { try { await post(base + '/agent-token/' + encodeURIComponent(token.id) + '/revoke'); await loadTokens(); } catch { fail(); } };
-        row.append(button); list.append(row);
+        row.prepend(button); list.append(row);
       }
     } catch { fail(); }
   }

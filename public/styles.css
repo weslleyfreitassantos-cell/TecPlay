@@ -8127,7 +8127,12 @@ select option { background: var(--surface); color: var(--text); }
 
 #content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
 
-.remote-token-list { display: grid; gap: 12px; margin: 16px 0; }
-.remote-token-row { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.remote-token-footer { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.remote-token-list { display: grid; flex: 1; min-width: 0; gap: 8px; margin: 0; }
+.remote-token-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remote-token-row time { text-align: right; }
-.remote-tools-dialog [data-remote-token-create] { display: block; margin: 10px 0 0 auto; }
+.remote-tools-dialog [data-remote-token-create] { flex: 0 0 auto; margin: 0; }
+@media (max-width: 440px) {
+  .remote-token-row { flex-wrap: wrap; }
+  .remote-token-row time { margin-left: auto; }
+}
