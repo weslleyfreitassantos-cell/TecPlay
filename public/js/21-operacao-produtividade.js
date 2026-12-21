@@ -128,7 +128,15 @@ async function enhanceLibraryProductivity(root) {
   bar.dataset.opsMediaFilterBar = 'true';
   const filters = [['all', 'Todos'], ['in-use', 'Em uso'], ['unused', 'Sem uso'], ['templates', 'Templates']];
   bar.innerHTML = filters.map(([key, label]) => `<button type="button" class="btn ${opsMediaUsageFilter === key ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-ops-media-filter="${key}" aria-pressed="${opsMediaUsageFilter === key}">${t(label)}</button>`).join('');
+  const orientation = document.createElement('div');
+  orientation.className = 'ops-orientation-filters';
+  orientation.setAttribute('role', 'group');
+  orientation.setAttribute('aria-label', translateText('Filtrar por orientação'));
+  orientation.innerHTML = [['HORIZONTAL','Horizontal'], ['VERTICAL','Vertical']].map(([key,label]) =>
+    `<button type="button" class="btn btn-ghost ops-chip-btn" data-ops-orientation="${key}" aria-pressed="false">${t(label)}</button>`).join('');
+  bar.append(orientation);
   grid.parentElement?.insertBefore(bar, grid);
+  applyOpsMediaFilter(root);
 
   try {
     const targetOrg = state.organizationId || (state.user?.role === 'SUPER_ADMIN' ? state.platformAdminOrganizationId : null);
@@ -156,23 +164,27 @@ async function enhanceLibraryProductivity(root) {
   } catch (_) {}
 }
 
+function opsMediaMatchesUsage(card) {
+  if (opsMediaUsageFilter === 'in-use') return card.dataset.opsUsage === 'in-use';
+  if (opsMediaUsageFilter === 'unused') return card.dataset.opsUsage === 'unused';
+  if (opsMediaUsageFilter === 'templates') return card.dataset.opsTemplate === '1';
+  return true;
+}
 function applyOpsMediaFilter(root) {
   const scope = root || document.getElementById('content');
   if (!scope) return;
-  scope.querySelectorAll('[data-ops-media-filter]').forEach((btn) => {
+  scope.querySelectorAll('[data-ops-media-filter]').forEach(btn => {
     const active = btn.dataset.opsMediaFilter === opsMediaUsageFilter;
-    btn.classList.toggle('btn-primary', active);
-    btn.classList.toggle('btn-ghost', !active);
+    btn.classList.toggle('btn-primary', active); btn.classList.toggle('btn-ghost', !active);
     btn.setAttribute('aria-pressed', String(active));
   });
-  scope.querySelectorAll('.media-library-card').forEach((card) => {
-    if (opsMediaUsageFilter === 'all') { card.hidden = false; return; }
-    if (opsMediaUsageFilter === 'in-use') { card.hidden = card.dataset.opsUsage !== 'in-use'; return; }
-    if (opsMediaUsageFilter === 'unused') { card.hidden = card.dataset.opsUsage !== 'unused'; return; }
-    if (opsMediaUsageFilter === 'templates') { card.hidden = card.dataset.opsTemplate !== '1'; }
+  scope.querySelectorAll('[data-ops-orientation]').forEach(btn => {
+    const active = btn.dataset.opsOrientation === contentOrientationFilters.files;
+    btn.classList.toggle('btn-primary', active); btn.classList.toggle('btn-ghost', !active);
+    btn.setAttribute('aria-pressed', String(active));
   });
+  applyContentOrientation('files', scope);
 }
-
 async function enhanceFleetScreensProductivity(root) {
   if (!root || state.view !== 'terminals') return;
   const table = root.querySelector('.terminal-table, table');
@@ -286,9 +298,18 @@ document.addEventListener('click', async (event) => {
     await renderView();
     return;
   }
+  const orientationFilter = event.target.closest('[data-ops-orientation]');
+  if (orientationFilter) {
+    const value = orientationFilter.dataset.opsOrientation;
+    contentOrientationFilters.files = contentOrientationFilters.files === value ? 'ALL' : value;
+    persistContentOrientationFilterPreferences();
+    applyOpsMediaFilter(document.getElementById('content'));
+    return;
+  }
   const mediaFilter = event.target.closest('[data-ops-media-filter]');
   if (mediaFilter) {
     opsMediaUsageFilter = mediaFilter.dataset.opsMediaFilter || 'all';
+    if (opsMediaUsageFilter === 'all') { contentOrientationFilters.files = 'ALL'; persistContentOrientationFilterPreferences(); }
     applyOpsMediaFilter(document.getElementById('content'));
     return;
   }
