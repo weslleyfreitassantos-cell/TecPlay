@@ -6264,3 +6264,21 @@ select option { background: var(--surface); color: var(--text); }
   #content .weather-view-actions > .btn { grid-column: 1; grid-row: 2; }
   #content .weather-view-actions > .content-orientation-filter { grid-column: 1; grid-row: 3; }
 }
+
+/* Card corners apply to both centered cards and the inner edge of split panels. */
+.login-screen, .studio-login-preview-screen { --card-corner-radius: 24px; }
+.login-screen[data-card-corner="soft"], .studio-login-preview-screen[data-card-corner="soft"] { --card-corner-radius: 12px; }
+.login-screen[data-card-corner="square"], .studio-login-preview-screen[data-card-corner="square"] { --card-corner-radius: 0px; }
+.login-screen[data-login-layout="CARD"] .login-card,
+.studio-login-preview-screen:not([data-login-layout^="SPLIT"]) .studio-login-preview-card { border-radius: var(--card-corner-radius); }
+.login-screen[data-login-layout="SPLIT"] .login-card,
+.studio-login-preview-screen[data-login-layout="SPLIT"]::before { border-radius: 0 var(--card-corner-radius) var(--card-corner-radius) 0; }
+.login-screen[data-login-layout="SPLIT_RIGHT"] .login-card,
+.studio-login-preview-screen[data-login-layout="SPLIT_RIGHT"]::before { border-radius: var(--card-corner-radius) 0 0 var(--card-corner-radius); }
+.studio-login-preview-screen[data-login-layout^="SPLIT"]::before { border-radius: 0; }
+.studio-login-preview-screen[data-login-layout="SPLIT"]::before { border-radius: 0 calc(var(--card-corner-radius) * .35) calc(var(--card-corner-radius) * .35) 0; }
+.studio-login-preview-screen[data-login-layout="SPLIT_RIGHT"]::before { border-radius: calc(var(--card-corner-radius) * .35) 0 0 calc(var(--card-corner-radius) * .35); }
+.login-screen .login-card::after { border-radius: inherit; }
+@media (max-width: 560px) {
+  .login-screen[data-login-layout^="SPLIT"] .login-card { border-radius: var(--card-corner-radius) var(--card-corner-radius) 0 0; }
+}
