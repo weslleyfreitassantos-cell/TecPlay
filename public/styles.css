@@ -8141,3 +8141,35 @@ select option { background: var(--surface); color: var(--text); }
   .remote-token-row { flex-wrap: wrap; }
   .remote-token-row time { margin-left: auto; }
 }
+
+/* Playlist news controls */
+[data-news-playlist-source] .playlist-source-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+[data-news-playlist-source] .news-context-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
+  gap: 10px;
+  width: 100%;
+  margin: 16px 0 0;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form,
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  grid-column: 1;
+  width: auto;
+  margin: 0;
+  justify-self: start;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form {
+  grid-row: 1;
+  width: min(360px, 100%);
+}
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  grid-row: 2;
+}
+[data-news-playlist-source] .news-source-body { margin-top: 16px; }
