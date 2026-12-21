@@ -299,7 +299,7 @@ function rememberCompanyAvatar(id, version, image) {
   if (!key || !image?.naturalWidth || !image.naturalHeight) return;
   try {
     // Keep enough pixels for high-DPI displays and larger company cards.
-    const scale = Math.min(1, 160 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, 1536 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
