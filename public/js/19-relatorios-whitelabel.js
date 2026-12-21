@@ -439,23 +439,18 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   const accent = safeReportHexColor(branding.primary_color);
   const orgName = branding.organization_name || branding.site_title || state.user?.organizationName || 'TecPlay';
 
-  const select = (key, label, rows, id, name) => '<label class="rpt-field"><span>' + t(label) + '</span><select data-exposure-filter="' + key + '"><option value="">' + t('Todos') + '</option>' + rows.filter((r) => r[id]).map((r) => '<option value="' + escapeHtml(r[id]) + '" ' + (exposureFilters[key] === r[id] ? 'selected' : '') + '>' + escapeHtml(r[name] || r[id]) + '</option>').join('') + '</select></label>';
-  const orgSelect = admin ? '<label class="rpt-field"><span>' + t('Empresa') + '</span><select data-exposure-org><option value="">' + t('Todas as empresas') + '</option>' + customers.map((c) => '<option value="customer-' + escapeHtml(c.id) + '" ' + (state.reportOrganizationId === 'customer-' + c.id ? 'selected' : '') + '>' + escapeHtml(c.name) + '</option>').join('') + '</select></label>' : '';
-  const kpi = (symbol, value, label, note = '', tone = 'brand') => '<article class="rpt-kpi rpt-kpi--' + tone + '"><div class="rpt-kpi-top"><span class="rpt-kpi-label">' + t(label) + '</span><span class="rpt-kpi-icon" aria-hidden="true">' + icon(symbol) + '</span></div><strong class="rpt-kpi-value">' + escapeHtml(value) + '</strong>' + (note ? '<small class="rpt-kpi-note">' + escapeHtml(note) + '</small>' : '') + '</article>';
+  const select = (key, label, rows, id, name) => '<label class="content-report-filter-select"><span>' + t(label) + '</span><select data-exposure-filter="' + key + '"><option value="">' + t('Todos') + '</option>' + rows.filter((r) => r[id]).map((r) => '<option value="' + escapeHtml(r[id]) + '" ' + (exposureFilters[key] === r[id] ? 'selected' : '') + '>' + escapeHtml(r[name] || r[id]) + '</option>').join('') + '</select></label>';
+  const orgSelect = admin ? '<label class="content-report-filter-select"><span>' + t('Empresa') + '</span><select data-exposure-org><option value="">' + t('Todas as empresas') + '</option>' + customers.map((c) => '<option value="customer-' + escapeHtml(c.id) + '" ' + (state.reportOrganizationId === 'customer-' + c.id ? 'selected' : '') + '>' + escapeHtml(c.name) + '</option>').join('') + '</select></label>' : '';
+  const metric = (symbol, value, label, note = '') => '<div class="content-report-metric"><span>' + icon(symbol) + '</span><strong>' + escapeHtml(value) + '</strong><small>' + t(label) + (note ? ' · ' + escapeHtml(note) : '') + '</small></div>';
   const presets = [['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['month', 'Este mês'], ['previous', 'Mês passado']];
   const presetButtons = presets.map(([key, label]) => {
     const range = exposurePreset(key);
     const active = range.from === state.reportFilters.from && range.to === state.reportFilters.to;
-    return '<button type="button" data-exposure-preset="' + key + '" aria-pressed="' + active + '" class="rpt-pill' + (active ? ' is-active' : '') + '">' + t(label) + '</button>';
+    return '<button type="button" data-exposure-preset="' + key + '" aria-pressed="' + active + '"' + (active ? ' class="is-active"' : '') + '>' + t(label) + '</button>';
   }).join('');
 
   const visibleContent = whiteLabelReportPrefs.showAllRanking ? contentList : contentList.slice(0, 10);
-  const maxContentPlays = Math.max(1, ...visibleContent.map((r) => Number(r.play_count || 0)));
-  const rows = visibleContent.map((r) => {
-    const plays = Number(r.play_count || 0);
-    const pct = Math.max(4, Math.round((plays / maxContentPlays) * 100));
-    return '<tr><td class="report-file-cell"><strong>' + escapeHtml(r.original_filename) + '</strong></td><td><div class="rpt-bar-cell"><strong>' + plays.toLocaleString() + '</strong><span class="rpt-bar-track"><i style="width:' + pct + '%;background:' + escapeHtml(accent) + '"></i></span></div></td><td class="rpt-num">' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td class="rpt-num">' + Number(r.terminal_count || 0) + '</td></tr>';
-  }).join('');
+  const rows = visibleContent.map((r) => '<tr><td><strong>' + escapeHtml(r.original_filename) + '</strong></td><td>' + Number(r.play_count || 0).toLocaleString() + '</td><td>' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td>' + Number(r.terminal_count || 0) + '</td></tr>').join('');
 
   const visibleDays = days.slice(-31);
   const maxDayVal = Math.max(1, ...visibleDays.map((d) => Number(d.play_count || 0)));
@@ -469,18 +464,16 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   }).join('');
 
   const unsyncedCount = Number(sync.unsynced_screens || 0);
-  const fleetRowsHtml = fleet.map((screen) => '<tr><td><strong>' + escapeHtml(screen.terminal_name) + '</strong></td><td>' + badge(screen.is_online ? 'ONLINE' : 'OFFLINE') + '</td><td class="rpt-num">' + escapeHtml(screen.app_version || '—') + '</td><td class="rpt-num">' + escapeHtml(screen.last_seen_at ? reportLocalTimestamp(screen.last_seen_at) : translateText('Nunca conectou')) + '</td><td class="rpt-num">' + Number(screen.play_count_in_period || 0).toLocaleString() + '</td><td>' + (screen.unsynced_warning ? '<span class="wl-sync-badge is-warn">' + t('Pendente de sincronização') + '</span>' : '<span class="wl-sync-badge is-ok">' + t('Sincronizado') + '</span>') + '</td></tr>').join('');
+  const fleetRowsHtml = fleet.map((screen) => '<tr><td><strong>' + escapeHtml(screen.terminal_name) + '</strong></td><td>' + badge(screen.is_online ? 'ONLINE' : 'OFFLINE') + '</td><td>' + escapeHtml(screen.app_version || '—') + '</td><td>' + escapeHtml(screen.last_seen_at ? reportLocalTimestamp(screen.last_seen_at) : translateText('Nunca conectou')) + '</td><td>' + Number(screen.play_count_in_period || 0).toLocaleString() + '</td><td>' + (screen.unsynced_warning ? '<span class="wl-sync-badge is-warn">' + t('Pendente de sincronização') + '</span>' : '<span class="wl-sync-badge is-ok">' + t('Sincronizado') + '</span>') + '</td></tr>').join('');
 
   const exportBar = canExport
-    ? '<div class="rpt-actions">' +
-      '<button type="button" class="btn btn-ghost" data-wl-report-customize>' + icon('personalization') + t('Personalizar relatório') + '</button>' +
-      '<div class="rpt-action-split">' +
-        '<button type="button" class="btn btn-secondary" data-wl-report-csv="summary">' + icon('download') + t('CSV (Resumo)') + '</button>' +
-        '<button type="button" class="btn btn-secondary" data-wl-report-csv="events">' + icon('download') + t('CSV (Eventos)') + '</button>' +
-      '</div>' +
-      '<button type="button" class="btn btn-primary" data-wl-report-pdf>' + icon('reports') + t('PDF / Imprimir') + '</button>' +
+    ? '<div class="content-report-export">' +
+      '<button type="button" class="btn btn-ghost" data-wl-report-customize>' + icon('personalization') + ' ' + t('Personalizar relatório') + '</button>' +
+      '<button type="button" class="btn btn-ghost" data-wl-report-csv="summary">' + icon('download') + ' ' + t('CSV (Resumo)') + '</button>' +
+      '<button type="button" class="btn btn-ghost" data-wl-report-csv="events">' + icon('download') + ' ' + t('CSV (Eventos)') + '</button>' +
+      '<button type="button" class="btn btn-ghost" data-wl-report-pdf>' + icon('reportPdf') + ' ' + t('PDF / Imprimir') + '</button>' +
       '</div>'
-    : '<div class="rpt-actions"><span class="muted">' + t('Sem permissão de exportação (reports.export).') + '</span></div>';
+    : '<div class="content-report-export"><span class="muted">' + t('Sem permissão de exportação (reports.export).') + '</span></div>';
 
   const durationNote = Number(summary.events_without_duration || 0) > 0
     ? `${Number(summary.events_without_duration)} ${translateText('eventos sem duração informada')}`
@@ -488,50 +481,53 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   const screensRatio = `${Number(sync.screens_with_plays || 0)} ${translateText('de')} ${Number(sync.total_active_screens || 0)} ${translateText('ativas')}`;
   const avgVal = days.length ? (total / days.length).toLocaleString(currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR', { maximumFractionDigits: 1 }) : '—';
 
-  return '<div class="rpt-page content-report-page">' +
-    '<div class="view-header">' +
+  return '<div class="content-report-page">' +
+    '<div class="content-report-header">' +
       '<div>' +
+        '<span class="eyebrow">' + t('Relatórios').toUpperCase() + '</span>' +
         '<h2>' + escapeHtml(whiteLabelReportPrefs.title || translateText('Exibição de Conteúdo')) + '</h2>' +
-        '<p>' + t('Eventos concluídos reportados pelo aplicativo Player (não substitui auditoria física de audiência ou estado do televisor).') + '</p>' +
       '</div>' +
       exportBar +
     '</div>' +
-    '<section class="panel rpt-filterbar" aria-label="' + t('Período') + '">' +
-      '<div class="rpt-filterbar-top">' +
-        '<div class="rpt-pills" role="group" aria-label="' + t('Período') + '">' + presetButtons + '</div>' +
-        '<div class="rpt-date-range">' +
-          '<label class="rpt-field rpt-field-inline"><span>' + t('De') + '</span><input type="date" data-exposure-from value="' + escapeHtml(state.reportFilters.from) + '"></label>' +
-          '<label class="rpt-field rpt-field-inline"><span>' + t('Até') + '</span><input type="date" data-exposure-to value="' + escapeHtml(state.reportFilters.to) + '"></label>' +
-          '<button type="button" class="btn btn-secondary" data-exposure-apply>' + t('Aplicar período') + '</button>' +
+    '<div class="content-report-layout">' +
+      '<aside class="content-report-filters panel">' +
+        '<strong>' + t('Período').toUpperCase() + '</strong>' +
+        '<div class="content-report-dates">' +
+          '<input type="date" data-exposure-from aria-label="' + t('De') + '" value="' + escapeHtml(state.reportFilters.from) + '">' +
+          '<input type="date" data-exposure-to aria-label="' + t('Até') + '" value="' + escapeHtml(state.reportFilters.to) + '">' +
         '</div>' +
-      '</div>' +
-      '<div class="rpt-filterbar-bottom">' +
+        '<button type="button" class="btn btn-secondary" data-exposure-apply>' + t('Aplicar período') + '</button>' +
+        '<div class="content-report-presets">' + presetButtons + '</div>' +
+        '<strong class="content-report-filter-title">' + t('Filtrar por').toUpperCase() + '</strong>' +
         orgSelect +
         select('terminalId', 'Tela', options.terminals || [], 'terminal_id', 'terminal_name') +
         select('assetId', 'Conteúdo', options.content || [], 'media_asset_id', 'original_filename') +
         select('playlistId', 'Playlist', options.playlists || [], 'playlist_id', 'playlist_name') +
-        '<button type="button" class="btn btn-ghost rpt-clear-btn" data-exposure-clear>' + t('Limpar filtros') + '</button>' +
-      '</div>' +
-    '</section>' +
-    (unsyncedCount > 0 ? '<div class="rpt-notice is-warn" role="status"><strong>' + unsyncedCount + ' ' + t('tela(s) ativa(s) sem sincronização recente no período.') + '</strong><span>' + t('Os números exibidos consideram apenas eventos já enviados pelos Players. Telas offline podem sincronizar novos registros ao reconectar.') + '</span></div>' : '') +
-    (data.events_truncated ? '<div class="rpt-notice is-info" role="status"><strong>' + t('Aviso de truncamento') + ':</strong> <span>' + t('Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.') + '</span></div>' : '') +
-    '<section class="rpt-kpi-grid rpt-kpi-grid--3">' +
-      kpi('eye', total.toLocaleString(), 'Exibições no período', '', 'brand') +
-      kpi('clock', formatReportDuration(summary.total_duration_seconds), 'Tempo total reportado', durationNote, 'teal') +
-      kpi('image', Number(summary.unique_assets || 0).toLocaleString(), 'Conteúdos exibidos', '', 'indigo') +
-      kpi('monitor', screensRatio, 'Telas com exibição', '', 'green') +
-      kpi('chart', avgVal, 'Média por dia com exibição (Brasília)', '', 'amber') +
-      kpi('refresh', peak ? formatDay(peak.day) : '—', 'Dia de pico (Brasília)', peak ? `${Number(peak.play_count).toLocaleString()} ${translateText('Exibições').toLowerCase()}` : '', 'brand') +
-    '</section>' +
-    '<section class="panel rpt-card">' +
-      '<div class="panel-header"><div><h3>' + t('Exibições por dia (Brasília)') + '</h3><small class="muted">' + t('Fuso horário: America/Sao_Paulo') + '</small></div>' + (peak ? '<span class="rpt-stat-chip">' + t('Dia de pico (Brasília)') + ': <strong>' + Number(peak.play_count).toLocaleString() + '</strong></span>' : '') + '</div>' +
-      (chartCols ? '<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:' + visibleDays.length + '">' + chartCols + '</div></div>' : '<div class="rpt-empty-state">' + icon('chart') + '<p>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</p></div>') +
-    '</section>' +
-    '<section class="panel rpt-card">' +
-      '<div class="panel-header"><div><h3>' + t('Ranking de conteúdos') + '</h3><small class="muted">' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small></div>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '') + '</div>' +
-      (rows ? '<div class="table-wrap"><table class="report-table"><thead><tr><th>' + t('Conteúdo') + '</th><th>' + t('Exibições') + '</th><th class="rpt-num">' + t('Tempo exibido') + '</th><th class="rpt-num">' + t('Players') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="rpt-empty-state">' + icon('eye') + '<p>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</p></div>') +
-    '</section>' +
-    (fleet.length ? '<details class="panel rpt-details" ' + (unsyncedCount > 0 ? 'open' : '') + '><summary><span>' + icon('monitor') + '<strong>' + t('Ver status de sincronização das telas') + '</strong></span><span class="rpt-stat-chip">' + escapeHtml(countLabel(fleet.length, 'tela', 'telas')) + '</span></summary><div class="table-wrap"><table class="report-table"><thead><tr><th>' + t('Tela') + '</th><th>Status</th><th class="rpt-num">' + t('Versão do Player') + '</th><th class="rpt-num">' + t('Último contato (Brasília)') + '</th><th class="rpt-num">' + t('Exibições') + '</th><th>' + t('Sincronização da frota') + '</th></tr></thead><tbody>' + fleetRowsHtml + '</tbody></table></div></details>' : '') +
+        '<button class="content-report-clear" type="button" data-exposure-clear>' + t('Limpar filtros') + ' ↻</button>' +
+      '</aside>' +
+      '<main class="content-report-main">' +
+        '<div class="content-report-status"><i></i>' + total.toLocaleString() + ' ' + t('Exibições no período').toLowerCase() + ' · ' + t('Fuso horário: America/Sao_Paulo') + '</div>' +
+        (unsyncedCount > 0 ? '<div class="rpt-notice is-warn" role="status"><strong>' + unsyncedCount + ' ' + t('tela(s) ativa(s) sem sincronização recente no período.') + '</strong><span>' + t('Os números exibidos consideram apenas eventos já enviados pelos Players. Telas offline podem sincronizar novos registros ao reconectar.') + '</span></div>' : '') +
+        (data.events_truncated ? '<div class="rpt-notice is-info" role="status"><strong>' + t('Aviso de truncamento') + ':</strong> <span>' + t('Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.') + '</span></div>' : '') +
+        '<div class="content-report-metrics">' +
+          metric('eye', total.toLocaleString(), 'Exibições no período') +
+          metric('clock', formatReportDuration(summary.total_duration_seconds), 'Tempo total reportado', durationNote) +
+          metric('image', Number(summary.unique_assets || 0).toLocaleString(), 'Conteúdos exibidos') +
+          metric('monitor', screensRatio, 'Telas com exibição') +
+          metric('chart', avgVal, 'Média por dia com exibição (Brasília)') +
+          metric('refresh', peak ? `${formatDay(peak.day)} (${Number(peak.play_count).toLocaleString()})` : '—', 'Dia de pico (Brasília)') +
+        '</div>' +
+        '<section class="panel content-report-chart">' +
+          '<div class="panel-header"><h3>' + icon('chart') + ' ' + t('Exibições por dia (Brasília)') + '</h3><small>' + t('Fuso horário: America/Sao_Paulo') + '</small></div>' +
+          (chartCols ? '<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:' + visibleDays.length + '">' + chartCols + '</div></div>' : '<div class="content-report-empty">' + icon('eye') + '<span>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</span></div>') +
+        '</section>' +
+        '<section class="panel content-report-ranking">' +
+          '<div class="panel-header"><h3>' + icon('list') + ' ' + t('Ranking de conteúdos') + '</h3>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '<small>' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small>') + '</div>' +
+          (rows ? '<div class="table-wrap"><table><thead><tr><th>' + t('Conteúdo') + '</th><th>' + t('Exibições') + '</th><th>' + t('Tempo exibido') + '</th><th>' + t('Players') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="content-report-empty">' + t('Nenhuma exibição no período e filtros escolhidos.') + '</div>') +
+        '</section>' +
+        (fleet.length ? '<details class="panel rpt-details" ' + (unsyncedCount > 0 ? 'open' : '') + '><summary><span>' + icon('monitor') + '<strong>' + t('Ver status de sincronização das telas') + '</strong></span><span class="rpt-stat-chip">' + escapeHtml(countLabel(fleet.length, 'tela', 'telas')) + '</span></summary><div class="table-wrap"><table><thead><tr><th>' + t('Tela') + '</th><th>Status</th><th>' + t('Versão do Player') + '</th><th>' + t('Último contato (Brasília)') + '</th><th>' + t('Exibições') + '</th><th>' + t('Sincronização da frota') + '</th></tr></thead><tbody>' + fleetRowsHtml + '</tbody></table></div></details>' : '') +
+      '</main>' +
+    '</div>' +
   '</div>';
 };
 
