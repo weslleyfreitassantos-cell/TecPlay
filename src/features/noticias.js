@@ -120,10 +120,15 @@ module.exports = function create(ctx) {
   function newsDecodeXml(value) {
     return String(value || '')
       .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-      .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
-      .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, code) => safeCodePoint(parseInt(code, 16)))
+      .replace(/&#(\d+);/g, (_, code) => safeCodePoint(Number(code)))
       .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  }
+
+  function safeCodePoint(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 0x10FFFF && !(value >= 0xD800 && value <= 0xDFFF)
+      ? String.fromCodePoint(value) : '\uFFFD';
   }
 
   function newsStripHtml(value) {

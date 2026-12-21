@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>TecPlay Filas — Painel de chamada</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/queue-panel.css?v=20261220-4">
+</head>
+<body class="qp-loading">
+  <main class="qp" aria-live="polite">
+    <header class="qp-head">
+      <img class="qp-logo" alt="" hidden>
+      <div class="qp-title">
+        <strong data-qp="org"></strong>
+        <span data-qp="unit"></span>
+      </div>
+      <time class="qp-clock" data-qp="clock"></time>
+    </header>
+    <section class="qp-current" aria-labelledby="qpCurrentLabel">
+      <p id="qpCurrentLabel" class="qp-label" data-i18n="current">Senha chamada</p>
+      <div class="qp-ticket" data-qp="ticket">—</div>
+      <p class="qp-desk"><span data-i18n="go-to">Local de atendimento</span> <strong data-qp="desk">—</strong></p>
+      <p class="qp-service" data-qp="service"></p>
+    </section>
+    <aside class="qp-recent" aria-labelledby="qpRecentLabel">
+      <h2 id="qpRecentLabel" class="qp-label" data-i18n="recent">Últimas chamadas</h2>
+      <ol data-qp="recent"></ol>
+      <p class="qp-waiting"><span data-i18n="waiting">Aguardando</span>: <strong data-qp="waiting">0</strong></p>
+    </aside>
+    <footer class="qp-foot">
+      <span class="qp-status" data-qp="status" data-i18n="connecting">Conectando…</span>
+      <button type="button" class="qp-sound" data-qp="sound" data-i18n="sound">Ativar som</button>
+    </footer>
+  </main>
+  <div class="qp-error" data-qp="error" hidden></div>
+  <script src="/queue-panel.js?v=20261220-3" defer></script>
+</body>
+</html>

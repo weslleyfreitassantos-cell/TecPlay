@@ -244,7 +244,7 @@ module.exports = function register(ctx) {
         await ctx.run(ctx.db, 'UPDATE organizations SET name = ?, updated_at = ? WHERE id = ? AND parent_organization_id IS NULL', [name, stamp, `customer-${customer.id}`]);
         if (hasAdminChanges && currentAdmin) {
           const passwordHash = adminPassword ? await ctx.bcrypt.hash(adminPassword, 10) : null;
-          await ctx.run(ctx.db, `UPDATE users SET name = ?, email = ?, password_hash = COALESCE(?, password_hash), updated_at = ? WHERE id = ?`, [adminName, adminEmail, passwordHash, stamp, currentAdmin.id]);
+          await ctx.run(ctx.db, `UPDATE users SET name = ?, email = ?, password_hash = COALESCE(?, password_hash), session_version = session_version + 1, updated_at = ? WHERE id = ?`, [adminName, adminEmail, passwordHash, stamp, currentAdmin.id]);
         } else if (hasAdminChanges) {
           const adminId = ctx.id();
           await ctx.run(ctx.db, `INSERT INTO users (id, customer_id, name, email, password_hash, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'TENANT_ADMIN', 'ACTIVE', ?, ?)`, [adminId, customer.id, adminName, adminEmail, await ctx.bcrypt.hash(adminPassword, 10), stamp, stamp]);

@@ -52,3 +52,13 @@ test('link de acesso exige sessao de administrador e usuario da mesma empresa', 
   const editor = await login('ed@cliente.local', 'senha-antiga-1');
   assert.equal((await call('/api/org/users/qualquer/access-link', { method: 'POST', cookie: editor.cookie })).status, 403);
 }));
+
+test('link de acesso revoga uma sessao ja aberta depois de definir a senha', () => withApp(async ({ call, login, admin }) => {
+  const cookie = await admin();
+  const created = await call('/api/org/users', { method: 'POST', cookie, body: { name: 'Link ativo', email: 'link-ativo@cliente.local', password: 'senha-antiga-1', role: 'EDITOR' } });
+  const userCookie = await login('link-ativo@cliente.local', 'senha-antiga-1');
+  const link = await call(`/api/org/users/${created.body.user.id}/access-link`, { method: 'POST', cookie });
+  const token = tokenOf(link.body.accessPath);
+  assert.equal((await call('/api/auth/set-password', { method: 'POST', body: { token, password: 'senha-nova-123' } })).status, 200);
+  assert.equal((await call('/api/studio/summary', { cookie: userCookie.cookie })).status, 401);
+}));

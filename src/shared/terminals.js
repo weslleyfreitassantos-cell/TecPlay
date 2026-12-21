@@ -41,11 +41,13 @@ async function customerSummary(db, where = '', params = []) {
 async function playerState(db, deviceUuid) {
   const device = await get(db, `SELECT d.*, t.name AS terminal_name, t.status AS terminal_status,
     l.id AS license_id, l.license_number, l.status AS license_status, l.valid_from, l.valid_until, l.expires_at,
+    o.status AS organization_status, o.type AS organization_type,
     c.id AS customer_id, c.name AS customer_name, c.status AS customer_status
     FROM devices d
     LEFT JOIN terminals t ON t.id = d.terminal_id
     LEFT JOIN licenses l ON l.id = t.license_id
     LEFT JOIN customers c ON c.id = d.customer_id
+    LEFT JOIN organizations o ON o.id = t.organization_id
     WHERE d.device_uuid = ?`, [deviceUuid]);
   if (!device) return null;
 
@@ -61,7 +63,9 @@ async function playerState(db, deviceUuid) {
   if (device.status === 'REVOKED') { status = 'REVOKED'; reason = 'DEVICE_REVOKED'; }
   else if (device.customer_status === 'SUSPENDED') { status = 'CUSTOMER_SUSPENDED'; reason = 'CUSTOMER_SUSPENDED'; }
   else if (device.customer_status === 'CANCELLED') { status = 'CUSTOMER_SUSPENDED'; reason = 'CUSTOMER_CANCELLED'; }
+  else if (device.organization_type === 'LINKED' && device.organization_status !== 'ACTIVE') { status = 'CUSTOMER_SUSPENDED'; reason = 'ORGANIZATION_SUSPENDED'; }
   else if (device.license_status === 'SUSPENDED') { status = 'LICENSE_SUSPENDED'; reason = 'LICENSE_SUSPENDED'; }
+  else if (device.license_status === 'REVOKED') { status = 'LICENSE_REVOKED'; reason = 'LICENSE_REVOKED'; }
   else if (device.license_status === 'EXPIRED' || (device.license_id && !isActiveDate(device))) { status = 'LICENSE_EXPIRED'; reason = 'LICENSE_EXPIRED'; }
   else if (device.terminal_status !== 'ACTIVE' && device.terminal_id) { status = 'REVOKED'; reason = 'TERMINAL_INACTIVE'; }
   else if (device.status === 'AUTHORIZED') { status = 'AUTHORIZED'; }

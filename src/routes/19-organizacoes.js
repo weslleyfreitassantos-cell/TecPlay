@@ -1,6 +1,21 @@
 // Rotas: organizacoes (23 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  ctx.app.get('/api/admin/organizations/:orgId/storage-quota', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.get(ctx.db, 'SELECT id FROM organizations WHERE id=?', [req.params.orgId]);
+    if (!org) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const used = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [org.id]);
+    return ctx.ok(res, { quota_bytes: await ctx.organizationStorageQuota(org.id), used_bytes: Number(used?.used_bytes || 0) });
+  });
+  ctx.app.put('/api/admin/organizations/:orgId/storage-quota', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const quota = Number(req.body?.quotaBytes ?? req.body?.quota_bytes);
+    if (!Number.isSafeInteger(quota) || quota <= 0) return ctx.fail(res, 400, 'INVALID_STORAGE_QUOTA', 'Informe uma cota positiva em bytes.');
+    const org = await ctx.get(ctx.db, 'SELECT id FROM organizations WHERE id=?', [req.params.orgId]);
+    if (!org) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const used = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [org.id]);
+    if (quota < Number(used?.used_bytes || 0)) return ctx.fail(res, 409, 'STORAGE_QUOTA_BELOW_USAGE', 'A cota não pode ficar abaixo do uso atual.');
+    return ctx.ok(res, { quota_bytes: await ctx.setOrganizationStorageQuota(org.id, quota), used_bytes: Number(used?.used_bytes || 0) });
+  });
   ctx.app.post('/api/org/children/:id/suspend', ctx.requireOrganizationRole('ADMIN'), async (req, res) => ctx.updateChildOrganizationStatus(req, res, 'SUSPENDED', 'ORGANIZATION_SUSPENDED'));
   ctx.app.post('/api/org/children/:id/reactivate', ctx.requireOrganizationRole('ADMIN'), async (req, res) => ctx.updateChildOrganizationStatus(req, res, 'ACTIVE', 'ORGANIZATION_REACTIVATED'));
   ctx.app.delete('/api/org/children/:id', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
@@ -115,7 +130,7 @@ module.exports = function register(ctx) {
     const hash=password?await ctx.bcrypt.hash(password,10):member.password_hash;
     await ctx.withTransaction(ctx.db,async()=>{
       if(role!==undefined)await ctx.run(ctx.db,'UPDATE memberships SET role=? WHERE user_id=? AND organization_id=?',[role,member.id,ctx.organizationId(req)]);
-      await ctx.run(ctx.db,'UPDATE users SET name=?,email=?,status=?,password_hash=?,updated_at=? WHERE id=?',[name,login,status??member.status,hash,ctx.nowIso(),member.id]);
+      await ctx.run(ctx.db,'UPDATE users SET name=?,email=?,status=?,password_hash=?,session_version=session_version+1,updated_at=? WHERE id=?',[name,login,status??member.status,hash,ctx.nowIso(),member.id]);
       await ctx.audit(ctx.db,req.session.user.id,req.session.user.customerId,'MEMBERSHIP',member.id,'MEMBERSHIP_UPDATED',null,{organizationId:ctx.organizationId(req),role,status});
     });
     return ctx.ok(res,{user:await ctx.get(ctx.db,'SELECT id,name,email,status,organization_id FROM users WHERE id=?',[member.id])});
@@ -175,6 +190,6 @@ module.exports = function register(ctx) {
     // nem as subempresas. A troca de empresa precisa iniciar em zero e contar
     // apenas os arquivos pertencentes à empresa atualmente selecionada.
     const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM media_assets WHERE organization_id = ?', [ctx.organizationId(req)]);
-    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, ...terminals, storage_used_bytes: Number(storage?.used_bytes || 0) } });
+    return ctx.ok(res, { customer: scopeOrganization || customer, summary: { ...counts, ...terminals, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: await ctx.organizationStorageQuota(ctx.organizationId(req)) } });
   });
 };

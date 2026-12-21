@@ -71,6 +71,34 @@ test('credenciais inválidas são rejeitadas sem criar sessão', () => withFixtu
   assert.equal((await api(jar, '/api/admin/summary')).status, 401);
 }));
 
+test('conta suspensa perde imediatamente o acesso de uma sessão já aberta', () => withFixture(async ({ api, runtime }) => {
+  const tenant = await login(api, 'admin@cocacola.local');
+  const superAdmin = await login(api, 'admin@techplay.local');
+  const user = await get(runtime.db, "SELECT id, organization_id FROM users WHERE email='admin@cocacola.local'");
+  const changed = await api(superAdmin, `/api/organizations/${user.organization_id}/users/${user.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'SUSPENDED' }) });
+  assert.equal(changed.status, 200);
+  assert.equal((await api(tenant, '/api/studio/summary')).status, 401);
+  assert.equal((await api(tenant, '/api/auth/me')).body.user, null);
+}));
+
+test('alterar senha revoga o cookie antigo e a conta tenant não atravessa empresas', () => withFixture(async ({ api, runtime }) => {
+  const superAdmin = await login(api, 'admin@techplay.local');
+  const organization = await get(runtime.db, "SELECT id FROM organizations WHERE name='Coca-Cola'");
+  const created = await api(superAdmin, `/api/admin/organizations/${organization.id}/users`, {
+    method: 'POST', body: JSON.stringify({ name: 'Conta revogável', email: 'revogavel@cocacola.local', password: 'SenhaInicial123!', role: 'ADMIN' })
+  });
+  assert.equal(created.status, 200);
+  const tenant = await login(api, 'revogavel@cocacola.local', 'SenhaInicial123!');
+  const changed = await api(superAdmin, `/api/admin/organizations/${organization.id}/users/${created.body.user.id}`, {
+    method: 'PATCH', body: JSON.stringify({ password: 'SenhaNova123!' })
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await api(tenant, '/api/studio/summary')).status, 401);
+  const activeTenant = await login(api, 'revogavel@cocacola.local', 'SenhaNova123!');
+  const other = await api(superAdmin, '/api/admin/customers', { method: 'POST', body: JSON.stringify({ name: 'Empresa isolada', adminEmail: 'isolada@local.test', adminPassword: 'SenhaInicial123!' }) });
+  assert.equal((await api(activeTenant, `/api/organizations/customer-${other.body.customer.id}/users`)).status, 403);
+}));
+
 test('super admin cria cliente e concede licenças', () => withFixture(async ({ api }) => {
   const admin = await login(api, 'admin@techplay.local');
   let result = await api(admin, '/api/admin/customers', { method: 'POST', body: JSON.stringify({ name: 'Cliente Fase 1.1', adminEmail: 'admin@fase11.local', adminPassword: 'TechPlay123!' }) });

@@ -1,6 +1,6 @@
 // Auditoria e middlewares de acesso (login, papel, empresa, permissão).
 const { get, nowIso, run } = require('../db');
-const { clean, fail } = require('./http');
+const { clean, fail, clearTabSession } = require('./http');
 
 const AUDIT_ACTION_GROUPS = Object.freeze({
   insertions: ['CUSTOMER_CREATED', 'LICENSE_CREATED', 'LICENSE_ALLOCATED', 'MEMBERSHIP_CREATED', 'ORGANIZATION_CREATED', 'TERMINAL_CREATED', 'DEVICE_ACTIVATED', 'ACTIVATION_REQUEST_CREATED', 'MEDIA_ASSET_UPLOADED', 'PLAYLIST_CREATED', 'WHITE_LABEL_ASSET_UPLOADED', 'ANDROID_BUILD_QUEUED'],
@@ -25,6 +25,59 @@ function requireAuth(req, res, next) {
   if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
   next();
 }
+async function validateSession(req, res, next) {
+  const sessionUser = req.session?.user;
+  if (!sessionUser) return next();
+  const publicRequest = req.path === '/' || req.path === '/index.html' || req.path === '/app.js'
+    || (!req.path.startsWith('/api/') && ['GET', 'HEAD'].includes(req.method))
+    || ['/api/auth/login', '/api/auth/register', '/api/auth/set-password', '/api/auth/password-reset/request',
+      '/api/auth/password-reset/complete', '/api/auth/password-reset/validate', '/api/auth/password-reset/branding',
+      '/api/auth/organization-for-host'].includes(req.path)
+    || req.path.startsWith('/api/auth/google/');
+  if (req.path === '/api/auth/logout' || req.path.startsWith('/api/auth/google/')) return next();
+  const db = req.app.locals.db;
+  const user = await get(db, 'SELECT id, role, status, customer_id, session_version, deleted_at FROM users WHERE id=?', [sessionUser.id]);
+  let organizationSuspended = false;
+  // Conta excluída (exclusão recuperável da main #286) perde a sessão na hora.
+  let valid = Boolean(user && !user.deleted_at && user.status === 'ACTIVE' && user.role === sessionUser.role
+    && Number(user.session_version || 0) === Number(sessionUser.sessionVersion || 0));
+  if (valid && user.role === 'TENANT_ADMIN') {
+    if (!sessionUser.customerId || sessionUser.customerId !== user.customer_id) valid = false;
+    if (valid && sessionUser.organizationRootId) {
+      const root = await get(db, `SELECT m.role FROM memberships m JOIN organizations o ON o.id=m.organization_id
+        WHERE m.user_id=? AND m.organization_id=? AND m.role='ADMIN' AND o.type='CUSTOMER' AND o.parent_organization_id IS NULL AND o.status='ACTIVE'`,
+      [user.id, sessionUser.organizationRootId]);
+      const selected = await get(db, `WITH RECURSIVE tree(id,status) AS (
+        SELECT id,status FROM organizations WHERE id=?
+        UNION ALL SELECT child.id,child.status FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id
+      ) SELECT id,status FROM tree WHERE id=?`, [sessionUser.organizationRootId, sessionUser.organizationId]);
+      organizationSuspended = Boolean(root && selected && selected.status !== 'ACTIVE');
+      valid = Boolean(root && selected && selected.status === 'ACTIVE' && sessionUser.organizationRole === root.role);
+    } else if (valid && sessionUser.organizationId) {
+      const membership = await get(db, `SELECT m.role,o.status FROM memberships m JOIN organizations o ON o.id=m.organization_id
+        WHERE m.user_id=? AND m.organization_id=?`, [user.id, sessionUser.organizationId]);
+      organizationSuspended = Boolean(membership && membership.status !== 'ACTIVE');
+      valid = Boolean(membership && membership.status === 'ACTIVE' && membership.role === sessionUser.organizationRole);
+      if (valid && sessionUser.commercialProfile?.id) {
+        const cp = await get(db, "SELECT status FROM commercial_profiles WHERE id=? AND user_id=? AND organization_id=?", [sessionUser.commercialProfile.id, user.id, sessionUser.organizationId]);
+        if (!cp || cp.status !== 'ACTIVE') valid = false;
+      }
+    } else if (valid) {
+      const customer = await get(db, 'SELECT status FROM customers WHERE id=?', [user.customer_id]);
+      organizationSuspended = Boolean(customer && customer.status !== 'ACTIVE');
+      valid = Boolean(customer && customer.status === 'ACTIVE');
+    }
+  }
+  if (valid) return next();
+  if (publicRequest) return clearTabSession(req, next);
+  return clearTabSession(req, () => {
+    if (req.path === '/api/auth/me') {
+      if (!user || user.deleted_at) return fail(res, 401, 'AUTH_REQUIRED', 'Sessão expirada.');
+      return res.json({ success: true, user: null });
+    }
+    return fail(res, organizationSuspended ? 403 : 401, organizationSuspended ? 'ORGANIZATION_SUSPENDED' : 'AUTH_REQUIRED', organizationSuspended ? 'O acesso desta empresa está suspenso.' : 'Sessão expirada.');
+  });
+}
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.');
@@ -37,7 +90,7 @@ function organizationId(req) { return req.screenScope?.organizationId || req.ses
 async function sessionOrganization(db, user, sessionUser) {
   const membership = await get(db, 'SELECT organization_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1', [user.id]);
   let effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
-  const rootId = sessionUser?.organizationRootId || (effectiveOrganizationId && sessionUser?.organizationRole === 'ADMIN' ? effectiveOrganizationId : null);
+  const rootId = sessionUser?.organizationRootId || null;
   if (rootId && sessionUser?.organizationRootId && sessionUser.organizationId) {
     const selected = await get(db, `WITH RECURSIVE tree(id,name,type) AS (SELECT id,name,type FROM organizations WHERE id=? UNION ALL SELECT o.id,o.name,o.type FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id,name,type FROM tree WHERE id=?`, [rootId, sessionUser.organizationId]);
     if (selected) effectiveOrganizationId = selected.id;
@@ -108,4 +161,4 @@ function requirePermission(permission) { return async (req, res, next) => { if (
 function requireManageableOrganization(db, parameter = 'orgId') { return async (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role === 'SUPER_ADMIN') return next(); const target = clean(req.params[parameter], 80); const root = organizationId(req); const row = await get(db, `WITH RECURSIVE tree(id) AS (SELECT id FROM organizations WHERE id=? UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id) SELECT id FROM tree WHERE id=?`, [root, target]); if (!row || target === root) return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Empresa fora do escopo administrável.'); next(); }; }
 function requireManageableOrganizationAdmin(db, parameter = 'orgId') { return (req, res, next) => { if (!req.session.user) return fail(res, 401, 'AUTH_REQUIRED', 'Faça login para continuar.'); if (req.session.user.role !== 'SUPER_ADMIN' && req.session.user.organizationRole !== 'ADMIN') return fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Somente o administrador pode gerenciar usuários da empresa.'); return requireManageableOrganization(db, parameter)(req, res, next); }; }
 
-module.exports = { AUDIT_ACTION_GROUPS, audit, requireAuth, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin };
+module.exports = { AUDIT_ACTION_GROUPS, audit, requireAuth, validateSession, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin };

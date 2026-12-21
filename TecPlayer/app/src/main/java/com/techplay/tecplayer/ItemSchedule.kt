@@ -8,22 +8,46 @@ data class ItemSchedule(
     val endDate: String = "",
     val days: Set<Int> = emptySet(),
     val startTime: String = "",
-    val endTime: String = ""
+    val endTime: String = "",
+    val daySchedules: Map<Int, List<TimeWindow>> = emptyMap()
 ) {
+    companion object {
+        fun dayIndex(value: String): Int? = when (value.trim().lowercase(java.util.Locale.ROOT)) {
+            "sun" -> 0
+            "mon" -> 1
+            "tue" -> 2
+            "wed" -> 3
+            "thu" -> 4
+            "fri" -> 5
+            "sat" -> 6
+            else -> value.toIntOrNull()?.takeIf { it in 0..6 }
+        }
+    }
+    data class TimeWindow(val startTime: String = "", val endTime: String = "")
+
     fun isActive(now: Calendar): Boolean {
         val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val start = minutes(startTime) ?: 0
-        val end = minutes(endTime) ?: 24 * 60
-        // Janela que passa da meia-noite (22:00 às 02:00): de madrugada vale o dia em que começou.
-        val overnight = start > end
-        val inWindow = if (overnight) minute >= start || minute < end else minute >= start && minute < end
-        if (!inWindow) return false
-        val day = now.clone() as Calendar
-        if (overnight && minute < end) day.add(Calendar.DAY_OF_MONTH, -1)
-        val date = "%04d-%02d-%02d".format(day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH))
-        if (startDate.isNotEmpty() && date < startDate) return false
-        if (endDate.isNotEmpty() && date > endDate) return false
-        return days.isEmpty() || (day.get(Calendar.DAY_OF_WEEK) - 1) in days
+        for (offset in 0..1) {
+            val day = now.clone() as Calendar
+            day.add(Calendar.DAY_OF_MONTH, -offset)
+            val ruleDay = day.get(Calendar.DAY_OF_WEEK) - 1
+            if (days.isNotEmpty() && ruleDay !in days) continue
+            val date = "%04d-%02d-%02d".format(day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH))
+            if (startDate.isNotEmpty() && date < startDate) continue
+            if (endDate.isNotEmpty() && date > endDate) continue
+            val windows = if (daySchedules.isEmpty()) listOf(TimeWindow(startTime, endTime)) else daySchedules[ruleDay].orEmpty()
+            for (window in windows) {
+                val start = minutes(window.startTime) ?: 0
+                val end = minutes(window.endTime) ?: 24 * 60
+                val active = if (offset == 0) {
+                    minute >= start && (start > end || minute < end)
+                } else {
+                    start > end && minute < end
+                }
+                if (active) return true
+            }
+        }
+        return false
     }
 
     private fun minutes(time: String): Int? {

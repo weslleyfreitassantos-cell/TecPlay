@@ -49,7 +49,7 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { available: true, hostname, code: ticket.code });
   });
 
-  ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  ctx.app.post('/api/auth/company-handoff/consume', express.urlencoded({ extended: false, limit: '2kb', inflate: false }), async (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const hostname = ctx.normalizeDomainHostname(req.get('x-techplay-host') || req.hostname);
     const ticket = await handoff.consume(req.body?.code, hostname, req.get('origin'));
@@ -74,7 +74,9 @@ module.exports = function register(ctx) {
     const minimum = user && !user.email.includes('@') && user.role !== 'SUPER_ADMIN' ? 3 : 8;
     if (!user || !(await ctx.bcrypt.compare(String(req.body?.currentPassword || ''), user.password_hash))) return ctx.fail(res, 401, 'INVALID_CREDENTIALS', 'Senha atual inválida.');
     if (Array.from(password).length < minimum || Buffer.byteLength(password, 'utf8') > 72) return ctx.fail(res, 400, 'INVALID_PASSWORD', 'Senha fora dos limites permitidos.');
-    await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,updated_at=? WHERE id=?', [await ctx.bcrypt.hash(password, 10), ctx.nowIso(), user.id]);
+    const updated = await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,session_version=session_version+1,updated_at=? WHERE id=? AND session_version=?', [await ctx.bcrypt.hash(password, 10), ctx.nowIso(), user.id, Number(user.session_version || 0)]);
+    if (updated.changes !== 1) return ctx.fail(res, 409, 'SESSION_CHANGED', 'A sessão mudou. Entre novamente.');
+    req.session.user.sessionVersion = Number(user.session_version || 0) + 1;
     return ctx.ok(res);
   });
   ctx.app.patch('/api/auth/profile', async (req, res) => {
@@ -98,7 +100,9 @@ module.exports = function register(ctx) {
     if (await ctx.isSuspendedOrganizationAccess(ctx.db, effectiveOrganizationId, user.customer_id)) return ctx.clearTabSession(req, () => ctx.suspendedOrganizationResponse(res));
     const organization = resolved.organization;
     const root = resolved.organizationRootId ? await ctx.get(ctx.db, 'SELECT name FROM organizations WHERE id=?', [resolved.organizationRootId]) : null;
-    req.session.user = { ...ctx.publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationRootName: root?.name || null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    req.session.user = { ...ctx.publicUser(user), sessionVersion: Number(user.session_version || 0), organizationId: effectiveOrganizationId, organizationRootId: resolved.organizationRootId, organizationRootName: root?.name || null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null,
+      // Perfil comercial (anunciante/credenciado) vem do login; /me não pode apagá-lo, senão o perfil externo vira usuário comum ao recarregar.
+      ...(req.session.user.commercialProfile ? { commercialProfile: req.session.user.commercialProfile } : {}) };
     return ctx.ok(res, { user: req.session.user });
   });
   ctx.app.get('/api/auth/organization-for-host', async (req, res) => {
@@ -161,7 +165,7 @@ module.exports = function register(ctx) {
         (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id WHERE t.organization_id=? AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_devices`,
         [target, target, target, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
       const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [target]);
-      return ctx.ok(res, { customer: organization, summary: { ...summary, ...licenses, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0) } });
+      return ctx.ok(res, { customer: organization, summary: { ...summary, ...licenses, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: await ctx.organizationStorageQuota(target) } });
     }
     const row = await ctx.get(ctx.db, `SELECT
       (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers,

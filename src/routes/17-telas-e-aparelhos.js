@@ -225,7 +225,12 @@ module.exports = function register(ctx) {
       if (userEmail !== undefined) { updates.push('email=?'); params.push(userEmail); }
       if (password) { updates.push('password_hash=?'); params.push(await ctx.bcrypt.hash(password, 10)); }
       if (avatar !== undefined) { updates.push('avatar_data=?'); params.push(avatar); }
-      if (updates.length) { updates.push('updated_at=?'); params.push(ctx.nowIso(), req.params.userId); await ctx.run(ctx.db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params); }
+      const invalidateSessions = userEmail !== undefined || Boolean(password) || req.body.status !== undefined || req.body.role !== undefined;
+      if (updates.length || invalidateSessions) {
+        if (invalidateSessions) updates.push('session_version=session_version+1');
+        updates.push('updated_at=?'); params.push(ctx.nowIso(), req.params.userId);
+        await ctx.run(ctx.db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params);
+      }
     });
     return ctx.ok(res, { user: await ctx.get(ctx.db, 'SELECT id,name,email,status,organization_id FROM users WHERE id=?', [req.params.userId]) });
   });

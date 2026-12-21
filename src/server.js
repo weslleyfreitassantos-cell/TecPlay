@@ -33,8 +33,8 @@ const { normalizeSchedule, parseSchedule } = require('./item-schedule');
 const { TAB_SESSION_HEADER, requestTabId, bindTabSession, clearTabSession, id, clean, email, slugify, publicUser, fail, ok, isActiveDate, parseOptionalDate, normalizeBooleanFlag, requestIpAddress, connectionStatus, addConnectionStatus, normalizeDrivePlaylistPlaybackMode, normalizeDriveItemsPerTurn, STATUS, CONNECTION_WINDOW_MS } = require('./shared/http');
 const { normalizeDomainHostname, normalizeOrganizationDomainType, platformDomainSuffix, RESERVED_PLATFORM_SUBDOMAINS, MULTI_LABEL_PUBLIC_SUFFIXES, isApexOrganizationDomain, isPlatformManagedSubdomain, isReservedPlatformSubdomain, domainHostnameMatchesType, normalizeDnsHostname, platformCnameTarget } = require('./shared/domains');
 const { NEWS_TEMPLATES, NEWS_CREATION_TEMPLATES, NEWS_MONTHS, isVerticalNewsTemplate, newsTemplateFamily, newsRenderDimensions } = require('./shared/news-templates');
-const { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata } = require('./shared/media-files');
-const { AUDIT_ACTION_GROUPS, audit, requireAuth, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin } = require('./shared/access-control');
+const { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata, cleanupStaleMediaUploads } = require('./shared/media-files');
+const { AUDIT_ACTION_GROUPS, audit, requireAuth, validateSession, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin } = require('./shared/access-control');
 const { terminalPreviewFields, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice } = require('./shared/terminals');
 
 const PORT = Number(process.env.PORT || 3100);
@@ -52,6 +52,11 @@ function sessionSecret(options) {
 }
 
 async function createApp(options = {}) {
+  const configured = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+  const storageQuotaBytes = configured(options.storageQuotaBytes ?? process.env.TECPLAY_STORAGE_QUOTA_BYTES, 500 * 1024 * 1024);
+  const rssMaxBytes = configured(options.rssMaxBytes ?? process.env.TECPLAY_RSS_MAX_BYTES, 2 * 1024 * 1024);
+  const rssConcurrency = configured(options.rssConcurrency ?? process.env.TECPLAY_RSS_CONCURRENCY, 4);
+  const uploadTempTtlMs = configured(options.uploadTempTtlMs ?? process.env.TECPLAY_UPLOAD_TEMP_TTL_MS, 24 * 60 * 60 * 1000);
   // Acesso das rotas em src/routes às variáveis internas (lidas no momento do uso, como antes).
   const routeContext = {
     get AUDIT_ACTION_GROUPS() { return AUDIT_ACTION_GROUPS; },
@@ -62,6 +67,11 @@ async function createApp(options = {}) {
     get LOGIN_LAYOUTS() { return LOGIN_LAYOUTS; },
     get LOGO_SIZES() { return LOGO_SIZES; },
     get MEDIA_ROOT() { return MEDIA_ROOT; },
+    get organizationStorageQuota() { return organizationStorageQuota; },
+    get setOrganizationStorageQuota() { return setOrganizationStorageQuota; },
+    get rssMaxBytes() { return rssMaxBytes; },
+    get withRssConcurrency() { return withRssConcurrency; },
+    get uploadTempTtlMs() { return uploadTempTtlMs; },
     get NEWS_CREATION_TEMPLATES() { return NEWS_CREATION_TEMPLATES; },
     get NEWS_MONTHS() { return NEWS_MONTHS; },
     get NEWS_TEMPLATES() { return NEWS_TEMPLATES; },
@@ -81,6 +91,7 @@ async function createApp(options = {}) {
     get adminStudioBranding() { return adminStudioBranding; },
     get all() { return all; },
     get analyticsForOrganization() { return analyticsForOrganization; },
+    get advertisingCapacityForOrganization() { return advertisingCapacityForOrganization; },
     get analyzeTenantLogo() { return analyzeTenantLogo; },
     get app() { return app; },
     get applyLogoSource() { return applyLogoSource; },
@@ -267,6 +278,7 @@ async function createApp(options = {}) {
     get requireOwnOrganizationBranding() { return requireOwnOrganizationBranding; },
     get requirePermission() { return requirePermission; },
     get requireRole() { return requireRole; },
+    get validateSession() { return validateSession; },
     get requireTenant() { return requireTenant; },
     get requireTenantOrganizationAdmin() { return requireCompanyBrandingAdmin; },
     get resolveCname() { return resolveCname; },
@@ -281,6 +293,7 @@ async function createApp(options = {}) {
     get saveLoginTexts() { return saveLoginTexts; },
     get saveMediaAssetSchedule() { return saveMediaAssetSchedule; },
     get saveMediaUploads() { return saveMediaUploads; },
+    get importMediaFromUrl() { return importMediaFromUrl; },
     get saveOrganizationBrandingInheritance() { return saveOrganizationBrandingInheritance; },
     get saveOrganizationLoginBackground() { return saveOrganizationLoginBackground; },
     get saveOrganizationLoginBackgroundConfig() { return saveOrganizationLoginBackgroundConfig; },
@@ -354,16 +367,17 @@ async function createApp(options = {}) {
   const { sendAccessLink, validExternalUrl, fetchExternalText, loadExternalPreviewImage, validApplicationId, studioPrimaryOrDefault, fontScaleField, targetBulk } = require('./features/geral')(routeContext);
   const { driveFileMediaType, driveFileVersion, driveFilePublic, driveSourcePublic, drivePlaylistModes, loadTecRedesDriveSources, findTecRedesDriveFile, importTecRedesDriveFile, attachTecRedesDriveSourceToPlaylist, reconcileTecRedesDriveSourcePlaylists, proxyTecRedesDriveThumbnail, proxyTecRedesDriveMedia, detachTecRedesDriveSourceFromPlaylist, driveError } = require('./features/google-drive')(routeContext);
   const { resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo } = require('./features/marca')(routeContext);
-  const { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset } = require('./features/midias')(routeContext);
+  const { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, importMediaFromUrl, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset } = require('./features/midias')(routeContext);
   const { parseModuleConfig, moduleResourceConfig, moduleResourcePublic, moduleResourceType, moduleResourceRows, moduleRouteOrganizationId, registerTechPlayModuleRoutes, techPlayTikTokXmlEscape } = require('./features/modulos')(routeContext);
   const { newsData, newsEditorData, newsHex, newsXml, newsLines, newsTitleLayout, newsFont, newsFontSize, newsSourceFontSize, newsLogoSize, newsQrSize, newsDecodeXml, newsStripHtml, newsXmlTag, newsXmlAttribute, newsFeedEntries, firstNewsFeedEntry, newsFeedLink, parseNewsFeedEntry, parseNewsFeed, loadExternalSourceContent, downloadNewsImageAsset, downloadNewsImage, createNewsQrCode, newsStoredConfig, normalizeNewsLayout, newsAssetForOrganization, renderNewsImage, ensureNewsRenderedAsset, repairNewsRows, normalizeNewsInput, publicNews, createNews, updateNews } = require('./features/noticias')(routeContext);
   const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
   const { weatherJson, weatherLocationFromResult, weatherGeocodeLocations, weatherGeocode, weatherReverseGeocode, weatherForecast, refreshWeatherResource } = require('./features/previsao-do-tempo')(routeContext);
-  const { reportBoundary, analyticsForOrganization } = require('./features/relatorios')(routeContext);
+  const { reportBoundary, analyticsForOrganization, advertisingCapacityForOrganization } = require('./features/relatorios')(routeContext);
   const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
   const secret = sessionSecret(options); // falha antes de abrir banco ou criar arquivos
   const databasePath = options.dbPath || process.env.DATABASE_PATH || './data/techplay.db';
   const db = await openDatabase(databasePath);
+  await cleanupStaleMediaUploads({ ttlMs: uploadTempTtlMs });
   const passwordResetMailer = options.passwordResetMailer || createPasswordResetMailer(process.env, options.smtpTransport || null);
   const persistSessions = options.persistSessions ?? (process.env.NODE_ENV === 'production' || databasePath !== ':memory:');
   const sessionStorePath = options.sessionStorePath || path.join(path.dirname(path.resolve(databasePath)), 'techplay-sessions.sqlite');
@@ -381,6 +395,22 @@ async function createApp(options = {}) {
   });
   // URLs cadastradas por usuarios (RSS e imagens) nunca podem alcancar a rede interna.
   const externalFetch = options.externalFetch || createSafeFetch();
+  let rssActive = 0;
+  const rssQueue = [];
+  async function withRssConcurrency(work) {
+    if (rssActive >= rssConcurrency) await new Promise((resolve) => rssQueue.push(resolve));
+    rssActive++;
+    try { return await work(); } finally { rssActive--; rssQueue.shift()?.(); }
+  }
+  async function organizationStorageQuota(orgId) {
+    const row = await get(db, 'SELECT quota_bytes FROM organization_storage_quotas WHERE organization_id=?', [orgId]);
+    return Number(row?.quota_bytes || storageQuotaBytes);
+  }
+  async function setOrganizationStorageQuota(orgId, quotaBytes) {
+    await run(db, `INSERT INTO organization_storage_quotas(organization_id,quota_bytes,updated_at) VALUES(?,?,?)
+      ON CONFLICT(organization_id) DO UPDATE SET quota_bytes=excluded.quota_bytes,updated_at=excluded.updated_at`, [orgId, quotaBytes, nowIso()]);
+    return organizationStorageQuota(orgId);
+  }
   const weatherFetch = options.weatherFetch || globalThis.fetch;
   const currencyFetch = options.currencyFetch || globalThis.fetch;
   const currencyRateCache = new Map();
@@ -388,11 +418,12 @@ async function createApp(options = {}) {
   const resolveCname = options.cnameResolver || ((hostname) => dns.resolveCname(hostname));
   const resolveIpv4 = options.ipv4Resolver || ((hostname) => dns.resolve4(hostname));
   const resolveIpv6 = options.ipv6Resolver || ((hostname) => dns.resolve6(hostname));
-  const domainHttpsFetch = options.domainHttpsFetch || globalThis.fetch;
+  const domainHttpsFetch = options.domainHttpsFetch || createSafeFetch({ maxBytes: 64 * 1024, maxRedirects: 0 });
 
   const deviceAuth = createDeviceAuth(db, { mode: options.deviceAuth || process.env.TECPLAY_DEVICE_AUTH });
 
   const app = express();
+  app.locals.db = db;
   app.disable('x-powered-by');
   app.use((req, res, next) => {
     res.set({
@@ -405,7 +436,9 @@ async function createApp(options = {}) {
     next();
   });
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-  app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb' }));
+  // Clients send uncompressed bodies. Reject compressed input before body-parser decodes it
+  // (GHSA-27r3-jxmh-p828), including the larger authenticated MCP parser.
+  app.use(['/api/studio/branding/login-texts', '/api/admin/studio-branding/login-texts'], express.json({ limit: '1500kb', inflate: false }));
   // Authenticate before accepting larger MCP media payloads.
   app.post('/api/mcp', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
     async (req, res, next) => {
@@ -415,8 +448,8 @@ async function createApp(options = {}) {
       [crypto.createHash('sha256').update(match[1]).digest('hex'), nowIso()]);
       if (!token) return res.status(401).json({ success: false, code: 'AGENT_AUTH_REQUIRED' });
       next();
-    }, express.json({ limit: '9mb' }));
-  app.use(express.json({ limit: '100kb' }));
+    }, express.json({ limit: '9mb', inflate: false }));
+  app.use(express.json({ limit: '100kb', inflate: false }));
   app.use(session({
     secret,
     ...(sessionStore ? { store: sessionStore } : {}),
@@ -424,6 +457,7 @@ async function createApp(options = {}) {
     cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8 * 60 * 60 * 1000 }
   }));
   app.use(bindTabSession);
+  app.use(validateSession);
   app.use('/api', async (req, res, next) => {
     if (req.path === '/auth/login' || req.path === '/auth/logout') return next();
     if (!req.session.user?.id) return next();
@@ -451,6 +485,11 @@ async function createApp(options = {}) {
     }
     next();
   });
+  // Anunciantes e credenciados (perfis externos) usam só as rotas comerciais, de BI, audiência e relatórios.
+  // A área interna /api/studio/* (frota, licenças, aparelhos, relatórios da empresa toda) é vetada para eles.
+  app.use('/api/studio', (req, res, next) => (req.session?.user?.commercialProfile
+    ? fail(res, 403, 'EXTERNAL_PROFILE_FORBIDDEN', 'Este perfil não tem acesso à área interna da empresa.')
+    : next()));
   // CSRF: alem do SameSite=Lax, escrita com sessao so e aceita da propria origem.
   app.use((req, res, next) => {
     const origin = req.get('origin');
@@ -517,7 +556,7 @@ async function createApp(options = {}) {
       }
       const loginSession = await resolveLoginSession(user);
       if (!loginSession) return suspendedOrganizationResponse(res);
-      req.session.user = loginSession;
+      req.session.user = { ...loginSession, sessionVersion: Number(user.session_version || 0) };
       return ok(res, { user: req.session.user });
     } catch (error) { return fail(res, 500, 'LOGIN_FAILED', 'Não foi possível concluir o login.', { detail: error.message }); }
   });
@@ -553,7 +592,7 @@ async function createApp(options = {}) {
     if (Array.from(password).length < 8 || Buffer.byteLength(password, 'utf8') > 72) return fail(res, 400, 'INVALID_PASSWORD', 'A senha precisa ter de 8 a 72 caracteres.');
     const userId = await accessLinks.consume(String(req.body?.token || ''));
     if (!userId) return fail(res, 400, 'ACCESS_LINK_INVALID', 'Este link não é mais válido. Peça um novo ao administrador.');
-    await run(db, 'UPDATE users SET password_hash=?, updated_at=? WHERE id=?', [await bcrypt.hash(password, 10), nowIso(), userId]);
+    await run(db, 'UPDATE users SET password_hash=?, session_version=session_version+1, updated_at=? WHERE id=?', [await bcrypt.hash(password, 10), nowIso(), userId]);
     return ok(res);
   });
   require('./routes/03-contas')(routeContext);
@@ -776,10 +815,15 @@ async function createApp(options = {}) {
   };
   require('./routes/21-telas-e-aparelhos')(routeContext);
   require('./routes/22-aplicativo-android')(routeContext);
+  require('./routes/23-comercial-ads-bi')(routeContext);
+  require('./routes/24-tecplay-filas')(routeContext);
   require('./remote-tools').registerRemoteTools(routeContext);
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error.type === 'encoding.unsupported') {
+      return res.status(415).json({ success: false, code: 'UNSUPPORTED_CONTENT_ENCODING' });
+    }
     console.error('[TechPlay][HTTP]', error);
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });

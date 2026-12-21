@@ -6,6 +6,7 @@ const { get, all, run, nowIso } = require('./db');
 const { requireActiveOrganization } = require('./shared/access-control');
 const { definitions: campaignTools, scopesOf, campaignActor, executeCampaign } = require('./mcp-campaigns');
 const operations = require('./mcp-operations');
+const { playerState } = require('./shared/terminals');
 
 const COMMANDS = Object.freeze(['status', 'memory', 'storage', 'network', 'refresh']);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -37,7 +38,7 @@ function sameOrigin(req) {
 }
 function registerRemoteTools(ctx) {
   const { app, db } = ctx;
-  const { mediaStoragePath, isRemoteMediaAsset } = require('./shared/media-files');
+  const { mediaStoragePath, isRemoteMediaAsset, mediaExtension } = require('./shared/media-files');
   const fs = require('node:fs'), path = require('node:path');
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const previewBase = '/api/organizations/:orgId/mcp-preview/:campaignId';
@@ -77,7 +78,7 @@ function registerRemoteTools(ctx) {
     const file = mediaStoragePath(asset.storage_key);
     if (!file || !fs.existsSync(file)) return rejectPreview(res);
     res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    return res.type(asset.mime_type).sendFile(path.basename(file), { root: path.dirname(file) });
+    return res.type(mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(path.basename(file), { root: path.dirname(file) });
   });
   const limit = rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: true, legacyHeaders: false });
   const deviceIngressLimit = rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: true, legacyHeaders: false });
@@ -105,6 +106,8 @@ function registerRemoteTools(ctx) {
       JOIN terminals t ON t.id=d.terminal_id JOIN organizations o ON o.id=t.organization_id
       WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE' AND o.status='ACTIVE'`, [uuid]);
     if (!row || !deviceMatches(match[1], row.secret_hash)) return reject(res, 401, 'DEVICE_AUTH_REQUIRED');
+    const state = await playerState(db, uuid);
+    if (state?.status !== 'AUTHORIZED' || state.license?.status !== 'ACTIVE') return reject(res, 401, 'DEVICE_AUTH_REQUIRED');
     req.remoteTerminalId = row.terminal_id;
     next();
   };

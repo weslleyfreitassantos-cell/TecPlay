@@ -31,12 +31,15 @@ module.exports = function registerChunkUploads(ctx, base, middleware, organizati
     if (folderId && !(await ctx.get(ctx.db, 'SELECT id FROM media_folders WHERE id=? AND organization_id=?', [folderId, orgId])))
       return fail(res, 403, 'MEDIA_FOLDER_SCOPE_FORBIDDEN', 'Pasta fora do escopo da empresa.');
     await fs.promises.mkdir(root, { recursive: true });
-    // Remove abandoned uploads after 24 hours.
+    const used = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [orgId]);
+    const quota = await ctx.organizationStorageQuota(orgId);
+    if (Number(used?.used_bytes || 0) + size > quota) return fail(res, 413, 'STORAGE_QUOTA_EXCEEDED', 'A cota de armazenamento desta empresa foi atingida.');
+    // Remove abandoned uploads after the configured TTL.
     const entries = await fs.promises.readdir(root, { withFileTypes: true });
     await Promise.all(entries.filter(e => e.isDirectory() && UUID.test(e.name)).map(async e => {
       const dir = path.join(root, e.name);
       const stat = await fs.promises.stat(dir).catch(() => null);
-      if (stat && Date.now() - stat.mtimeMs > 86400000 && !finishing.has(e.name)) await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+      if (stat && Date.now() - stat.mtimeMs > ctx.uploadTempTtlMs && !finishing.has(e.name)) await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
     }));
     const id = crypto.randomUUID(), dir = path.join(root, id);
     await fs.promises.mkdir(dir);

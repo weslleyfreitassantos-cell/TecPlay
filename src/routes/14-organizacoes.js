@@ -58,7 +58,7 @@ module.exports = function register(ctx) {
         if (userEmail !== undefined) { updates.push('email=?'); params.push(userEmail); }
         if (password) { updates.push('password_hash=?'); params.push(await ctx.bcrypt.hash(password, 10)); }
         if (!member.customer_id) { updates.push('customer_id=?'); params.push(organization.customer_id); }
-        if (updates.length) { updates.push('updated_at=?'); params.push(ctx.nowIso(), userId); await ctx.run(ctx.db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params); }
+        if (updates.length) { updates.push('session_version=session_version+1'); updates.push('updated_at=?'); params.push(ctx.nowIso(), userId); await ctx.run(ctx.db, `UPDATE users SET ${updates.join(',')} WHERE id=?`, params); }
         if (roleChanged || accountFieldsChanged) {
           await ctx.audit(ctx.db, req.session.user.id, organization.customer_id, 'MEMBERSHIP', userId, 'MEMBERSHIP_UPDATED', null,
             { organizationId: organization.id, previousRole: member.membership_role, role: req.body?.role ?? member.membership_role, accountFieldsChanged });

@@ -166,7 +166,7 @@ function tenantDomainWizardBody(step, target) {
     const logoAction = inherited
       ? '<button class="btn btn-secondary tenant-domain-brand-upload" type="button" data-action="tenant-domain-edit-brand">Ajustar identidade em Personalização</button>'
       : `<label class="btn btn-secondary tenant-domain-brand-upload">${logo ? 'Trocar logo' : 'Enviar logo'}<input type="file" data-tenant-domain-brand-upload accept="image/png,image/jpeg,image/webp" hidden></label>`;
-    return `<div class="tenant-domain-brand-preview"><div class="tenant-domain-brand-logo">${logo ? `<img src="${escapeHtml(logo)}" alt="Logo da empresa">` : `<span>${brandName.slice(0, 1).toUpperCase()}</span>`}</div><div class="tenant-domain-brand-copy"><small>IDENTIDADE DA EMPRESA</small><strong>${brandName}</strong><span>${platformSubdomain ? 'A marca configurada será aplicada quando o endereço for salvo.' : 'A marca já configurada será aplicada automaticamente neste domínio após a validação.'}</span></div><span class="tenant-domain-brand-color" style="--tenant-domain-brand-color:${color}" aria-label="Cor principal da marca"></span></div>
+    return `<div class="tenant-domain-brand-preview"><div class="tenant-domain-brand-logo">${logo ? `<img src="${escapeHtml(logo)}" alt="Logo da empresa">` : `<span>${escapeHtml(companyDisplayInitial(brandName))}</span>`}</div><div class="tenant-domain-brand-copy"><small>IDENTIDADE DA EMPRESA</small><strong>${brandName}</strong><span>${platformSubdomain ? 'A marca configurada será aplicada quando o endereço for salvo.' : 'A marca já configurada será aplicada automaticamente neste domínio após a validação.'}</span></div><span class="tenant-domain-brand-color" style="--tenant-domain-brand-color:${color}" aria-label="Cor principal da marca"></span></div>
       <div class="tenant-domain-help-note"><span aria-hidden="true">ⓘ</span><p>A logo, as cores e a aparência da tela de acesso ficam na Personalização. Você também pode enviar ou trocar a logo aqui; ela será salva na mesma identidade usada no login.</p></div>
       <div class="tenant-domain-brand-actions">${logoAction}<button class="btn btn-ghost" type="button" data-action="tenant-domain-edit-brand">Abrir Personalização</button></div>`;
   }
@@ -242,8 +242,7 @@ async function loadTenantDomainView() {
   const organizationDomains = organizationsData.organizations || [];
   tenantOrganizationDomains = organizationDomains;
   if (domain.hostname && tenantDomainWizard && !tenantDomainWizard.hostname) tenantDomainWizard = createTenantDomainDraft(domain);
-  if (!domain.hostname && !tenantDomainWizard && !tenantDomainWizardDismissed) tenantDomainWizard = createTenantDomainDraft();
-  else if (domain.hostname && !tenantDomainWizard) tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
+  if (domain.hostname && !tenantDomainWizard) tenantDomainAvailability = { hostname: '', status: 'idle', available: null, message: '' };
   const content = tenantDomainWizard
     ? renderTenantDomainWizard(target)
     : domain.hostname

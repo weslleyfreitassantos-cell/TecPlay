@@ -33,6 +33,7 @@ module.exports = function register(ctx) {
   ctx.app.get(`${ctx.currentPlaylistPrefix}/media`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { assets: (await ctx.mediaRows(ctx.organizationId(req), ctx.clean(req.query.folderId, 100) || null, req.query.includeFolders === '1')).map((asset) => ctx.mediaPublic(asset)) }));
   ctx.app.patch(`${ctx.currentPlaylistPrefix}/media/:assetId/schedule`, ctx.playlistManager, async (req, res) => ctx.saveMediaAssetSchedule(req, res, ctx.organizationId(req), req.params.assetId));
   ctx.app.delete(`${ctx.currentPlaylistPrefix}/media/:assetId/schedule`, ctx.playlistManager, async (req, res) => ctx.saveMediaAssetSchedule(req, res, ctx.organizationId(req), req.params.assetId));
+  ctx.app.post(`${ctx.currentPlaylistPrefix}/media/import-url`, ctx.playlistManager, async (req, res) => ctx.importMediaFromUrl(req, res, ctx.organizationId(req), `${ctx.currentPlaylistPrefix}/media`));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/media`, ctx.playlistManager, (req, res, next) => ctx.mediaUpload.array('files', 30)(req, res, (error) => error ? ctx.failMediaUpload(res, error) : next()), ctx.mediaUploadCleanup, async (req, res) => ctx.saveMediaUploads(req, res, ctx.organizationId(req), `${ctx.currentPlaylistPrefix}/media`));
   ctx.app.delete(`${ctx.currentPlaylistPrefix}/media/empty`, ctx.playlistManager, async (req, res) => ctx.emptyMediaLibrary(req, res, ctx.organizationId(req)));
   ctx.app.patch(`${ctx.currentPlaylistPrefix}/media/:assetId`, ctx.playlistManager, async (req, res) => ctx.updateMediaAsset(req, res, ctx.organizationId(req), req.params.assetId));
@@ -42,7 +43,7 @@ module.exports = function register(ctx) {
   ctx.app.delete(`${ctx.currentPlaylistPrefix}/media/:assetId`, ctx.playlistManager, async (req, res) => ctx.deleteMediaAsset(req, res, ctx.organizationId(req), req.params.assetId));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/media/:assetId/add-to-playlist`, ctx.playlistManager, async (req, res) => ctx.addMediaAssetToPlaylist(req, res, ctx.organizationId(req), req.params.assetId));
   ctx.app.get(`${ctx.currentPlaylistPrefix}/media/:assetId/thumbnail`, ctx.playlistViewer, async (req, res) => ctx.sendMediaThumbnail(req, res, ctx.organizationId(req), req.params.assetId));
-  ctx.app.get(`${ctx.currentPlaylistPrefix}/media/:assetId/file`, ctx.playlistViewer, async (req, res) => { const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, ctx.organizationId(req)]); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(asset.mime_type).sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/media/:assetId/file`, ctx.playlistViewer, async (req, res) => { const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, ctx.organizationId(req)]); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); res.set('Cache-Control', 'private, no-cache, must-revalidate'); return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
   ctx.app.get(`${ctx.currentPlaylistPrefix}/terminal-groups`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { groups: await ctx.terminalGroups(ctx.organizationId(req)) }));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/terminal-groups`, ctx.playlistManager, async (req, res) => ctx.saveTerminalGroup(req, res, ctx.organizationId(req)));
   ctx.app.put(`${ctx.currentPlaylistPrefix}/terminal-groups/:groupId`, ctx.playlistManager, async (req, res) => ctx.saveTerminalGroup(req, res, ctx.organizationId(req), req.params.groupId));
@@ -102,8 +103,118 @@ module.exports = function register(ctx) {
   ctx.app.delete('/api/organizations/:orgId/media/:assetId', ctx.organizationPathMiddleware(), async (req, res) => ctx.deleteMediaAsset(req, res, req.params.orgId, req.params.assetId));
   ctx.app.post('/api/organizations/:orgId/media/:assetId/add-to-playlist', ctx.organizationPathMiddleware(), async (req, res) => ctx.addMediaAssetToPlaylist(req, res, req.params.orgId, req.params.assetId));
   ctx.app.get('/api/organizations/:orgId/media/:assetId/thumbnail', ctx.organizationPathMiddleware(), async (req, res) => ctx.sendMediaThumbnail(req, res, req.params.orgId, req.params.assetId));
-  ctx.app.get('/api/organizations/:orgId/media/:assetId/file', ctx.organizationPathMiddleware(), async (req, res) => { const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
+  ctx.app.get('/api/organizations/:orgId/media/:assetId/file', ctx.organizationPathMiddleware(), async (req, res) => { const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [req.params.assetId, req.params.orgId]); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
   ctx.app.put('/api/organizations/:orgId/terminals/:terminalId/playlist', ctx.organizationPathMiddleware(), async (req, res) => ctx.terminalAssignment(req, res, req.params.orgId, req.params.terminalId));
   ctx.app.put('/api/organizations/:orgId/terminals/:terminalId/location', ctx.organizationPathMiddleware(), async (req, res) => ctx.saveTerminalLocation(req, res, req.params.orgId, req.params.terminalId));
   ctx.app.put('/api/organizations/:orgId/terminals/:terminalId/name', ctx.organizationPathMiddleware(), async (req, res) => ctx.renameTerminal(req, res, req.params.orgId, req.params.terminalId));
+
+  const contentTemplates = require('../features/content-templates')(ctx);
+  const templateError = (res, error, fallback) => ctx.fail(res, error.statusCode || 500, error.code || 'CONTENT_TEMPLATE_ERROR', error.message || fallback);
+  ctx.app.get('/api/admin/template-distribution', ctx.requireRole('SUPER_ADMIN'), async (_req,res) => ctx.ok(res,await contentTemplates.platformTemplateAdminData()));
+  ctx.app.post('/api/admin/template-distribution/presets', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    try { return await contentTemplates.savePlatformTemplate(req,res); }
+    catch(error) { return templateError(res,error,'Não foi possível publicar o modelo.'); }
+  });
+  ctx.app.delete('/api/admin/template-distribution/presets/:id', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    await ctx.run(ctx.db,'DELETE FROM platform_template_presets WHERE id=?',[req.params.id]); return ctx.ok(res,{deleted:true});
+  });
+  ctx.app.post('/api/admin/template-distribution/plans', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const name=ctx.clean(req.body?.name,80);
+    if(!name) return ctx.fail(res,400,'PLAN_INVALID','Informe o nome do plano.');
+    if(await ctx.get(ctx.db,'SELECT id FROM template_distribution_plans WHERE name=?',[name])) return ctx.fail(res,409,'PLAN_EXISTS','Plano já cadastrado.');
+    const id=ctx.id(); await ctx.run(ctx.db,'INSERT INTO template_distribution_plans(id,name,created_at) VALUES(?,?,?)',[id,name,ctx.nowIso()]);
+    return ctx.ok(res,{id,name});
+  });
+  ctx.app.put('/api/admin/template-distribution/organizations/:orgId', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const orgId=req.params.orgId, planId=ctx.clean(req.body?.planId,100);
+    if(!(await ctx.organizationExists(orgId))) return ctx.fail(res,404,'ORGANIZATION_NOT_FOUND','Empresa não encontrada.');
+    if(!planId) await ctx.run(ctx.db,'DELETE FROM template_plan_assignments WHERE organization_id=?',[orgId]);
+    else {
+      if(!(await ctx.get(ctx.db,'SELECT id FROM template_distribution_plans WHERE id=?',[planId]))) return ctx.fail(res,400,'PLAN_INVALID','Plano inválido.');
+      await ctx.run(ctx.db,'INSERT INTO template_plan_assignments(organization_id,plan_id) VALUES(?,?) ON CONFLICT(organization_id) DO UPDATE SET plan_id=excluded.plan_id',[orgId,planId]);
+    }
+    return ctx.ok(res,{updated:true});
+  });
+  const registerTemplateRoutes = (prefix, viewerMw, managerMw, resolveOrgId, mediaPrefixFn) => {
+    ctx.app.get(`${prefix}/content-templates/catalog`, viewerMw, async (_req, res) => ctx.ok(res, contentTemplates.getTemplateCatalog()));
+    ctx.app.get(`${prefix}/content-templates`, viewerMw, async (req, res) => {
+      try { const orgId = resolveOrgId(req); return ctx.ok(res, { templates: await contentTemplates.listContentTemplates(orgId, mediaPrefixFn(orgId)) }); }
+      catch (error) { return templateError(res, error, 'Não foi possível listar templates.'); }
+    });
+    ctx.app.get(`${prefix}/content-templates/catalog/:templateKey/thumbnail`, viewerMw, async (req, res) => {
+      try { return await contentTemplates.catalogTemplateThumbnail(req, res, resolveOrgId(req), req.params.templateKey); }
+      catch (error) { return templateError(res, error, 'Não foi possível gerar a miniatura do modelo.'); }
+    });
+    ctx.app.post(`${prefix}/content-templates/preview`, managerMw, async (req, res) => {
+      try { return await contentTemplates.previewContentTemplate(req, res, resolveOrgId(req)); }
+      catch (error) { return templateError(res, error, 'Não foi possível gerar a prévia do template.'); }
+    });
+    ctx.app.post(`${prefix}/content-templates`, managerMw, async (req, res) => {
+      try { const orgId = resolveOrgId(req); return await contentTemplates.createContentTemplate(req, res, orgId, mediaPrefixFn(orgId)); }
+      catch (error) { return templateError(res, error, 'Não foi possível criar o template.'); }
+    });
+    ctx.app.put(`${prefix}/content-templates/:templateId`, managerMw, async (req, res) => {
+      try { const orgId = resolveOrgId(req); return await contentTemplates.updateContentTemplate(req, res, orgId, req.params.templateId, mediaPrefixFn(orgId), false); }
+      catch (error) { return templateError(res, error, 'Não foi possível atualizar o template.'); }
+    });
+    ctx.app.post(`${prefix}/content-templates/:templateId/refresh`, managerMw, async (req, res) => {
+      try { const orgId = resolveOrgId(req); return await contentTemplates.updateContentTemplate(req, res, orgId, req.params.templateId, mediaPrefixFn(orgId), true); }
+      catch (error) { return templateError(res, error, 'Não foi possível atualizar os dados do template.'); }
+    });
+    ctx.app.post(`${prefix}/content-templates/:templateId/duplicate`, managerMw, async (req, res) => {
+      try { const orgId = resolveOrgId(req); return await contentTemplates.duplicateContentTemplate(req, res, orgId, req.params.templateId, mediaPrefixFn(orgId)); }
+      catch (error) { return templateError(res, error, 'Não foi possível duplicar o template.'); }
+    });
+    ctx.app.delete(`${prefix}/content-templates/:templateId`, managerMw, async (req, res) => {
+      try { return await contentTemplates.deleteContentTemplate(req, res, resolveOrgId(req), req.params.templateId); }
+      catch (error) { return templateError(res, error, 'Não foi possível excluir o template.'); }
+    });
+    ctx.app.get(`${prefix}/content-templates/presets`, viewerMw, async (req, res) => {
+      try { return ctx.ok(res, { presets: await contentTemplates.listTemplatePresets(resolveOrgId(req)) }); }
+      catch (error) { return templateError(res, error, 'Não foi possível listar modelos da empresa.'); }
+    });
+    ctx.app.post(`${prefix}/content-templates/presets`, managerMw, async (req, res) => {
+      try { return await contentTemplates.saveTemplatePreset(req, res, resolveOrgId(req)); }
+      catch (error) { return templateError(res, error, 'Não foi possível salvar modelo da empresa.'); }
+    });
+    ctx.app.delete(`${prefix}/content-templates/presets/:presetId`, managerMw, async (req, res) => {
+      try { return await contentTemplates.deleteTemplatePreset(req, res, resolveOrgId(req), req.params.presetId); }
+      catch (error) { return templateError(res, error, 'Não foi possível excluir modelo da empresa.'); }
+    });
+  };
+  registerTemplateRoutes(ctx.currentPlaylistPrefix, ctx.playlistViewer, ctx.playlistManager, (req) => ctx.organizationId(req), () => `${ctx.currentPlaylistPrefix}/media`);
+  registerTemplateRoutes('/api/organizations/:orgId', ctx.organizationPathMiddleware(), ctx.organizationPathMiddleware(), (req) => req.params.orgId, (orgId) => `/api/organizations/${encodeURIComponent(orgId)}/media`);
+
+  const opsProd = require('../features/operacao-produtividade')(ctx);
+  ctx.app.put(`${ctx.currentPlaylistPrefix}/playlists/:playlistId/schedule-all`, ctx.playlistManager, async (req, res) => opsProd.savePlaylistBatchSchedule(req, res, ctx.organizationId(req), req.params.playlistId));
+  ctx.app.delete(`${ctx.currentPlaylistPrefix}/playlists/:playlistId/schedule-all`, ctx.playlistManager, async (req, res) => opsProd.savePlaylistBatchSchedule(req, res, ctx.organizationId(req), req.params.playlistId));
+  ctx.app.put('/api/organizations/:orgId/playlists/:playlistId/schedule-all', ctx.organizationPathMiddleware(), async (req, res) => opsProd.savePlaylistBatchSchedule(req, res, req.params.orgId, req.params.playlistId));
+  ctx.app.delete('/api/organizations/:orgId/playlists/:playlistId/schedule-all', ctx.organizationPathMiddleware(), async (req, res) => opsProd.savePlaylistBatchSchedule(req, res, req.params.orgId, req.params.playlistId));
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/fleet/summary`, ctx.playlistViewer, async (req, res) => ctx.ok(res, await opsProd.fleetOperationsSummary(ctx.organizationId(req))));
+  ctx.app.get('/api/admin/fleet/summary', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const target = ctx.clean(req.query.organizationId, 100) || null;
+    if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    return ctx.ok(res, await opsProd.fleetOperationsSummary(target));
+  });
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/onboarding/status`, ctx.playlistViewer, async (req, res) => {
+    const target = req.session.user?.role === 'SUPER_ADMIN'
+      ? (ctx.clean(req.query.organizationId, 100) || ctx.organizationId(req))
+      : ctx.organizationId(req);
+    if (!target) return ctx.ok(res, { steps: [], completed: 0, total: 0, completion_pct: 0 });
+    return ctx.ok(res, await opsProd.companyOnboardingReadiness(target));
+  });
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/programming/calendar`, ctx.playlistViewer, async (req, res) => {
+    const target = req.session.user?.role === 'SUPER_ADMIN'
+      ? (ctx.clean(req.query.organizationId, 100) || ctx.organizationId(req))
+      : ctx.organizationId(req);
+    if (!target) return ctx.ok(res, { screens: [], conflicts: [], campaigns: [], playlists: [], summary: {} });
+    return ctx.ok(res, await opsProd.centralProgrammingCalendar(target, req.query));
+  });
+  ctx.app.post(`${ctx.currentPlaylistPrefix}/fleet/bulk-assign-playlist`, ctx.playlistManager, async (req, res) => {
+    const target = req.session.user?.role === 'SUPER_ADMIN'
+      ? (ctx.clean(req.query.organizationId || req.body?.organizationId, 100) || ctx.organizationId(req))
+      : ctx.organizationId(req);
+    if (!target) return ctx.fail(res, 400, 'ORGANIZATION_REQUIRED', 'Selecione uma empresa.');
+    return opsProd.bulkAssignPlaylistToTerminals(req, res, target);
+  });
 };

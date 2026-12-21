@@ -49,4 +49,21 @@ class ItemScheduleTest {
         assertFalse(mondayNight.isActive(at(15, 3)))
         assertTrue(ItemSchedule(endDate = "2026-12-14", startTime = "22:00", endTime = "02:00").isActive(at(15, 1)))
     }
+
+    @Test fun dayNamesAndNumericDaysAreSupported() {
+        assertTrue(ItemSchedule.dayIndex("mon") == 1)
+        assertTrue(ItemSchedule.dayIndex("Sun") == 0)
+        assertTrue(ItemSchedule.dayIndex("6") == 6)
+        assertTrue(ItemSchedule.dayIndex("invalid") == null)
+    }
+    @Test fun dailyOvernightWindowUsesItsStartingDay() {
+        val rule = ItemSchedule(
+            startDate = "2026-12-14", endDate = "2026-12-14", days = setOf(1),
+            daySchedules = mapOf(1 to listOf(ItemSchedule.TimeWindow("22:00", "02:00")))
+        )
+        assertFalse(rule.isActive(at(14, 1)))
+        assertTrue(rule.isActive(at(14, 23)))
+        assertTrue(rule.isActive(at(15, 1)))
+        assertFalse(rule.isActive(at(15, 2)))
+    }
 }

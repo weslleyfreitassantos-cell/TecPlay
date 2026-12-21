@@ -95,8 +95,7 @@ function registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegistere
     signups.delete(key);
     try {
       const user = await createSelfRegisteredAccount({name,companyName,userEmail:item.email,googleSubject:item.subject});
-      if (!req.session.tabUsers || typeof req.session.tabUsers !== 'object') req.session.tabUsers = {};
-      req.session.tabUsers[tab] = user;
+      req.session.user = user;
       await saveSession(req);
       console.info('[Google OAuth] signup succeeded');
       return res.status(201).json({success:true,user});

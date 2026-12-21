@@ -38,7 +38,37 @@ function normalizeSchedule(input = {}) {
 
 function parseSchedule(json) {
   if (!json) return null;
-  try { return normalizeSchedule(JSON.parse(json)); } catch (_) { return null; }
+  try {
+    const input = JSON.parse(json);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    // Content schedules use weekday names and may target selected screens. Keep
+    // those fields; the legacy normalizer intentionally only knows numeric days.
+    if (Object.prototype.hasOwnProperty.call(input, 'enabled')
+      || Object.prototype.hasOwnProperty.call(input, 'terminalIds')
+      || Object.prototype.hasOwnProperty.call(input, 'daySchedules')
+      || Object.prototype.hasOwnProperty.call(input, 'maxPerHour')) {
+      const days = Array.isArray(input.days) ? [...new Set(input.days.map((day) => {
+        const text = String(day).toLowerCase();
+        const numeric = Number(text);
+        return text.length === 1 && Number.isInteger(numeric) && numeric >= 0 && numeric <= 6 ? numeric : text;
+      }))] : [];
+      const daySchedules = input.daySchedules && typeof input.daySchedules === 'object' && !Array.isArray(input.daySchedules) ? input.daySchedules : {};
+      return {
+        enabled: input.enabled !== false,
+        days: days.length ? days : Object.keys(daySchedules),
+        daySchedules,
+        startDate: input.startDate ?? null,
+        endDate: input.endDate ?? null,
+        startTime: input.startTime ?? null,
+        endTime: input.endTime ?? null,
+        terminalIds: Array.isArray(input.terminalIds) ? input.terminalIds.map(String) : [],
+        maxPerHour: input.maxPerHour ?? null,
+        maxPerDay: input.maxPerDay ?? null,
+        maxPerMonth: input.maxPerMonth ?? null
+      };
+    }
+    return normalizeSchedule(input);
+  } catch (_) { return null; }
 }
 
 module.exports = { normalizeSchedule, parseSchedule };
