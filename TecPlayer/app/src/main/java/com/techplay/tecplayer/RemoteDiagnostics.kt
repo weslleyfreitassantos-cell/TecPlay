@@ -40,12 +40,18 @@ class RemoteDiagnostics(private val context: Context) {
             val caps = manager.getNetworkCapabilities(manager.activeNetwork)
             val network = when {
                 caps == null -> "OFFLINE"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
                 else -> "OTHER"
             }
             result.put("network", network)
+            if (caps != null) {
+                result.put("networkInternet", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+                result.put("networkValidated", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                result.put("networkCaptivePortal", caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
+            }
             val rx = TrafficStats.getUidRxBytes(Process.myUid())
             val tx = TrafficStats.getUidTxBytes(Process.myUid())
             if (rx >= 0) result.put("rxBytes", rx)

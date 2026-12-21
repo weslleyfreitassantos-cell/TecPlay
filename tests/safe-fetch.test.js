@@ -35,6 +35,14 @@ test('revalida o destino de cada redirecionamento', () => withServer((req, res) 
   await assert.rejects(testFetch(`http://127.0.0.1:${port}/`), { code: 'BLOCKED_ADDRESS' });
 }));
 
+test('verificação manual não segue redirecionamentos', () => withServer((req, res) => {
+  res.writeHead(302, { Location: 'http://10.0.0.1/segredo' }); res.end();
+}, async (port) => {
+  const response = await testFetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), 'http://10.0.0.1/segredo');
+}));
+
 test('segue redirecionamento permitido e descompacta gzip', () => withServer((req, res) => {
   if (req.url === '/a') { res.writeHead(301, { Location: '/b' }); return res.end(); }
   res.writeHead(200, { 'Content-Type': 'application/rss+xml', 'Content-Encoding': 'gzip' });

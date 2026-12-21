@@ -1,21 +1,80 @@
 // Rotas: painel e relatorios (10 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const requireAuthorizedPlayer = async (req, res, next) => {
+    const deviceUuid = ctx.clean(req.params.deviceUuid || req.body?.deviceUuid, 100);
+    const state = await ctx.playerState(ctx.db, deviceUuid);
+    if (!state) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    if (state.status !== 'AUTHORIZED') {
+      const emptyPendingManifest = state.status === 'PENDING' && req.method === 'GET' && req.path.startsWith('/api/player/manifest/');
+      if (emptyPendingManifest) {
+        const assignment = await ctx.get(ctx.db, `SELECT 1 FROM devices d JOIN terminals t ON t.id=d.terminal_id
+          JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
+          WHERE d.device_uuid=? LIMIT 1`, [deviceUuid]);
+        if (!assignment) { req.playerState = state; return next(); }
+      }
+      return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'O aparelho não está autorizado para reproduzir conteúdo.', { reason: state.reason || state.status });
+    }
+    req.playerState = state;
+    return next();
+  };
+  const { dashboardAlerts, dashboardAlertPermissions } = require('../features/dashboard-alerts')(ctx);
+  const { userCanExportPlaybackReport, buildPlaybackReportCsv } = require('../features/whitelabel-reports')(ctx);
+  ctx.app.get('/api/admin/dashboard-alerts', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const organizationId = ctx.clean(req.query.organizationId, 100) || null;
+    if (organizationId && !(await ctx.organizationExists(organizationId))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    return ctx.ok(res, await dashboardAlerts(ctx.db, { organizationId }));
+  });
+  ctx.app.get('/api/studio/dashboard-alerts', ctx.requireTenant, async (req, res) => {
+    const organizationId = ctx.organizationId(req);
+    const permissions = await dashboardAlertPermissions(ctx.db, organizationId);
+    return ctx.ok(res, await dashboardAlerts(ctx.db, { organizationId, ...permissions }));
+  });
   ctx.app.get('/api/admin/analytics', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, await ctx.analyticsForOrganization(target)); });
   ctx.app.get('/api/admin/terminal-map', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, { terminals: await ctx.terminalMapForOrganization(target) }); });
   ctx.app.get('/api/studio/analytics', ctx.requireTenant, async (req, res) => ctx.ok(res, await ctx.analyticsForOrganization(ctx.organizationId(req))));
   ctx.app.get('/api/studio/terminal-map', ctx.requireTenant, async (req, res) => ctx.ok(res, { terminals: await ctx.terminalMapForOrganization(ctx.organizationId(req)) }));
-  ctx.app.get('/api/admin/reports/playback', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, await ctx.playbackReport(target, req.query)); });
-  ctx.app.get('/api/studio/reports/playback', ctx.requireTenant, ctx.requirePermission('reports.view'), async (req, res) => ctx.ok(res, await ctx.playbackReport(ctx.organizationId(req), req.query)));
-  ctx.app.get('/api/organizations/:orgId/reports/playback', ctx.organizationPathMiddleware(), async (req, res) => ctx.ok(res, await ctx.playbackReport(req.params.orgId, req.query)));
+  ctx.app.get('/api/admin/reports/playback', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, { ...(await ctx.playbackReport(target, req.query)), can_export: true }); });
+  ctx.app.get('/api/studio/reports/playback', ctx.requireTenant, ctx.requirePermission('reports.view'), async (req, res) => { const [report, canExport] = await Promise.all([ctx.playbackReport(ctx.organizationId(req), req.query), userCanExportPlaybackReport(req)]); return ctx.ok(res, { ...report, can_export: canExport }); });
+  ctx.app.get('/api/admin/reports/playback/export.csv', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const target = ctx.clean(req.query.organizationId, 100) || null;
+    if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const { csv, filename } = await buildPlaybackReportCsv(target, req.query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(csv);
+  });
+  ctx.app.get('/api/studio/reports/playback/export.csv', ctx.requireTenant, ctx.requirePermission('reports.view'), ctx.requirePermission('reports.export'), async (req, res) => {
+    const { csv, filename } = await buildPlaybackReportCsv(ctx.organizationId(req), req.query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(csv);
+  });
+  ctx.app.get('/api/studio/ad-inventory/capacity', ctx.requireTenant, ctx.requirePermission('reports.view'), async (req, res) => {
+    try { return ctx.ok(res, await ctx.advertisingCapacityForOrganization(ctx.organizationId(req), req.query)); }
+    catch (error) { return ctx.fail(res, error.statusCode || 500, error.code || 'AD_INVENTORY_CAPACITY_FAILED', error.message || 'Não foi possível consultar a capacidade publicitária.'); }
+  });
+  ctx.app.get('/api/organizations/:orgId/reports/playback', ctx.organizationPathMiddleware(), async (req, res) => ctx.ok(res, { ...(await ctx.playbackReport(req.params.orgId, req.query)), can_export: await userCanExportPlaybackReport(req) }));
+  ctx.app.get('/api/organizations/:orgId/reports/playback/export.csv', ctx.organizationPathMiddleware(), ctx.requirePermission('reports.export'), async (req, res) => {
+    const { csv, filename } = await buildPlaybackReportCsv(req.params.orgId, req.query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(csv);
+  });
   ctx.app.get('/api/player/manifest/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = ctx.clean(req.params.deviceUuid, 100);
+    // A leitura inteira observa uma única versão, inclusive durante uma troca de playlist.
+    const snapshot = await ctx.withTransaction(ctx.db, async () => {
     const row = await ctx.get(ctx.db, `SELECT d.id AS device_id,d.status AS device_status,t.id AS terminal_id,t.organization_id,
       p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.zone_position_json,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
       FROM devices d LEFT JOIN terminals t ON t.id=d.terminal_id
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
-    if (!row) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    if (!row) return null;
+    const state = await ctx.playerState(ctx.db, deviceUuid);
+    if (!state || (state.status !== 'AUTHORIZED' && !(state.status === 'PENDING' && !row.playlist_id))) {
+      return { denied: state?.reason || state?.status || 'DEVICE_NOT_FOUND' };
+    }
     const items = row.playlist_id ? await ctx.all(ctx.db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted,COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS schedule_json
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
     const clock = new Date();
@@ -33,12 +92,7 @@ module.exports = function register(ctx) {
       }
       item.schedule = schedule;
       delete item.schedule_json;
-      if (!schedule?.enabled) return true;
-      if ((schedule.startDate && localDate < schedule.startDate) || (schedule.endDate && localDate > schedule.endDate) || (schedule.days?.length && !schedule.days.includes(weekdayCode))) return false;
-      const dayWindow = schedule.days?.includes(weekdayCode) ? schedule.daySchedules?.[weekdayCode] : null;
-      const dayWindows = dayWindow ? (Array.isArray(dayWindow) ? dayWindow : [dayWindow]) : null;
-      const inWindow = (window) => (!window.startTime || localTime >= window.startTime) && (!window.endTime || localTime < window.endTime);
-      if (dayWindows?.length ? !dayWindows.some(inWindow) : !inWindow({ startTime: schedule.startTime, endTime: schedule.endTime })) return false;
+      if (!schedule || schedule.enabled !== true) return true;
       if (schedule.terminalIds?.length && !schedule.terminalIds.includes(row.terminal_id)) return false;
       if (schedule.maxPerHour == null && schedule.maxPerDay == null && schedule.maxPerMonth == null) return true;
       const counts = await ctx.all(ctx.db, `SELECT
@@ -50,10 +104,27 @@ module.exports = function register(ctx) {
         && (schedule.maxPerHour == null || Number(counts[0]?.hour_count || 0) < schedule.maxPerHour)
         && (schedule.maxPerMonth == null || Number(counts[0]?.month_count || 0) < schedule.maxPerMonth);
     };
+    const androidSchedule = (schedule) => {
+      if (!schedule || schedule.enabled === false) return null;
+      const weekdays = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+      const daySchedules = {};
+      for (const [day, windows] of Object.entries(schedule.daySchedules || {})) {
+        const dayNumber = weekdays[String(day).toLowerCase()];
+        if (Number.isInteger(dayNumber)) daySchedules[String(dayNumber)] = (Array.isArray(windows) ? windows : [windows]).map((window) => ({ startTime: window?.startTime || '', endTime: window?.endTime || '' }));
+      }
+      return {
+        startDate: schedule.startDate || '',
+        endDate: schedule.endDate || '',
+        days: (Array.isArray(schedule.days) ? schedule.days : []).map((day) => typeof day === 'number' ? day : weekdays[String(day).toLowerCase()]).filter((day) => Number.isInteger(day)),
+        startTime: schedule.startTime || '',
+        endTime: schedule.endTime || '',
+        ...(Object.keys(daySchedules).length ? { daySchedules } : {})
+      };
+    };
     let manifestItems = [];
     for (const item of items) {
       if (String(item.zone_id || '').toLowerCase() === 'footer' || !await scheduleAllowed(item)) continue;
-      manifestItems.push({ ...item, url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
+      manifestItems.push({ ...item, schedule: androidSchedule(item.schedule), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
     }
     const frameResource = row.playlist_id ? await ctx.get(ctx.db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
     let frame = null;
@@ -67,7 +138,8 @@ module.exports = function register(ctx) {
         const zoneFit = ctx.parseZoneFit(row.zone_fit_json);
         const positions = ctx.parseZonePositions(row.zone_position_json);
         const zones = playbackZones.map((zone) => ({ ...zone, fit: zoneFit[zone.id] || 'contain', position: positions[zone.id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => item.zone_id === zone.id) }));
-        const footer = await ctx.playerFrameFooter(layout.footer, row.organization_id, deviceUuid);
+        // A atualização externa do rodapé ocorre após fechar o snapshot do banco.
+        const footer = layout.footer?.enabled ? layout.footer : null;
         const footerZone = layout.zones.find((zone) => zone.id === 'footer');
         if (sequenceMode && footer && footerZone) {
           // O app de TV toca blocos em tela cheia e não desenha rodapé nesse modo: com rodapé ligado,
@@ -104,10 +176,15 @@ module.exports = function register(ctx) {
         playbackSlots.push({ slot_id: item.playlist_item_id, type: 'ITEM', playback_mode: 'ALL', items: [item] });
       }
     }
-    return ctx.ok(res, { manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: ctx.normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots, frame } : null });
+    return { organizationId: row.organization_id, manifest: row.playlist_id ? { playlist_id: row.playlist_id, playlist_version: row.version, playback_mode: ctx.normalizePlaybackMode(row.playback_mode), updated_at: row.playlist_updated_at, items: manifestItems, playback_slots: playbackSlots, frame } : null };
+    }, 'DEFERRED');
+    if (!snapshot) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
+    if (snapshot.denied) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'O aparelho não está autorizado para reproduzir conteúdo.', { reason: snapshot.denied });
+    if (snapshot.manifest?.frame?.footer) snapshot.manifest.frame.footer = await ctx.playerFrameFooter(snapshot.manifest.frame.footer, snapshot.organizationId, deviceUuid);
+    return ctx.ok(res, { manifest: snapshot.manifest });
   });
-  ctx.app.post('/api/player/playback', ctx.deviceAuth.requireDevice, async (req, res) => {
+  ctx.app.post('/api/player/playback', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => {
     try { return await ctx.recordPlayback(req, res); } catch (error) { return ctx.fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.', { detail: error.message }); }
   });
-  ctx.app.get('/api/player/media/:deviceUuid/:assetId', ctx.deviceAuth.requireDevice, async (req, res) => { const asset = await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)]) || await ctx.footerLogoAsset(ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(asset.mime_type).sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
+  ctx.app.get('/api/player/media/:deviceUuid/:assetId', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => { const asset = await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)]) || await ctx.footerLogoAsset(ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
 };

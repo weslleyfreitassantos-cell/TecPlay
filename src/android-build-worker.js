@@ -38,6 +38,17 @@ function command(cmd, args, cwd, env) {
   });
 }
 
+function gradleInvocation(args, env = process.env, platform = process.platform) {
+  if (platform !== 'win32') return { executable: './gradlew', args };
+  // Invoke the wrapper directly so brand names remain individual arguments.
+  return { executable: javaExecutable(env, platform), args: ['-classpath', 'gradle/wrapper/gradle-wrapper.jar', 'org.gradle.wrapper.GradleWrapperMain', ...args] };
+}
+
+function javaExecutable(env, platform) {
+  const name = platform === 'win32' ? 'java.exe' : 'java';
+  return env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', name) : name;
+}
+
 function resourceFiles(resourceRoot) {
   const files = [];
   const visit = directory => {
@@ -106,12 +117,29 @@ async function prepareWorkspaceResources(work, snapshot, organizationId) {
 
 function publicBuildError(error) {
   const message = String(error?.message || error || '');
+  if (/HTTPS public URL required/i.test(message)) return 'Configure a URL pública HTTPS para gerar o APK comercial.';
+  if (/Commercial signing configuration unavailable/i.test(message)) return 'Configure a assinatura comercial oficial para gerar o APK.';
   if (/duplicate resources?|duplicate android resource/i.test(message)) return 'Falha ao gerar o APK por conflito em um recurso Android.';
   if (/unexpected signing certificate|signing/i.test(message)) return 'Falha ao assinar o APK com a identidade oficial.';
   if (/metadata mismatch/i.test(message)) return 'Falha ao validar os metadados do APK gerado.';
   if (/apk release not found/i.test(message)) return 'O Gradle terminou sem gerar o APK release.';
   if (/gradle|gradlew|c[oó]digo \d+/i.test(message)) return 'Falha ao compilar o APK. Consulte o log técnico.';
   return 'Falha ao gerar o APK. Consulte o log técnico.';
+}
+
+function commercialBuildConfiguration(env = process.env) {
+  let url;
+  try { url = new URL(env.TECPLAY_PUBLIC_URL); } catch { throw new Error('Commercial build configuration: HTTPS public URL required'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+    throw new Error('Commercial build configuration: HTTPS public URL required');
+  const properties = env.TECPLAY_SIGNING_PROPERTIES;
+  if (properties) {
+    if (!fs.existsSync(properties) || !fs.statSync(properties).isFile()) throw new Error('Commercial signing configuration unavailable');
+  } else if (!['TECPLAY_STORE_FILE', 'TECPLAY_STORE_PASSWORD', 'TECPLAY_KEY_ALIAS', 'TECPLAY_KEY_PASSWORD'].every(key => Boolean(env[key]))
+    || !fs.existsSync(env.TECPLAY_STORE_FILE)) {
+    throw new Error('Commercial signing configuration unavailable');
+  }
+  return { publicUrl: url.toString().replace(/\/$/, ''), properties };
 }
 
 function sanitizedLog(value) {
@@ -123,7 +151,6 @@ function createBuildWorker(db) {
   const root = path.resolve(process.env.TECPLAY_ROOT || path.join(__dirname, '..'));
   const core = path.join(root, 'TecPlayer');
   const artifacts = path.join(root, 'artifacts', 'android');
-  const signing = process.env.TECPLAY_SIGNING_PROPERTIES || 'C:\\Users\\Weslley\\.tecplay\\signing\\signing.properties';
 
   async function updateProgress(jobId, percent, phase) {
     const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
@@ -143,6 +170,7 @@ function createBuildWorker(db) {
     fs.mkdirSync(work, { recursive: true });
     fs.mkdirSync(logs, { recursive: true });
     try {
+      const configuration = commercialBuildConfiguration();
       const snapshot = JSON.parse(job.snapshot_json || '{}');
       if (!snapshot.application_id || !snapshot.display_name) throw new Error('Invalid build snapshot');
       fs.cpSync(core, work, { recursive: true, filter: source => !['build', '.gradle', '.idea', 'artifacts'].includes(path.basename(source)) });
@@ -151,22 +179,21 @@ function createBuildWorker(db) {
       await updateProgress(job.id, 22, 'Preparando os recursos da marca');
       const env = {
         ...process.env,
-        TECPLAY_SIGNING_PROPERTIES: signing,
-        JAVA_HOME: process.env.JAVA_HOME || 'C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.20.101-hotspot',
-        ANDROID_HOME: process.env.ANDROID_HOME || 'C:\\Users\\Weslley\\AppData\\Local\\Android\\Sdk',
-        ANDROID_SDK_ROOT: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME
+        ANDROID_HOME: process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk')),
+        ANDROID_SDK_ROOT: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'))
       };
-      const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+      if (!env.ANDROID_HOME) throw new Error('Android SDK configuration unavailable');
       await updateProgress(job.id, 28, 'Compilando o aplicativo');
-      log += await command(gradle, ['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, ...(process.env.TECPLAY_PUBLIC_URL ? [`-PwlApiBaseUrl=${process.env.TECPLAY_PUBLIC_URL}`] : [])], work, env);
+      const gradle = gradleInvocation(['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, `-PwlApiBaseUrl=${configuration.publicUrl}`], env);
+      log += await command(gradle.executable, gradle.args, work, env);
       await updateProgress(job.id, 72, 'Compilação concluída');
       const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
       if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');
       const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '36.0.0');
-      const signer = path.join(buildTools, process.platform === 'win32' ? 'apksigner.bat' : 'apksigner');
-      const aapt = path.join(buildTools, 'aapt2.exe');
+      const signer = path.join(buildTools, 'lib', 'apksigner.jar');
+      const aapt = path.join(buildTools, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
       await updateProgress(job.id, 80, 'Validando a assinatura');
-      const verify = await command(signer, ['verify', '--verbose', '--print-certs', apk], work, env);
+      const verify = await command(javaExecutable(env, process.platform), ['-jar', signer, 'verify', '--verbose', '--print-certs', apk], work, env);
       log += verify;
       const fingerprint = verify.match(/certificate SHA-256 digest:\s*([0-9a-f:]+)/i)?.[1]?.replace(/:/g, '').toLowerCase();
       if (fingerprint !== '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c') throw new Error('Unexpected signing certificate');
@@ -214,4 +241,4 @@ function createBuildWorker(db) {
   return { start, pump };
 }
 
-module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames };
+module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation };

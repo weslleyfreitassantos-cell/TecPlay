@@ -347,7 +347,7 @@ function companyAvatarSource(id, branding = organizationBrandingCache.get(id)) {
 }
 function companyAvatarMarkup(organization, className) {
   const id = String(organization.id || '');
-  const initial = String(organization.name || '').trim().charAt(0).toUpperCase();
+  const initial = companyDisplayInitial(organization.name);
   const source = companyAvatarSource(id);
   return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="">` : escapeHtml(initial)}</span>`;
 }
@@ -403,7 +403,7 @@ function syncActiveCompanySwitcherAvatar(brandingOverride = null) {
   const id = String(state.organizationId || state.user?.organizationId || '');
   const name = String(state.organizationName || state.user?.organizationName || '').trim();
   const previousId = avatar.dataset.companyAvatar || '';
-  const initial = name.charAt(0).toUpperCase() || 'E';
+  const initial = companyDisplayInitial(name) || 'E';
   avatar.dataset.companyAvatar = id;
   avatar.dataset.initial = initial;
   const branding = brandingOverride || organizationBrandingCache.get(id);
@@ -479,7 +479,7 @@ async function refreshCompanyAvatarBranding(organizationId) {
   const activeId = String(state.organizationId || state.user?.organizationId || '');
   if (activeAvatar && activeId === id) {
     activeAvatar.dataset.companyAvatar = id;
-    activeAvatar.dataset.initial = String(state.organizationName || state.user?.organizationName || '').trim().charAt(0).toUpperCase();
+    activeAvatar.dataset.initial = companyDisplayInitial(state.organizationName || state.user?.organizationName);
     avatars.push(activeAvatar);
   }
   avatars.forEach(avatar => {
@@ -1232,6 +1232,7 @@ document.addEventListener('input', event => {
   if (event.target.matches('[data-directory-search]')) updateCompanyDirectorySearch();
 });
 document.addEventListener('keydown', event => {
+  if (!(event.target instanceof Element)) return;
   const input = event.target.closest('[data-directory-search]');
   if (!input) return;
   const suggestions = document.getElementById('directorySuggestions');

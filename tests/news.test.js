@@ -29,14 +29,15 @@ async function createFeedFixture() {
 }
 
 test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playlist', async () => {
-  const fixture = await createFixture();
+  const feed = await createFeedFixture();
+  const fixture = await createFixture({ externalFetch: globalThis.fetch });
   try {
     let result = await fixture.api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) });
     assert.equal(result.status, 200);
     result = await fixture.api('/api/org/external-content/folders', { method: 'POST', body: JSON.stringify({ name: 'RSS' }) });
     assert.equal(result.status, 200);
     const folderId = result.body.folder.id;
-    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'G1', url: 'https://g1.globo.com/rss/g1/', folderId }) });
+    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'G1', url: feed.url, folderId }) });
     assert.equal(result.status, 200);
     const sourceId = result.body.source.id;
     result = await fixture.api('/api/org/external-content/sources/' + sourceId + '/preview?firstOnly=1');
@@ -61,7 +62,7 @@ test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playli
     assert.equal(result.body.news.length, 1);
     assert.equal(result.body.news[0].name, 'Notícia G1 Teste');
     const newsId = result.body.news[0].id;
-    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'Canal alternativo', url: 'https://g1.globo.com/rss/g1/', folderId }) });
+    result = await fixture.api('/api/org/external-content/sources', { method: 'POST', body: JSON.stringify({ name: 'Canal alternativo', url: feed.url, folderId }) });
     assert.equal(result.status, 200);
     const alternateSourceId = result.body.source.id;
     result = await fixture.api('/api/org/news/' + newsId, { method: 'PUT', body: JSON.stringify({ name: 'Notícia G1 Teste', sourceId: alternateSourceId, durationSeconds: 20, fontSize: 50, logoSize: 56, qrSize: 176, accentColor: '#70B300' }) });
@@ -97,7 +98,15 @@ test('cliente cadastra fonte RSS, cria notícia renderizada e adiciona à playli
     assert.equal(result.body.playlist.items.length, 0);
   } finally {
     await fixture.close();
+    await feed.close();
   }
+});
+
+test('verificação externa explícita do RSS G1 (opt-in)', { skip: !process.env.RUN_EXTERNAL_RSS }, async () => {
+  const response = await fetch('https://g1.globo.com/rss/g1/', { headers: { Accept: 'application/rss+xml' } });
+  assert.equal(response.ok, true);
+  assert.match(response.headers.get('content-type') || '', /xml|rss/i);
+  assert.match(await response.text(), /<rss[ >]/i);
 });
 
 test('pré-visualização RSS gera um QR Code para cada matéria exibida', async () => {

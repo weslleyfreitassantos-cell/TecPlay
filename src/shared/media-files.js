@@ -78,4 +78,15 @@ async function readVideoMetadata(source) {
   }
 }
 
-module.exports = { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata, videoMetadataFromProbe };
+async function cleanupStaleMediaUploads({ ttlMs = 24 * 60 * 60 * 1000, now = Date.now() } = {}) {
+  for (const root of [path.join(MEDIA_ROOT, '.incoming'), path.join(MEDIA_ROOT, '.uploads')]) {
+    const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch(() => []);
+    await Promise.all(entries.map(async (entry) => {
+      const target = path.join(root, entry.name);
+      const stat = await fs.promises.stat(target).catch(() => null);
+      if (stat && now - stat.mtimeMs > ttlMs) await fs.promises.rm(target, { recursive: entry.isDirectory(), force: true }).catch(() => {});
+    }));
+  }
+}
+
+module.exports = { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata, videoMetadataFromProbe, cleanupStaleMediaUploads };

@@ -1,6 +1,24 @@
 // Biblioteca de mídias: arquivos, pastas e miniaturas.
 // Funções que antes ficavam dentro de createApp. ctx dá acesso às demais variáveis e funções de createApp.
 module.exports = function create(ctx) {
+  const storageLocks = new Map();
+  async function withStorageLock(orgId, work) {
+    const previous = storageLocks.get(orgId) || Promise.resolve();
+    let release;
+    const token = new Promise((resolve) => { release = resolve; });
+    const queued = previous.then(() => token);
+    storageLocks.set(orgId, queued);
+    await previous;
+    try { return await work(); } finally { release(); if (storageLocks.get(orgId) === queued) storageLocks.delete(orgId); }
+  }
+  async function assertStorageCapacity(orgId, additionalBytes) {
+    const used = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [orgId]);
+    const quota = await ctx.organizationStorageQuota(orgId);
+    if (Number(used?.used_bytes || 0) + Math.max(0, Number(additionalBytes || 0)) > quota) {
+      const error = new Error('A cota de armazenamento desta empresa foi atingida.');
+      error.statusCode = 413; error.code = 'STORAGE_QUOTA_EXCEEDED'; throw error;
+    }
+  }
   // Limita o número de processos ffprobe, inclusive entre requisições simultâneas.
   const probes = new Map(), failedProbes = new Map(), probeQueue = [];
   let activeProbes = 0;
@@ -48,7 +66,9 @@ module.exports = function create(ctx) {
     else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
     clauses.push(`NOT EXISTS (SELECT 1 FROM news_items generated_news WHERE generated_news.rendered_asset_id=ma.id)`);
     const assets = await ctx.all(ctx.db, `SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
-      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references
+      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references,
+      (SELECT COUNT(DISTINCT pi.playlist_id) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_count,
+      CASE WHEN EXISTS (SELECT 1 FROM techplay_module_resources tr WHERE tr.organization_id=ma.organization_id AND tr.module_key='template' AND json_extract(tr.config_json,'$.renderedAssetId')=ma.id) THEN 1 ELSE 0 END AS is_template
       FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
       ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
     // Retorna as dimensões recuperadas na mesma resposta que alimenta os filtros.
@@ -126,6 +146,10 @@ module.exports = function create(ctx) {
   }
 
   async function saveMediaUploads(req, res, orgId, mediaPrefix = '/api/org/media') {
+    return withStorageLock(orgId, () => saveMediaUploadsLocked(req, res, orgId, mediaPrefix));
+  }
+
+  async function saveMediaUploadsLocked(req, res, orgId, mediaPrefix = '/api/org/media') {
     const files = req.files || []; if (!files.length) return ctx.fail(res, 400, 'MEDIA_REQUIRED', 'Selecione ao menos um arquivo.');
     const org = await ctx.organizationExists(orgId); if (!org) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const folderId = ctx.clean(req.body.folderId, 100) || null;
@@ -155,6 +179,7 @@ module.exports = function create(ctx) {
         const originalFilename = ctx.path.basename(ctx.clean(file.originalname, 240)) || `${ctx.id()}${extension}`;
         const existing = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE organization_id=? AND sha256=? AND media_type=? AND folder_id IS ? ORDER BY created_at LIMIT 1', [orgId, digest, mediaType, folderId]);
         if (existing) { saved.push(existing); continue; }
+        await assertStorageCapacity(orgId, file.size);
         const assetId = ctx.id(); const storageKey = `${orgId}/${assetId}${extension}`; const target = ctx.mediaStoragePath(storageKey); if (!target) throw new Error('Caminho de mídia inválido.');
         await ctx.fs.promises.copyFile(file.path, target); written.push(target);
         const stamp = ctx.nowIso();
@@ -164,6 +189,42 @@ module.exports = function create(ctx) {
       }
       return ctx.ok(res, { assets: saved.map((asset) => mediaPublic(asset, mediaPrefix)) });
     } catch (error) { for (const file of written) await ctx.fs.promises.rm(file, { force: true }).catch(() => {}); return ctx.fail(res, error.statusCode || 500, error.code || 'MEDIA_UPLOAD_FAILED', error.message || 'Não foi possível salvar a mídia.'); }
+  }
+
+  // Importa um vídeo por link direto (https) para a biblioteca. Não aceita páginas do YouTube e afins:
+  // só um arquivo de vídeo servido diretamente. Reaproveita toda a validação do envio comum.
+  const VIDEO_IMPORT_MAX_BYTES = 150 * 1024 * 1024;
+  const VIDEO_IMPORT_BLOCKED_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|googlevideo\.com|vimeo\.com|instagram\.com|tiktok\.com|facebook\.com|fb\.watch)$/i;
+  async function importMediaFromUrl(req, res, orgId, mediaPrefix = '/api/org/media') {
+    let url = null;
+    try { url = new URL(String(req.body.url || '').trim()); } catch (_) { url = null; }
+    if (!url || url.protocol !== 'https:' || url.username || url.password) return ctx.fail(res, 400, 'INVALID_MEDIA_URL', 'Informe um link https direto para um arquivo de vídeo MP4.');
+    if (VIDEO_IMPORT_BLOCKED_HOSTS.test(url.hostname)) return ctx.fail(res, 400, 'MEDIA_URL_PLATFORM_NOT_SUPPORTED', 'Links de plataformas de vídeo não são importados. Envie o arquivo do próprio vídeo ou use o link direto do arquivo MP4.');
+    const fetcher = (ctx.options && ctx.options.mediaImportFetch) || require('../safe-fetch').createSafeFetch({ maxBytes: VIDEO_IMPORT_MAX_BYTES, maxRedirects: 3 });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    const incoming = ctx.path.join(ctx.MEDIA_ROOT, '.incoming');
+    const tempPath = ctx.path.join(incoming, ctx.id());
+    try {
+      const response = await fetcher(url.toString(), { signal: controller.signal, headers: { Accept: 'video/mp4,video/*;q=0.9' } });
+      if (!response.ok) return ctx.fail(res, 400, 'MEDIA_URL_FETCH_FAILED', 'Não foi possível baixar o arquivo desse link.');
+      const mimeType = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (mimeType !== 'video/mp4') return ctx.fail(res, 400, 'MEDIA_URL_NOT_VIDEO', 'O link não aponta para um vídeo MP4.');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length) return ctx.fail(res, 400, 'MEDIA_URL_NOT_VIDEO', 'O link não aponta para um vídeo MP4.');
+      await ctx.fs.promises.mkdir(incoming, { recursive: true });
+      await ctx.fs.promises.writeFile(tempPath, bytes);
+      const rawName = decodeURIComponent(ctx.path.basename(url.pathname) || '').replace(/[^\w.\- ()]+/g, '_');
+      const originalname = /\.mp4$/i.test(rawName) ? rawName : `${rawName || 'video'}.mp4`;
+      req.files = [{ path: tempPath, size: bytes.length, mimetype: 'video/mp4', originalname }];
+      return await saveMediaUploads(req, res, orgId, mediaPrefix);
+    } catch (error) {
+      const tooLarge = error?.code === 'RESPONSE_TOO_LARGE';
+      return ctx.fail(res, tooLarge ? 413 : 400, tooLarge ? 'MEDIA_URL_TOO_LARGE' : 'MEDIA_URL_FETCH_FAILED', tooLarge ? 'O arquivo desse link passa de 150 MB.' : 'Não foi possível baixar o arquivo desse link.');
+    } finally {
+      clearTimeout(timer);
+      await ctx.fs.promises.rm(tempPath, { force: true }).catch(() => {});
+    }
   }
 
   async function createMediaFolder(req, res, orgId) {
@@ -257,6 +318,8 @@ module.exports = function create(ctx) {
     const file = req.file;
     if (!file) return ctx.fail(res, 400, 'MEDIA_REQUIRED', 'Selecione um arquivo para substituir.');
     const mimeType = ctx.clean(file.mimetype, 160) || 'application/octet-stream';
+    if (!ctx.mediaExtension(mimeType)) return ctx.fail(res, 400, 'UNSUPPORTED_MEDIA_TYPE', 'Formato de arquivo não suportado.');
+    if (mimeType === 'audio/mpeg' && !/\.mp3$/i.test(file.originalname || '')) return ctx.fail(res, 400, 'UNSUPPORTED_AUDIO_FORMAT', 'Envie arquivos de áudio MP3.');
     const mediaType = ctx.mediaTypeForMime(mimeType);
     const extension = ctx.mediaUploadExtension(file, mimeType);
     let metadata = {};
@@ -264,24 +327,40 @@ module.exports = function create(ctx) {
     if (mediaType === 'VIDEO') {
       metadata = await ctx.readVideoMetadata(file.path);
     }
-    if (mediaType === 'FILE' && await ctx.get(ctx.db, 'SELECT id FROM playlist_items WHERE media_asset_id=? LIMIT 1', [assetId])) return ctx.fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'O arquivo está em uma playlist. Remova-o da playlist antes de substituí-lo por um tipo não reproduzível.');
     const digest = await ctx.sha256File(file.path);
-    const storageKey = `${orgId}/${assetId}${extension}`;
+    // Cada versão usa um arquivo próprio até a confirmação da transação.
+    const storageKey = `${orgId}/${assetId}-${ctx.id()}${extension}`;
     const targetPath = ctx.mediaStoragePath(storageKey);
     if (!targetPath) return ctx.fail(res, 500, 'MEDIA_REPLACE_FAILED', 'Caminho de mídia inválido.');
     const previousPath = ctx.mediaStoragePath(asset.storage_key);
     await ctx.fs.promises.mkdir(ctx.path.dirname(targetPath), { recursive: true });
-    try {
-      await ctx.fs.promises.copyFile(file.path, targetPath);
-      const stamp = ctx.nowIso();
-      await ctx.run(ctx.db, `UPDATE media_assets SET media_type=?,original_filename=?,storage_key=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,updated_at=? WHERE id=? AND organization_id=?`, [mediaType, ctx.path.basename(ctx.clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, mimeType, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, assetId, orgId]);
-      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_REPLACED', asset.original_filename, { organizationId: orgId, sha256: digest, mediaType });
-      if (previousPath && previousPath !== targetPath) await ctx.fs.promises.rm(previousPath, { force: true }).catch(() => {});
-      return ctx.ok(res, { asset: mediaPublic(await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
-    } catch (error) {
-      if (previousPath !== targetPath) await ctx.fs.promises.rm(targetPath, { force: true }).catch(() => {});
-      return ctx.fail(res, error.statusCode || 500, error.code || 'MEDIA_REPLACE_FAILED', error.message || 'Não foi possível substituir a mídia.');
-    }
+    return withStorageLock(orgId, async () => {
+      let copied = false, committed = false;
+      try {
+        const additionalBytes = file.size - Number(asset.size_bytes || 0);
+        if (additionalBytes > 0) await assertStorageCapacity(orgId, additionalBytes);
+        await ctx.fs.promises.copyFile(file.path, targetPath, ctx.fs.constants.COPYFILE_EXCL);
+        copied = true;
+        const stamp = ctx.nowIso();
+        await ctx.withTransaction(ctx.db, async () => {
+          const update = await ctx.run(ctx.db, `UPDATE media_assets SET media_type=?,original_filename=?,storage_key=?,mime_type=?,size_bytes=?,sha256=?,width=?,height=?,duration=?,updated_at=? WHERE id=? AND organization_id=? AND storage_key=?`, [mediaType, ctx.path.basename(ctx.clean(file.originalname, 240)) || `${assetId}${extension}`, storageKey, mimeType, file.size, digest, metadata.width || null, metadata.height || null, metadata.duration || null, stamp, assetId, orgId, asset.storage_key]);
+          if (!update.changes) throw Object.assign(new Error('A mídia foi alterada. Atualize e tente novamente.'), { statusCode: 409, code: 'MEDIA_CHANGED' });
+          await ctx.run(ctx.db, `UPDATE playlists SET version=version+1,updated_at=? WHERE organization_id=? AND id IN (SELECT playlist_id FROM playlist_items WHERE media_asset_id=?)`, [stamp, orgId, assetId]);
+          await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'MEDIA_ASSET', assetId, 'MEDIA_ASSET_REPLACED', asset.original_filename, { organizationId: orgId, sha256: digest, mediaType });
+        });
+        committed = true;
+        if (previousPath && previousPath !== targetPath) {
+          try {
+            const shared = await ctx.get(ctx.db, 'SELECT 1 FROM media_assets WHERE storage_key=? LIMIT 1', [asset.storage_key]);
+            if (!shared) await ctx.fs.promises.rm(previousPath, { force: true });
+          } catch (_) { /* A limpeza não invalida a versão já confirmada. */ }
+        }
+        return ctx.ok(res, { asset: mediaPublic(await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
+      } catch (error) {
+        if (copied && !committed) await ctx.fs.promises.rm(targetPath, { force: true }).catch(() => {});
+        return ctx.fail(res, error.statusCode || 500, error.code || 'MEDIA_REPLACE_FAILED', error.message || 'Não foi possível substituir a mídia.');
+      }
+    });
   }
 
   async function deleteMediaAsset(req, res, orgId, assetId) {
@@ -468,5 +547,5 @@ module.exports = function create(ctx) {
 
   async function saveWhiteLabelAsset(req,res,kind){ const org=await ctx.whiteLabelOrganization(req,res); if(!org||res.headersSent)return; if(!req.file)return ctx.fail(res,400,'IMAGE_REQUIRED','Envie uma imagem PNG, JPEG ou WEBP.'); let metadata; try{metadata=await ctx.sharp(req.file.buffer).metadata();}catch(e){return ctx.fail(res,400,'INVALID_IMAGE','Imagem inválida ou corrompida.');} if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||metadata.width>4096||metadata.height>4096)return ctx.fail(res,400,'INVALID_IMAGE','Formato ou dimensões de imagem inválidos.'); const dir=ctx.path.resolve(process.env.WHITE_LABEL_DATA_DIR||ctx.path.join(ctx.__dirname,'..','data','white-label'),org.id,'assets'); ctx.fs.mkdirSync(dir,{recursive:true}); const stamp=`${Date.now()}-${ctx.crypto.randomUUID()}`; const current=await ctx.get(ctx.db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]); const stampIso=ctx.nowIso(); try{let output, col, kcol; if(kind==='logo'){output=ctx.path.join(dir,`${stamp}-logo.png`);await ctx.sharp(req.file.buffer).png().toFile(output);const ip=ctx.path.join(dir,`${stamp}-icon.png`),bp=ctx.path.join(dir,`${stamp}-banner.png`),sp=ctx.path.join(dir,`${stamp}-splash.png`);if(!current||current.icon_kind!=='CUSTOM')await ctx.fs.promises.writeFile(ip,await ctx.composeDerivedIcon(req.file.buffer,current?.background_color));if(!current||current.tv_banner_kind!=='CUSTOM')await ctx.sharp({create:{width:320,height:180,channels:4,background:current?.background_color||'#101114'}}).composite([{input:await ctx.sharp(req.file.buffer).resize(260,140,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(bp);if(!current||current.splash_kind!=='CUSTOM')await ctx.sharp({create:{width:1080,height:1920,channels:4,background:current?.background_color||'#101114'}}).composite([{input:await ctx.sharp(req.file.buffer).resize(700,700,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(sp);await ctx.run(ctx.db,`INSERT INTO white_label_profiles(id,organization_id,display_name,slug,application_id,primary_color,background_color,version_name,version_code,logo_path,icon_path,tv_banner_path,splash_path,logo_kind,icon_kind,tv_banner_kind,splash_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(organization_id) DO UPDATE SET logo_path=excluded.logo_path,icon_path=excluded.icon_path,tv_banner_path=excluded.tv_banner_path,splash_path=excluded.splash_path,logo_kind='CUSTOM',icon_kind=excluded.icon_kind,tv_banner_kind=excluded.tv_banner_kind,splash_kind=excluded.splash_kind,updated_at=excluded.updated_at`,[current?.id||ctx.id(),org.id,current?.display_name||org.name,current?.slug||ctx.slugify(org.name),current?.application_id||'br.com.tecplay.player',current?.primary_color||'#E31B23',current?.background_color||'#101114',current?.version_name||'1.0.0',current?.version_code||1,output,current?.icon_kind==='CUSTOM'?current.icon_path:ip,current?.tv_banner_kind==='CUSTOM'?current.tv_banner_path:bp,current?.splash_kind==='CUSTOM'?current.splash_path:sp,'CUSTOM',current?.icon_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.tv_banner_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.splash_kind==='CUSTOM'?'CUSTOM':'DERIVED',current?.created_at||stampIso,stampIso]);}else{col=kind==='icon'?'icon_path':kind==='banner'?'tv_banner_path':'splash_path';kcol=kind==='icon'?'icon_kind':kind==='banner'?'tv_banner_kind':'splash_kind';output=ctx.path.join(dir,`${stamp}-${kind}.png`);if(kind==='icon')await ctx.fs.promises.writeFile(output,await ctx.composeDerivedIcon(req.file.buffer,current?.background_color));else{let image=ctx.sharp(req.file.buffer);if(kind==='banner')image=image.resize(320,180,{fit:'contain',background:current?.background_color||'#101114'});else image=image.resize(1080,1920,{fit:'contain',background:current?.background_color||'#101114'});await image.png().toFile(output);}await ctx.run(ctx.db,`INSERT INTO white_label_profiles(id,organization_id,display_name,slug,application_id,primary_color,background_color,version_name,version_code,${col},${kcol},created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(organization_id) DO UPDATE SET ${col}=excluded.${col},${kcol}='CUSTOM',updated_at=excluded.updated_at`,[current?.id||ctx.id(),org.id,current?.display_name||org.name,current?.slug||ctx.slugify(org.name),current?.application_id||'br.com.tecplay.player',current?.primary_color||'#E31B23',current?.background_color||'#101114',current?.version_name||'1.0.0',current?.version_code||1,output,'CUSTOM',current?.created_at||stampIso,stampIso]);}await ctx.audit(ctx.db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_ASSET_UPLOADED',null,{organizationId:org.id,asset:kind});return ctx.ok(res,{profile:await ctx.get(ctx.db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])});}catch(e){return ctx.fail(res,500,'ASSET_PROCESSING_FAILED','Não foi possível processar a imagem.');} }
 
-  return { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset };
+  return { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, importMediaFromUrl, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset };
 };

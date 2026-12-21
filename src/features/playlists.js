@@ -109,6 +109,7 @@ module.exports = function create(ctx) {
       if (normalized.some((window, index) => index > 0 && normalized[index - 1].endTime && window.startTime && normalized[index - 1].endTime > window.startTime)) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_DAY_HOURS_INVALID', 'As faixas de horário não podem se sobrepor.'); return null; }
       daySchedules[day] = normalized;
     }
+    const effectiveDays = days.length ? days : Object.keys(daySchedules);
     if ((startDate && !validDate(startDate)) || (endDate && !validDate(endDate)) || (startDate && endDate && endDate < startDate)) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_DATES_INVALID', 'Informe datas válidas; o término deve ser igual ou posterior ao início.'); return null; }
     if ((startTime && !validTime(startTime)) || (endTime && !validTime(endTime)) || (startTime && endTime && startTime >= endTime)) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_TIMES_INVALID', 'Informe horários válidos; quando os dois forem preenchidos, o término deve ser posterior ao início.'); return null; }
     if (![ [maxPerHour, 60], [maxPerDay, 1000], [maxPerMonth, 30000] ].every(([value, maximum]) => value === null || (Number.isInteger(value) && value >= 1 && value <= maximum))) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_LIMITS_INVALID', 'Deixe o limite vazio ou informe uma quantidade válida.'); return null; }
@@ -116,8 +117,8 @@ module.exports = function create(ctx) {
       const terminals = await ctx.all(ctx.db, `SELECT id FROM terminals WHERE organization_id=? AND status='ACTIVE' AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
       if (terminals.length !== terminalIds.length) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_TERMINALS_INVALID', 'Uma ou mais telas não estão ativas nesta empresa. Atualize a lista e tente novamente.'); return null; }
     }
-    if (!days.length && !Object.keys(daySchedules).length && !startDate && !endDate && !startTime && !endTime && !terminalIds.length && maxPerHour === null && maxPerDay === null && maxPerMonth === null) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_RULE_REQUIRED', 'Defina ao menos uma regra, como dia, data ou horário.'); return null; }
-    return { enabled: true, days, daySchedules, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
+    if (!effectiveDays.length && !startDate && !endDate && !startTime && !endTime && !terminalIds.length && maxPerHour === null && maxPerDay === null && maxPerMonth === null) { ctx.fail(res, 400, 'PLAYLIST_SCHEDULE_RULE_REQUIRED', 'Defina ao menos uma regra, como dia, data ou horário.'); return null; }
+    return { enabled: true, days: effectiveDays, daySchedules, startDate, endDate, startTime, endTime, terminalIds, maxPerHour, maxPerDay, maxPerMonth };
   }
 
   async function savePlaylistEntrySchedule(req, res, orgId, playlistId, entryType, itemId) {
@@ -560,34 +561,51 @@ module.exports = function create(ctx) {
 
   async function recordPlayback(req, res) {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 100);
-    const active = await ctx.get(ctx.db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id,t.status AS terminal_status,
-      tpa.playlist_id,p.status AS playlist_status
+    const terminal = await ctx.get(ctx.db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id
       FROM devices d JOIN terminals t ON t.id=d.terminal_id
-      JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
-      JOIN playlists p ON p.id=tpa.playlist_id
-      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE' AND p.status='ACTIVE'`, [deviceUuid]);
-    if (!active) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
+      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE'`, [deviceUuid]);
+    if (!terminal) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
+    const playedAt = req.body.playedAt || req.body.played_at || ctx.nowIso(); const parsed = new Date(playedAt);
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) return ctx.fail(res, 400, 'INVALID_PLAYED_AT', 'Horário de reprodução inválido.');
+    const clientEventId = ctx.clean(req.body.eventId || req.body.clientEventId || req.body.client_event_id, 180) || null;
+    if (clientEventId) {
+      const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [terminal.organization_id, terminal.terminal_id, deviceUuid, clientEventId]);
+      if (existing) return ctx.ok(res, { event: existing, duplicate: true });
+    }
+    const requestedPlaylist = ctx.clean(req.body.playlistId || req.body.playlist_id, 100);
+    const active = await ctx.get(ctx.db, `SELECT a.playlist_id,p.name AS playlist_name FROM terminal_playlist_assignments a
+      JOIN playlists p ON p.id=a.playlist_id AND p.organization_id=a.organization_id
+      WHERE a.terminal_id=? AND a.organization_id=? AND
+      ((a.active=1 AND p.status='ACTIVE' AND (?='' OR (a.playlist_id=? AND a.assigned_at<=?)))
+       OR (a.active=0 AND a.unassigned_at IS NOT NULL AND a.playlist_id=? AND a.assigned_at<=? AND a.unassigned_at>?))
+      ORDER BY a.assigned_at DESC LIMIT 1`,
+      [terminal.terminal_id, terminal.organization_id, requestedPlaylist, requestedPlaylist, parsed.toISOString(), requestedPlaylist, parsed.toISOString(), parsed.toISOString()]);
+    if (!active) return ctx.fail(res, 400, 'PLAYBACK_PLAYLIST_NOT_ASSIGNED', 'Playlist fora do período atribuído à tela.');
+    Object.assign(active, terminal);
     const playlistItemId = ctx.clean(req.body.playlistItemId || req.body.playlist_item_id, 100);
     const mediaAssetId = ctx.clean(req.body.mediaAssetId || req.body.media_asset_id, 100);
-    let item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
+    let item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
-    if (!item && mediaAssetId) item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.organization_id
+    if (!item && mediaAssetId) item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id]);
     if (!item) return ctx.ok(res, { event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST' });
     if (item.media_asset_id !== mediaAssetId) return ctx.fail(res, 400, 'PLAYBACK_ITEM_INVALID', 'Conteúdo fora da playlist ativa.');
-    const playedAt = req.body.playedAt || req.body.played_at || ctx.nowIso(); const parsed = new Date(playedAt);
-    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) return ctx.fail(res, 400, 'INVALID_PLAYED_AT', 'Horário de reprodução inválido.');
     const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
     const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? null : Number(requestedDuration);
     if (duration !== null && (!Number.isFinite(duration) || (duration !== -1 && duration < 0) || duration > 86400)) return ctx.fail(res, 400, 'INVALID_DURATION', 'Duração inválida.');
-    const clientEventId = ctx.clean(req.body.eventId || req.body.clientEventId || req.body.client_event_id, 180) || null;
-    if (clientEventId) { const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE client_event_id=?', [clientEventId]); if (existing) return ctx.ok(res, { event: existing, duplicate: true }); }
     const eventId = ctx.id();
     try {
-      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, parsed.toISOString(), duration, ctx.nowIso()]);
-    } catch (error) { if (String(error.message || '').includes('UNIQUE') && clientEventId) return ctx.ok(res, { event: await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE client_event_id=?', [clientEventId]), duplicate: true }); throw error; }
+      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, parsed.toISOString(), duration, ctx.nowIso()]);
+    } catch (error) {
+      if (String(error.message || '').includes('UNIQUE') && clientEventId) {
+        const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [active.organization_id, active.terminal_id, deviceUuid, clientEventId]);
+        if (existing) return ctx.ok(res, { event: existing, duplicate: true });
+        return ctx.fail(res, 409, 'PLAYBACK_EVENT_CONFLICT', 'Identificador de reprodução já utilizado.');
+      }
+      throw error;
+    }
     return ctx.ok(res, { event: await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE id=?', [eventId]) });
   }
 
@@ -600,21 +618,157 @@ module.exports = function create(ctx) {
     const assetId = ctx.clean(query.assetId || query.mediaAssetId, 100); if (assetId) { clauses.push('pe.media_asset_id=?'); params.push(assetId); }
     const terminalId = ctx.clean(query.terminalId, 100); if (terminalId) { clauses.push('pe.terminal_id=?'); params.push(terminalId); }
     const playlistId = ctx.clean(query.playlistId, 100); if (playlistId) { clauses.push('pe.playlist_id=?'); params.push(playlistId); }
-    const where = clauses.join(' AND '); const limit = Math.min(Math.max(Number(query.limit || 200), 1), 1000);
-    const summary = await ctx.get(ctx.db, `SELECT COUNT(*) AS total_plays,COUNT(DISTINCT pe.media_asset_id) AS unique_assets,COUNT(DISTINCT pe.terminal_id) AS unique_terminals,MIN(pe.played_at) AS first_played_at,MAX(pe.played_at) AS last_played_at FROM playback_events pe WHERE ${where}`, params);
-    const content = await ctx.all(ctx.db, `SELECT pe.media_asset_id,ma.original_filename,ma.media_type,COUNT(*) AS play_count,COUNT(DISTINCT pe.terminal_id) AS terminal_count,MIN(pe.played_at) AS first_played_at,MAX(pe.played_at) AS last_played_at
-      FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
-      GROUP BY pe.media_asset_id,ma.original_filename,ma.media_type ORDER BY play_count DESC,last_played_at DESC`, params);
-    const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,ma.original_filename,ma.media_type,pe.playlist_id,p.name AS playlist_name,pe.terminal_id,t.name AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
-      FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id JOIN playlists p ON p.id=pe.playlist_id JOIN terminals t ON t.id=pe.terminal_id
+    const where = clauses.join(' AND '); const limit = Math.min(Math.max(Number(query.limit || 200), 1), 5000);
+    const summary = await ctx.get(ctx.db, `SELECT COUNT(*) AS total_plays,
+      COUNT(DISTINCT pe.media_asset_id) AS unique_assets,
+      COUNT(DISTINCT pe.terminal_id) AS unique_terminals,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN 1 ELSE 0 END), 0) AS events_with_duration,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds IS NULL OR pe.duration_seconds <= 0 THEN 1 ELSE 0 END), 0) AS events_without_duration,
+      MIN(pe.played_at) AS first_played_at,
+      MAX(pe.played_at) AS last_played_at
+      FROM playback_events pe WHERE ${where}`, params);
+    const content = await ctx.all(ctx.db, `SELECT pe.media_asset_id,
+      COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,
+      COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,
+      COUNT(*) AS play_count,
+      COUNT(DISTINCT pe.terminal_id) AS terminal_count,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
+      MIN(pe.played_at) AS first_played_at,
+      MAX(pe.played_at) AS last_played_at
+      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
+      GROUP BY pe.media_asset_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id),COALESCE(ma.media_type,pe.media_type,'UNKNOWN') ORDER BY play_count DESC,last_played_at DESC`, params);
+    const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,pe.playlist_id,pe.playlist_item_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,pe.terminal_id,t.name AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
+      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id LEFT JOIN playlists p ON p.id=pe.playlist_id JOIN terminals t ON t.id=pe.terminal_id
       WHERE ${where} ORDER BY pe.played_at DESC LIMIT ?`, [...params, limit]);
-    const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, t.name AS terminal_name, COUNT(*) AS play_count, MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
+    const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, t.name AS terminal_name, COUNT(*) AS play_count,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
+      MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
       FROM playback_events pe JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,t.name ORDER BY play_count DESC`, params);
-    return { summary: { ...summary, total_plays: Number(summary?.total_plays || 0), unique_assets: Number(summary?.unique_assets || 0), unique_terminals: Number(summary?.unique_terminals || 0) }, content, events, terminals, filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null } };
+    // Group identical instants in SQL, then resolve calendar days with the same IANA
+    // zone used by reportBoundary, including historical daylight-saving offsets.
+    const instants = await ctx.all(ctx.db, `SELECT pe.played_at, COUNT(*) AS play_count,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds
+      FROM playback_events pe WHERE ${where} GROUP BY pe.played_at ORDER BY pe.played_at`, params);
+    const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+    const dayCounts = new Map();
+    const dayDurations = new Map();
+    for (const row of instants) {
+      const instant = new Date(row.played_at);
+      if (Number.isNaN(instant.getTime())) continue;
+      const parts = Object.fromEntries(dayFormat.formatToParts(instant).map(part => [part.type, part.value]));
+      const day = `${parts.year}-${parts.month}-${parts.day}`;
+      dayCounts.set(day, (dayCounts.get(day) || 0) + Number(row.play_count));
+      dayDurations.set(day, (dayDurations.get(day) || 0) + Number(row.duration_seconds || 0));
+    }
+    const days = [...dayCounts].sort(([a], [b]) => a.localeCompare(b)).map(([day, play_count]) => ({ day, play_count }));
+    const day_durations = [...dayCounts].sort(([a], [b]) => a.localeCompare(b)).map(([day, play_count]) => ({ day, play_count, total_duration_seconds: dayDurations.get(day) || 0 }));
+    const playlists = await ctx.all(ctx.db, `SELECT pe.playlist_id,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,COUNT(*) AS play_count
+      FROM playback_events pe LEFT JOIN playlists p ON p.id=pe.playlist_id
+      WHERE ${where} AND pe.playlist_id IS NOT NULL GROUP BY pe.playlist_id,COALESCE(p.name,pe.playlist_name,pe.playlist_id) ORDER BY playlist_name`, params);
+
+    const fleetClauses = ["t.status IN ('ACTIVE','SUSPENDED')"];
+    const fleetParams = [];
+    if (orgId) { fleetClauses.push('t.organization_id=?'); fleetParams.push(orgId); }
+    if (terminalId) { fleetClauses.push('t.id=?'); fleetParams.push(terminalId); }
+    const fleetRows = await ctx.all(ctx.db, `SELECT t.id AS terminal_id, t.name AS terminal_name, t.status AS terminal_status,
+      d.device_uuid, d.status AS device_status, d.app_version, d.last_seen_at
+      FROM terminals t
+      LEFT JOIN devices d ON d.terminal_id=t.id
+      WHERE ${fleetClauses.join(' AND ')}
+      ORDER BY t.name COLLATE NOCASE`, fleetParams);
+    const terminalPlayMap = new Map(terminals.map((row) => [row.terminal_id, Number(row.play_count || 0)]));
+    const onlineThreshold = Date.now() - ctx.CONNECTION_WINDOW_MS;
+    const toMs = to ? Date.parse(to) : null;
+    const fleet_sync = fleetRows.map((row) => {
+      const seenMs = row.last_seen_at ? Date.parse(row.last_seen_at) : Number.NaN;
+      const is_online = Number.isFinite(seenMs) && seenMs > onlineThreshold;
+      const playCount = terminalPlayMap.get(row.terminal_id) || 0;
+      const unsynced_warning = row.terminal_status === 'ACTIVE' && (!Number.isFinite(seenMs) || (!is_online && (!toMs || seenMs < toMs)));
+      return {
+        terminal_id: row.terminal_id,
+        terminal_name: row.terminal_name,
+        terminal_status: row.terminal_status,
+        device_uuid: row.device_uuid || null,
+        device_status: row.device_status || null,
+        app_version: row.app_version || null,
+        last_seen_at: row.last_seen_at || null,
+        is_online,
+        has_plays_in_period: playCount > 0,
+        play_count_in_period: playCount,
+        unsynced_warning
+      };
+    });
+    const activeFleet = fleet_sync.filter((row) => row.terminal_status === 'ACTIVE');
+    const sync_summary = {
+      total_active_screens: activeFleet.length,
+      online_screens: activeFleet.filter((row) => row.is_online).length,
+      screens_with_plays: Number(summary?.unique_terminals || 0),
+      unsynced_screens: activeFleet.filter((row) => row.unsynced_warning).length,
+      timezone: 'America/Sao_Paulo',
+      event_semantics: 'COMPLETED_PLAYER_EVENTS'
+    };
+
+    let branding = null;
+    if (orgId) {
+      const targetOrg = await ctx.get(ctx.db, 'SELECT id, name FROM organizations WHERE id=?', [orgId]);
+      const resolved = await ctx.resolveOrganizationBranding(orgId);
+      const pub = resolved?.branding && resolved?.organization ? ctx.publicOrganizationBranding(resolved.branding, resolved.organization.id) : null;
+      const domain = await ctx.get(ctx.db, "SELECT hostname FROM organization_domains WHERE organization_id=? AND status='VERIFIED' ORDER BY updated_at DESC LIMIT 1", [orgId]);
+      branding = {
+        organization_id: orgId,
+        organization_name: targetOrg?.name || resolved?.organization?.name || 'Empresa',
+        site_title: pub?.site_title || targetOrg?.name || 'TecPlay',
+        primary_color: pub?.studio_primary_color || '#2B6FD6',
+        logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
+        support_email: pub?.support_email || null,
+        custom_domain: domain?.hostname || null,
+        inherited_from_organization_id: resolved?.organization?.id && resolved.organization.id !== orgId ? resolved.organization.id : null
+      };
+    } else {
+      const studioRow = await ctx.get(ctx.db, 'SELECT * FROM studio_branding_settings WHERE id=1');
+      const pub = ctx.publicStudioBranding(studioRow);
+      branding = {
+        organization_id: null,
+        organization_name: pub?.site_title || 'TecPlay',
+        site_title: pub?.site_title || 'TecPlay',
+        primary_color: pub?.studio_primary_color || '#2B6FD6',
+        logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
+        support_email: pub?.support_email || null,
+        custom_domain: null,
+        inherited_from_organization_id: null
+      };
+    }
+
+    const totalPlays = Number(summary?.total_plays || 0);
+    return {
+      days,
+      day_durations,
+      playlists,
+      summary: {
+        ...summary,
+        total_plays: totalPlays,
+        unique_assets: Number(summary?.unique_assets || 0),
+        unique_terminals: Number(summary?.unique_terminals || 0),
+        total_duration_seconds: Number(summary?.total_duration_seconds || 0),
+        events_with_duration: Number(summary?.events_with_duration || 0),
+        events_without_duration: Number(summary?.events_without_duration || 0)
+      },
+      content,
+      events,
+      events_limit: limit,
+      events_returned: events.length,
+      events_truncated: totalPlays > events.length,
+      terminals,
+      fleet_sync,
+      sync_summary,
+      branding,
+      filters: { from, to, assetId: assetId || null, terminalId: terminalId || null, playlistId: playlistId || null }
+    };
   }
 
   async function assignTerminalPlaylist(req, orgId, terminal, playlistId, stamp) {
-    await ctx.run(ctx.db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND organization_id=? AND active=1', [terminal.id, orgId]);
+    await ctx.run(ctx.db, 'UPDATE terminal_playlist_assignments SET active=0,unassigned_at=? WHERE terminal_id=? AND organization_id=? AND active=1', [stamp, terminal.id, orgId]);
     if (playlistId) await ctx.run(ctx.db, 'INSERT INTO terminal_playlist_assignments(id,organization_id,terminal_id,playlist_id,assigned_at,assigned_by,active) VALUES(?,?,?,?,?,?,1)', [ctx.id(), orgId, terminal.id, playlistId, stamp, req.session.user.id]);
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminal.id, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
   }

@@ -56,7 +56,7 @@ function createSafeFetch({ lookup = dns.lookup, isAllowedAddress = isPublicAddre
       }, (response) => {
         if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
           response.destroy();
-          return resolve({ redirect: response.headers.location });
+          return resolve({ redirect: response.headers.location, status: response.statusCode });
         }
         const chunks = [];
         let size = 0;
@@ -88,7 +88,11 @@ function createSafeFetch({ lookup = dns.lookup, isAllowedAddress = isPublicAddre
     let url = new URL(input);
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
       const result = await requestOnce(url, options);
-      if (result.redirect) { url = new URL(result.redirect, url); continue; }
+      if (result.redirect) {
+        if (options.redirect === 'manual') return new Response(null, { status: result.status, headers: { Location: result.redirect } });
+        url = new URL(result.redirect, url);
+        continue;
+      }
       const headers = new Headers();
       for (const [name, value] of Object.entries(result.headers)) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
       const body = [204, 205, 304].includes(result.status) ? null : decode(result.body, result.headers['content-encoding']);

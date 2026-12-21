@@ -110,7 +110,7 @@ function restoreViewState() {
       state.playlistSection = saved.playlistSection === 'external' ? 'external' : 'playlists';
       state.playlistLibrarySource = 'files';
     }
-    if (['files', 'drive', 'grouping', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'external'].includes(saved.contentSection)) state.contentSection = saved.contentSection;
+    if (['files', 'templates', 'drive', 'grouping', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'external'].includes(saved.contentSection)) state.contentSection = saved.contentSection;
     state.contentsExpanded = state.view === 'contents';
   } catch (_) {}
 }
@@ -1950,6 +1950,9 @@ queueMicrotask(() => {
 });
 
 const ICONS = {
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/>',
+  chart: '<path d="M4 20h16M6 17v-5m6 5V7m6 10V3"/>',
+  tag: '<path d="M3 4h8l10 10-7 7L3 10z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   overview: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   organizations: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3"/>',
   customers: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="3"/><path d="M16 4.5a3 3 0 0 1 0 5.8M17 15h1a3 3 0 0 1 3 3v2"/>',
@@ -2024,3 +2027,9 @@ const ICONS = {
   brand: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 17a3.5 3.5 0 0 1 7 0M14 9h4M14 13h4M14 17h3"/>',
   currency: '<path d="M3 7h18M3 17h18"/><path d="M12 3v18M7.5 10.5c.6-1 1.6-1.5 3-1.5h2.8a2.2 2.2 0 0 1 0 4.4h-2.6a2.2 2.2 0 0 0 0 4.4h2.8c1.2 0 2.2-.5 2.8-1.5"/>'
 };
+
+function companyDisplayInitial(value) {
+  const name = String(value || '').trim();
+  const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
+  return (display.match(/[\p{L}\p{N}]/u)?.[0] || name.match(/[\p{L}\p{N}]/u)?.[0] || '').toLocaleUpperCase();
+}

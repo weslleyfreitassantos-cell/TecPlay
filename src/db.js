@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN','TENANT_ADMIN')),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
   avatar_data TEXT,
+  session_version INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -110,7 +111,8 @@ CREATE TABLE IF NOT EXISTS remote_device_settings (
 );
 CREATE TABLE IF NOT EXISTS remote_device_commands (
   id TEXT PRIMARY KEY,
-  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  terminal_id TEXT NOT NULL,
+  terminal_name TEXT,
   command TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING',
   result_json TEXT,
@@ -172,6 +174,27 @@ CREATE TABLE IF NOT EXISTS organizations (
   type TEXT NOT NULL DEFAULT 'CUSTOMER' CHECK (type IN ('PLATFORM','CUSTOMER','LINKED')),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CANCELLED')),
   created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS template_distribution_plans (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS template_plan_assignments (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL REFERENCES template_distribution_plans(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS platform_template_images (
+  id TEXT PRIMARY KEY, image_png BLOB NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS platform_template_presets (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, config_json TEXT NOT NULL,
+  audience TEXT NOT NULL CHECK (audience IN ('ALL','PLANS')),
+  plan_ids_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS organization_storage_quotas (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  quota_bytes INTEGER NOT NULL CHECK (quota_bytes > 0),
   updated_at TEXT NOT NULL
 );
 
@@ -290,16 +313,20 @@ CREATE TABLE IF NOT EXISTS playlist_google_drive_instances (
 
 CREATE TABLE IF NOT EXISTS playback_events (
   id TEXT PRIMARY KEY,
-  client_event_id TEXT UNIQUE,
+  client_event_id TEXT,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
   device_uuid TEXT NOT NULL,
-  playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-  playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
-  media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+  playlist_id TEXT NOT NULL,
+  playlist_item_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  media_original_filename TEXT,
+  media_type TEXT,
+  playlist_name TEXT,
   played_at TEXT NOT NULL,
   duration_seconds REAL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  UNIQUE (organization_id, client_event_id)
 );
 
 CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
@@ -308,6 +335,7 @@ CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
   terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
   playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE RESTRICT,
   assigned_at TEXT NOT NULL,
+  unassigned_at TEXT,
   assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
 );
@@ -578,6 +606,11 @@ function openDatabase(databasePath) {
 }
 
 async function migrateLegacy(db) {
+  await run(db, `CREATE TABLE IF NOT EXISTS organization_storage_quotas (
+    organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    quota_bytes INTEGER NOT NULL CHECK (quota_bytes > 0),
+    updated_at TEXT NOT NULL
+  )`);
   const addColumn = async (table, column, definition) => {
     const columns = await all(db, `PRAGMA table_info(${table})`);
     if (!columns.some((item) => item.name === column)) await run(db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
@@ -600,6 +633,7 @@ async function migrateLegacy(db) {
   await addColumn('licenses', 'expires_at', 'TEXT');
   await addColumn('users', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('users', 'avatar_data', 'TEXT');
+  await addColumn('users', 'session_version', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('media_folders', 'name_translations', 'TEXT');
   await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
@@ -880,17 +914,80 @@ async function migrateLegacy(db) {
   )`);
   await run(db, `CREATE TABLE IF NOT EXISTS playback_events (
     id TEXT PRIMARY KEY,
-    client_event_id TEXT UNIQUE,
+    client_event_id TEXT,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL,
+    terminal_name TEXT,
     device_uuid TEXT NOT NULL,
-    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-    playlist_item_id TEXT NOT NULL REFERENCES playlist_items(id) ON DELETE CASCADE,
-    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+    playlist_id TEXT NOT NULL,
+    playlist_item_id TEXT NOT NULL,
+    media_asset_id TEXT NOT NULL,
+    media_original_filename TEXT,
+    media_type TEXT,
+    playlist_name TEXT,
     played_at TEXT NOT NULL,
     duration_seconds REAL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    UNIQUE (organization_id, client_event_id)
   )`);
+  const playbackColumns = await all(db, 'PRAGMA table_info(playback_events)');
+  const playbackForeignKeys = await all(db, 'PRAGMA foreign_key_list(playback_events)');
+  const playbackIndexes = await all(db, 'PRAGMA index_list(playback_events)');
+  let hasTenantScopedClientEventIndex = false;
+  for (const index of playbackIndexes.filter((item) => Number(item.unique) === 1)) {
+    const columns = await all(db, `PRAGMA index_info(${JSON.stringify(index.name)})`);
+    if (columns.map((item) => item.name).join(',') === 'organization_id,client_event_id') { hasTenantScopedClientEventIndex = true; break; }
+  }
+  const hasHistoricalPlaybackSchema = ['media_original_filename', 'media_type', 'playlist_name', 'terminal_name'].every((column) => playbackColumns.some((item) => item.name === column))
+    && !playbackForeignKeys.some((foreignKey) => ['terminal_id', 'playlist_id', 'playlist_item_id', 'media_asset_id'].includes(foreignKey.from));
+  if (!hasHistoricalPlaybackSchema || !hasTenantScopedClientEventIndex) {
+    await run(db, 'PRAGMA foreign_keys=OFF');
+    try {
+      await run(db, 'BEGIN IMMEDIATE');
+      await run(db, `CREATE TABLE playback_events_new (
+        id TEXT PRIMARY KEY,
+        client_event_id TEXT,
+        organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        terminal_id TEXT NOT NULL,
+        terminal_name TEXT,
+        device_uuid TEXT NOT NULL,
+        playlist_id TEXT NOT NULL,
+        playlist_item_id TEXT NOT NULL,
+        media_asset_id TEXT NOT NULL,
+        media_original_filename TEXT,
+        media_type TEXT,
+        playlist_name TEXT,
+        played_at TEXT NOT NULL,
+        duration_seconds REAL,
+        created_at TEXT NOT NULL,
+        UNIQUE (organization_id, client_event_id)
+      )`);
+      const hasMediaFilename = playbackColumns.some((item) => item.name === 'media_original_filename');
+      const hasMediaType = playbackColumns.some((item) => item.name === 'media_type');
+      const hasPlaylistName = playbackColumns.some((item) => item.name === 'playlist_name');
+      await run(db, `INSERT INTO playback_events_new
+        (id,client_event_id,organization_id,terminal_id,terminal_name,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,played_at,duration_seconds,created_at)
+        SELECT pe.id,pe.client_event_id,pe.organization_id,pe.terminal_id,
+          COALESCE(${playbackColumns.some((item) => item.name === 'terminal_name') ? 'pe.terminal_name,' : ''} t.name, pe.terminal_id),
+          pe.device_uuid,pe.playlist_id,pe.playlist_item_id,pe.media_asset_id,
+          COALESCE(${hasMediaFilename ? 'pe.media_original_filename,' : ''} ma.original_filename, pe.media_asset_id),
+          COALESCE(${hasMediaType ? 'pe.media_type,' : ''} ma.media_type, 'UNKNOWN'),
+          COALESCE(${hasPlaylistName ? 'pe.playlist_name,' : ''} p.name, pe.playlist_id),
+          pe.played_at,pe.duration_seconds,pe.created_at
+        FROM playback_events pe
+        LEFT JOIN terminals t ON t.id=pe.terminal_id
+        LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id
+        LEFT JOIN playlists p ON p.id=pe.playlist_id`);
+      await run(db, 'DROP TABLE playback_events');
+      await run(db, 'ALTER TABLE playback_events_new RENAME TO playback_events');
+      await run(db, 'COMMIT');
+    } catch (error) {
+      await run(db, 'ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      await run(db, 'PRAGMA foreign_keys=ON');
+    }
+  }
   await run(db, `CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -900,6 +997,7 @@ async function migrateLegacy(db) {
     assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     active INTEGER NOT NULL DEFAULT 1
   )`);
+  await addColumn('terminal_playlist_assignments', 'unassigned_at', 'TEXT');
   // Grupos de telas: publicar uma playlist em várias TVs de uma vez. Uma tela fica em um grupo só.
   await run(db, `CREATE TABLE IF NOT EXISTS terminal_groups (
     id TEXT PRIMARY KEY,
@@ -913,6 +1011,295 @@ async function migrateLegacy(db) {
     terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
     group_id TEXT NOT NULL REFERENCES terminal_groups(id) ON DELETE CASCADE
   )`);
+  // Expansão Comercial: Perfis Comerciais (Anunciantes e Credenciados), Campanhas Ads, Aprovação, Audiência Anônima e BI.
+  await run(db, `CREATE TABLE IF NOT EXISTS commercial_profiles (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id TEXT UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+    profile_type TEXT NOT NULL CHECK (profile_type IN ('ADVERTISER','PARTNER')),
+    partner_type TEXT CHECK (partner_type IS NULL OR partner_type IN ('SALES_REP','AGENCY','REGIONAL_PARTNER','VENUE_MANAGER','NETWORK_OPERATOR')),
+    display_name TEXT NOT NULL,
+    document TEXT,
+    contact_email TEXT,
+    contact_phone TEXT,
+    parent_partner_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    scope_terminal_ids_json TEXT,
+    scope_organization_ids_json TEXT,
+    permissions_json TEXT,
+    notes TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS ad_campaigns (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    advertiser_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    partner_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    commercial_owner TEXT,
+    objective TEXT,
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','AWAITING_MATERIAL','AWAITING_APPROVAL','SCHEDULED','ACTIVE','PAUSED','COMPLETED','CANCELLED')),
+    start_date TEXT,
+    end_date TEXT,
+    target_plays INTEGER NOT NULL DEFAULT 0 CHECK (target_plays >= 0),
+    playlist_id TEXT REFERENCES playlists(id) ON DELETE SET NULL,
+    terminal_ids_json TEXT,
+    region_label TEXT,
+    schedule_json TEXT,
+    notes TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS ad_campaign_materials (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    campaign_id TEXT NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+    media_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    submitted_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING_REVIEW' CHECK (status IN ('PENDING_REVIEW','APPROVED','CHANGES_REQUESTED','REJECTED')),
+    reviewer_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    review_note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS ad_campaign_history (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    campaign_id TEXT NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    actor_name TEXT,
+    action TEXT NOT NULL,
+    from_status TEXT,
+    to_status TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS audience_sensor_configs (
+    terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+    privacy_notice_ack INTEGER NOT NULL DEFAULT 0 CHECK (privacy_notice_ack IN (0,1)),
+    sensor_type TEXT NOT NULL DEFAULT 'EDGE_BOX' CHECK (sensor_type IN ('ANDROID_CAMERA','EXTERNAL_USB','EDGE_BOX')),
+    retention_days INTEGER NOT NULL DEFAULT 30 CHECK (retention_days >= 1 AND retention_days <= 365),
+    updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS audience_metrics_aggregated (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    device_uuid TEXT,
+    campaign_id TEXT REFERENCES ad_campaigns(id) ON DELETE SET NULL,
+    media_asset_id TEXT,
+    bucket_start TEXT NOT NULL,
+    bucket_end TEXT NOT NULL,
+    presence_count INTEGER NOT NULL DEFAULT 0 CHECK (presence_count >= 0),
+    ots_count INTEGER NOT NULL DEFAULT 0 CHECK (ots_count >= 0),
+    estimated_attention_count INTEGER NOT NULL DEFAULT 0 CHECK (estimated_attention_count >= 0),
+    avg_attention_seconds REAL NOT NULL DEFAULT 0 CHECK (avg_attention_seconds >= 0),
+    plays_in_bucket INTEGER NOT NULL DEFAULT 0 CHECK (plays_in_bucket >= 0),
+    is_synthetic INTEGER NOT NULL DEFAULT 0 CHECK (is_synthetic IN (0,1)),
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS bi_saved_views (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'DASHBOARD' CHECK (kind IN ('DASHBOARD','REPORT')),
+    name TEXT NOT NULL,
+    config_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_commercial_profiles_org ON commercial_profiles(organization_id, profile_type, status)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_ad_campaigns_org_status ON ad_campaigns(organization_id, status, start_date, end_date)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_ad_campaigns_org_adv ON ad_campaigns(organization_id, advertiser_profile_id, status)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_ad_campaigns_org_partner ON ad_campaigns(organization_id, partner_profile_id, status)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_ad_campaign_materials_camp ON ad_campaign_materials(campaign_id, created_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_ad_campaign_history_camp ON ad_campaign_history(campaign_id, created_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_audience_metrics_org_bucket ON audience_metrics_aggregated(organization_id, bucket_start DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_audience_metrics_camp_bucket ON audience_metrics_aggregated(organization_id, campaign_id, bucket_start DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_bi_saved_views_user ON bi_saved_views(organization_id, user_id, kind)');
+  // Relatórios do Power BI (apenas o link de incorporação) exibidos dentro do painel da empresa.
+  await run(db, `CREATE TABLE IF NOT EXISTS external_bi_reports (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL DEFAULT 'POWERBI',
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    description TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_external_bi_reports_org ON external_bi_reports(organization_id, sort_order)');
+  await run(db, `CREATE TABLE IF NOT EXISTS campaign_appearances (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    campaign_type TEXT NOT NULL,
+    name TEXT NOT NULL,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_campaign_appearances_org ON campaign_appearances(organization_id, campaign_type)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_org_term_played ON playback_events(organization_id, terminal_id, played_at DESC)');
+  // Expansão V3: Propostas Comerciais, Contratos Publicitários e TecPlay Filas (licenciamento independente)
+  await run(db, `CREATE TABLE IF NOT EXISTS commercial_proposals (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    advertiser_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    partner_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    prospect_name TEXT NOT NULL,
+    prospect_email TEXT,
+    prospect_phone TEXT,
+    title TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'LEAD' CHECK (stage IN ('LEAD','QUALIFIED','PROPOSAL_SENT','NEGOTIATION','APPROVED','CONVERTED','LOST')),
+    commercial_owner TEXT,
+    start_date TEXT,
+    end_date TEXT,
+    target_plays INTEGER NOT NULL DEFAULT 0 CHECK (target_plays >= 0),
+    terminal_ids_json TEXT,
+    region_label TEXT,
+    currency_code TEXT NOT NULL DEFAULT 'BRL',
+    proposed_value_cents INTEGER NOT NULL DEFAULT 0 CHECK (proposed_value_cents >= 0),
+    conditions_text TEXT,
+    valid_until TEXT,
+    converted_campaign_id TEXT REFERENCES ad_campaigns(id) ON DELETE SET NULL,
+    notes TEXT,
+    history_json TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS commercial_contracts (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    advertiser_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    partner_profile_id TEXT REFERENCES commercial_profiles(id) ON DELETE SET NULL,
+    proposal_id TEXT REFERENCES commercial_proposals(id) ON DELETE SET NULL,
+    campaign_id TEXT REFERENCES ad_campaigns(id) ON DELETE SET NULL,
+    contract_code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','ACTIVE','SUSPENDED','COMPLETED','CANCELLED')),
+    start_date TEXT,
+    end_date TEXT,
+    contracted_insertions INTEGER NOT NULL DEFAULT 0 CHECK (contracted_insertions >= 0),
+    contracted_value_cents INTEGER NOT NULL DEFAULT 0 CHECK (contracted_value_cents >= 0),
+    currency_code TEXT NOT NULL DEFAULT 'BRL',
+    terminal_ids_json TEXT,
+    region_label TEXT,
+    terms_text TEXT,
+    renewal_mode TEXT NOT NULL DEFAULT 'MANUAL' CHECK (renewal_mode IN ('MANUAL','AUTO_REVIEW')),
+    notes TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_subscriptions (
+    organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'SUSPENDED' CHECK (status IN ('ACTIVE','SUSPENDED','EXPIRED')),
+    plan_name TEXT NOT NULL DEFAULT 'TecPlay Filas',
+    max_units INTEGER NOT NULL DEFAULT 1 CHECK (max_units >= 1),
+    max_desks INTEGER NOT NULL DEFAULT 5 CHECK (max_desks >= 1),
+    max_operators INTEGER NOT NULL DEFAULT 10 CHECK (max_operators >= 1),
+    features_json TEXT,
+    valid_until TEXT,
+    updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_units (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    location_label TEXT,
+    timezone TEXT NOT NULL DEFAULT 'America/Sao_Paulo',
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_services (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    unit_id TEXT NOT NULL REFERENCES queue_units(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL DEFAULT 'A',
+    priority_policy TEXT NOT NULL DEFAULT 'INTERLEAVE_2_TO_1' CHECK (priority_policy IN ('INTERLEAVE_2_TO_1','PRIORITY_FIRST','FIFO')),
+    avg_expected_seconds INTEGER NOT NULL DEFAULT 300 CHECK (avg_expected_seconds >= 30),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_desks (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    unit_id TEXT NOT NULL REFERENCES queue_units(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    operator_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    service_ids_json TEXT,
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','CLOSED','PAUSED')),
+    current_ticket_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_counters (
+    unit_id TEXT NOT NULL REFERENCES queue_units(id) ON DELETE CASCADE,
+    service_id TEXT NOT NULL REFERENCES queue_services(id) ON DELETE CASCADE,
+    day_key TEXT NOT NULL,
+    last_seq INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (unit_id, service_id, day_key)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_tickets (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    unit_id TEXT NOT NULL REFERENCES queue_units(id) ON DELETE CASCADE,
+    service_id TEXT NOT NULL REFERENCES queue_services(id) ON DELETE CASCADE,
+    desk_id TEXT REFERENCES queue_desks(id) ON DELETE SET NULL,
+    operator_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    display_code TEXT NOT NULL,
+    seq_number INTEGER NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('NORMAL','PRIORITY','PRIORITY_80_PLUS')),
+    status TEXT NOT NULL DEFAULT 'WAITING' CHECK (status IN ('WAITING','CALLED','IN_SERVICE','COMPLETED','NO_SHOW','CANCELLED')),
+    recall_count INTEGER NOT NULL DEFAULT 0,
+    issued_at TEXT NOT NULL,
+    called_at TEXT,
+    service_started_at TEXT,
+    finished_at TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS queue_ticket_events (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    ticket_id TEXT NOT NULL REFERENCES queue_tickets(id) ON DELETE CASCADE,
+    desk_id TEXT,
+    actor_user_id TEXT,
+    actor_name TEXT,
+    event_type TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_commercial_proposals_org_stage ON commercial_proposals(organization_id, stage, updated_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_commercial_contracts_org_status ON commercial_contracts(organization_id, status, end_date)');
+  // Histórico do contrato (status, renovação) e vínculo com o contrato renovado.
+  await addColumn('commercial_contracts', 'history_json', 'TEXT');
+  await addColumn('commercial_contracts', 'renewed_from_contract_id', 'TEXT');
+  // Só cria o índice único se o banco não tiver códigos repetidos (versões antigas usavam código aleatório);
+  // havendo repetição, os dados ficam como estão e o código sequencial novo evita colisões futuras.
+  const duplicatedContractCode = await get(db, 'SELECT 1 AS dup FROM commercial_contracts GROUP BY organization_id, contract_code HAVING COUNT(*) > 1 LIMIT 1');
+  if (!duplicatedContractCode) await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_commercial_contracts_org_code ON commercial_contracts(organization_id, contract_code)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_queue_tickets_unit_status ON queue_tickets(organization_id, unit_id, status, issued_at)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_queue_tickets_org_issued ON queue_tickets(organization_id, issued_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_queue_ticket_events_ticket ON queue_ticket_events(ticket_id, created_at DESC)');
+  // Link público (somente leitura) do painel de chamada da unidade, para abrir em TV/navegador sem login.
+  await addColumn('queue_units', 'panel_token', 'TEXT');
+  await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_units_panel_token ON queue_units(panel_token) WHERE panel_token IS NOT NULL');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_location ON terminals(organization_id, latitude, longitude)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_folders_org_parent ON media_folders(organization_id, parent_id, name COLLATE NOCASE)');
@@ -946,7 +1333,7 @@ async function migrateLegacy(db) {
     for (const feature of ['image','video','instagram','youtube','google_drive','tiktok','rss','reports']) await run(db, 'INSERT OR IGNORE INTO organization_entitlements (organization_id,feature,enabled) VALUES (?,?,1)', [organizationId, feature]);
     for (const permission of ['content.view','content.create','content.edit','content.delete','youtube.view','youtube.create','youtube.edit','youtube.delete','instagram.view','instagram.create','instagram.edit','instagram.delete','drive.view','drive.create','drive.edit','drive.delete','reports.view','reports.export','users.view','users.create','users.edit','users.delete','licenses.view','players.view','terminals.view','playlists.view','playlists.manage']) await run(db, 'INSERT OR IGNORE INTO organization_permissions (organization_id,permission,enabled) VALUES (?,?,1)', [organizationId, permission]);
   }
-  await run(db, "UPDATE memberships SET role='EDITOR' WHERE role='VIEWER'");
+  await run(db, "UPDATE memberships SET role='EDITOR' WHERE role='VIEWER' AND NOT EXISTS (SELECT 1 FROM commercial_profiles cp WHERE cp.user_id=memberships.user_id AND cp.organization_id=memberships.organization_id)");
   await run(db, `CREATE UNIQUE INDEX IF NOT EXISTS idx_activation_one_pending_device ON activation_requests(device_uuid) WHERE status = 'PENDING'`);
 }
 
@@ -973,7 +1360,7 @@ function all(db, sql, params = []) {
 
 // sqlite3 serializes statements, not async transaction callbacks. Queue transactions
 // per connection so another request cannot issue BEGIN before COMMIT/ROLLBACK.
-async function withTransaction(db, callback) {
+async function withTransaction(db, callback, mode = 'IMMEDIATE') {
   const current = transactionContext.getStore();
   if (current?.db === db && current.active) {
     throw Object.assign(new Error('SQLITE_ERROR: cannot start a transaction within a transaction'), { code: 'SQLITE_ERROR' });
@@ -986,7 +1373,7 @@ async function withTransaction(db, callback) {
   const context = { db, active: true };
   try {
     return await transactionContext.run(context, async () => {
-      await run(db, 'BEGIN IMMEDIATE');
+      await run(db, mode === 'DEFERRED' ? 'BEGIN DEFERRED' : 'BEGIN IMMEDIATE');
       try {
         const result = await callback();
         await run(db, 'COMMIT');

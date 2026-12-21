@@ -1309,3 +1309,7 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
 
 LANGUAGE_TRANSLATIONS.en['Fontes (RSS)'] = 'Sources (RSS)';
 LANGUAGE_TRANSLATIONS.es['Fontes (RSS)'] = 'Fuentes (RSS)';
+LANGUAGE_TRANSLATIONS.en['Conexão MCP'] = 'MCP connection';
+LANGUAGE_TRANSLATIONS.es['Conexão MCP'] = 'Conexión MCP';
+LANGUAGE_TRANSLATIONS.en['Selecione uma empresa para configurar a conexão MCP.'] = 'Select a company to configure the MCP connection.';
+LANGUAGE_TRANSLATIONS.es['Selecione uma empresa para configurar a conexão MCP.'] = 'Selecciona una empresa para configurar la conexión MCP.';

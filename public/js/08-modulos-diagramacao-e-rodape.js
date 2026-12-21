@@ -404,15 +404,17 @@ function techPlayModulePath(moduleKey, suffix = '') { return `${techPlayModuleBa
 function preloadPlaylistEditorData(playlistId, orgId) {
   if (!playlistId) return;
   const base = playlistBase(orgId);
-  void requestCached(`${base}/playlists/${encodeURIComponent(playlistId)}`);
-  void requestCached(`${base}/media?includeFolders=1`);
+  void requestCached(`${base}/playlists/${encodeURIComponent(playlistId)}`).catch(() => {});
+  void requestCached(`${base}/media?includeFolders=1`).catch(() => {});
 }
 function preloadProgrammingData(playlistId = '') {
   if (!state.user) return;
   const organizationId = state.playlistOrganizationId || state.user.organizationId || '';
   const playlistsPath = state.user.role === 'SUPER_ADMIN' ? `/api/admin/playlists${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}` : '/api/org/playlists';
   const base = playlistBase(organizationId);
+  const scope = activeViewDataScope();
   void requestCached(playlistsPath).then((data) => {
+    if (scope !== activeViewDataScope()) return;
     preloadPlaylistPreviewImages(data.playlists || []);
     const selected = (data.playlists || []).find((playlist) => playlist.id === (playlistId || state.lastPlaylistId)) || data.playlists?.[0];
     if (selected) preloadPlaylistEditorData(selected.id, selected.organization_id || organizationId);
@@ -420,9 +422,10 @@ function preloadProgrammingData(playlistId = '') {
   void requestCached(`${base}/media/folders`).catch(() => {});
   void requestCached(`${base}/media`).catch(() => {});
   void requestCached(`${base}/media?includeFolders=1`).catch(() => {});
+  if (state.user.role === 'SUPER_ADMIN' && !organizationId) return;
   TECHPLAY_MODULE_UI_KEYS.forEach((moduleKey) => {
     const query = playlistId ? `?playlistId=${encodeURIComponent(playlistId)}` : '';
-    void requestCached(`${techPlayModulePath(moduleKey)}${query}`).catch(() => {});
+    void requestCached(`${base}/techplay/modules/${encodeURIComponent(moduleKey)}${query}`).catch(() => {});
   });
 }
 function techPlayModuleResourceCard(resource, module, context = false) {
@@ -1063,7 +1066,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       updateFramePreview();
     }));
     if (modal) syncCustomLayoutOrientation(modal.querySelector('[name="frameOrientation"]')?.value || 'landscape');
-    if (modal?.querySelector('[name="frameOrientation"]')?.value === 'portrait') showLayoutFilter('portrait');
+    if (modal) showLayoutFilter(modal.querySelector('[name="frameOrientation"]')?.value || 'landscape');
     const applyFooterHeightPreset = (heightPct) => {
       const h = Math.max(10, Math.min(35, Number(heightPct) || 18));
       promoteToCustomLayout();

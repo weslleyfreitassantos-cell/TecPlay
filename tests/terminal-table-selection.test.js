@@ -51,7 +51,6 @@ test('administrador usa o seletor individual com playlists da empresa da tela', 
   assert.doesNotMatch(html, /value="p2"/);
 });
 
-
 test('exibe a última comunicação antes do aparelho e informa ausência de registro', () => {
   const html = context.terminalTable([{ id: 's1', name: 'Recepção', manufacturer: 'Lenovo', last_seen_at: '2026-12-20T12:30:00Z' }], false);
   assert.match(html, /Última comunicação/);

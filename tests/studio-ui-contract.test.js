@@ -17,8 +17,8 @@ test('sessão da empresa ativa é lembrada por usuário e restaurada com valida�
   assert.match(appSource, /async function restoreTenantOrganizationPreference\(user\)/);
   assert.match(appSource, /request\('\/api\/org\/switch'.*organizationId/);
   assert.match(appSource, /state\.user = await restoreTenantOrganizationPreference\(data\.user\)/);
-  assert.match(appSource, /saveTenantOrganizationPreference\(state\.user\); await request\('\/api\/auth\/logout'/);
-  assert.match(appSource, /saveTenantOrganizationPreference\(state\.user\);\s*state\.organizationId = null/);
+  assert.match(appSource, /saveTenantOrganizationPreference\(state\.user\); const logoutUserId = state\.user\?\.id; clearAccountView\(\); state\.user = null; await request\('\/api\/auth\/logout'/);
+  assert.match(appSource, /function clearAccountView\(\)[\s\S]*?state\.lastPlaylistId = null;[\s\S]*?tenantDomainWizard = null;/);
   assert.match(appSource, /state\.user = await restoreTenantOrganizationPreference\(data\.user\); await showApp\(\)/);
 });
 
@@ -166,8 +166,11 @@ test('Studio oferece tema claro/escuro com preferência persistida e contraste d
   assert.match(stylesSource, /:root\[data-theme="light"\]/);
   assert.match(stylesSource, /\.theme-toggle/);
   assert.match(stylesSource, /\.modal-backdrop/);
-  assert.match(appSource, /modal-header"><h3>\$\{escapeHtml\(title\)\}<\/h3><\/div><div class="modal-body">/);
-  assert.match(appSource, /modal-footer.*Cancelar/);
+  const modalSource = appSource.slice(appSource.indexOf('function openModal('), appSource.indexOf('function ', appSource.indexOf('function openModal(') + 20));
+  assert.match(modalSource, /role="dialog" aria-modal="true" aria-labelledby="activeModalTitle"/);
+  assert.match(modalSource, /escapeHtml\(title\)/);
+  assert.match(modalSource, /data-close-modal>Cancelar/);
+  assert.match(modalSource, /event\.key === 'Escape'/);
   assert.match(stylesSource, /\.field \{ display: grid; gap: var\(--space-3\);/);
   assert.match(stylesSource, /\.theme-toggle \{ width: 38px; min-width: 38px/);
   assert.match(stylesSource, /\.login-social \{ display: grid; gap: 12px; margin-top: 22px; \}/);

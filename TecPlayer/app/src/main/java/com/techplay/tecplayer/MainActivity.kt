@@ -296,13 +296,13 @@ class MainActivity : Activity() {
             onSuccess = { response ->
                 registrationInFlight = false
                 response.optString("deviceSecret").takeIf { it.isNotBlank() }
-                    ?.let { prefs.edit().putString("device_secret", it).apply() }
+                    ?.let { clearPlaybackEvents(); prefs.edit().putString("device_secret", it).apply() }
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
                 scheduleActivationPoll(5_000)
             },
             onFailure = { error ->
                 registrationInFlight = false
-                if (error.message?.contains("DEVICE_AUTH_REQUIRED") == true) {
+                if (error is HttpStatusException && error.deviceAuthRequired) {
                     // O servidor nao reconhece mais a credencial: recomeca como dispositivo novo.
                     prefs.edit().remove("device_uuid").remove("device_secret").apply()
                     forgetPlaylist()
@@ -342,17 +342,20 @@ class MainActivity : Activity() {
             }
             "PENDING" -> {
                 forgetPlaylist()
+                clearPlaybackEvents()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 showStatus(if (code == null) "Aguardando ativação…" else
                     "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
             }
-            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED" -> {
+            "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED", "LICENSE_REVOKED" -> {
                 forgetPlaylist()
+                clearPlaybackEvents()
                 showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
             }
             "REVOKED" -> {
                 forgetPlaylist()
+                clearPlaybackEvents()
                 showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
             }
             else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao TecPlay…")
@@ -397,10 +400,15 @@ class MainActivity : Activity() {
                 keepOfflineCopy(manifest)
                 scheduleRefresh(15_000)
             },
-            onFailure = {
+            onFailure = { error ->
                 manifestRequestInFlight = false
+                if (error is HttpStatusException && error.statusCode == 403) {
+                    forgetPlaylist()
+                    showStatus("PLAYER NÃO AUTORIZADO")
+                }
                 if (!isPlayingMedia && currentItems.isEmpty()) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
                 scheduleRefresh(10_000)
+
             })
     }
 
@@ -425,6 +433,7 @@ class MainActivity : Activity() {
         } else {
             val playlistId = manifest.optString("playlist_id")
             val playlistVersion = manifest.optString("playlist_version")
+            prefs.edit().putString("playlist_name", manifest.optString("playlist_name")).apply()
             val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (frame?.toString() ?: "")
             val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (currentFrame?.toString() ?: "")
             val previousSignature = prefs.getString("playlist_signature", "") ?: ""
@@ -666,9 +675,8 @@ class MainActivity : Activity() {
                     if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
                     isPlayingMedia = true
                     prepared.start()
-                    recordPlayback(item, -1)
                 }
-                audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
+                audioPlayer.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (audioPlayer.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
                 audioPlayer.setOnErrorListener { _, what, extra ->
                     Log.e("TecPlayer", "Audio playback failed: what=$what extra=$extra")
                     if (generation == playbackGeneration) skipFailedItem(generation)
@@ -698,9 +706,8 @@ class MainActivity : Activity() {
                             fitVideo(texture, prepared, zoneId)
                             isPlayingMedia = true
                             prepared.start()
-                            recordPlayback(item, -1)
                         }
-                        player.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
+                        player.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (player.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
                         player.setOnErrorListener { _, _, _ -> if (generation == playbackGeneration) skipFailedItem(generation); true }
                         player.prepareAsync()
                     } catch (error: Exception) {
@@ -737,9 +744,8 @@ class MainActivity : Activity() {
                 if (muted) player.setVolume(0f, 0f)
                 isPlayingMedia = true
                 video.start()
-                recordPlayback(item, -1)
             }
-            video.setOnCompletionListener { if (generation == playbackGeneration) advanceToNextItem() }
+            video.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (video.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
             video.setOnErrorListener { _, what, extra ->
                 Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
                 skipFailedItem(generation)
@@ -773,8 +779,7 @@ class MainActivity : Activity() {
                         if (currentFrame?.optBoolean("sequence_mode", false) == true) positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
-                        recordPlayback(item, duration)
-                        playbackTimer = Runnable { if (generation == playbackGeneration) advanceToNextItem() }
+                        playbackTimer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); advanceToNextItem() } }
                         mainHandler.postDelayed(playbackTimer!!, duration * 1_000L)
                     }
                 } catch (error: Exception) {
@@ -788,13 +793,27 @@ class MainActivity : Activity() {
     /** Regra de datas, dias e horário da mídia, pelo relógio do aparelho. */
     private fun isItemActive(item: JSONObject): Boolean {
         val rule = item.optJSONObject("schedule") ?: return true
+        if (!rule.optBoolean("enabled", true)) return true
         val days = rule.optJSONArray("days")
+        val daySchedules = mutableMapOf<Int, List<ItemSchedule.TimeWindow>>()
+        rule.optJSONObject("daySchedules")?.let { schedules ->
+            val keys = schedules.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val day = ItemSchedule.dayIndex(key) ?: continue
+                val windows = schedules.optJSONArray(key) ?: continue
+                daySchedules[day] = (0 until windows.length()).mapNotNull { index ->
+                    windows.optJSONObject(index)?.let { window -> ItemSchedule.TimeWindow(window.optString("startTime"), window.optString("endTime")) }
+                }
+            }
+        }
         return ItemSchedule(
             startDate = rule.optString("startDate"),
             endDate = rule.optString("endDate"),
-            days = (0 until (days?.length() ?: 0)).map { days!!.optInt(it) }.toSet(),
+            days = (0 until (days?.length() ?: 0)).mapNotNull { ItemSchedule.dayIndex(days!!.optString(it)) }.toSet(),
             startTime = rule.optString("startTime"),
-            endTime = rule.optString("endTime")
+            endTime = rule.optString("endTime"),
+            daySchedules = daySchedules
         ).isActive(Calendar.getInstance())
     }
 
@@ -1304,10 +1323,9 @@ class MainActivity : Activity() {
                                 fitVideo(this@apply, prepared, zoneId)
                                 isPlayingMedia = true
                                 prepared.start()
-                                recordPlayback(item, -1)
                             }
                             player.setOnCompletionListener {
-                                if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                                if (generation == playbackGeneration) { recordPlayback(item, (player.duration / 1000).takeIf { it > 0 }); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
                             }
                             player.setOnErrorListener { _, what, extra ->
                                 Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
@@ -1364,8 +1382,7 @@ class MainActivity : Activity() {
                         positionFrameImage(image, bitmap, zoneId)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
-                        recordPlayback(item, duration)
-                        val timer = Runnable { if (generation == playbackGeneration) playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
+                        val timer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) } }
                         frameZoneTimers[zoneId] = timer
                         mainHandler.postDelayed(timer, duration * 1_000L)
                     }
@@ -1442,7 +1459,7 @@ class MainActivity : Activity() {
         return items.optJSONObject((cursor + offset) % items.length())
     }
 
-    private fun recordPlayback(item: JSONObject, durationSeconds: Int) {
+    private fun recordPlayback(item: JSONObject, durationSeconds: Int?) {
         val itemId = item.optString("playlist_item_id")
         val assetId = item.optString("media_id")
         if (itemId.isBlank() || assetId.isBlank()) return
@@ -1452,15 +1469,21 @@ class MainActivity : Activity() {
         }.format(Date())
         val event = JSONObject()
             .put("deviceUuid", deviceUuid)
+            .put("playlistId", currentPlaylistId)
             .put("playlistItemId", itemId)
             .put("mediaAssetId", assetId)
+            .put("mediaOriginalFilename", item.optString("name"))
+            .put("mediaType", item.optString("type"))
+            .put("playlistName", prefs.getString("playlist_name", "") ?: "")
             .put("durationSeconds", durationSeconds)
             .put("playedAt", playedAt)
             .put("eventId", eventId)
         val queue = readPlaybackEvents()
-        if (queue.length() >= MAX_PENDING_PLAYBACK_EVENTS) {
-            queue.remove(0)
-            Log.w("TecPlayer", "Playback event queue reached its limit; oldest event was discarded")
+        if (!PlaybackEventQueue.canEnqueue(queue.length())) {
+            countDroppedPlaybackEvent()
+            Log.w("TecPlayer", "Playback queue full; new event not recorded")
+            flushPlaybackEvents()
+            return
         }
         queue.put(event)
         prefs.edit().putString(PENDING_PLAYBACK_EVENTS_KEY, queue.toString()).apply()
@@ -1482,25 +1505,43 @@ class MainActivity : Activity() {
         }
         playbackEventFlushInFlight = true
         apiRequest("POST", "/api/player/playback", event,
-            onSuccess = {
-                val eventId = event.optString("eventId")
-                val remaining = readPlaybackEvents()
-                val updated = JSONArray()
-                for (index in 0 until remaining.length()) {
-                    val queued = remaining.optJSONObject(index) ?: continue
-                    if (queued.optString("eventId") != eventId) updated.put(queued)
+            onSuccess = { response ->
+                if (response.optBoolean("discarded", false)) {
+                    countDroppedPlaybackEvent()
+                    Log.w("TecPlayer", "Playback event rejected by server")
                 }
+                val eventId = event.optString("eventId")
+                val updated = PlaybackEventQueue.remove(readPlaybackEvents(), eventId)
                 if (updated.length() == 0) prefs.edit().remove(PENDING_PLAYBACK_EVENTS_KEY).apply()
                 else prefs.edit().putString(PENDING_PLAYBACK_EVENTS_KEY, updated.toString()).apply()
                 playbackEventRetryAtMillis = 0L
                 playbackEventFlushInFlight = false
                 flushPlaybackEvents()
             },
-            onFailure = {
+            onFailure = { error ->
                 playbackEventFlushInFlight = false
-                playbackEventRetryAtMillis = System.currentTimeMillis() + PLAYBACK_EVENT_RETRY_DELAY_MS
-                Log.w("TecPlayer", "Playback event queued until the connection is restored: ${it.message}")
+                when (PlaybackEventQueue.failureAction((error as? HttpStatusException)?.statusCode)) {
+                    PlaybackEventQueue.FailureAction.CLEAR_ALL -> clearPlaybackEvents()
+                    PlaybackEventQueue.FailureAction.DROP_HEAD -> {
+                        countDroppedPlaybackEvent()
+                        val updated = PlaybackEventQueue.remove(readPlaybackEvents(), event.optString("eventId"))
+                        if (updated.length() == 0) clearPlaybackEvents() else prefs.edit().putString(PENDING_PLAYBACK_EVENTS_KEY, updated.toString()).apply()
+                        playbackEventRetryAtMillis = 0L
+                        flushPlaybackEvents()
+                    }
+                    PlaybackEventQueue.FailureAction.RETAIN -> {
+                        playbackEventRetryAtMillis = System.currentTimeMillis() + PLAYBACK_EVENT_RETRY_DELAY_MS
+                        Log.w("TecPlayer", "Playback event queued until the connection is restored: ${error.message}")
+                    }
+                }
             })
+    }
+
+    private fun clearPlaybackEvents() { prefs.edit().remove(PENDING_PLAYBACK_EVENTS_KEY).apply() }
+
+    private fun countDroppedPlaybackEvent() {
+        val dropped = prefs.getLong(DROPPED_PLAYBACK_EVENTS_KEY, 0L)
+        prefs.edit().putLong(DROPPED_PLAYBACK_EVENTS_KEY, dropped + 1).apply()
     }
 
     private fun apiRequest(
@@ -1527,7 +1568,7 @@ class MainActivity : Activity() {
                 val statusCode = connection.responseCode
                 val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (statusCode !in 200..299) throw IOException("HTTP $statusCode: $responseBody")
+                if (statusCode !in 200..299) throw HttpStatusException(statusCode, responseBody)
                 val response = if (responseBody.isBlank()) JSONObject() else JSONObject(responseBody)
                 mainHandler.post { if (!isDestroyed) onSuccess(response) }
             } catch (error: Exception) {
@@ -1539,9 +1580,13 @@ class MainActivity : Activity() {
         }
     }
 
+    private class HttpStatusException(val statusCode: Int, body: String) : IOException("HTTP $statusCode") {
+        val deviceAuthRequired = runCatching { JSONObject(body).optString("code") == "DEVICE_AUTH_REQUIRED" }.getOrDefault(false)
+    }
+
     private companion object {
         const val PENDING_PLAYBACK_EVENTS_KEY = "pending_playback_events"
-        const val MAX_PENDING_PLAYBACK_EVENTS = 500
+        const val DROPPED_PLAYBACK_EVENTS_KEY = "dropped_playback_events"
         const val PLAYBACK_EVENT_RETRY_DELAY_MS = 30_000L
         const val SCHEDULE_CHECK_MS = 15_000L
     }

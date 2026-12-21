@@ -7,6 +7,8 @@ const { get, all, run, nowIso } = require('../src/db');
 const { diagnostics } = require('../src/remote-tools');
 
 test('diagnósticos aceitam apenas medições conhecidas e valores finitos', () => {
+  assert.deepEqual(diagnostics({ network: 'VPN', networkValidated: true, networkInternet: false,
+    networkCaptivePortal: 'false' }), { network: 'VPN', networkValidated: true, networkInternet: false });
   assert.deepEqual(diagnostics({ network: 'WIFI', memoryTotalBytes: 10, heapUsedBytes: -1,
     rxBytes: Infinity, playing: true, token: 'secret', orientation: 'bad' }),
   { memoryTotalBytes: 10, network: 'WIFI', playing: true });
@@ -36,6 +38,7 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
       await run(db, 'INSERT INTO terminals(id,customer_id,organization_id,license_id,name,status,created_at,updated_at) VALUES(?,?,?,?,?,\'ACTIVE\',?,?)',
         [id, customer.id, orgId, license.id, id, stamp, stamp]);
     }
+    await run(db, "UPDATE licenses SET status='ACTIVE' WHERE id=?", [licenses[0].id]);
     const secret = crypto.randomBytes(32).toString('base64url');
     const hash = crypto.createHash('sha256').update(secret).digest('hex');
     await run(db, "INSERT INTO devices(id,customer_id,terminal_id,device_uuid,manufacturer,model,android_version,status,secret_hash,created_at,updated_at) VALUES('device-a',?, 'screen-a','uuid-a','test','test','14','AUTHORIZED',?,?,?)",
@@ -49,6 +52,9 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
     assert.equal((await api(screen + '/settings', { method: 'POST', body: { enabled: true }, origin: 'https://evil.example' })).status, 403);
     const poll = (authorization, telemetry) => api('/api/player/remote/poll', { method: 'POST', session: false, authorization, body: { deviceUuid: 'uuid-a', telemetry } });
     assert.equal((await poll('Device invalid')).status, 401);
+    await run(db, "UPDATE licenses SET status='SUSPENDED' WHERE id=?", [licenses[0].id]);
+    assert.equal((await poll('Device ' + secret)).status, 401);
+    await run(db, "UPDATE licenses SET status='ACTIVE' WHERE id=?", [licenses[0].id]);
     assert.deepEqual((await poll('Device ' + secret, { network: 'WIFI' })).body, { enabled: false });
     assert.equal((await api(screen + '/commands', { method: 'POST', body: { command: 'status' } })).status, 409);
     assert.equal((await api(screen + '/settings', { method: 'POST', body: { enabled: true } })).status, 200);

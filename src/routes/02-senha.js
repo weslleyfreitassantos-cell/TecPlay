@@ -71,7 +71,7 @@ module.exports = function register(ctx) {
         if (!current) throw Object.assign(new Error('PASSWORD_RESET_INVALID'), { code: 'PASSWORD_RESET_INVALID' });
         const consumed = await ctx.run(ctx.db, 'UPDATE password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?', [stamp, reset.token_hash, stamp]);
         if (consumed.changes !== 1) throw Object.assign(new Error('PASSWORD_RESET_INVALID'), { code: 'PASSWORD_RESET_INVALID' });
-        await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,updated_at=? WHERE id=?', [passwordHash, stamp, reset.user_id]);
+        await ctx.run(ctx.db, 'UPDATE users SET password_hash=?,session_version=session_version+1,updated_at=? WHERE id=?', [passwordHash, stamp, reset.user_id]);
         await ctx.run(ctx.db, 'DELETE FROM password_reset_tokens WHERE user_id=?', [reset.user_id]);
       });
       return ctx.ok(res, { message: 'Senha redefinida. Entre com a nova senha.' });

@@ -257,6 +257,44 @@ test('playlist updates retain item ids and accept queued playback for retained m
   }
 });
 
+test('sincroniza reprodução anterior à troca sem aceitar playlist fora do período atribuído', async () => {
+  const env = await fixture();
+  try {
+    const jar = {};
+    assert.equal((await env.api(jar, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@cocacola.local', password: 'TechPlay123!' }) })).status, 200);
+    const asset = (await env.upload(jar, 'historico.png')).body.assets[0];
+    const create = async name => (await env.api(jar, '/api/org/playlists', { method: 'POST', body: JSON.stringify({ name, items: [{ mediaAssetId: asset.id, durationSeconds: 10 }] }) })).body.playlist;
+    const first = await create('Anterior'), second = await create('Atual'), never = await create('Não atribuída');
+    const license = await get(env.runtime.db, "SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
+    const deviceUuid = 'history-playback-test';
+    const registered = await env.api({}, '/api/player/register', { method: 'POST', body: JSON.stringify({ deviceUuid }) });
+    const activated = await env.api(jar, '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: registered.body.state.activationCode, terminalName: 'Histórico', licenseId: license.id }) });
+    assert.equal(activated.status, 200);
+    const assign = playlistId => env.api(jar, '/api/org/terminals/' + activated.body.activation.terminalId + '/playlist', { method: 'PUT', body: JSON.stringify({ playlistId }) });
+    assert.equal((await assign(first.id)).status, 200);
+    const assignment = await get(env.runtime.db, 'SELECT assigned_at FROM terminal_playlist_assignments WHERE terminal_id=? AND active=1', [activated.body.activation.terminalId]);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal((await assign(second.id)).status, 200);
+    const ended = await get(env.runtime.db, 'SELECT unassigned_at FROM terminal_playlist_assignments WHERE terminal_id=? AND playlist_id=?', [activated.body.activation.terminalId, first.id]);
+    const send = (playlist, playedAt, eventId) => env.api({}, '/api/player/playback', { method: 'POST', body: JSON.stringify({ deviceUuid, playlistId: playlist.id, playlistItemId: playlist.items[0].id, mediaAssetId: asset.id, playedAt, eventId }) });
+    const replay = await send(first, assignment.assigned_at, 'history-event');
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.event.playlist_id, first.id);
+    assert.equal((await send(first, assignment.assigned_at, 'history-event')).body.duplicate, true);
+    assert.equal((await send(first, ended.unassigned_at, 'outside-window')).status, 400);
+    assert.equal((await send(never, assignment.assigned_at, 'not-assigned')).status, 400);
+    const otherLicense = await get(env.runtime.db, "SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
+    const otherDevice = 'history-playback-other';
+    const otherRegistration = await env.api({}, '/api/player/register', { method: 'POST', body: JSON.stringify({ deviceUuid: otherDevice }) });
+    const otherActivation = await env.api(jar, '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: otherRegistration.body.state.activationCode, terminalName: 'Outra tela', licenseId: otherLicense.id }) });
+    assert.equal(otherActivation.status, 200);
+    assert.equal((await env.api(jar, '/api/org/terminals/' + otherActivation.body.activation.terminalId + '/playlist', { method: 'PUT', body: JSON.stringify({ playlistId: second.id }) })).status, 200);
+    const collision = await env.api({}, '/api/player/playback', { method: 'POST', body: JSON.stringify({ deviceUuid: otherDevice, playlistId: second.id, playlistItemId: second.items[0].id, mediaAssetId: asset.id, playedAt: new Date().toISOString(), eventId: 'history-event' }) });
+    assert.equal(collision.status, 409);
+    assert.equal(collision.body.event, undefined);
+  } finally { await env.close(); }
+});
+
 test('agendamento do arquivo e da ocorrência de agrupamento limita e preserva regras', async () => {
   const env = await fixture();
   try {

@@ -112,7 +112,7 @@ module.exports = function create(ctx) {
       });
 
       const user = await ctx.get(ctx.db, 'SELECT * FROM users WHERE id=?', [userId]);
-      return { ...ctx.publicUser(user), organizationId, organizationRootId: organizationId, organizationRootName: companyName, organizationName: companyName, organizationType: 'CUSTOMER', organizationRole: 'ADMIN' };
+      return { ...ctx.publicUser(user), sessionVersion: Number(user.session_version || 0), organizationId, organizationRootId: organizationId, organizationRootName: companyName, organizationName: companyName, organizationType: 'CUSTOMER', organizationRole: 'ADMIN' };
     } finally { release(); }
   }
 

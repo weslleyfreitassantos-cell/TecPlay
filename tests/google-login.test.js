@@ -115,7 +115,7 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
     const account=(await created.json()).user;
     assert.equal(account.email,'new@gmail.com'); assert.equal(account.role,'TENANT_ADMIN'); assert.equal(account.organizationRole,'ADMIN');
     assert.notEqual(account.organizationId,original.organizationId); assert.equal(account.organizationName,'New Google Company');
-    assert.equal((await me(tab)).id,account.id); assert.equal((await me(other)).id,original.id);
+    assert.equal((await me(tab)).id,account.id); assert.equal(await me(other),null);
     assert.equal((await all(runtime.db,'SELECT feature FROM organization_entitlements WHERE organization_id=? AND enabled=1',[account.organizationId])).length,8);
     const licenses=await all(runtime.db,'SELECT * FROM licenses WHERE customer_id=?',[account.customerId]);
     assert.equal(licenses.length,1);

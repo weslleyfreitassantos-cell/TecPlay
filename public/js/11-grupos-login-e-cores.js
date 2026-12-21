@@ -337,9 +337,9 @@ const LOGIN_THEMES = [
 ];
 function loginTextsMarkup(branding, inherited) {
   const value = (key) => escapeHtml(branding[key] || '');
-  const select = (name, label, current, options) => `<div class="field"><label>${label}</label><select name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
+  const select = (name, label, current, options) => `<div class="field"><label for="login-text-${name}">${translateText(label)}</label><select id="login-text-${name}" name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
   const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${theme.name}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${theme.name}</button>`).join('');
-  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label>Título da entrada</label><input name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label>Mensagem</label><input name="message" maxlength="200" placeholder="Mensagem opcional" value="${value('login_message')}"></div><div class="field"><label>E-mail de suporte</label><input name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
+  return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label for="login-text-title">Título da entrada</label><input id="login-text-title" name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label for="login-text-message">Mensagem</label><input id="login-text-message" name="message" maxlength="200" placeholder="Mensagem opcional" value="${value('login_message')}"></div><div class="field"><label for="login-text-support">E-mail de suporte</label><input id="login-text-support" name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
 async function syncLoginTextsPanel() {
@@ -454,7 +454,7 @@ function openStudioPreviewZoom(preview) {
     dialog.id = 'studioLoginPreviewZoom';
     dialog.className = 'studio-login-preview-zoom-dialog';
     dialog.setAttribute('aria-labelledby', 'studioLoginPreviewZoomTitle');
-    dialog.innerHTML = `<div class="studio-login-preview-zoom-layout"><header><h2 id="studioLoginPreviewZoomTitle"></h2><button type="button" class="icon-btn" data-studio-preview-close aria-label="${escapeHtml(translateText('Fechar pré-visualização'))}">×</button></header><div class="studio-login-preview-zoom-stage" data-studio-preview-content></div></div>`;
+    dialog.innerHTML = `<div class="studio-login-preview-zoom-layout"><header><div><h2 id="studioLoginPreviewZoomTitle"></h2><p class="studio-preview-scroll-hint">${escapeHtml(translateText('Deslize para os lados para ver a prévia completa.'))}</p></div><button type="button" class="icon-btn" data-studio-preview-close aria-label="${escapeHtml(translateText('Fechar pré-visualização'))}">×</button></header><div class="studio-login-preview-zoom-stage" data-studio-preview-content></div></div>`;
     dialog.addEventListener('click', event => {
       if (event.target === dialog || event.target.closest('[data-studio-preview-close]')) dialog.close();
     });
@@ -467,6 +467,7 @@ function openStudioPreviewZoom(preview) {
     document.body.append(dialog);
   }
   studioPreviewZoomTrigger = preview;
+  dialog.dataset.zoomDevice = device;
   dialog.querySelector('#studioLoginPreviewZoomTitle').textContent = `${translateText('Prévia ampliada')} — ${translateText(device === 'mobile' ? 'Mobile' : 'Desktop')}`;
   const clone = preview.cloneNode(true);
   clone.removeAttribute('data-studio-preview-zoom');
@@ -480,6 +481,16 @@ function openStudioPreviewZoom(preview) {
   if (!dialog.open) dialog.showModal();
   observeLoginPreviews(dialog);
   fitLoginPreview(clone);
+  if (device === 'desktop' && window.matchMedia('(max-width: 640px)').matches) {
+    const stage = dialog.querySelector('[data-studio-preview-content]');
+    stage.tabIndex = 0;
+    stage.setAttribute('aria-label', translateText('Prévia ampliada'));
+    window.requestAnimationFrame(() => { stage.scrollLeft = Math.max(0, (stage.scrollWidth - stage.clientWidth) / 2); });
+  } else {
+    const stage = dialog.querySelector('[data-studio-preview-content]');
+    stage.removeAttribute('tabindex');
+    stage.removeAttribute('aria-label');
+  }
   dialog.querySelector('[data-studio-preview-close]').focus();
 }
 document.getElementById('content').addEventListener('click', event => {
@@ -501,9 +512,18 @@ async function saveLoginTexts() {
   const section = document.querySelector('.login-texts-section');
   if (!section?.querySelector('[name="layout"]') || section.querySelector('fieldset').disabled) return;
   const field = (name) => section.querySelector(`[name="${name}"]`).value;
+  const email = section.querySelector('[name="supportEmail"]');
+  if (email.value.trim() && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email.value.trim())) {
+    email.setCustomValidity(translateText('E-mail de suporte inválido.'));
+    email.reportValidity();
+    return false;
+  }
   const body = { layout: field('layout'), corner: field('corner'), logoSize: field('logoSize'), title: field('title'), message: field('message'), supportEmail: field('supportEmail'), showLanguagePicker: section.querySelector('[name="showLanguagePicker"]').checked };
   await request(loginTextsEndpoint().write, { method: 'PUT', body: JSON.stringify(body) });
 }
+document.getElementById('content').addEventListener('input', (event) => {
+  if (event.target.matches('.login-texts-section [name="supportEmail"]')) event.target.setCustomValidity('');
+});
 // Um só "Salvar personalização": grava os textos antes das cores e do fundo.
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action="studio-background-save"], [data-action="tenant-background-save"]');
@@ -513,7 +533,7 @@ document.addEventListener('click', (event) => {
   event.stopImmediatePropagation();
   loginDraft = null;
   saveLoginTexts()
-    .then(() => { button.dataset.textsSaved = '1'; button.disabled = false; button.click(); })
+    .then((saved) => { if (saved === false) return; button.dataset.textsSaved = '1'; button.disabled = false; button.click(); })
     .catch((error) => toast(error.message, true));
 }, true);
 
@@ -786,3 +806,6 @@ function observeLoginPreviews(root = document) {
 new MutationObserver(() => observeLoginPreviews(document.getElementById('content')))
   .observe(document.getElementById('content'), { childList: true, subtree: true });
 observeLoginPreviews(document);
+
+localizedText("Deslize para os lados para ver a prévia completa.", "Swipe sideways to see the full preview.", "Desliza hacia los lados para ver la vista previa completa.");
+localizedText("E-mail de suporte inválido.", "Invalid support email.", "Correo de soporte no válido.");

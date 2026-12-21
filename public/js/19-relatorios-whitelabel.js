@@ -1,0 +1,583 @@
+/* Relatórios White-Label e Proof-of-Play (Onda 2) */
+localizedText("Tempo total reportado", "Total reported time", "Tiempo total reportado");
+localizedText("Telas com exibição", "Screens with plays", "Pantallas con reproducciones");
+localizedText("de", "of", "de");
+localizedText("ativas", "active", "activas");
+localizedText("Personalizar relatório", "Customize report", "Personalizar informe");
+localizedText("CSV (Resumo)", "CSV (Summary)", "CSV (Resumen)");
+localizedText("CSV (Eventos)", "CSV (Events)", "CSV (Eventos)");
+localizedText("PDF / Imprimir", "PDF / Print", "PDF / Imprimir");
+localizedText("Marca ativa", "Active brand", "Marca activa");
+localizedText("Identidade carregada automaticamente de Personalização da empresa.", "Identity automatically loaded from company Personalization.", "Identidad cargada automáticamente desde Personalización de la empresa.");
+localizedText("Título do relatório", "Report title", "Título del informe");
+localizedText("Nota de cabeçalho (opcional)", "Header note (optional)", "Nota de encabezado (opcional)");
+localizedText("Rodapé personalizado (opcional)", "Custom footer (optional)", "Pie de página personalizado (opcional)");
+localizedText("Seções incluídas no PDF", "Sections included in PDF", "Secciones incluidas en el PDF");
+localizedText("Gráfico diário", "Daily chart", "Gráfico diario");
+localizedText("Status de sincronização das telas", "Screen sync status", "Estado de sincronización de pantallas");
+localizedText("Últimas exibições registradas", "Latest recorded plays", "Últimas reproducciones registradas");
+localizedText("Aplicar personalização", "Apply customization", "Aplicar personalización");
+localizedText("Restaurar padrão", "Reset defaults", "Restaurar predeterminado");
+localizedText("Personalização aplicada ao relatório.", "Customization applied to report.", "Personalización aplicada al informe.");
+localizedText("Sincronização da frota", "Fleet synchronization", "Sincronización de la flota");
+localizedText("tela(s) ativa(s) sem sincronização recente no período.", "active screen(s) without recent sync in the period.", "pantalla(s) activa(s) sin sincronización reciente en el período.");
+localizedText("Os números exibidos consideram apenas eventos já enviados pelos Players. Telas offline podem sincronizar novos registros ao reconectar.", "Numbers reflect only events already sent by Players. Offline screens may sync additional plays once reconnected.", "Los números reflejan solo los eventos enviados por los Players. Las pantallas sin conexión pueden sincronizar más reproducciones al reconectarse.");
+localizedText("Ver status de sincronização das telas", "View screen synchronization status", "Ver estado de sincronización de pantallas");
+localizedText("Último contato (Brasília)", "Last contact (Brasília)", "Último contacto (Brasília)");
+localizedText("Versão do Player", "Player version", "Versión del Player");
+localizedText("Exibições no período (tela)", "Plays in period (screen)", "Reproducciones en el período (pantalla)");
+localizedText("Nunca conectou", "Never connected", "Nunca se conectó");
+localizedText("Sincronizado", "Synced", "Sincronizado");
+localizedText("Pendente de sincronização", "Sync pending", "Sincronización pendiente");
+localizedText("Tempo exibido", "Played time", "Tiempo reproducido");
+localizedText("Ver todos", "Show all", "Ver todos");
+localizedText("Mostrar top 10", "Show top 10", "Mostrar top 10");
+localizedText("Aviso de truncamento", "Truncation notice", "Aviso de truncamiento");
+localizedText("Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.", "Showing the latest events out of a larger total in the period. Use CSV (Events) to download up to 5,000 records.", "Mostrando los eventos más recientes de un total mayor en el período. Use CSV (Eventos) para descargar hasta 5.000 registros.");
+localizedText("Eventos concluídos reportados pelo aplicativo Player (não substitui auditoria física de audiência ou estado do televisor).", "Completed playback events reported by the Player app (does not replace physical audience or display power verification).", "Eventos de reproducción completados informados por la aplicación Player (no sustituye la auditoría física de audiencia ni el estado del televisor).");
+localizedText("Sem permissão de exportação (reports.export).", "Export permission required (reports.export).", "Sin permiso de exportación (reports.export).");
+localizedText("Relatório de Exibição de Conteúdo", "Content Exposure Report", "Informe de Exposición de Contenido");
+localizedText("Gerado em", "Generated at", "Generado el");
+localizedText("Base de medição", "Measurement basis", "Base de medición");
+localizedText("Filtros aplicados", "Applied filters", "Filtros aplicados");
+localizedText("Cor principal", "Primary color", "Color principal");
+localizedText("Suporte", "Support", "Soporte");
+localizedText("Herdado da empresa matriz", "Inherited from parent company", "Heredado de la empresa matriz");
+localizedText("Imprimir / Salvar PDF", "Print / Save PDF", "Imprimir / Guardar PDF");
+localizedText("Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.", "Could not open print window. Check your pop-up blocker.", "No se pudo abrir la ventana de impresión. Verifique el bloqueador de ventanas emergentes.");
+localizedText("eventos sem duração informada", "events without reported duration", "eventos sin duración informada");
+localizedText("Todas as empresas", "All companies", "Todas las empresas");
+
+let whiteLabelReportPrefsEpoch = -1;
+let whiteLabelReportPrefs = {
+  title: '',
+  headerNote: '',
+  footerNote: '',
+  showDailyChart: true,
+  showRanking: true,
+  showFleetSync: true,
+  showRecentEvents: true,
+  showAllRanking: false
+};
+
+function syncWhiteLabelReportPrefsEpoch() {
+  if (whiteLabelReportPrefsEpoch !== accountViewEpoch) {
+    whiteLabelReportPrefsEpoch = accountViewEpoch;
+    whiteLabelReportPrefs = {
+      title: '',
+      headerNote: '',
+      footerNote: '',
+      showDailyChart: true,
+      showRanking: true,
+      showFleetSync: true,
+      showRecentEvents: true,
+      showAllRanking: false
+    };
+  }
+}
+
+function formatReportDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds || 0)));
+  if (!total) return '0s';
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  if (minutes > 0) return `${minutes}m ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
+function safeReportHexColor(color) {
+  return /^#[0-9a-f]{6}$/i.test(String(color || '').trim()) ? String(color).trim() : '#2B6FD6';
+}
+
+function reportContrastColor(hex) {
+  const clean = safeReportHexColor(hex).slice(1);
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum > 0.36 ? '#0B1730' : '#FFFFFF';
+}
+
+function activeExposureReportQuery(extra = {}) {
+  const query = new URLSearchParams();
+  if (state.user?.role === 'SUPER_ADMIN' && state.reportOrganizationId) query.set('organizationId', state.reportOrganizationId);
+  if (state.reportFilters?.from) query.set('from', state.reportFilters.from);
+  if (state.reportFilters?.to) query.set('to', state.reportFilters.to);
+  if (exposureFilters?.assetId) query.set('assetId', exposureFilters.assetId);
+  if (exposureFilters?.terminalId) query.set('terminalId', exposureFilters.terminalId);
+  if (exposureFilters?.playlistId) query.set('playlistId', exposureFilters.playlistId);
+  if (whiteLabelReportPrefs.title) query.set('title', whiteLabelReportPrefs.title);
+  if (whiteLabelReportPrefs.headerNote) query.set('note', whiteLabelReportPrefs.headerNote);
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+  }
+  return query;
+}
+
+async function downloadServerReportCsv(mode = 'summary') {
+  syncWhiteLabelReportPrefsEpoch();
+  const data = state.reportData || {};
+  if (data.can_export === false) {
+    toast(translateText('Sem permissão de exportação (reports.export).'), true);
+    return;
+  }
+  const admin = state.user?.role === 'SUPER_ADMIN';
+  const endpoint = admin ? '/api/admin/reports/playback/export.csv' : '/api/studio/reports/playback/export.csv';
+  const query = activeExposureReportQuery({ mode });
+  try {
+    const response = await fetch(tabUrl(`${endpoint}?${query}`), {
+      credentials: 'same-origin',
+      headers: tabRequestHeaders()
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.message || translateText('Sem permissão de exportação (reports.export).'));
+    }
+    const blob = await response.blob();
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    downloadReportBlob(blob, `relatorio-exibicao-${mode}-${dateStamp}.csv`);
+  } catch (error) {
+    toast(error.message || 'Erro ao exportar CSV.', true);
+  }
+}
+
+function buildWhiteLabelReportSvgChart(days, accentColor) {
+  if (!days || !days.length) return '';
+  const visible = days.slice(-31);
+  const maxVal = Math.max(1, ...visible.map((d) => Number(d.play_count || 0)));
+  const width = 720;
+  const height = 180;
+  const padLeft = 40;
+  const padBottom = 34;
+  const padTop = 16;
+  const plotW = width - padLeft - 16;
+  const plotH = height - padTop - padBottom;
+  const step = plotW / Math.max(1, visible.length);
+  const barW = Math.max(8, Math.min(28, step * 0.65));
+  const bars = visible.map((d, idx) => {
+    const val = Number(d.play_count || 0);
+    const barH = Math.max(2, Math.round((val / maxVal) * plotH));
+    const x = padLeft + idx * step + (step - barW) / 2;
+    const y = padTop + plotH - barH;
+    const label = String(d.day || '').slice(5);
+    const showTick = visible.length <= 14 || idx === 0 || idx === visible.length - 1 || idx % Math.ceil(visible.length / 8) === 0;
+    return `<g>
+      <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH}" rx="3" fill="${escapeHtml(accentColor)}" />
+      ${visible.length <= 16 ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#334155">${val}</text>` : ''}
+      ${showTick ? `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 10}" text-anchor="middle" font-size="10" fill="#475569">${escapeHtml(label)}</text>` : ''}
+    </g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="${escapeHtml(translateText('Exibições por dia (Brasília)'))}" style="display:block;max-width:100%;">
+    <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#cbd5e1" stroke-width="1"/>
+    <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - 12}" y2="${padTop + plotH}" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="${padLeft - 6}" y="${padTop + 8}" text-anchor="end" font-size="10" fill="#64748b">${maxVal}</text>
+    <text x="${padLeft - 6}" y="${padTop + plotH}" text-anchor="end" font-size="10" fill="#64748b">0</text>
+    ${bars}
+  </svg>`;
+}
+
+function buildWhiteLabelPrintableReportHtml(data) {
+  syncWhiteLabelReportPrefsEpoch();
+  const t = (text) => escapeHtml(translateText(text));
+  const branding = data.branding || {};
+  const accent = safeReportHexColor(branding.primary_color);
+  const accentText = reportContrastColor(accent);
+  const orgName = branding.organization_name || branding.site_title || state.user?.organizationName || 'TecPlay';
+  const docTitle = whiteLabelReportPrefs.title || translateText('Relatório de Exibição de Conteúdo');
+  const summary = data.summary || {};
+  const sync = data.sync_summary || {};
+  const days = data.days || [];
+  const content = data.content || [];
+  const fleet = data.fleet_sync || [];
+  const events = data.events || [];
+  const generatedLabel = reportLocalTimestamp(sync.generated_at || new Date().toISOString());
+  const rangeSep = currentLanguage() === 'en' ? 'to' : currentLanguage() === 'es' ? 'hasta' : 'até';
+  const periodLabel = `${state.reportFilters?.from || '—'} ${rangeSep} ${state.reportFilters?.to || '—'}`;
+  const initials = String(orgName).trim().slice(0, 2).toUpperCase() || 'TP';
+  const logoUrl = branding.logo_url ? new URL(branding.logo_url, window.location.origin).href : '';
+
+  const filterChips = [
+    `${translateText('Período')}: ${periodLabel}`,
+    `${translateText('Fuso horário: America/Sao_Paulo')}`
+  ];
+  document.querySelectorAll('[data-exposure-filter]').forEach((el) => {
+    if (el.value && el.selectedOptions?.[0]) {
+      const label = el.closest('label')?.querySelector('span')?.textContent?.trim() || el.dataset.exposureFilter;
+      filterChips.push(`${label}: ${el.selectedOptions[0].textContent.trim()}`);
+    }
+  });
+
+  const rankingRows = content.map((row) => `<tr>
+    <td><strong>${escapeHtml(row.original_filename)}</strong></td>
+    <td>${t(row.media_type)}</td>
+    <td class="num">${Number(row.play_count || 0)}</td>
+    <td class="num">${escapeHtml(formatReportDuration(row.total_duration_seconds))}</td>
+    <td class="num">${Number(row.terminal_count || 0)}</td>
+    <td>${escapeHtml(reportLocalTimestamp(row.last_played_at) || '—')}</td>
+  </tr>`).join('');
+
+  const fleetRows = fleet.map((row) => `<tr>
+    <td><strong>${escapeHtml(row.terminal_name)}</strong></td>
+    <td>${row.is_online ? 'Online' : 'Offline'}</td>
+    <td>${escapeHtml(row.app_version || '—')}</td>
+    <td>${escapeHtml(row.last_seen_at ? reportLocalTimestamp(row.last_seen_at) : translateText('Nunca conectou'))}</td>
+    <td class="num">${Number(row.play_count_in_period || 0)}</td>
+    <td>${row.unsynced_warning ? t('Pendente de sincronização') : t('Sincronizado')}</td>
+  </tr>`).join('');
+
+  const eventRows = events.slice(0, 120).map((row) => `<tr>
+    <td>${escapeHtml(reportLocalTimestamp(row.played_at))}</td>
+    <td>${escapeHtml(row.original_filename)}</td>
+    <td>${escapeHtml(row.playlist_name || '—')}</td>
+    <td>${escapeHtml(row.terminal_name || '—')}</td>
+    <td class="num">${row.duration_seconds > 0 ? `${Number(row.duration_seconds)}s` : '—'}</td>
+  </tr>`).join('');
+
+  return `<!doctype html>
+<html lang="${escapeHtml(currentLanguage() || 'pt-BR')}">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(docTitle)} — ${escapeHtml(orgName)}</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; background: #f8fafc; font-size: 12px; line-height: 1.45; }
+  .print-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px; background: #0f172a; color: #ffffff; }
+  .print-toolbar button { padding: 8px 16px; border: 0; border-radius: 8px; background: ${escapeHtml(accent)}; color: ${escapeHtml(accentText)}; font-weight: 700; cursor: pointer; font-size: 13px; }
+  .sheet { max-width: 900px; margin: 18px auto 32px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 18px rgba(15,23,42,.08); }
+  .wl-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; background: ${escapeHtml(accent)}; color: ${escapeHtml(accentText)}; }
+  .wl-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .wl-logo { max-height: 48px; max-width: 170px; object-fit: contain; background: rgba(255,255,255,.94); padding: 4px 8px; border-radius: 6px; }
+  .wl-initials { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 16px; background: rgba(255,255,255,.22); border: 1px solid rgba(255,255,255,.4); }
+  .wl-header h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+  .wl-header p { margin: 4px 0 0; opacity: .92; font-size: 12px; }
+  .wl-meta { text-align: right; font-size: 11px; opacity: .92; white-space: nowrap; }
+  .body { padding: 20px 24px 24px; display: grid; gap: 18px; }
+  .note-box { padding: 10px 14px; border-left: 4px solid ${escapeHtml(accent)}; background: #f1f5f9; border-radius: 0 6px 6px 0; }
+  .warn-box { padding: 10px 14px; border-left: 4px solid #d97706; background: #fffbeb; color: #78350f; border-radius: 0 6px 6px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 3px 9px; border-radius: 999px; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; font-size: 11px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .kpi { padding: 12px; border: 1px solid #e2e8f0; border-top: 3px solid ${escapeHtml(accent)}; border-radius: 8px; background: #ffffff; }
+  .kpi strong { display: block; font-size: 20px; color: #0f172a; }
+  .kpi span { display: block; color: #475569; font-size: 11px; margin-top: 3px; }
+  section { break-inside: avoid; }
+  section.allow-break { break-inside: auto; }
+  h2 { margin: 0 0 8px; font-size: 14px; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; color: #334155; font-weight: 700; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .wl-footer { padding: 14px 24px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 10.5px; display: grid; gap: 4px; }
+  @media print {
+    body { background: #ffffff; }
+    .print-toolbar { display: none !important; }
+    .sheet { margin: 0; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+    .wl-header, .kpi, .note-box, .warn-box, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <span>${escapeHtml(orgName)} · ${escapeHtml(docTitle)}</span>
+    <button type="button" onclick="window.print()">${t('Imprimir / Salvar PDF')}</button>
+  </div>
+  <article class="sheet">
+    <header class="wl-header">
+      <div class="wl-brand">
+        ${logoUrl ? `<img class="wl-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(orgName)}" onerror="this.style.display='none'">` : `<div class="wl-initials">${escapeHtml(initials)}</div>`}
+        <div>
+          <h1>${escapeHtml(docTitle)}</h1>
+          <p>${escapeHtml(orgName)}${branding.custom_domain ? ` · ${escapeHtml(branding.custom_domain)}` : ''}</p>
+        </div>
+      </div>
+      <div class="wl-meta">
+        <div><strong>${t('Gerado em')}:</strong> ${escapeHtml(generatedLabel)}</div>
+        <div>${t('Fuso horário: America/Sao_Paulo')}</div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="chips">${filterChips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join('')}</div>
+      ${whiteLabelReportPrefs.headerNote ? `<div class="note-box">${escapeHtml(whiteLabelReportPrefs.headerNote)}</div>` : ''}
+      ${Number(sync.unsynced_screens || 0) > 0 ? `<div class="warn-box"><strong>${Number(sync.unsynced_screens)} ${t('tela(s) ativa(s) sem sincronização recente no período.')}</strong> ${t('Os números exibidos consideram apenas eventos já enviados pelos Players. Telas offline podem sincronizar novos registros ao reconectar.')}</div>` : ''}
+      <div class="kpis">
+        <div class="kpi"><strong>${Number(summary.total_plays || 0)}</strong><span>${t('Exibições no período')}</span></div>
+        <div class="kpi"><strong>${escapeHtml(formatReportDuration(summary.total_duration_seconds))}</strong><span>${t('Tempo total reportado')}</span></div>
+        <div class="kpi"><strong>${Number(summary.unique_assets || 0)}</strong><span>${t('Conteúdos exibidos')}</span></div>
+        <div class="kpi"><strong>${Number(sync.screens_with_plays || 0)} / ${Number(sync.total_active_screens || 0)}</strong><span>${t('Telas com exibição')}</span></div>
+      </div>
+      ${whiteLabelReportPrefs.showDailyChart && days.length ? `<section><h2>${t('Exibições por dia (Brasília)')}</h2>${buildWhiteLabelReportSvgChart(days, accent)}</section>` : ''}
+      ${whiteLabelReportPrefs.showRanking ? `<section class="allow-break"><h2>${t('Ranking de conteúdos')} (${content.length})</h2>${rankingRows ? `<table><thead><tr><th>${t('Conteúdo')}</th><th>${t('Tipo')}</th><th class="num">${t('Exibições')}</th><th class="num">${t('Tempo exibido')}</th><th class="num">${t('Players')}</th><th>${t('Última exibição')}</th></tr></thead><tbody>${rankingRows}</tbody></table>` : `<p>${t('Nenhuma exibição no período e filtros escolhidos.')}</p>`}</section>` : ''}
+      ${whiteLabelReportPrefs.showFleetSync && fleet.length ? `<section class="allow-break"><h2>${t('Status de sincronização das telas')} (${fleet.length})</h2><table><thead><tr><th>${t('Tela')}</th><th>Status</th><th>${t('Versão do Player')}</th><th>${t('Último contato (Brasília)')}</th><th class="num">${t('Exibições')}</th><th>${t('Sincronização da frota')}</th></tr></thead><tbody>${fleetRows}</tbody></table></section>` : ''}
+      ${whiteLabelReportPrefs.showRecentEvents && events.length ? `<section class="allow-break"><h2>${t('Últimas exibições registradas')} (${events.length}${data.events_truncated ? ` / ${Number(summary.total_plays || 0)}` : ''})</h2>${data.events_truncated ? `<div class="warn-box" style="margin-bottom:8px;"><strong>${t('Aviso de truncamento')}:</strong> ${t('Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.')}</div>` : ''}<table><thead><tr><th>${t('Horário')}</th><th>${t('Conteúdo')}</th><th>Playlist</th><th>${t('Tela')}</th><th class="num">${t('Tempo exibido')}</th></tr></thead><tbody>${eventRows}</tbody></table></section>` : ''}
+    </div>
+    <footer class="wl-footer">
+      <div><strong>${t('Base de medição')}:</strong> ${t('Eventos concluídos reportados pelo aplicativo Player (não substitui auditoria física de audiência ou estado do televisor).')}</div>
+      ${whiteLabelReportPrefs.footerNote ? `<div>${escapeHtml(whiteLabelReportPrefs.footerNote)}</div>` : ''}
+      <div>${escapeHtml(orgName)}${branding.support_email ? ` · ${t('Suporte')}: ${escapeHtml(branding.support_email)}` : ''}</div>
+    </footer>
+  </article>
+</body>
+</html>`;
+}
+
+function openWhiteLabelPrintablePdf(data) {
+  const reportData = data || state.reportData;
+  if (!reportData) return;
+  if (reportData.can_export === false) {
+    toast(translateText('Sem permissão de exportação (reports.export).'), true);
+    return;
+  }
+  const html = buildWhiteLabelPrintableReportHtml(reportData);
+  const popup = window.open('', '_blank', 'noopener,noreferrer');
+  if (!popup) {
+    // Fallback via Blob HTML download so user always gets UTF-8 white-label report even if pop-ups are blocked
+    downloadReportBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `relatorio-whitelabel-${new Date().toISOString().slice(0, 10)}.html`);
+    toast(translateText('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.'), true);
+    return;
+  }
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+}
+
+function openWhiteLabelReportCustomizeModal() {
+  syncWhiteLabelReportPrefsEpoch();
+  const t = (text) => escapeHtml(translateText(text));
+  const data = state.reportData || {};
+  const branding = data.branding || {};
+  const accent = safeReportHexColor(branding.primary_color);
+  const orgName = branding.organization_name || branding.site_title || state.user?.organizationName || 'TecPlay';
+  const body = `
+    <div class="wl-report-customize">
+      <div class="wl-report-brand-preview">
+        <div class="wl-report-brand-badge" style="background:${escapeHtml(accent)};color:${escapeHtml(reportContrastColor(accent))};">
+          ${branding.logo_url ? `<img src="${escapeHtml(branding.logo_url)}" alt="${escapeHtml(orgName)}">` : `<span>${escapeHtml(String(orgName).slice(0, 2).toUpperCase())}</span>`}
+        </div>
+        <div class="wl-report-brand-meta">
+          <strong>${escapeHtml(orgName)}</strong>
+          <small>${t('Identidade carregada automaticamente de Personalização da empresa.')}</small>
+          <small>${t('Cor principal')}: <code>${escapeHtml(accent)}</code>${branding.support_email ? ` · ${t('Suporte')}: ${escapeHtml(branding.support_email)}` : ''}${branding.inherited_from_organization_id ? ` · ${t('Herdado da empresa matriz')}` : ''}</small>
+        </div>
+      </div>
+      <div class="field">
+        <label for="wlReportTitle">${t('Título do relatório')}</label>
+        <input id="wlReportTitle" name="title" maxlength="120" value="${escapeHtml(whiteLabelReportPrefs.title)}" placeholder="${t('Relatório de Exibição de Conteúdo')}">
+      </div>
+      <div class="field">
+        <label for="wlReportHeaderNote">${t('Nota de cabeçalho (opcional)')}</label>
+        <textarea id="wlReportHeaderNote" name="headerNote" rows="2" maxlength="300">${escapeHtml(whiteLabelReportPrefs.headerNote)}</textarea>
+      </div>
+      <div class="field">
+        <label for="wlReportFooterNote">${t('Rodapé personalizado (opcional)')}</label>
+        <input id="wlReportFooterNote" name="footerNote" maxlength="200" value="${escapeHtml(whiteLabelReportPrefs.footerNote)}">
+      </div>
+      <fieldset class="wl-report-sections">
+        <legend>${t('Seções incluídas no PDF')}</legend>
+        <label><input type="checkbox" name="showDailyChart" ${whiteLabelReportPrefs.showDailyChart ? 'checked' : ''}> ${t('Gráfico diário')}</label>
+        <label><input type="checkbox" name="showRanking" ${whiteLabelReportPrefs.showRanking ? 'checked' : ''}> ${t('Ranking de conteúdos')}</label>
+        <label><input type="checkbox" name="showFleetSync" ${whiteLabelReportPrefs.showFleetSync ? 'checked' : ''}> ${t('Status de sincronização das telas')}</label>
+        <label><input type="checkbox" name="showRecentEvents" ${whiteLabelReportPrefs.showRecentEvents ? 'checked' : ''}> ${t('Últimas exibições registradas')}</label>
+      </fieldset>
+      <button type="button" class="btn btn-ghost" data-wl-report-reset>${t('Restaurar padrão')}</button>
+    </div>`;
+  openModal(translateText('Personalizar relatório'), body, translateText('Aplicar personalização'), async (form) => {
+    whiteLabelReportPrefs.title = String(form.get('title') || '').trim();
+    whiteLabelReportPrefs.headerNote = String(form.get('headerNote') || '').trim();
+    whiteLabelReportPrefs.footerNote = String(form.get('footerNote') || '').trim();
+    whiteLabelReportPrefs.showDailyChart = form.get('showDailyChart') === 'on';
+    whiteLabelReportPrefs.showRanking = form.get('showRanking') === 'on';
+    whiteLabelReportPrefs.showFleetSync = form.get('showFleetSync') === 'on';
+    whiteLabelReportPrefs.showRecentEvents = form.get('showRecentEvents') === 'on';
+    toast(translateText('Personalização aplicada ao relatório.'));
+  });
+}
+
+loadContentExposureReport = async function loadWhiteLabelExposureReport() {
+  syncWhiteLabelReportPrefsEpoch();
+  const epoch = accountViewEpoch;
+  const t = (value) => escapeHtml(translateText(value));
+  const admin = state.user.role === 'SUPER_ADMIN';
+  let customers = [];
+  if (admin) {
+    customers = (await requestCached('/api/admin/customers')).customers || [];
+    if (epoch !== accountViewEpoch || !state.user) return '';
+    if (state.reportOrganizationId && !customers.some((c) => `customer-${c.id}` === state.reportOrganizationId)) {
+      state.reportOrganizationId = '';
+    }
+  }
+  const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback';
+  if (!state.reportFilters.from && !state.reportFilters.to) state.reportFilters = exposurePreset('30');
+  const baseQuery = new URLSearchParams();
+  if (admin && state.reportOrganizationId) baseQuery.set('organizationId', state.reportOrganizationId);
+  for (const key of ['from', 'to']) if (state.reportFilters[key]) baseQuery.set(key, state.reportFilters[key]);
+  const options = await requestCached(endpoint + '?' + baseQuery);
+  if (epoch !== accountViewEpoch || !state.user) return '';
+  for (const [key, rows, id] of [['assetId', options.content, 'media_asset_id'], ['terminalId', options.terminals, 'terminal_id'], ['playlistId', options.playlists, 'playlist_id']]) {
+    if (exposureFilters[key] && !(rows || []).some((row) => row[id] === exposureFilters[key])) exposureFilters[key] = '';
+  }
+  const query = new URLSearchParams(baseQuery);
+  for (const [key, value] of Object.entries(exposureFilters)) if (value) query.set(key, value);
+  const data = query.toString() === baseQuery.toString() ? options : await requestCached(endpoint + '?' + query);
+  if (epoch !== accountViewEpoch || !state.user) return '';
+  state.reportData = data;
+
+  const summary = data.summary || {};
+  const sync = data.sync_summary || {};
+  const branding = data.branding || {};
+  const days = data.days || [];
+  const fleet = data.fleet_sync || [];
+  const contentList = data.content || [];
+  const total = Number(summary.total_plays || 0);
+  const peak = [...days].sort((a, b) => b.play_count - a.play_count || a.day.localeCompare(b.day))[0];
+  const canExport = data.can_export !== false;
+  const accent = safeReportHexColor(branding.primary_color);
+  const orgName = branding.organization_name || branding.site_title || state.user?.organizationName || 'TecPlay';
+
+  const select = (key, label, rows, id, name) => '<label class="rpt-field"><span>' + t(label) + '</span><select data-exposure-filter="' + key + '"><option value="">' + t('Todos') + '</option>' + rows.filter((r) => r[id]).map((r) => '<option value="' + escapeHtml(r[id]) + '" ' + (exposureFilters[key] === r[id] ? 'selected' : '') + '>' + escapeHtml(r[name] || r[id]) + '</option>').join('') + '</select></label>';
+  const orgSelect = admin ? '<label class="rpt-field"><span>' + t('Empresa') + '</span><select data-exposure-org><option value="">' + t('Todas as empresas') + '</option>' + customers.map((c) => '<option value="customer-' + escapeHtml(c.id) + '" ' + (state.reportOrganizationId === 'customer-' + c.id ? 'selected' : '') + '>' + escapeHtml(c.name) + '</option>').join('') + '</select></label>' : '';
+  const kpi = (symbol, value, label, note = '', tone = 'brand') => '<article class="rpt-kpi rpt-kpi--' + tone + '"><div class="rpt-kpi-top"><span class="rpt-kpi-label">' + t(label) + '</span><span class="rpt-kpi-icon" aria-hidden="true">' + icon(symbol) + '</span></div><strong class="rpt-kpi-value">' + escapeHtml(value) + '</strong>' + (note ? '<small class="rpt-kpi-note">' + escapeHtml(note) + '</small>' : '') + '</article>';
+  const presets = [['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['month', 'Este mês'], ['previous', 'Mês passado']];
+  const presetButtons = presets.map(([key, label]) => {
+    const range = exposurePreset(key);
+    const active = range.from === state.reportFilters.from && range.to === state.reportFilters.to;
+    return '<button type="button" data-exposure-preset="' + key + '" aria-pressed="' + active + '" class="rpt-pill' + (active ? ' is-active' : '') + '">' + t(label) + '</button>';
+  }).join('');
+
+  const visibleContent = whiteLabelReportPrefs.showAllRanking ? contentList : contentList.slice(0, 10);
+  const maxContentPlays = Math.max(1, ...visibleContent.map((r) => Number(r.play_count || 0)));
+  const rows = visibleContent.map((r) => {
+    const plays = Number(r.play_count || 0);
+    const pct = Math.max(4, Math.round((plays / maxContentPlays) * 100));
+    return '<tr><td class="report-file-cell"><strong>' + escapeHtml(r.original_filename) + '</strong></td><td><div class="rpt-bar-cell"><strong>' + plays.toLocaleString() + '</strong><span class="rpt-bar-track"><i style="width:' + pct + '%;background:' + escapeHtml(accent) + '"></i></span></div></td><td class="rpt-num">' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td class="rpt-num">' + Number(r.terminal_count || 0) + '</td></tr>';
+  }).join('');
+
+  const visibleDays = days.slice(-31);
+  const maxDayVal = Math.max(1, ...visibleDays.map((d) => Number(d.play_count || 0)));
+  const dayStep = visibleDays.length > 14 ? Math.ceil(visibleDays.length / 8) : 1;
+  const chartCols = visibleDays.map((d, idx) => {
+    const val = Number(d.play_count || 0);
+    const pct = Math.max(val > 0 ? 4 : 0, Math.round((val / maxDayVal) * 100));
+    const showLbl = idx === 0 || idx === visibleDays.length - 1 || idx % dayStep === 0;
+    const shortDay = String(d.day || '').slice(5);
+    return '<div class="rpt-col" title="' + escapeHtml(`${d.day}: ${val}`) + '"><span class="rpt-col-val">' + (visibleDays.length <= 16 ? val : '') + '</span><span class="rpt-col-bar-wrap"><span class="rpt-col-bar" style="height:' + pct + '%;--bar-accent:' + escapeHtml(accent) + '"></span></span><span class="rpt-col-lbl">' + (showLbl ? escapeHtml(shortDay) : '') + '</span></div>';
+  }).join('');
+
+  const unsyncedCount = Number(sync.unsynced_screens || 0);
+  const fleetRowsHtml = fleet.map((screen) => '<tr><td><strong>' + escapeHtml(screen.terminal_name) + '</strong></td><td>' + badge(screen.is_online ? 'ONLINE' : 'OFFLINE') + '</td><td class="rpt-num">' + escapeHtml(screen.app_version || '—') + '</td><td class="rpt-num">' + escapeHtml(screen.last_seen_at ? reportLocalTimestamp(screen.last_seen_at) : translateText('Nunca conectou')) + '</td><td class="rpt-num">' + Number(screen.play_count_in_period || 0).toLocaleString() + '</td><td>' + (screen.unsynced_warning ? '<span class="wl-sync-badge is-warn">' + t('Pendente de sincronização') + '</span>' : '<span class="wl-sync-badge is-ok">' + t('Sincronizado') + '</span>') + '</td></tr>').join('');
+
+  const exportBar = canExport
+    ? '<div class="rpt-actions">' +
+      '<button type="button" class="btn btn-ghost" data-wl-report-customize>' + icon('personalization') + t('Personalizar relatório') + '</button>' +
+      '<div class="rpt-action-split">' +
+        '<button type="button" class="btn btn-secondary" data-wl-report-csv="summary">' + icon('download') + t('CSV (Resumo)') + '</button>' +
+        '<button type="button" class="btn btn-secondary" data-wl-report-csv="events">' + icon('download') + t('CSV (Eventos)') + '</button>' +
+      '</div>' +
+      '<button type="button" class="btn btn-primary" data-wl-report-pdf>' + icon('reports') + t('PDF / Imprimir') + '</button>' +
+      '</div>'
+    : '<div class="rpt-actions"><span class="muted">' + t('Sem permissão de exportação (reports.export).') + '</span></div>';
+
+  const durationNote = Number(summary.events_without_duration || 0) > 0
+    ? `${Number(summary.events_without_duration)} ${translateText('eventos sem duração informada')}`
+    : '';
+  const screensRatio = `${Number(sync.screens_with_plays || 0)} ${translateText('de')} ${Number(sync.total_active_screens || 0)} ${translateText('ativas')}`;
+  const avgVal = days.length ? (total / days.length).toLocaleString(currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR', { maximumFractionDigits: 1 }) : '—';
+
+  return '<div class="rpt-page content-report-page">' +
+    '<div class="view-header">' +
+      '<div>' +
+        '<h2>' + escapeHtml(whiteLabelReportPrefs.title || translateText('Exibição de Conteúdo')) + '</h2>' +
+        '<p>' + t('Eventos concluídos reportados pelo aplicativo Player (não substitui auditoria física de audiência ou estado do televisor).') + '</p>' +
+      '</div>' +
+      exportBar +
+    '</div>' +
+    '<section class="panel rpt-filterbar" aria-label="' + t('Período') + '">' +
+      '<div class="rpt-filterbar-top">' +
+        '<div class="rpt-pills" role="group" aria-label="' + t('Período') + '">' + presetButtons + '</div>' +
+        '<div class="rpt-date-range">' +
+          '<label class="rpt-field rpt-field-inline"><span>' + t('De') + '</span><input type="date" data-exposure-from value="' + escapeHtml(state.reportFilters.from) + '"></label>' +
+          '<label class="rpt-field rpt-field-inline"><span>' + t('Até') + '</span><input type="date" data-exposure-to value="' + escapeHtml(state.reportFilters.to) + '"></label>' +
+          '<button type="button" class="btn btn-secondary" data-exposure-apply>' + t('Aplicar período') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rpt-filterbar-bottom">' +
+        orgSelect +
+        select('terminalId', 'Tela', options.terminals || [], 'terminal_id', 'terminal_name') +
+        select('assetId', 'Conteúdo', options.content || [], 'media_asset_id', 'original_filename') +
+        select('playlistId', 'Playlist', options.playlists || [], 'playlist_id', 'playlist_name') +
+        '<button type="button" class="btn btn-ghost rpt-clear-btn" data-exposure-clear>' + t('Limpar filtros') + '</button>' +
+      '</div>' +
+    '</section>' +
+    (unsyncedCount > 0 ? '<div class="rpt-notice is-warn" role="status"><strong>' + unsyncedCount + ' ' + t('tela(s) ativa(s) sem sincronização recente no período.') + '</strong><span>' + t('Os números exibidos consideram apenas eventos já enviados pelos Players. Telas offline podem sincronizar novos registros ao reconectar.') + '</span></div>' : '') +
+    (data.events_truncated ? '<div class="rpt-notice is-info" role="status"><strong>' + t('Aviso de truncamento') + ':</strong> <span>' + t('Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.') + '</span></div>' : '') +
+    '<section class="rpt-kpi-grid rpt-kpi-grid--3">' +
+      kpi('eye', total.toLocaleString(), 'Exibições no período', '', 'brand') +
+      kpi('clock', formatReportDuration(summary.total_duration_seconds), 'Tempo total reportado', durationNote, 'teal') +
+      kpi('image', Number(summary.unique_assets || 0).toLocaleString(), 'Conteúdos exibidos', '', 'indigo') +
+      kpi('monitor', screensRatio, 'Telas com exibição', '', 'green') +
+      kpi('chart', avgVal, 'Média por dia com exibição (Brasília)', '', 'amber') +
+      kpi('refresh', peak ? formatDay(peak.day) : '—', 'Dia de pico (Brasília)', peak ? `${Number(peak.play_count).toLocaleString()} ${translateText('Exibições').toLowerCase()}` : '', 'brand') +
+    '</section>' +
+    '<section class="panel rpt-card">' +
+      '<div class="panel-header"><div><h3>' + t('Exibições por dia (Brasília)') + '</h3><small class="muted">' + t('Fuso horário: America/Sao_Paulo') + '</small></div>' + (peak ? '<span class="rpt-stat-chip">' + t('Dia de pico (Brasília)') + ': <strong>' + Number(peak.play_count).toLocaleString() + '</strong></span>' : '') + '</div>' +
+      (chartCols ? '<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:' + visibleDays.length + '">' + chartCols + '</div></div>' : '<div class="rpt-empty-state">' + icon('chart') + '<p>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</p></div>') +
+    '</section>' +
+    '<section class="panel rpt-card">' +
+      '<div class="panel-header"><div><h3>' + t('Ranking de conteúdos') + '</h3><small class="muted">' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small></div>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '') + '</div>' +
+      (rows ? '<div class="table-wrap"><table class="report-table"><thead><tr><th>' + t('Conteúdo') + '</th><th>' + t('Exibições') + '</th><th class="rpt-num">' + t('Tempo exibido') + '</th><th class="rpt-num">' + t('Players') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="rpt-empty-state">' + icon('eye') + '<p>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</p></div>') +
+    '</section>' +
+    (fleet.length ? '<details class="panel rpt-details" ' + (unsyncedCount > 0 ? 'open' : '') + '><summary><span>' + icon('monitor') + '<strong>' + t('Ver status de sincronização das telas') + '</strong></span><span class="rpt-stat-chip">' + escapeHtml(countLabel(fleet.length, 'tela', 'telas')) + '</span></summary><div class="table-wrap"><table class="report-table"><thead><tr><th>' + t('Tela') + '</th><th>Status</th><th class="rpt-num">' + t('Versão do Player') + '</th><th class="rpt-num">' + t('Último contato (Brasília)') + '</th><th class="rpt-num">' + t('Exibições') + '</th><th>' + t('Sincronização da frota') + '</th></tr></thead><tbody>' + fleetRowsHtml + '</tbody></table></div></details>' : '') +
+  '</div>';
+};
+
+const baseDownloadPlaybackReportForWhiteLabel = downloadPlaybackReport;
+downloadPlaybackReport = function downloadPlaybackReportWhiteLabel(preferredFormat) {
+  if (!state.reportData) return;
+  const format = preferredFormat || document.querySelector('[data-report-format]')?.value || state.reportExportFormat;
+  if (format === 'csv') return downloadServerReportCsv('summary');
+  if (format === 'pdf') return openWhiteLabelPrintablePdf(state.reportData);
+  return baseDownloadPlaybackReportForWhiteLabel(format);
+};
+
+document.addEventListener('click', async (event) => {
+  if (!(event.target instanceof Element)) return;
+  const customize = event.target.closest('[data-wl-report-customize]');
+  if (customize) { openWhiteLabelReportCustomizeModal(); return; }
+  const csvBtn = event.target.closest('[data-wl-report-csv]');
+  if (csvBtn) { await downloadServerReportCsv(csvBtn.dataset.wlReportCsv || 'summary'); return; }
+  const pdfBtn = event.target.closest('[data-wl-report-pdf]');
+  if (pdfBtn) { openWhiteLabelPrintablePdf(state.reportData); return; }
+  const toggleRanking = event.target.closest('[data-wl-toggle-ranking]');
+  if (toggleRanking) {
+    whiteLabelReportPrefs.showAllRanking = !whiteLabelReportPrefs.showAllRanking;
+    await renderView();
+    return;
+  }
+  const resetBtn = event.target.closest('[data-wl-report-reset]');
+  if (resetBtn) {
+    const form = resetBtn.closest('form');
+    if (form) {
+      form.querySelector('[name="title"]').value = '';
+      form.querySelector('[name="headerNote"]').value = '';
+      form.querySelector('[name="footerNote"]').value = '';
+      ['showDailyChart', 'showRanking', 'showFleetSync', 'showRecentEvents'].forEach((name) => {
+        const box = form.querySelector(`[name="${name}"]`);
+        if (box) box.checked = true;
+      });
+    }
+  }
+});
+
+document.addEventListener('change', async (event) => {
+  if (!(event.target instanceof Element)) return;
+  const orgSelect = event.target.closest('[data-exposure-org]');
+  if (!orgSelect) return;
+  state.reportOrganizationId = orgSelect.value || '';
+  exposureFilters = { assetId: '', terminalId: '', playlistId: '' };
+  try { await renderView(); } catch (error) { toast(error.message, true); }
+});

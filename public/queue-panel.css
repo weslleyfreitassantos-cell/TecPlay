@@ -1,0 +1,46 @@
+/* Painel de chamada TecPlay Filas: feito para ser lido a vários metros (tamanhos em vw/vh). */
+:root { --qp-accent: #2B6FD6; --qp-bg: #0B1324; --qp-fg: #FFFFFF; --qp-muted: rgba(255,255,255,0.72); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--qp-bg); color: var(--qp-fg); font-family: "Segoe UI", Roboto, "DejaVu Sans", Arial, sans-serif; overflow: hidden; }
+.qp { height: 100vh; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 2vh 2vw; padding: 3vh 3vw; }
+.qp-head { grid-column: 1 / -1; min-width: 0; display: flex; align-items: center; gap: 2vw; border-bottom: 0.5vh solid var(--qp-accent); padding-bottom: 1.5vh; }
+.qp-logo { max-height: 9vh; max-width: 18vw; object-fit: contain; }
+.qp-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.qp-title strong { font-size: 4.2vh; line-height: 1.1; white-space: normal; overflow-wrap: anywhere; }
+.qp-title span { font-size: 2.8vh; color: var(--qp-muted); }
+.qp-clock { font-size: 5vh; font-variant-numeric: tabular-nums; font-weight: 600; }
+.qp-current { min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: rgba(255,255,255,0.06); border-radius: 2vh; padding: 3vh 2vw; border: 0.4vh solid transparent; }
+.qp-current.qp-flash { animation: qp-flash 1s ease-in-out 3; }
+@keyframes qp-flash { 0%, 100% { border-color: transparent; background: rgba(255,255,255,0.06); } 50% { border-color: var(--qp-accent); background: rgba(255,255,255,0.16); } }
+.qp-label { margin: 0; font-size: 3.4vh; text-transform: uppercase; letter-spacing: 0.08em; color: var(--qp-muted); }
+.qp-ticket { font-size: 24vh; line-height: 1; font-weight: 800; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; margin: 2vh 0; white-space: nowrap; max-width: 100%; }
+.qp-desk { margin: 0; font-size: 6vh; }
+.qp-desk strong { color: var(--qp-fg); background: var(--qp-accent); padding: 0.4vh 1.4vw; border-radius: 1vh; display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.qp-service { margin: 2vh 0 0; font-size: 3.6vh; color: var(--qp-muted); }
+.qp-recent { min-width: 0; display: flex; flex-direction: column; background: rgba(255,255,255,0.04); border-radius: 2vh; padding: 2.5vh 1.6vw; min-height: 0; }
+.qp-recent ol { list-style: none; margin: 1.5vh 0 0; padding: 0; flex: 1; overflow: hidden; }
+.qp-recent li { display: flex; justify-content: space-between; gap: 1vw; font-size: 5vh; padding: 1.2vh 0; border-bottom: 1px solid rgba(255,255,255,0.12); font-variant-numeric: tabular-nums; }
+.qp-recent li strong { white-space: nowrap; flex: none; }
+.qp-recent li span { color: var(--qp-muted); font-size: 3.6vh; align-self: center; text-align: right; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.qp-waiting { margin: 1.5vh 0 0; font-size: 3vh; color: var(--qp-muted); }
+.qp-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: 2.2vh; color: var(--qp-muted); }
+.qp-sound { font: inherit; color: var(--qp-fg); background: transparent; border: 1px solid rgba(255,255,255,0.35); border-radius: 1vh; padding: 0.6vh 1.2vw; cursor: pointer; }
+.qp-sound[hidden] { display: none; }
+.qp-status.is-offline { color: #FFB4A8; }
+.qp-error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6vw; font-size: 4vh; background: var(--qp-bg); }
+.qp-error[hidden] { display: none; }
+body.qp-loading .qp { visibility: hidden; }
+/* Retrato (TV vertical ou ?orientation=portrait): senha em cima, lista embaixo. */
+body.qp-portrait .qp { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
+body.qp-portrait .qp-ticket { font-size: 13vh; }
+body.qp-portrait .qp-desk { font-size: 4.4vh; }
+body.qp-portrait .qp-recent li { font-size: 3.6vh; }
+body.qp-portrait .qp-recent li span { font-size: 2.6vh; }
+@media (orientation: portrait) {
+  .qp { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
+  .qp-ticket { font-size: 13vh; }
+  .qp-desk { font-size: 4.4vh; }
+  .qp-recent li { font-size: 3.6vh; }
+  .qp-recent li span { font-size: 2.6vh; }
+}
+@media (prefers-reduced-motion: reduce) { .qp-current.qp-flash { animation: none; border-color: var(--qp-accent); } }

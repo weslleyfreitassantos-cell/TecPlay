@@ -777,8 +777,6 @@ loadReports = async function loadReportsCompact() {
   root.innerHTML = html;
   const formatSelect = root.querySelector('[data-report-format]');
   if (formatSelect) formatSelect.innerHTML = `<option value="pdf" ${state.reportExportFormat === 'pdf' ? 'selected' : ''}>PDF</option><option value="csv" ${state.reportExportFormat === 'csv' ? 'selected' : ''}>CSV</option>`;
-  root.querySelector('.report-metrics')?.remove();
-  root.querySelectorAll('.reports-panel ~ .panel').forEach((panel) => panel.remove());
   const generateButton = root.querySelector('[data-action="reports-generate"]');
   const exportButton = root.querySelector('[data-action="reports-export"]');
   if (generateButton && exportButton) {
@@ -787,10 +785,7 @@ loadReports = async function loadReportsCompact() {
     generateButton.parentNode.insertBefore(actionGroup, generateButton);
     actionGroup.append(generateButton, exportButton);
   }
-  const generateIcon = generateButton?.querySelector('.icon');
-  if (generateIcon) generateIcon.outerHTML = icon('reportPdf');
-  const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE);
-  if (labelNode) labelNode.nodeValue = 'Gerar';
+  // "Aplicar filtros" só atualiza a tela; quem gera o arquivo é "Exportar" (PDF ou CSV).
   return root.innerHTML;
 };
 
@@ -1011,6 +1006,18 @@ function syncPlaylistCardNavigation(scope = document) {
 }
 
 const playlistContextualSourceMeta = {
+  powerbi: {
+    title: 'Power BI',
+    description: 'Campanhas com links de painéis do Power BI para exibir nas telas',
+    emptyTitle: 'Nenhuma campanha Power BI cadastrada',
+    emptyCopy: 'Cadastre um link do Power BI na Biblioteca para adicioná-lo à playlist.'
+  },
+  templates: {
+    title: 'Templates',
+    description: 'Modelos prontos e templates da empresa para adicionar à playlist',
+    emptyTitle: 'Nenhum template criado',
+    emptyCopy: 'Crie um template na Biblioteca para adicioná-lo à playlist.'
+  },
   grouping: {
     title: 'Agrupamento',
     description: 'Pastas de imagens e vídeos disponíveis para esta empresa',
@@ -1177,8 +1184,9 @@ function playlistContextualSourceMarkup(source) {
   const meta = playlistContextualSourceMeta[source];
   if (!meta) return '';
   if (source === 'grouping') return playlistGroupingLibraryMarkup(state.playlistGroupings || []);
+  if (source === 'powerbi') return `<div class="playlist-context-source" data-playlist-context-source="powerbi"><div class="playlist-source-heading"><div><h3>Power BI</h3><small>${escapeHtml(translateText('Campanhas de Power BI disponíveis para vincular a esta playlist.'))}</small></div><button class="btn btn-secondary" type="button" data-pbi-add>${icon('plus')}<span>${escapeHtml(translateText('Adicionar campanha'))}</span></button></div><div data-powerbi-playlist-source><div class="empty">${escapeHtml(translateText('Carregando...'))}</div></div></div>`;
   if (source === 'rss') return `<div class="playlist-context-source playlist-rss-context-source" data-playlist-context-source="rss"><div class="playlist-source-heading"><div><h3>RSS</h3><small>Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.</small></div><button class="btn btn-secondary" type="button" data-action="external-source-new">${icon('rss')}<span>Adicionar fonte RSS</span></button></div><div data-external-content-view data-playlist-rss-sources class="playlist-rss-source-list"><div class="empty">Carregando fontes RSS…</div></div></div>`;
-  const sourceIcons = { frame: 'layout', grouping: 'folderTree', rss: 'rss', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', flights: 'flights', championships: 'trophy', clock: 'clock' };
+  const sourceIcons = { frame: 'layout', grouping: 'folderTree', rss: 'rss', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', powerbi: 'chart', flights: 'flights', championships: 'trophy', clock: 'clock' };
   return `<div class="playlist-context-source" data-playlist-context-source="${escapeHtml(source)}"><div class="playlist-source-heading"><div><h3>${escapeHtml(meta.title)}</h3><small>${escapeHtml(meta.description)}</small></div><span class="playlist-source-status">Biblioteca</span></div><div class="playlist-source-empty"><div class="playlist-source-empty-icon">${icon(sourceIcons[source] || 'folder')}</div><strong>${escapeHtml(meta.emptyTitle)}</strong><span>${escapeHtml(meta.emptyCopy)}</span></div></div>`;
 }
 
@@ -1574,6 +1582,7 @@ async function savePlaylistSequenceConfig(editor, zones, resourceId = '') {
   editor.dataset.frameResourceId = resourceId;
   currentPlaylistFrameResource = saved.resource || { resource_id: resourceId, id: resourceId, config };
   currentPlaylistFrameZones = finalZones;
+  scheduleMediaOrientationWarnings();
   return resourceId;
 }
 async function addSpatialPlaylistBlock(editor) {

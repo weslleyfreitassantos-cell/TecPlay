@@ -6,7 +6,35 @@ module.exports = function create(ctx) {
     const effectiveOrganizationId = membership?.organization_id || user.organization_id || null;
     if (await ctx.isSuspendedOrganizationAccess(ctx.db, effectiveOrganizationId, user.customer_id)) return null;
     const organization = effectiveOrganizationId ? await ctx.get(ctx.db, 'SELECT name, type FROM organizations WHERE id=?', [effectiveOrganizationId]) : null;
-    return { ...ctx.publicUser(user), organizationId: effectiveOrganizationId, organizationRootId: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? effectiveOrganizationId : null, organizationRootName: user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN' ? organization.name : null, organizationName: organization?.name || null, organizationType: organization?.type || null, organizationRole: membership?.role || null };
+    const commercialRow = await ctx.get(ctx.db, "SELECT * FROM commercial_profiles WHERE user_id=? AND status='ACTIVE' LIMIT 1", [user.id]);
+    let commercialProfile = null;
+    if (commercialRow) {
+      const parseArr = (raw) => { try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
+      const parseObj = (raw) => { try { const v = JSON.parse(raw || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; } };
+      commercialProfile = {
+        id: commercialRow.id,
+        profileType: commercialRow.profile_type,
+        partnerType: commercialRow.partner_type || null,
+        displayName: commercialRow.display_name,
+        parentPartnerId: commercialRow.parent_partner_id || null,
+        scopeTerminalIds: parseArr(commercialRow.scope_terminal_ids_json),
+        scopeOrganizationIds: parseArr(commercialRow.scope_organization_ids_json),
+        permissions: parseObj(commercialRow.permissions_json)
+      };
+    }
+    const effectiveRole = membership?.role || null;
+    const isRootAdmin = !commercialProfile && user.role === 'TENANT_ADMIN' && organization?.type === 'CUSTOMER' && membership?.role === 'ADMIN';
+    return {
+      ...ctx.publicUser(user),
+      sessionVersion: Number(user.session_version || 0),
+      organizationId: effectiveOrganizationId,
+      organizationRootId: isRootAdmin ? effectiveOrganizationId : null,
+      organizationRootName: isRootAdmin ? organization.name : null,
+      organizationName: organization?.name || null,
+      organizationType: organization?.type || null,
+      organizationRole: effectiveRole,
+      ...(commercialProfile ? { commercialProfile } : {})
+    };
   }
 
   function studioBrandingRoot() { return ctx.path.resolve(process.env.STUDIO_BRANDING_DATA_DIR || ctx.path.join(ctx.__dirname, '..', 'data', 'studio-branding')); }
