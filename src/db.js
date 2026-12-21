@@ -541,6 +541,8 @@ CREATE INDEX IF NOT EXISTS idx_playlists_org_updated ON playlists(organization_i
 CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist_order ON playlist_items(playlist_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_playlist_google_drive_sources_org_source ON playlist_google_drive_sources(organization_id, source_id);
 CREATE INDEX IF NOT EXISTS idx_playback_events_org_played ON playback_events(organization_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playback_events_terminal_latest ON playback_events(terminal_id, played_at DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_devices_terminal ON devices(terminal_id);
 CREATE INDEX IF NOT EXISTS idx_playback_events_asset_played ON playback_events(media_asset_id, played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_terminal_playlist_org_active ON terminal_playlist_assignments(organization_id, terminal_id, active);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_one_active_playlist ON terminal_playlist_assignments(terminal_id) WHERE active = 1;
@@ -599,6 +601,7 @@ async function migrateLegacy(db) {
   await addColumn('users', 'avatar_data', 'TEXT');
   await addColumn('media_folders', 'name_translations', 'TEXT');
   await addColumn('terminals', 'organization_id', 'TEXT REFERENCES organizations(id)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_org_created ON terminals(organization_id, created_at DESC)');
   await addColumn('devices', 'organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('devices', 'secret_hash', 'TEXT');
   await addColumn('devices', 'secret_confirmed_at', 'TEXT');

@@ -911,7 +911,7 @@ async function showLogin() {
   const loginScreen = document.getElementById('loginScreen');
   appShell.classList.add('hidden');
   loginScreen.classList.remove('hidden');
-  loginScreen.classList.add('branding-pending');
+  if (!hostTabBrandingData) loginScreen.classList.add('branding-pending');
   document.body.classList.add('host-login-active');
   if (hostTabBrandingData) {
     applyFavicon(hostTabBrandingData);
@@ -922,20 +922,9 @@ async function showLogin() {
   document.getElementById('loginEmail').value = '';
   document.getElementById('loginPassword').value = '';
   applyLanguage(currentLanguage());
-  try { await loadHostTabBranding(true); } catch (_) { /* retain server-rendered identity */ }
-  await loadPublicBranding();
-  if (hostTabBrandingData) {
-    applyFavicon(hostTabBrandingData);
-    document.body.style.cssText = studioBackgroundStyle(hostTabBrandingData.login_background);
-    const assets = [hostTabBrandingData.studio_logo_url || hostTabBrandingData.login_logo_url,
-      hostTabBrandingData.login_background?.image_url].filter(Boolean);
-    await Promise.all(assets.map(src => new Promise(resolve => {
-      const image = new Image();
-      image.onload = image.onerror = resolve;
-      image.src = src;
-      if (image.complete) resolve();
-    })));
-  }
+  // The server already supplied the domain identity in the HTML.
+  if (!hostTabBrandingData) await loadPublicBranding();
+  loginScreen.classList.remove('branding-pending');
   const resetToken = new URLSearchParams(location.search).get('reset_password') || sessionStorage.getItem('tecplay-password-reset-token');
   if (resetToken) {
     try {
@@ -959,11 +948,10 @@ async function showLogin() {
   if (googleButton) {
     resetGoogleLoginFeedback(googleButton);
     googleButton.disabled = true;
-    try {
-      const availability = await request('/api/auth/google/status');
+    void request('/api/auth/google/status').then(availability => {
       googleButton.disabled = !availability.enabled;
       if (availability.enabled) googleButton.removeAttribute('title');
-    } catch (_) { /* fail closed */ }
+    }).catch(() => { /* fail closed */ });
   }
   const oauthResult = new URLSearchParams(location.search).get('google_login');
   if (oauthResult === 'signup') {
@@ -994,16 +982,16 @@ async function showApp() {
   loginScreen.classList.add('hidden', 'branding-pending');
   document.body.classList.remove('host-login-active');
   document.body.removeAttribute('style');
-  void preloadLoginMap();
-  scheduleSystemMediaWarmup();
-  await Promise.all([loadPublicBranding(), loadAndApplySystemPalette()]);
+  // Branding and palette must not block navigation or the first view.
+  void loadPublicBranding().catch(() => {});
+  void loadAndApplySystemPalette().catch(() => {});
   updateSystemColorsEntry();
   document.getElementById('userName').textContent = state.user.name;
   document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : state.user.organizationRole === 'EDITOR' ? 'EDITOR' : 'ADMINISTRADOR DA EMPRESA');
   applyLanguage(currentLanguage());
-  try { await renderView(); } catch (error) { console.warn('[TechPlay] Não foi possível carregar a tela inicial.', error); document.getElementById('content').innerHTML = `<div class="panel"><div class="empty"><strong>Não foi possível carregar a tela.</strong><br>${escapeHtml(error.message || 'Tente atualizar a página.')}</div></div>`; }
-  void preloadProgrammingData(state.lastPlaylistId || '');
   appShell.classList.remove('hidden');
+  try { await renderView(); } catch (error) { console.warn('[TechPlay] Não foi possível carregar a tela inicial.', error); document.getElementById('content').innerHTML = `<div class="panel"><div class="empty"><strong>Não foi possível carregar a tela.</strong><br>${escapeHtml(error.message || 'Tente atualizar a página.')}</div></div>`; }
+  // Maps and playlist media are loaded when their views are opened.
 }
 function tuckTechnicalAppFields() {
   const fields = [...document.querySelectorAll('#content [data-wl-field="slug"], #content [data-wl-field="application_id"], #content [data-wl-field="version_code"]')]
