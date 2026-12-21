@@ -29,6 +29,8 @@ const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig, gridFrameZones } = req
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 const { createPasswordResetMailer } = require('./password-reset-email');
 const { serveAppBundle } = require('./app-bundle');
+const { createAssetDelivery } = require('./asset-delivery');
+const sendStyles = createAssetDelivery();
 const { normalizeSchedule, parseSchedule } = require('./item-schedule');
 const { TAB_SESSION_HEADER, requestTabId, bindTabSession, clearTabSession, id, clean, email, slugify, publicUser, fail, ok, isActiveDate, parseOptionalDate, normalizeBooleanFlag, requestIpAddress, connectionStatus, addConnectionStatus, normalizeDrivePlaylistPlaybackMode, normalizeDriveItemsPerTurn, STATUS, CONNECTION_WINDOW_MS } = require('./shared/http');
 const { normalizeDomainHostname, normalizeOrganizationDomainType, platformDomainSuffix, RESERVED_PLATFORM_SUBDOMAINS, MULTI_LABEL_PUBLIC_SUFFIXES, isApexOrganizationDomain, isPlatformManagedSubdomain, isReservedPlatformSubdomain, domainHostnameMatchesType, normalizeDnsHostname, platformCnameTarget } = require('./shared/domains');
@@ -531,6 +533,17 @@ async function createApp(options = {}) {
     } catch (error) { return next(error); }
   });
   app.get('/app.js', serveAppBundle);
+  let productionStyles = null;
+  app.get('/styles.css', async (req, res, next) => {
+    try {
+      if (!productionStyles || process.env.NODE_ENV !== 'production') {
+        const body = await fs.promises.readFile(path.join(PUBLIC_DIR, 'styles.css'));
+        const etag = '"' + require('node:crypto').createHash('sha1').update(body).digest('hex') + '"';
+        productionStyles = { body, etag };
+      }
+      return await sendStyles(req, res, productionStyles.body, 'text/css', productionStyles.etag);
+    } catch (error) { return next(error); }
+  });
   app.use(express.static(PUBLIC_DIR, {
     extensions: ['html'],
     setHeaders(res, file) {
