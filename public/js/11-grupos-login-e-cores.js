@@ -422,7 +422,13 @@ function applyLoginTheme(theme) {
   const set = (selector, value) => { const input = card.querySelector(selector); if (input) input.value = value; };
   const transparent = card.querySelector(`[data-${scope}-login-card-transparent]`);
   if (transparent) transparent.checked = Boolean(theme.transparent);
-  set(`[data-${scope}-background-mode]`, 'SOLID');
+  const mode = card.querySelector(`[data-${scope}-background-mode]`)?.value || 'SOLID';
+  const preview = card.querySelector(`[data-${scope}-login-preview]`);
+  const hasImage = Boolean(
+    (scope === 'studio' ? studioBackgroundPendingPreviewUrl || studioBrandingData?.login_background_has_image : tenantBackgroundPendingPreviewUrl || tenantBrandingData?.login_background_has_image) ||
+    preview?.dataset.imageUrl || preview?.dataset.previewImageUrl
+  );
+  set(`[data-${scope}-background-mode]`, mode === 'SOLID' && hasImage ? 'IMAGE' : mode);
   for (const [name, hexName, value] of [['background-color', 'background-hex', theme.background], ['login-card-color', 'login-card-hex', theme.card], ['primary-color', 'primary-hex', theme.accent]]) {
     set(`[data-${scope}-${name}]`, value);
     set(`[data-${scope}-${hexName}]`, value);
