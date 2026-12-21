@@ -350,8 +350,7 @@ function syncTenantBackgroundFields() {
       const visible = String(fields.dataset.tenantBackgroundFields || '').split(/\s+/).includes(mode);
       fields.hidden = !visible; fields.style.display = visible ? 'block' : 'none'; fields.setAttribute('aria-hidden', String(!visible));
     });
-    const cardColorFields = card.querySelector('[data-tenant-login-card-color-fields]');
-    if (cardColorFields) cardColorFields.hidden = Boolean(card.querySelector('[data-tenant-login-card-transparent]')?.checked);
+
   });
 }
 function markTenantBackgroundDirty() {
