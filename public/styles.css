@@ -8268,3 +8268,13 @@ select option { background: var(--surface); color: var(--text); }
   gap: 8px;
 }
 #content .platform-admin-users-table td:last-child > .actions .btn { margin: 0; }
+
+/* Keep pagination labels and controls together on the same line. */
+.table-pager { align-items: center; gap: 12px 20px; }
+.table-pager-size { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; white-space: nowrap; }
+.table-pager-size > span { white-space: nowrap; }
+.table-pager-size select { width: 72px; min-width: 72px; }
+.table-pager-nav { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .table-pager { justify-content: flex-start; }
+}
