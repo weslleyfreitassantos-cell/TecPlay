@@ -119,8 +119,9 @@ function openRemoteTools(orgId, screenId) {
         <details><summary>${tr('Restringir ferramentas por token')}</summary>
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
+      <div data-remote-tokens class="remote-token-list"></div>
       <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
-      <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div><div data-remote-tokens></div></section>
+      <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div></section>
     <p data-remote-error role="alert"></p>`;
   document.body.append(dialog);
   const q = selector => dialog.querySelector(selector);
@@ -190,8 +191,12 @@ function openRemoteTools(orgId, screenId) {
       }
       const list = q('[data-remote-tokens]'); list.replaceChildren();
       for (const token of data.tokens || []) {
-        const row = document.createElement('p'), button = document.createElement('button');
-        row.append(document.createTextNode(new Date(token.created_at).toLocaleString() + ' '));
+        const row = document.createElement('div'), button = document.createElement('button');
+        row.className = 'remote-token-row';
+        const time = document.createElement('time');
+        time.dateTime = token.created_at;
+        time.textContent = new Date(token.created_at).toLocaleString();
+        row.append(time);
         button.type = 'button'; button.textContent = tr('Revogar');
         button.onclick = async () => { try { await post(base + '/agent-token/' + encodeURIComponent(token.id) + '/revoke'); await loadTokens(); } catch { fail(); } };
         row.append(button); list.append(row);

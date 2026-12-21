@@ -8123,3 +8123,8 @@ select option { background: var(--surface); color: var(--text); }
 .tpl-section-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 #content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
+
+.remote-token-list { display: grid; gap: 12px; margin: 16px 0; }
+.remote-token-row { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.remote-token-row time { text-align: right; }
+.remote-tools-dialog [data-remote-token-create] { display: block; margin: 10px 0 0 auto; }
