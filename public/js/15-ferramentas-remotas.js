@@ -123,7 +123,7 @@ function openRemoteTools(orgId, screenId) {
         <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
         <div data-remote-tokens class="remote-token-list"></div>
       </div>
-      <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div></section>
+      <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><div class="remote-token-copy-row"><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div></div></section>
     <p data-remote-error role="alert"></p>`;
   document.body.append(dialog);
   const q = selector => dialog.querySelector(selector);
@@ -192,17 +192,36 @@ function openRemoteTools(orgId, screenId) {
         label.append(input, document.createTextNode(name)); catalog.append(label);
       }
       const list = q('[data-remote-tokens]'); list.replaceChildren();
-      for (const token of data.tokens || []) {
-        const row = document.createElement('div'), button = document.createElement('button');
-        row.className = 'remote-token-row';
+      const tokens = data.tokens || [];
+      if (!tokens.length) return;
+      const row = document.createElement('div'), button = document.createElement('button');
+      row.className = 'remote-token-row';
+      let selected = tokens[0];
+      button.type = 'button'; button.textContent = tr('Revogar');
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await post(base + '/agent-token/' + encodeURIComponent(selected.id) + '/revoke'); await loadTokens(); }
+        catch { button.disabled = false; fail(); }
+      };
+      row.append(button);
+      if (tokens.length === 1) {
         const time = document.createElement('time');
-        time.dateTime = token.created_at;
-        time.textContent = new Date(token.created_at).toLocaleString();
+        time.dateTime = selected.created_at;
+        time.textContent = new Date(selected.created_at).toLocaleString();
         row.append(time);
-        button.type = 'button'; button.textContent = tr('Revogar');
-        button.onclick = async () => { try { await post(base + '/agent-token/' + encodeURIComponent(token.id) + '/revoke'); await loadTokens(); } catch { fail(); } };
-        row.prepend(button); list.append(row);
+      } else {
+        const dates = document.createElement('select');
+        dates.setAttribute('aria-label', tr('Token'));
+        tokens.forEach(token => {
+          const option = document.createElement('option');
+          option.value = token.id;
+          option.textContent = new Date(token.created_at).toLocaleString();
+          dates.append(option);
+        });
+        dates.onchange = () => { selected = tokens.find(token => token.id === dates.value) || tokens[0]; };
+        row.append(dates);
       }
+      list.append(row);
     } catch { fail(); }
   }
   dialog.addEventListener('click', async event => {
