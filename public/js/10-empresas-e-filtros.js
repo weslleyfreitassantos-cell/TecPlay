@@ -446,26 +446,76 @@ function applyCompanyAvatarContrast(avatar, image) {
   const tone = companyLogoContrastTone(image);
   if (tone) avatar.dataset.logoTone = tone;
 }
+const companyAvatarWarmRequests = new Map();
+let companySwitcherDirectory = null;
+
+function companySwitcherScope() {
+  return state.user ? JSON.stringify([state.user.id, state.user.role, state.user.organizationRootId || state.user.organizationId || '', systemWarmGeneration]) : '';
+}
+
+async function getCompanySwitcherDirectory() {
+  const scope = companySwitcherScope();
+  if (!scope) return [];
+  if (companySwitcherDirectory?.scope === scope && Date.now() - companySwitcherDirectory.created < 60000) return companySwitcherDirectory.promise;
+  const entry = { scope, created: Date.now() };
+  entry.promise = (async () => {
+    if (state.user.role === 'SUPER_ADMIN') {
+      const data = await request('/api/admin/company-directory');
+      return (data.organizations || []).map(x => ({ ...x, isParent: !x.parent_organization_id }));
+    }
+    if (state.user.role === 'TENANT_ADMIN') {
+      const root = { id: state.user.organizationRootId || state.user.organizationId, name: state.user.organizationRootName || state.user.organizationName, isParent: true };
+      const data = await requestCached('/api/org/children');
+      return root.id ? [root, ...(data.organizations || [])] : (data.organizations || []);
+    }
+    return [{ id: state.user.organizationId, name: state.user.organizationName }];
+  })().catch(error => {
+    if (companySwitcherDirectory === entry) companySwitcherDirectory = null;
+    throw error;
+  });
+  companySwitcherDirectory = entry;
+  return entry.promise;
+}
+
 function preloadCompanyAvatars(organizations) {
   if (!(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN'))) return;
-  organizations.forEach(organization => queueSystemWarmTask(async () => {
+  const scope = companySwitcherScope();
+  const generation = systemWarmGeneration;
+  organizations.forEach(organization => {
     const id = String(organization.id || '');
-    const branding = await preloadOrganizationBranding(id);
-    if (!branding?.studio_logo_url) return;
-    document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
-      if (avatar.dataset.companyAvatar !== id) return;
-      const source = companyAvatarSource(id, branding);
-      const currentImage = avatar.querySelector('img');
-      if (currentImage?.getAttribute('src') === source) {
-        if (!avatar.dataset.logoTone) {
-          if (currentImage.complete && currentImage.naturalWidth) applyCompanyAvatarContrast(avatar, currentImage);
-          else currentImage.addEventListener('load', () => applyCompanyAvatarContrast(avatar, currentImage), { once: true });
-        }
-        return;
-      }
-      showCompanyAvatarLogo(avatar, source);
+    const key = scope + ':' + id;
+    if (!id || companyAvatarWarmRequests.has(key)) return;
+    companyAvatarWarmRequests.set(key, true);
+    queueSystemWarmTask(async () => {
+      try {
+        if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+        const endpoint = state.user.role === 'SUPER_ADMIN'
+          ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
+          : `/api/org/branding/${encodeURIComponent(id)}`;
+        const data = await request(endpoint);
+        const branding = data.branding || {};
+        const saved = readCompanyAvatar(id);
+        if (saved && saved.version === (branding.version || '')) return;
+        if (!branding.studio_logo_url) { forgetCompanyAvatar(id); return; }
+        const url = new URL(brandingAssetRequestUrl(branding.studio_logo_url), window.location.href);
+        url.searchParams.set('size', '160');
+        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
+        if (!response.ok) throw new Error('Logo indisponível');
+        const objectUrl = URL.createObjectURL(await response.blob());
+        try {
+          const image = new Image();
+          image.src = objectUrl;
+          await image.decode();
+          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+          rememberCompanyAvatar(id, branding.version, image);
+          const source = companyAvatarSource(id);
+          document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
+            if (avatar.dataset.companyAvatar === id && source) showCompanyAvatarLogo(avatar, source);
+          });
+        } finally { URL.revokeObjectURL(objectUrl); }
+      } catch (_) { companyAvatarWarmRequests.delete(key); }
     });
-  }, true));
+  });
 }
 async function refreshCompanyAvatarBranding(organizationId) {
   const id = String(organizationId || '');
@@ -537,21 +587,11 @@ async function loadSamCompanySwitcherOptions() {
   if (search) search.value = '';
   list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
   try {
-    let organizations = [];
-    let action = '';
-    if (state.user.role === 'SUPER_ADMIN') {
-      const data = await request('/api/admin/company-directory');
-      organizations = (data.organizations || []).map(x => ({ ...x, isParent: !x.parent_organization_id }));
-      action = 'company-switch-superadmin';
-    } else if (state.user.role === 'TENANT_ADMIN') {
-      const data = await requestCached('/api/org/children');
-      const root = { id: state.user.organizationRootId || state.user.organizationId, name: state.user.organizationRootName || state.user.organizationName, isParent: true };
-      organizations = root.id ? [root, ...(data.organizations || [])] : (data.organizations || []);
-      action = state.user.organizationRole === 'ADMIN' ? 'company-switch-tenant' : '';
-    } else {
-      organizations = [{ id: state.user.organizationId, name: state.user.organizationName, current: true }];
-    }
-    const activeId = String(state.organizationId || state.user.organizationId || '');
+    const scope = companySwitcherScope();
+    const organizations = await getCompanySwitcherDirectory();
+    if (scope !== companySwitcherScope() || !list.isConnected) return;
+    const action = state.user.role === 'SUPER_ADMIN' ? 'company-switch-superadmin'
+      : state.user.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' ? 'company-switch-tenant' : '';    const activeId = String(state.organizationId || state.user.organizationId || '');
     const unique = organizations
       .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
       .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
