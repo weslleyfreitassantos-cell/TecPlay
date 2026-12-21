@@ -421,8 +421,7 @@ function applyLoginTheme(theme) {
   // Determine the editor from its own controls, including the company editor.
   const scope = card.querySelector('[data-tenant-background-mode]') ? 'tenant' : 'studio';
   const set = (selector, value) => { const input = card.querySelector(selector); if (input) input.value = value; };
-  const transparent = card.querySelector(`[data-${scope}-login-card-transparent]`);
-  if (transparent) transparent.checked = Boolean(theme.transparent);
+  // The transparency switch is independent of the selected theme.
   const modeControl = card.querySelector(`[data-${scope}-background-mode]`);
   const preview = card.querySelector(`[data-${scope}-login-preview]`);
   const branding = scope === 'tenant' ? tenantBrandingData : studioBrandingData;
