@@ -530,8 +530,79 @@ const frameFooterPresetWidgets = Object.freeze({
   'weather-clock': ['weather', 'clock'],
   'market-ticker': ['clock', 'quotes'],
   'company-info': ['logo', 'clock', 'weather', 'quotes'],
+  'notice-bar': ['clock', 'weather', 'logo'],
+  'ticker-bar': ['clock', 'weather', 'logo'],
+  'cards-bar': ['clock', 'weather', 'quotes', 'logo'],
+  'qr-promo-bar': ['qrcode', 'clock', 'weather', 'logo'],
+  modular: ['clock', 'weather', 'logo'],
   custom: ['logo', 'clock']
 });
+const FOOTER_BLOCK_TYPE_OPTIONS = Object.freeze([
+  ['text', 'Texto / Aviso'],
+  ['ticker', 'Ticker rolando'],
+  ['clock', 'Relógio'],
+  ['date', 'Data'],
+  ['weather', 'Clima'],
+  ['quotes', 'Cotações'],
+  ['qrcode', 'QR Code'],
+  ['logo', 'Logo']
+]);
+const FOOTER_BLOCK_SHAPE_OPTIONS = Object.freeze([
+  ['flat', 'Reto'],
+  ['rounded', 'Arredondado'],
+  ['diagonal-left', 'Corte diagonal'],
+  ['diagonal-both', 'Paralelogramo'],
+  ['pill', 'Pílula']
+]);
+function footerBlockCardMarkup(block = {}, index = 0) {
+  const type = block.type || 'text';
+  const row = block.row === 'top' ? 'top' : 'bottom';
+  const shape = block.shape || 'flat';
+  const align = block.align || (type === 'text' || type === 'ticker' ? 'left' : 'center');
+  const bg = block.backgroundColor || '#12395B';
+  const tx = block.textColor || '#FFFFFF';
+  return `<div class="frame-footer-block-card" data-footer-block-card data-block-index="${index}">
+    <div class="frame-footer-block-head">
+      <strong>Bloco ${index + 1}</strong>
+      <div class="frame-footer-block-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-footer-block-move="-1" title="Mover para cima">↑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-footer-block-move="1" title="Mover para baixo">↓</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-footer-block-remove title="Remover bloco">✕</button>
+      </div>
+    </div>
+    <div class="frame-footer-block-grid">
+      <label>Conteúdo<select data-fb-type>${FOOTER_BLOCK_TYPE_OPTIONS.map(([k, l]) => `<option value="${k}" ${type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Faixa<select data-fb-row><option value="top" ${row === 'top' ? 'selected' : ''}>Superior</option><option value="bottom" ${row === 'bottom' ? 'selected' : ''}>Inferior</option></select></label>
+      <label>Largura (%)<input type="number" data-fb-width min="8" max="100" placeholder="Auto" value="${block.widthPercent || ''}"></label>
+      <label>Forma<select data-fb-shape>${FOOTER_BLOCK_SHAPE_OPTIONS.map(([k, l]) => `<option value="${k}" ${shape === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Alinhamento<select data-fb-align><option value="left" ${align === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${align === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${align === 'right' ? 'selected' : ''}>Direita</option></select></label>
+      <label>Fundo<input type="color" data-fb-bg value="${escapeHtml(bg)}"></label>
+      <label>Texto<input type="color" data-fb-tx value="${escapeHtml(tx)}"></label>
+      <label class="frame-footer-block-wide">Texto ou legenda<input type="text" data-fb-text maxlength="280" placeholder="Texto do aviso, ticker ou legenda do QR" value="${escapeHtml(block.text || '')}"></label>
+      <label class="frame-footer-block-wide">URL do QR Code<input type="url" data-fb-qr maxlength="500" placeholder="https://suaempresa.com.br" value="${escapeHtml(block.qrUrl || '')}"></label>
+    </div>
+  </div>`;
+}
+function readFooterBlocksFromModal(scope) {
+  return [...(scope?.querySelectorAll('[data-footer-block-card]') || [])].map((card, index) => {
+    const type = card.querySelector('[data-fb-type]')?.value || 'text';
+    const wRaw = Number(card.querySelector('[data-fb-width]')?.value);
+    const text = String(card.querySelector('[data-fb-text]')?.value || '').trim();
+    const qrUrl = String(card.querySelector('[data-fb-qr]')?.value || '').trim();
+    return {
+      id: `block-${index + 1}`,
+      type,
+      row: card.querySelector('[data-fb-row]')?.value === 'top' ? 'top' : 'bottom',
+      ...(Number.isFinite(wRaw) && wRaw >= 8 && wRaw <= 100 ? { widthPercent: wRaw } : {}),
+      shape: card.querySelector('[data-fb-shape]')?.value || 'flat',
+      align: card.querySelector('[data-fb-align]')?.value || 'center',
+      backgroundColor: card.querySelector('[data-fb-bg]')?.value || null,
+      textColor: card.querySelector('[data-fb-tx]')?.value || null,
+      ...(text ? { text } : {}),
+      ...(type === 'qrcode' && qrUrl ? { qrUrl } : {})
+    };
+  });
+}
 const frameFooterColorPresets = Object.freeze([
   { key: 'broadcast-green', label: 'Verde TV', backgroundColor: '#0B4B28', textColor: '#FFFFFF', accentColor: '#74C344' },
   { key: 'tecplay', label: 'TecPlay Azul', backgroundColor: '#0F172A', textColor: '#FFFFFF', accentColor: '#2B6FD6' },
@@ -551,16 +622,71 @@ function footerTvBarMarkup(state = {}) {
   const date = lang === 'en' ? `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}` : now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const pairs = (state.currencyPairs?.length ? state.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => ({ 'USD/BRL': [words.USD, money(5.74)], 'EUR/BRL': [words.EUR, money(6.2)], 'GBP/BRL': [words.GBP, money(7.3)] })[pair]).filter(Boolean);
+  const logoShape = ['diagonal', 'pill', 'none'].includes(state.logoAccentShape) ? state.logoAccentShape : (state.logoPill ? 'pill' : 'none');
+  const bannerLines = Array.isArray(state.bannerMessages) && state.bannerMessages.length ? state.bannerMessages : (state.bannerText ? [state.bannerText] : []);
+  const layoutStyle = state.layoutStyle || (bannerLines.length > 0 ? 'split-banner' : 'classic');
+  const bannerAlign = ['left', 'center', 'right'].includes(state.bannerAlign) ? state.bannerAlign : 'left';
+  const isTicker = layoutStyle === 'ticker-bar' || state.bannerMode === 'ticker';
+  const isSplit = layoutStyle === 'split-banner' || layoutStyle === 'ticker-bar' || (layoutStyle === 'classic' && bannerLines.length > 0);
+  const monthName = now.toLocaleDateString(locale, { month: 'long' }).replace(/^./, (c) => c.toUpperCase());
+  const weekdayCap = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  const tomorrowCap = new Date(Date.now() + 86400000).toLocaleDateString(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
+  const tempWord = { pt: 'Temperatura', en: 'Temperature', es: 'Temperatura' }[lang];
+  const qrGlyph = `<span class="tvbar-qr-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h3v4h-3v-4zm4 2h3v2h-3v-2z"/></svg></span>`;
+  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${Number(state.logoScale) || 1}`;
+  if (layoutStyle === 'modular' && Array.isArray(state.blocks) && state.blocks.length) {
+    const renderModBlock = (b) => {
+      const bStyle = `${b.widthPercent ? `flex:0 1 ${b.widthPercent}%;` : 'flex:1 1 0;'}${b.backgroundColor ? `background:${escapeHtml(b.backgroundColor)};` : ''}${b.textColor ? `color:${escapeHtml(b.textColor)};` : ''}text-align:${escapeHtml(b.align || 'center')};justify-content:${b.align === 'left' ? 'flex-start' : b.align === 'right' ? 'flex-end' : 'center'};`;
+      let inner = '';
+      if (b.type === 'text') inner = `<span class="tvbar-mod-text">${escapeHtml(b.text || 'Aviso personalizado')}</span>`;
+      else if (b.type === 'ticker') inner = `<span class="tvbar-marquee"><span>${escapeHtml(b.text || bannerLines.join('  •  ') || 'Notícias e avisos em destaque...')}</span></span>`;
+      else if (b.type === 'clock') inner = `<span class="tvbar-col"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
+      else if (b.type === 'date') inner = `<span class="tvbar-col"><b>${String(now.getDate()).padStart(2, '0')}</b><small>${escapeHtml(monthName)}</small></span>`;
+      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>23°</b><small>${tempWord}</small></span>`;
+      else if (b.type === 'quotes') inner = `<span class="tvbar-col"><b>${pairs[0]?.[1] || 'R$ 5,74'}</b><small>${escapeHtml(pairs[0]?.[0] || words.USD)}</small></span>`;
+      else if (b.type === 'qrcode') inner = `<span class="tvbar-qr-wrap">${qrGlyph}${b.text ? `<small>${escapeHtml(b.text)}</small>` : ''}</span>`;
+      else if (b.type === 'logo') inner = `<span class="tvbar-logo">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
+      return `<span class="tvbar-mod-block is-shape-${escapeHtml(b.shape || 'flat')}" style="${bStyle}">${inner}</span>`;
+    };
+    const topBlocks = state.blocks.filter((b) => b.row === 'top');
+    const bottomBlocks = state.blocks.filter((b) => b.row !== 'top');
+    const twoRows = topBlocks.length > 0 && bottomBlocks.length > 0;
+    return `<span class="tvbar tvbar--modular${twoRows ? ' is-two-rows' : ''}" style="${styleVars}">${topBlocks.length ? `<span class="tvbar-mod-row">${topBlocks.map(renderModBlock).join('')}</span>` : ''}${bottomBlocks.length ? `<span class="tvbar-mod-row">${bottomBlocks.map(renderModBlock).join('')}</span>` : ''}</span>`;
+  }
+  const hasDiagLogo = isSplit && logoShape === 'diagonal' && (state.widgets || []).includes('logo');
   const blocks = (state.widgets || []).map((key) => {
-    if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekday.charAt(0).toUpperCase() + weekday.slice(1))}</b><em>${date}</em></span></span>`;
+    if (isSplit) {
+      if (key === 'clock') return `<span class="tvbar-col"><b>${String(now.getDate()).padStart(2, '0')}</b><small>${escapeHtml(monthName)}</small></span><span class="tvbar-col tvbar-col--slant"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
+      if (key === 'weather') return `<span class="tvbar-col"><b>23°</b><small>${tempWord}</small></span><span class="tvbar-col"><i>☀</i><small>${escapeHtml(weekdayCap)}</small></span><span class="tvbar-col"><i>☁</i><small>${escapeHtml(tomorrowCap)}</small></span>`;
+      if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
+      if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
+      if (key === 'logo' && !hasDiagLogo) return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
+      return '';
+    }
+    if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekdayCap)}</b><em>${date}</em></span></span>`;
     if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
     if (key === 'weather') return `<span class="tvbar-weather">${[[words.today, '☁', '21° 27°'], [new Date(Date.now() + 86400000).toLocaleDateString(locale, { weekday: 'short' }).replace('.', ''), '☀', '21° 30°']].map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(day.charAt(0).toUpperCase() + day.slice(1))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
-    if (key === 'logo') return `<span class="tvbar-logo${state.logoPill ? ' is-pill' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
+    if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
+    if (key === 'logo') return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : logoShape === 'diagonal' ? ' is-diagonal' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
     return '';
   }).filter(Boolean);
   const sep = `<i class="tvbar-sep ${state.separatorStyle === 'slash' ? 'is-slash' : 'is-chevron'}" aria-hidden="true"></i>`;
-  const html = blocks.map((block, index) => (index > 0 && !block.startsWith('<span class="tvbar-logo') ? sep : '') + block).join('');
-  return `<span class="tvbar" style="--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${Number(state.logoScale) || 1}">${html || '<em>Rodapé</em>'}</span>`;
+  const html = blocks.map((block, index) => (!isSplit && layoutStyle !== 'cards-bar' && layoutStyle !== 'qr-promo-bar' && index > 0 && !block.startsWith('<span class="tvbar-logo') ? sep : '') + block).join('');
+  if (layoutStyle === 'cards-bar') {
+    const cards = blocks.map((block) => `<span class="tvbar-card">${block}</span>`).join('');
+    return `<span class="tvbar tvbar--cards" style="${styleVars}">${cards || '<em>Rodapé</em>'}</span>`;
+  }
+  if (layoutStyle === 'qr-promo-bar') {
+    const promo = bannerLines[0] || translateText('Aponte a câmera e acesse nossas ofertas!');
+    return `<span class="tvbar tvbar--qr-promo" style="${styleVars}"><span class="tvbar-qr-promo-copy" style="text-align:${bannerAlign}"><strong>${escapeHtml(promo)}</strong></span><span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>${blocks.filter((b) => !b.includes('tvbar-qr-wrap')).join('')}</span>`;
+  }
+  if (isSplit) {
+    const noticeCopy = isTicker ? (bannerLines.join('   •   ') || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.')) : (bannerLines[0] || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.'));
+    const diagOverlay = hasDiagLogo ? `<span class="tvbar-logo-rising">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>` : '';
+    const bannerInner = isTicker ? `<span class="tvbar-marquee"><span>${escapeHtml(noticeCopy)}</span></span>` : `<span style="text-align:${bannerAlign}">${escapeHtml(noticeCopy)}</span>`;
+    return `<span class="tvbar tvbar--split${hasDiagLogo ? ' has-rising-logo' : ''}${isTicker ? ' is-ticker' : ''}" style="${styleVars}"><span class="tvbar-banner">${bannerInner}</span><span class="tvbar-lower">${html || '<em>Rodapé</em>'}</span>${diagOverlay}</span>`;
+  }
+  return `<span class="tvbar" style="${styleVars}">${html || '<em>Rodapé</em>'}</span>`;
 }
 // Como o app de TV: cada texto da faixa encolhe (até 45%) até caber no espaço dele, em vez de ser cortado.
 function fitTvBars(scope = document) {
@@ -587,25 +713,36 @@ window.addEventListener('resize', () => requestAnimationFrame(() => fitTvBars(do
 function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = [], resourceId = '') {
   const footer = config.footer || {};
   const selected = new Set(footer.widgets || frameFooterPresetWidgets[footer.templateKey || 'company-info']);
-  const choices = [['logo', 'Logo da empresa', 'brand'], ['clock', 'Hora', 'clock'], ['weather', 'Previsão do tempo', 'weather'], ['quotes', 'Cotações monetárias', 'currency']];
+  const choices = [['logo', 'Logo da empresa', 'brand'], ['clock', 'Hora', 'clock'], ['weather', 'Previsão do tempo', 'weather'], ['quotes', 'Cotações monetárias', 'currency'], ['qrcode', 'QR Code', 'eye']];
   const logoOptions = mediaAssets.filter((asset) => asset.media_type === 'IMAGE').map((asset) => `<option value="${escapeHtml(asset.id)}" ${footer.logoAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename || asset.name || 'Imagem')}</option>`).join('');
   const weatherOptions = weatherResources.map((item) => `<option value="${escapeHtml(item.id)}" ${footer.weatherResourceId === item.id ? 'selected' : ''}>${escapeHtml(item.name || item.identifier || 'Previsão')}</option>`).join('');
   const bg = footer.backgroundColor || '#0F172A';
   const tx = footer.textColor || '#FFFFFF';
   const ac = footer.accentColor || '#2B6FD6';
+  const bannerBg = footer.bannerBackgroundColor || '#12395B';
+  const bannerTx = footer.bannerTextColor || '#FFFFFF';
+  const layoutStyle = ['classic', 'split-banner', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular'].includes(footer.layoutStyle) ? footer.layoutStyle : 'classic';
+  const bannerAlign = ['left', 'center', 'right'].includes(footer.bannerAlign) ? footer.bannerAlign : 'left';
+  const bannerMode = footer.bannerMode === 'ticker' || layoutStyle === 'ticker-bar' ? 'ticker' : 'static';
+  const bannerMessagesText = Array.isArray(footer.bannerMessages) && footer.bannerMessages.length ? footer.bannerMessages.join('\n') : (footer.bannerText || '');
+  const bannerRotation = Number(footer.bannerRotationSeconds) || 12;
+  const savedBlocks = Array.isArray(footer.blocks) ? footer.blocks : [];
   const logoPill = Boolean(footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${resourceId || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })());
+  const logoShape = ['diagonal', 'pill', 'none'].includes(footer.logoAccentShape) ? footer.logoAccentShape : (logoPill ? 'pill' : 'none');
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
-    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
+    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba avisos, hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
-      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small></div><div class="tvbar-frame" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
-      <details class="frame-footer-group" open data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, altura na tela e elementos</small></summary><div class="frame-footer-group-body">
-        <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, 'Fino (12%)'], [14, 'Compacto (14%)'], [18, 'Padrão (18%)'], [22, 'Destaque (22%)']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
+      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
+      <details class="frame-footer-group" open data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, estilo, altura na tela e elementos</small></summary><div class="frame-footer-group-body">
+        <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['notice-bar', 'Faixa com aviso + clima + logo'], ['ticker-bar', 'Ticker de notícias rolando'], ['cards-bar', 'Cartões arredondados'], ['qr-promo-bar', 'Promoção com QR Code'], ['modular', 'Construtor livre por blocos'], ['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Estilo do rodapé<select name="footerLayoutStyle"><option value="classic" ${layoutStyle === 'classic' ? 'selected' : ''}>Faixa única clássica</option><option value="split-banner" ${layoutStyle === 'split-banner' ? 'selected' : ''}>Duas faixas (aviso + barra)</option><option value="ticker-bar" ${layoutStyle === 'ticker-bar' ? 'selected' : ''}>Ticker de notícias rolando</option><option value="cards-bar" ${layoutStyle === 'cards-bar' ? 'selected' : ''}>Cartões arredondados</option><option value="qr-promo-bar" ${layoutStyle === 'qr-promo-bar' ? 'selected' : ''}>Promoção com QR Code</option><option value="modular" ${layoutStyle === 'modular' ? 'selected' : ''}>Construtor livre por blocos</option></select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, '12%'], [14, '14%'], [18, '18%'], [22, '22%'], [28, '28%'], [32, '32%']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
+        <div class="frame-footer-banner-box"><label class="frame-footer-banner-field"><span>Faixa de aviso / recados (opcional — uma mensagem por linha para alternar)</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Ex.: No nosso app você tem acesso aos treinos e ao agendamento das aulas coletivas. Baixe agora mesmo!">${escapeHtml(bannerMessagesText)}</textarea></label><div class="frame-footer-banner-meta"><label>Modo<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua (ticker)</option></select></label><label>Alinhamento<select name="footerBannerAlign"><option value="left" ${bannerAlign === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${bannerAlign === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${bannerAlign === 'right' ? 'selected' : ''}>Direita</option></select></label><label>Troca (s)<input type="number" name="footerBannerRotation" min="4" max="120" value="${bannerRotation}"></label><label>Fundo do aviso<span class="frame-footer-color-pick"><input name="footerBannerBackground" type="color" value="${escapeHtml(bannerBg)}"><code>${escapeHtml(bannerBg.toUpperCase())}</code></span></label><label>Texto do aviso<span class="frame-footer-color-pick"><input name="footerBannerText" type="color" value="${escapeHtml(bannerTx)}"><code>${escapeHtml(bannerTx.toUpperCase())}</code></span></label></div><div class="frame-footer-qr-meta"><label>URL do QR Code (opcional)<input type="url" name="footerQrUrl" maxlength="500" placeholder="https://suaempresa.com.br/app" value="${escapeHtml(footer.qrUrl || '')}"></label><label>Legenda do QR Code<input type="text" name="footerQrLabel" maxlength="80" placeholder="Ex.: Aponte a câmera" value="${escapeHtml(footer.qrLabel || '')}"></label></div></div>
+        <div class="frame-footer-modular-box" data-footer-modular-box ${layoutStyle === 'modular' ? '' : 'hidden'}><div class="frame-footer-modular-head"><div><strong>Construtor livre por blocos</strong><small>Defina largura, cor, forma (reto, arredondado, diagonal, pílula) e conteúdo de cada bloco.</small></div><div class="frame-footer-modular-actions"><button type="button" class="btn btn-ghost btn-sm" data-footer-block-preset="layered-3">Carregar exemplo 3 cores</button><button type="button" class="btn btn-secondary btn-sm" data-footer-block-add>+ Adicionar bloco</button></div></div><div class="frame-footer-block-list" data-footer-block-list>${savedBlocks.map((b, i) => footerBlockCardMarkup(b, i)).join('')}</div></div>
         <div class="frame-footer-size-row">${[['footerTextScale', 'Tamanho dos textos', footer.textScale], ['footerLogoScale', 'Tamanho da logo', footer.logoScale]].map(([name, label, current]) => `<label>${label}<select name="${name}">${FOOTER_SIZE_OPTIONS.map(([value, text]) => `<option value="${value}" ${Number(current || 1) === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`).join('')}<label>Idioma do rodapé na TV<select name="footerLanguage">${[['pt', 'Português'], ['en', 'English'], ['es', 'Español']].map(([value, text]) => `<option value="${value}" ${(footer.language || 'pt') === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label><label>Separador<select name="footerSeparatorStyle"><option value="chevron" ${footer.separatorStyle === 'slash' ? '' : 'selected'}>Seta</option><option value="slash" ${footer.separatorStyle === 'slash' ? 'selected' : ''}>Barra diagonal</option></select></label><label>Cor do separador<span class="frame-footer-separator-color"><input type="color" name="footerSeparatorColor" value="${escapeHtml(footer.separatorColor || footer.accentColor || '#2B6FD6')}" ${footer.separatorColor ? '' : 'disabled'}><span><input type="checkbox" name="footerSeparatorSameAccent" ${footer.separatorColor ? '' : 'checked'}> Mesma cor do destaque</span></span></label></div>
         <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
       </div></details>
       <details class="frame-footer-group" data-footer-group="brand"><summary><strong>2. Marca e dados</strong><small>Logo, previsão do tempo, fuso horário e cotações</small></summary><div class="frame-footer-group-body">
-        <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-pill-toggle"><input type="checkbox" name="footerLogoPill" ${logoPill ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
+        <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
         <fieldset class="frame-footer-quotes" data-footer-option-for="quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
       </div></details>
       <details class="frame-footer-group" data-footer-group="colors"><summary><strong>3. Cores e contraste</strong><small>Paletas rápidas e verificação de leitura</small></summary><div class="frame-footer-group-body">
@@ -755,10 +892,18 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const footerEnabled = formElement.querySelector('[name="footerEnabled"]')?.checked === true;
       if (footerEnabled && !zones.some((zone) => zone.id === 'footer')) throw new Error('A diagramação precisa ter uma região do tipo “Rodapé interativo”.');
       const widgets = [...formElement.querySelectorAll('[data-footer-widget-chip]')].map((chip) => chip.dataset.footerWidgetChip);
-      if (footerEnabled && widgets.length === 0) throw new Error('Selecione pelo menos uma informação para exibir no rodapé.');
+      const bannerMessages = String(formElement.querySelector('[name="footerBannerMessages"]')?.value || '').split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 10);
+      const modularBlocks = readFooterBlocksFromModal(formElement);
+      const qrUrl = String(formElement.querySelector('[name="footerQrUrl"]')?.value || '').trim();
+      const qrLabel = String(formElement.querySelector('[name="footerQrLabel"]')?.value || '').trim();
+      if (footerEnabled && widgets.length === 0 && bannerMessages.length === 0 && modularBlocks.length === 0 && !qrUrl) throw new Error('Selecione pelo menos uma informação ou digite um aviso para exibir no rodapé.');
       const currencyPairs = [...formElement.querySelectorAll('[name="currencyPair"]:checked')].map((input) => input.value);
       const logoAssetId = formElement.querySelector('[name="footerLogo"]')?.value || null;
-      const logoPill = formElement.querySelector('[name="footerLogoPill"]')?.checked === true;
+      const logoAccentShape = formElement.querySelector('[name="footerLogoShape"]')?.value || 'none';
+      const logoPill = logoAccentShape === 'pill' || formElement.querySelector('[name="footerLogoPill"]')?.checked === true;
+      const footerLayoutStyle = formElement.querySelector('[name="footerLayoutStyle"]')?.value || 'classic';
+      const bannerAlign = formElement.querySelector('[name="footerBannerAlign"]')?.value || 'left';
+      const bannerMode = formElement.querySelector('[name="footerBannerMode"]')?.value || 'static';
       try {
         const pillKey = `tecplay-footer-pill:${resource?.id || logoAssetId || ''}`;
         if (pillKey !== 'tecplay-footer-pill:') localStorage.setItem(pillKey, logoPill ? '1' : '0');
@@ -774,10 +919,22 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           footer: {
             enabled: footerEnabled,
             templateKey: formElement.querySelector('[name="footerTemplate"]')?.value || 'custom',
+            layoutStyle: footerLayoutStyle,
             backgroundColor: formElement.querySelector('[name="footerBackground"]')?.value || '#0F172A',
             textColor: formElement.querySelector('[name="footerText"]')?.value || '#FFFFFF',
             accentColor: formElement.querySelector('[name="footerAccent"]')?.value || '#2B6FD6',
+            bannerText: bannerMessages[0] || '',
+            bannerMessages,
+            bannerAlign,
+            bannerMode,
+            bannerBackgroundColor: formElement.querySelector('[name="footerBannerBackground"]')?.value || '#12395B',
+            bannerTextColor: formElement.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF',
+            bannerRotationSeconds: Number(formElement.querySelector('[name="footerBannerRotation"]')?.value || 12),
+            qrUrl,
+            qrLabel,
+            blocks: footerLayoutStyle === 'modular' ? modularBlocks : [],
             logoAssetId,
+            logoAccentShape,
             logoPill,
             textScale: Number(formElement.querySelector('[name="footerTextScale"]')?.value || 1),
             logoScale: Number(formElement.querySelector('[name="footerLogoScale"]')?.value || 1),
@@ -954,16 +1111,39 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const selectedLogoId = modal?.querySelector('[name="footerLogo"]')?.value || '';
       const selectedLogoAsset = mediaAssets.find((asset) => asset.id === selectedLogoId);
       const logoThumbUrl = selectedLogoAsset ? (selectedLogoAsset.thumbnail_url || selectedLogoAsset.url || '') : '';
-      const logoPill = modal?.querySelector('[name="footerLogoPill"]')?.checked === true;
+      const logoAccentShape = modal?.querySelector('[name="footerLogoShape"]')?.value || (modal?.querySelector('[name="footerLogoPill"]')?.checked ? 'pill' : 'none');
+      const logoPill = logoAccentShape === 'pill';
+      const bannerMessages = String(modal?.querySelector('[name="footerBannerMessages"]')?.value || '').split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 10);
+      const layoutStyle = modal?.querySelector('[name="footerLayoutStyle"]')?.value || 'classic';
+      const bannerAlign = modal?.querySelector('[name="footerBannerAlign"]')?.value || 'left';
+      const bannerMode = modal?.querySelector('[name="footerBannerMode"]')?.value || 'static';
+      const qrUrl = String(modal?.querySelector('[name="footerQrUrl"]')?.value || '').trim();
+      const qrLabel = String(modal?.querySelector('[name="footerQrLabel"]')?.value || '').trim();
+      const blocks = layoutStyle === 'modular' ? readFooterBlocksFromModal(modal) : [];
       const selectedWeatherOption = modal?.querySelector('[name="footerWeather"]')?.selectedOptions?.[0];
       const weatherCity = modal?.querySelector('[name="footerWeather"]')?.value ? (selectedWeatherOption?.textContent || 'Clima') : '26°C';
-      const widgetLabelsShort = { logo: 'Sua logo', clock: '18:20', weather: weatherCity, quotes: currencyPreviewLabel(modal) || 'USD 5,75' };
+      const widgetLabelsShort = { logo: 'Sua logo', clock: '18:20', weather: weatherCity, quotes: currencyPreviewLabel(modal) || 'USD 5,75', qrcode: 'QR Code' };
+      const tvFrame = modal?.querySelector('[data-footer-tv-bar]');
+      const modularBox = modal?.querySelector('[data-footer-modular-box]');
+      if (modularBox) modularBox.hidden = layoutStyle !== 'modular';
+      if (tvFrame) tvFrame.classList.toggle('is-split-banner', ['split-banner', 'ticker-bar', 'modular'].includes(layoutStyle));
       return {
         enabled: footerEnabled,
+        layoutStyle,
         backgroundColor: (modal?.querySelector('[name="footerBackground"]')?.value || '#0F172A').toUpperCase(),
         textColor: (modal?.querySelector('[name="footerText"]')?.value || '#FFFFFF').toUpperCase(),
         accentColor: (modal?.querySelector('[name="footerAccent"]')?.value || '#2B6FD6').toUpperCase(),
+        bannerText: bannerMessages[0] || '',
+        bannerMessages,
+        bannerAlign,
+        bannerMode,
+        bannerBackgroundColor: (modal?.querySelector('[name="footerBannerBackground"]')?.value || '#12395B').toUpperCase(),
+        bannerTextColor: (modal?.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF').toUpperCase(),
+        qrUrl,
+        qrLabel,
+        blocks,
         logoThumbUrl,
+        logoAccentShape,
         logoPill,
         textScale: Number(modal?.querySelector('[name="footerTextScale"]')?.value || 1),
         logoScale: Number(modal?.querySelector('[name="footerLogoScale"]')?.value || 1),
@@ -1379,8 +1559,21 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       } else if (target.matches('[name="footerTemplate"]')) {
         const widgets = frameFooterPresetWidgets[target.value] || [];
         modal.querySelectorAll('[name="footerWidget"]').forEach((input) => { input.checked = widgets.includes(input.value); });
-        const colors = { 'broadcast-bar': ['#0B4B28', '#FFFFFF', '#74C344'], 'company-info': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
+        const colors = { 'notice-bar': ['#09223B', '#FFFFFF', '#38BDF8'], 'ticker-bar': ['#0F172A', '#FFFFFF', '#38BDF8'], 'cards-bar': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'qr-promo-bar': ['#0B2545', '#FFFFFF', '#22C55E'], modular: ['#09223B', '#FFFFFF', '#38BDF8'], 'broadcast-bar': ['#0B4B28', '#FFFFFF', '#74C344'], 'company-info': ['#0F172A', '#FFFFFF', '#2B6FD6'], 'brand-clock': ['#0F766E', '#FFFFFF', '#99F6E4'], 'weather-clock': ['#164E63', '#FFFFFF', '#67E8F9'], 'market-ticker': ['#1E293B', '#FFFFFF', '#FBBF24'], custom: null }[target.value];
         if (colors) ['footerBackground', 'footerText', 'footerAccent'].forEach((name, index) => { modal.querySelector(`[name="${name}"]`).value = colors[index]; });
+        const styleSelect = modal.querySelector('[name="footerLayoutStyle"]');
+        const shapeSelect = modal.querySelector('[name="footerLogoShape"]');
+        const modeSelect = modal.querySelector('[name="footerBannerMode"]');
+        if (target.value === 'notice-bar') {
+          if (styleSelect) styleSelect.value = 'split-banner';
+          if (shapeSelect) shapeSelect.value = 'diagonal';
+          if (modeSelect) modeSelect.value = 'static';
+        } else if (['ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular'].includes(target.value)) {
+          if (styleSelect) styleSelect.value = target.value;
+          if (modeSelect) modeSelect.value = target.value === 'ticker-bar' ? 'ticker' : 'static';
+        } else if (styleSelect && target.value !== 'custom') {
+          styleSelect.value = 'classic';
+        }
         updateFramePreview(widgets);
       } else if (target.matches('[data-footer-logo-file]')) {
         const file = target.files?.[0];
@@ -1406,12 +1599,59 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           })
           .catch((error) => toast(error.message, true))
           .finally(() => { target.value = ''; });
-      } else if (target.matches('[name="footerLanguage"], [name="footerSeparatorStyle"], [name="footerSeparatorColor"], [name="footerSeparatorSameAccent"], [name="footerTextScale"], [name="footerLogoScale"], [name="footerWidget"], [name="footerLogo"], [name="footerLogoPill"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"]')) {
+      } else if (target.matches('[name="footerLayoutStyle"], [name="footerBannerMessages"], [name="footerBannerMode"], [name="footerBannerAlign"], [name="footerBannerRotation"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerQrUrl"], [name="footerQrLabel"], [name="footerLogoShape"], [name="footerLanguage"], [name="footerSeparatorStyle"], [name="footerSeparatorColor"], [name="footerSeparatorSameAccent"], [name="footerTextScale"], [name="footerLogoScale"], [name="footerWidget"], [name="footerLogo"], [name="footerLogoPill"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"], [data-fb-type], [data-fb-row], [data-fb-width], [data-fb-shape], [data-fb-align], [data-fb-bg], [data-fb-tx], [data-fb-text], [data-fb-qr]')) {
+        if (target.matches('[name="footerBannerBackground"], [name="footerBannerText"]')) {
+          const code = target.parentElement?.querySelector('code');
+          if (code) code.textContent = String(target.value || '').toUpperCase();
+        }
         updateFramePreview();
       }
     });
+    modal?.addEventListener('click', (event) => {
+      const addBtn = event.target.closest('[data-footer-block-add]');
+      const presetBtn = event.target.closest('[data-footer-block-preset]');
+      const removeBtn = event.target.closest('[data-footer-block-remove]');
+      const moveBtn = event.target.closest('[data-footer-block-move]');
+      if (!addBtn && !presetBtn && !removeBtn && !moveBtn) return;
+      const list = modal.querySelector('[data-footer-block-list]');
+      if (!list) return;
+      let blocks = readFooterBlocksFromModal(modal);
+      if (addBtn) {
+        if (blocks.length >= 12) { toast('Limite de 12 blocos no rodapé.', true); return; }
+        blocks.push({ type: 'text', row: 'bottom', shape: 'rounded', align: 'center', backgroundColor: '#12395B', textColor: '#FFFFFF', text: 'Novo bloco' });
+      } else if (presetBtn) {
+        blocks = [
+          { type: 'ticker', row: 'top', widthPercent: 100, shape: 'flat', align: 'left', backgroundColor: '#12395B', textColor: '#FFFFFF', text: 'Últimas novidades • Promoções exclusivas na recepção • Baixe nosso aplicativo!' },
+          { type: 'date', row: 'bottom', widthPercent: 18, shape: 'flat', align: 'center', backgroundColor: '#09223B', textColor: '#FFFFFF' },
+          { type: 'clock', row: 'bottom', widthPercent: 24, shape: 'diagonal-both', align: 'center', backgroundColor: '#17436B', textColor: '#FFFFFF' },
+          { type: 'weather', row: 'bottom', widthPercent: 20, shape: 'flat', align: 'center', backgroundColor: '#09223B', textColor: '#FFFFFF' },
+          { type: 'qrcode', row: 'bottom', widthPercent: 18, shape: 'rounded', align: 'center', backgroundColor: '#0E3A5E', textColor: '#FFFFFF', text: 'Acesse', qrUrl: 'https://tecplayer.grupotec.dev.br' },
+          { type: 'logo', row: 'bottom', widthPercent: 20, shape: 'diagonal-left', align: 'center', backgroundColor: '#051322', textColor: '#FFFFFF' }
+        ];
+      } else if (removeBtn) {
+        const idx = Number(removeBtn.closest('[data-footer-block-card]')?.dataset.blockIndex);
+        if (Number.isInteger(idx)) blocks.splice(idx, 1);
+      } else if (moveBtn) {
+        const idx = Number(moveBtn.closest('[data-footer-block-card]')?.dataset.blockIndex);
+        const dir = Number(moveBtn.dataset.footerBlockMove);
+        const next = idx + dir;
+        if (Number.isInteger(idx) && next >= 0 && next < blocks.length) {
+          const [moved] = blocks.splice(idx, 1);
+          blocks.splice(next, 0, moved);
+        }
+      }
+      list.innerHTML = blocks.map((b, i) => footerBlockCardMarkup(b, i)).join('');
+      updateFramePreview();
+    });
     modal?.addEventListener('input', (event) => {
-      if (event.target.matches('[name="footerBackground"], [name="footerText"], [name="footerAccent"]')) { updateFramePreview(); return; }
+      if (event.target.matches('[name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerBannerMessages"], [name="footerQrUrl"], [name="footerQrLabel"], [data-fb-text], [data-fb-qr], [data-fb-bg], [data-fb-tx], [data-fb-width]')) {
+        if (event.target.matches('[name="footerBannerBackground"], [name="footerBannerText"]')) {
+          const code = event.target.parentElement?.querySelector('code');
+          if (code) code.textContent = String(event.target.value || '').toUpperCase();
+        }
+        updateFramePreview();
+        return;
+      }
       const card = event.target.closest('[data-frame-zone]');
       if (!card) return;
       promoteToCustomLayout();

@@ -99,6 +99,16 @@ const FRAME_LAYOUTS = Object.freeze({
       { id: 'footer', label: 'Rodapé', x: 0, y: 84, width: 100, height: 16 }
     ])
   }),
+  'side-left-main-footer': Object.freeze({
+    key: 'side-left-main-footer',
+    label: 'Lateral vertical + principal + rodapé',
+    description: 'Coluna vertical à esquerda em altura total, mídia horizontal à direita e rodapé rico abaixo.',
+    zones: Object.freeze([
+      { id: 'sidebar', label: 'Área vertical esquerda', x: 0, y: 0, width: 32, height: 100 },
+      { id: 'main', label: 'Área principal horizontal', x: 32, y: 0, width: 68, height: 68 },
+      { id: 'footer', label: 'Rodapé', x: 32, y: 68, width: 68, height: 32 }
+    ])
+  }),
   'header-main-footer': Object.freeze({
     key: 'header-main-footer',
     label: 'Cabeçalho + principal + rodapé',
@@ -178,9 +188,56 @@ function frameLayout(key) {
   return FRAME_LAYOUTS[String(key || '').trim()] || null;
 }
 
-const FRAME_FOOTER_WIDGETS = new Set(['logo', 'clock', 'weather', 'quotes']);
-const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'custom']);
+const FRAME_FOOTER_WIDGETS = new Set(['logo', 'clock', 'weather', 'quotes', 'qrcode', 'ticker']);
+const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'notice-bar', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular', 'custom']);
+const FRAME_FOOTER_LAYOUT_STYLES = new Set(['classic', 'split-banner', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular']);
+const FRAME_FOOTER_LOGO_SHAPES = new Set(['none', 'diagonal', 'pill']);
+const FRAME_FOOTER_ALIGNMENTS = new Set(['left', 'center', 'right']);
+const FRAME_FOOTER_BLOCK_TYPES = new Set(['clock', 'date', 'weather', 'quotes', 'logo', 'text', 'ticker', 'qrcode']);
+const FRAME_FOOTER_BLOCK_SHAPES = new Set(['flat', 'rounded', 'diagonal-left', 'diagonal-both', 'pill']);
 const FRAME_CURRENCY_PAIRS = new Set(['USD/BRL', 'EUR/BRL', 'GBP/BRL']);
+
+function safeFooterUrl(candidate) {
+  const raw = String(candidate || '').trim().slice(0, 500);
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function normalizedFooterBlocks(rawBlocks, colorFn) {
+  if (!Array.isArray(rawBlocks)) return [];
+  const out = [];
+  for (const raw of rawBlocks.slice(0, 12)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const type = String(raw.type || '').trim().toLowerCase();
+    if (!FRAME_FOOTER_BLOCK_TYPES.has(type)) continue;
+    const row = String(raw.row || 'bottom').trim().toLowerCase() === 'top' ? 'top' : 'bottom';
+    const w = Number(raw.widthPercent);
+    const widthPercent = Number.isFinite(w) && w >= 8 && w <= 100 ? Number(w.toFixed(1)) : null;
+    const shape = FRAME_FOOTER_BLOCK_SHAPES.has(String(raw.shape || '').trim().toLowerCase()) ? String(raw.shape).trim().toLowerCase() : 'flat';
+    const align = FRAME_FOOTER_ALIGNMENTS.has(String(raw.align || '').trim().toLowerCase()) ? String(raw.align).trim().toLowerCase() : (type === 'text' || type === 'ticker' ? 'left' : 'center');
+    const text = String(raw.text || '').replace(/\s+/g, ' ').trim().slice(0, 280);
+    const qrUrl = type === 'qrcode' ? safeFooterUrl(raw.qrUrl) : '';
+    out.push({
+      id: String(raw.id || `block-${out.length + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || `block-${out.length + 1}`,
+      type,
+      row,
+      ...(widthPercent !== null ? { widthPercent } : {}),
+      backgroundColor: colorFn(raw.backgroundColor, null),
+      textColor: colorFn(raw.textColor, null),
+      accentColor: colorFn(raw.accentColor, null),
+      shape,
+      align,
+      ...(text ? { text } : {}),
+      ...(qrUrl ? { qrUrl } : {})
+    });
+  }
+  return out;
+}
 
 function normalizedZones(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return null;
@@ -209,18 +266,58 @@ function normalizedFooter(value, zones) {
   if (enabled && !zones.some((zone) => zone.id === 'footer')) return null;
   const color = (candidate, fallback) => /^#[0-9a-f]{6}$/i.test(String(candidate || '')) ? String(candidate).toUpperCase() : fallback;
   const widgets = [...new Set((Array.isArray(value.widgets) ? value.widgets : []).map((item) => String(item).trim().toLowerCase()).filter((item) => FRAME_FOOTER_WIDGETS.has(item)))];
-  if (enabled && widgets.length === 0) return null;
+  const rawMessages = Array.isArray(value.bannerMessages)
+    ? value.bannerMessages
+    : typeof value.bannerText === 'string' && value.bannerText.trim()
+      ? value.bannerText.split(/\r?\n/)
+      : [];
+  const bannerMessages = rawMessages
+    .map((line) => String(line || '').replace(/\s+/g, ' ').trim().slice(0, 280))
+    .filter(Boolean)
+    .slice(0, 10);
+  const bannerText = bannerMessages[0] || '';
+  const blocks = normalizedFooterBlocks(value.blocks, color);
+  const qrUrl = safeFooterUrl(value.qrUrl);
+  const qrLabel = String(value.qrLabel || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (enabled && widgets.length === 0 && bannerMessages.length === 0 && blocks.length === 0 && !qrUrl) return null;
   const currencyPairs = [...new Set((Array.isArray(value.currencyPairs) ? value.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => String(pair).trim().toUpperCase()).filter((pair) => FRAME_CURRENCY_PAIRS.has(pair)))].slice(0, 3);
   let timezone = String(value.timezone || 'America/Sao_Paulo').trim();
   try { new Intl.DateTimeFormat('pt-BR', { timeZone: timezone }).format(); } catch (_) { timezone = 'America/Sao_Paulo'; }
   const templateKey = FRAME_FOOTER_TEMPLATES.has(String(value.templateKey || '')) ? String(value.templateKey) : 'custom';
+  const rawLayoutStyle = String(value.layoutStyle || '').trim();
+  const layoutStyle = FRAME_FOOTER_LAYOUT_STYLES.has(rawLayoutStyle)
+    ? rawLayoutStyle
+    : (blocks.length > 0 ? 'modular'
+      : FRAME_FOOTER_LAYOUT_STYLES.has(templateKey) ? templateKey
+      : (templateKey === 'notice-bar' || bannerMessages.length > 0 ? 'split-banner' : 'classic'));
+  const bannerAlign = FRAME_FOOTER_ALIGNMENTS.has(String(value.bannerAlign || '').trim().toLowerCase()) ? String(value.bannerAlign).trim().toLowerCase() : 'left';
+  const bannerMode = String(value.bannerMode || '').trim().toLowerCase() === 'ticker' || layoutStyle === 'ticker-bar' ? 'ticker' : 'static';
+  const rawLogoShape = String(value.logoAccentShape || '').trim().toLowerCase();
+  const logoAccentShape = FRAME_FOOTER_LOGO_SHAPES.has(rawLogoShape)
+    ? rawLogoShape
+    : (value.logoPill === true ? 'pill' : layoutStyle === 'split-banner' ? 'diagonal' : 'none');
+  const rawRotation = Number(value.bannerRotationSeconds);
+  const bannerRotationSeconds = Number.isFinite(rawRotation) ? Math.min(120, Math.max(4, Math.round(rawRotation))) : 12;
   return {
     enabled,
     templateKey,
+    layoutStyle,
     backgroundColor: color(value.backgroundColor, '#102033'),
     textColor: color(value.textColor, '#FFFFFF'),
     accentColor: color(value.accentColor, '#26C281'),
+    bannerText,
+    bannerMessages,
+    bannerAlign,
+    bannerMode,
+    bannerBackgroundColor: color(value.bannerBackgroundColor, '#12395B'),
+    bannerTextColor: color(value.bannerTextColor, '#FFFFFF'),
+    bannerRotationSeconds,
+    qrUrl,
+    qrLabel,
+    blocks,
     logoAssetId: String(value.logoAssetId || '').trim().slice(0, 100) || null,
+    logoAccentShape,
+    logoPill: logoAccentShape === 'pill',
     weatherResourceId: String(value.weatherResourceId || '').trim().slice(0, 100) || null,
     timezone,
     widgets,

@@ -981,91 +981,554 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun decodeDataUrlBitmap(dataUrl: String): android.graphics.Bitmap? {
+        if (!dataUrl.startsWith("data:image/")) return null
+        val comma = dataUrl.indexOf(',')
+        if (comma < 0) return null
+        return try {
+            val bytes = android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) { null }
+    }
+
+    private fun buildQrWidgetView(dataUrl: String, label: String, textColor: Int, barH: Float, ts: Float): View {
+        val qrWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+        val qrSize = (barH * (if (label.isNotBlank()) 0.62f else 0.78f)).toInt().coerceAtLeast(dp(34))
+        val qrBox = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(6).toFloat() }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val qrImg = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            decodeDataUrlBitmap(dataUrl)?.let(::setImageBitmap)
+        }
+        qrBox.addView(qrImg, FrameLayout.LayoutParams(-1, -1))
+        qrWrap.addView(qrBox, LinearLayout.LayoutParams(qrSize, qrSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        if (label.isNotBlank()) {
+            val lbl = fitFooterText(footerTextViewPx(label, textColor, (barH * 0.16f * ts).coerceAtLeast(10f), true).apply {
+                gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, (barH * 0.16f * ts).coerceAtLeast(10f))
+            qrWrap.addView(lbl, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+        }
+        return qrWrap
+    }
+
+    private fun showModularFooter(container: FrameLayout, footer: JSONObject, blocks: JSONArray, totalH: Float, ts: Float, ls: Float, generation: Int) {
+        val defaultBg = safeColor(footer.optString("backgroundColor"), Color.rgb(9, 34, 59))
+        val defaultFg = safeColor(footer.optString("textColor"), Color.WHITE)
+        val defaultAccent = safeColor(footer.optString("accentColor"), Color.rgb(56, 189, 248))
+        val footerLang = footer.optString("language", "pt").takeIf { it in setOf("pt", "en", "es") } ?: "pt"
+        val footerLocale = when (footerLang) { "en" -> Locale.US; "es" -> Locale("es", "ES"); else -> Locale("pt", "BR") }
+        val tempWord = if (footerLang == "en") "Temperature" else "Temperatura"
+        val timezone = footer.optString("timezone", "America/Sao_Paulo")
+        val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
+        val topList = mutableListOf<JSONObject>()
+        val botList = mutableListOf<JSONObject>()
+        for (i in 0 until blocks.length()) {
+            val b = blocks.optJSONObject(i) ?: continue
+            if (b.optString("row") == "top") topList.add(b) else botList.add(b)
+        }
+        val twoRows = topList.isNotEmpty() && botList.isNotEmpty()
+        val rowH = if (twoRows) totalH * 0.50f else totalH
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(defaultBg)
+        }
+        val clockViews = mutableListOf<Pair<TextView, TextView>>()
+        val dateViews = mutableListOf<Pair<TextView, TextView>>()
+        fun buildRow(items: List<JSONObject>): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            for (b in items) {
+                val type = b.optString("type", "text")
+                val shape = b.optString("shape", "flat")
+                val align = b.optString("align", "center")
+                val bg = safeColor(b.optString("backgroundColor"), defaultBg)
+                val fg = safeColor(b.optString("textColor"), defaultFg)
+                val weight = b.optDouble("widthPercent", 0.0).toFloat().let { if (it >= 8f) it else (100f / items.size.coerceAtLeast(1)) }
+                val hGrav = when (align) { "left" -> Gravity.START; "right" -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }
+                val holder: FrameLayout = if (shape == "diagonal-left" || shape == "diagonal-both") {
+                    object : FrameLayout(this) {
+                        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = bg }
+                        private val path = android.graphics.Path()
+                        override fun onDraw(canvas: android.graphics.Canvas) {
+                            super.onDraw(canvas)
+                            val w = width.toFloat(); val ch = height.toFloat(); val dx = ch * 0.24f
+                            path.reset()
+                            if (shape == "diagonal-left") {
+                                path.moveTo(dx, 0f); path.lineTo(w, 0f); path.lineTo(w, ch); path.lineTo(0f, ch)
+                            } else {
+                                path.moveTo(dx, 0f); path.lineTo(w, 0f); path.lineTo(w - dx, ch); path.lineTo(0f, ch)
+                            }
+                            path.close(); canvas.drawPath(path, paint)
+                        }
+                    }.apply { setWillNotDraw(false) }
+                } else {
+                    FrameLayout(this).apply {
+                        background = when (shape) {
+                            "rounded" -> android.graphics.drawable.GradientDrawable().apply { setColor(bg); cornerRadius = dp(10).toFloat() }
+                            "pill" -> android.graphics.drawable.GradientDrawable().apply { setColor(bg); cornerRadius = 999f }
+                            else -> android.graphics.drawable.GradientDrawable().apply { setColor(bg) }
+                        }
+                    }
+                }
+                val padH = (rowH * (if (shape.startsWith("diagonal")) 0.24f else 0.12f)).toInt()
+                holder.setPadding(padH, (rowH * 0.06f).toInt(), padH, (rowH * 0.06f).toInt())
+                val child: View = when (type) {
+                    "ticker" -> TextView(this).apply {
+                        val txt = b.optString("text").ifBlank { footer.optString("bannerText") }
+                        text = "$txt   •   $txt   •   $txt"
+                        setTextColor(fg)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (rowH * 0.28f * ts).coerceAtLeast(14f))
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+                        marqueeRepeatLimit = -1
+                        isSelected = true
+                        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    }
+                    "text" -> TextView(this).apply {
+                        text = b.optString("text").ifBlank { footer.optString("bannerText") }
+                        setTextColor(fg)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (rowH * 0.24f * ts).coerceAtLeast(13f))
+                        maxLines = 3
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL or hGrav
+                    }
+                    "clock" -> LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        val tVal = fitFooterText(footerTextViewPx("--:--", fg, rowH * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, rowH * 0.42f * ts)
+                        val tLbl = fitFooterText(footerTextViewPx("", fg, rowH * 0.17f * ts, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, rowH * 0.17f * ts)
+                        clockViews.add(tVal to tLbl)
+                        addView(tVal); addView(tLbl)
+                    }
+                    "date" -> LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        val dVal = fitFooterText(footerTextViewPx("--", fg, rowH * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, rowH * 0.42f * ts)
+                        val dLbl = fitFooterText(footerTextViewPx("", fg, rowH * 0.17f * ts, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, rowH * 0.17f * ts)
+                        dateViews.add(dVal to dLbl)
+                        addView(dVal); addView(dLbl)
+                    }
+                    "weather" -> LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        val fObj = footer.optJSONObject("weather")?.optJSONObject("forecast")
+                        val cur = fObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
+                        val mx = fObj?.optJSONArray("days")?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
+                        val tStr = when { cur.isFinite() -> "${cur.roundToInt()}°"; mx.isFinite() -> "${mx.roundToInt()}°"; else -> "--°" }
+                        addView(fitFooterText(footerTextViewPx(tStr, fg, rowH * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, rowH * 0.42f * ts))
+                        addView(fitFooterText(footerTextViewPx(tempWord, fg, rowH * 0.17f * ts, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, rowH * 0.17f * ts))
+                    }
+                    "quotes" -> LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        val firstRate = footer.optJSONArray("rates")?.optJSONObject(0)
+                        val amt = firstRate?.optDouble("rate", Double.NaN) ?: Double.NaN
+                        val qStr = if (amt.isFinite()) "R$ ${String.format(Locale.US, "%.2f", amt).replace('.', ',')}" else "--"
+                        addView(fitFooterText(footerTextViewPx(firstRate?.optString("base") ?: "USD", defaultAccent, rowH * 0.18f * ts, true).apply { gravity = Gravity.CENTER }, rowH * 0.18f * ts))
+                        addView(fitFooterText(footerTextViewPx(qStr, fg, rowH * 0.34f * ts, true).apply { gravity = Gravity.CENTER }, rowH * 0.34f * ts))
+                    }
+                    "qrcode" -> buildQrWidgetView(b.optString("qr_data_url").ifBlank { footer.optString("qr_data_url") }, b.optString("text"), fg, rowH, ts)
+                    "logo" -> ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
+                        val logoUrl = footer.optString("logo_url")
+                        if (logoUrl.isNotBlank()) submit(mediaExecutor) {
+                            try {
+                                val bmp = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
+                                mainHandler.post { if (generation == footerGeneration) setImageBitmap(bmp) else bmp.recycle() }
+                            } catch (_: Exception) {}
+                        }
+                    }
+                    else -> View(this)
+                }
+                holder.addView(child, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                val lp = LinearLayout.LayoutParams(0, -1, weight)
+                if (shape == "rounded" || shape == "pill") lp.setMargins(dp(4), dp(4), dp(4), dp(4))
+                row.addView(holder, lp)
+            }
+            return row
+        }
+        if (topList.isNotEmpty()) root.addView(buildRow(topList), LinearLayout.LayoutParams(-1, 0, 1f))
+        if (botList.isNotEmpty()) root.addView(buildRow(botList), LinearLayout.LayoutParams(-1, 0, 1f))
+        container.removeAllViews()
+        container.addView(root, FrameLayout.LayoutParams(-1, -1))
+        if (clockViews.isNotEmpty() || dateViews.isNotEmpty()) {
+            val tick = object : Runnable {
+                override fun run() {
+                    if (generation != footerGeneration) return
+                    val now = Date()
+                    val t = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
+                    val wd = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }.format(now).replace("-feira", "", ignoreCase = true).replaceFirstChar { it.titlecase(footerLocale) }
+                    val day = SimpleDateFormat("dd", footerLocale).apply { timeZone = zone }.format(now)
+                    val mon = SimpleDateFormat("MMMM", footerLocale).apply { timeZone = zone }.format(now).replaceFirstChar { it.titlecase(footerLocale) }
+                    clockViews.forEach { (v, l) -> v.text = t; l.text = wd }
+                    dateViews.forEach { (v, l) -> v.text = day; l.text = mon }
+                    mainHandler.postDelayed(this, 1_000)
+                }
+            }
+            frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
+            frameZoneTimers["footer-clock"] = tick
+            tick.run()
+        }
+    }
+
     private fun showInteractiveFooter(container: FrameLayout, footer: JSONObject, generation: Int) {
         val widgets = footer.optJSONArray("widgets") ?: JSONArray()
+        val rawBannerMessages = footer.optJSONArray("bannerMessages")
+        val bannerMessages = buildList {
+            if (rawBannerMessages != null) {
+                for (i in 0 until rawBannerMessages.length()) {
+                    val line = rawBannerMessages.optString(i).trim()
+                    if (line.isNotEmpty()) add(line)
+                }
+            }
+            if (isEmpty()) {
+                val single = footer.optString("bannerText").trim()
+                if (single.isNotEmpty()) add(single)
+            }
+        }
+        val layoutStyle = footer.optString("layoutStyle", "classic")
+        val modularBlocks = footer.optJSONArray("blocks")
+        val splitBanner = layoutStyle == "split-banner" || layoutStyle == "ticker-bar" || (layoutStyle == "classic" && bannerMessages.isNotEmpty())
+        val isTickerBanner = layoutStyle == "ticker-bar" || footer.optString("bannerMode") == "ticker"
+        val bannerAlignStr = footer.optString("bannerAlign", "left")
+        val bannerHGrav = when (bannerAlignStr) { "center" -> Gravity.CENTER_HORIZONTAL; "right" -> Gravity.END; else -> Gravity.START }
+        val isCardsBar = layoutStyle == "cards-bar"
+        val isQrPromoBar = layoutStyle == "qr-promo-bar"
         val orderedWidgets = (0 until widgets.length()).mapNotNull { widgets.optString(it).takeIf(String::isNotBlank) }
-            .ifEmpty { listOf("clock", "quotes", "weather", "logo") }
+            .ifEmpty { if (bannerMessages.isNotEmpty() || isQrPromoBar) emptyList() else listOf("clock", "quotes", "weather", "logo") }
         val background = safeColor(footer.optString("backgroundColor"), Color.rgb(11, 75, 40))
         val foreground = safeColor(footer.optString("textColor"), Color.WHITE)
         val accent = safeColor(footer.optString("accentColor"), Color.rgb(116, 195, 68))
-        val barHeightPx = when {
+        val bannerBg = safeColor(footer.optString("bannerBackgroundColor"), Color.rgb(18, 57, 91))
+        val bannerFg = safeColor(footer.optString("bannerTextColor"), Color.WHITE)
+        val bannerRotationMs = (footer.optInt("bannerRotationSeconds", 12).coerceIn(4, 120) * 1000L)
+        val measuredH = when {
             container.height > 0 -> container.height
             (container.layoutParams?.height ?: 0) > 0 -> container.layoutParams.height
-            else -> (resources.displayMetrics.heightPixels * 0.12f).toInt()
-        }.coerceAtLeast(dp(56))
-        val h = barHeightPx.toFloat()
-        // Tamanhos escolhidos no painel (1 = normal).
+            else -> 0
+        }
+        if (measuredH <= 0) {
+            container.post {
+                if (generation == footerGeneration && !isDestroyed) {
+                    showInteractiveFooter(container, footer, generation)
+                }
+            }
+            return
+        }
+        val barHeightPx = measuredH.coerceAtLeast(dp(56))
+        val totalH = barHeightPx.toFloat()
         val ts = footer.optDouble("textScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
         val ls = footer.optDouble("logoScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        if (layoutStyle == "modular" && modularBlocks != null && modularBlocks.length() > 0) {
+            showModularFooter(container, footer, modularBlocks, totalH, ts, ls, generation)
+            return
+        }
+        val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * 0.48f else totalH
         // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
         val slashSeparator = footer.optString("separatorStyle") == "slash"
         // Idioma dos textos do rodapé (escolhido no painel): pt, en ou es.
         val footerLang = footer.optString("language", "pt").takeIf { it in setOf("pt", "en", "es") } ?: "pt"
         val footerLocale = when (footerLang) { "en" -> Locale.US; "es" -> Locale("es", "ES"); else -> Locale("pt", "BR") }
         val footerWords = when (footerLang) {
-            "en" -> mapOf("today" to "Today", "USD" to "Dollar", "EUR" to "Euro", "GBP" to "Pound", "noRates" to "Rates unavailable")
-            "es" -> mapOf("today" to "Hoy", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotizaciones no disponibles")
-            else -> mapOf("today" to "Hoje", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotações indisponíveis")
+            "en" -> mapOf("today" to "Today", "temp" to "Temperature", "USD" to "Dollar", "EUR" to "Euro", "GBP" to "Pound", "noRates" to "Rates unavailable")
+            "es" -> mapOf("today" to "Hoy", "temp" to "Temperatura", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotizaciones no disponibles")
+            else -> mapOf("today" to "Hoje", "temp" to "Temperatura", "USD" to "Dólar", "EUR" to "Euro", "GBP" to "Libra", "noRates" to "Cotações indisponíveis")
         }
+        val logoShape = footer.optString("logoAccentShape", if (splitBanner) "diagonal" else "none")
+        val hasDiagonalLogo = splitBanner && logoShape == "diagonal" && orderedWidgets.contains("logo")
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((h * 0.20f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt(), (h * 0.16f).toInt(), if (slashSeparator) 0 else (h * 0.06f).toInt())
-            setBackgroundColor(background)
+            val leftPad = if (splitBanner) (h * 0.10f).toInt() else (h * 0.20f).toInt()
+            val rightPad = if (hasDiagonalLogo) 0 else if (splitBanner) (h * 0.10f).toInt() else (h * 0.16f).toInt()
+            val vPad = if (slashSeparator || splitBanner) 0 else (h * 0.06f).toInt()
+            setPadding(leftPad, vPad, rightPad, vPad)
+            if (!splitBanner) setBackgroundColor(background)
         }
         container.removeAllViews()
-        container.addView(row, FrameLayout.LayoutParams(-1, -1))
+        var diagonalLogoHolder: FrameLayout? = null
+        if (splitBanner) {
+            val rootBox = FrameLayout(this)
+            val lighterBandColor = Color.rgb(
+                ((Color.red(background) * 0.88f) + (Color.red(bannerBg) * 0.12f) + 12f).toInt().coerceAtMost(255),
+                ((Color.green(background) * 0.88f) + (Color.green(bannerBg) * 0.12f) + 16f).toInt().coerceAtMost(255),
+                ((Color.blue(background) * 0.88f) + (Color.blue(bannerBg) * 0.12f) + 22f).toInt().coerceAtMost(255)
+            )
+            val hasClock = orderedWidgets.contains("clock")
+            val bgCanvas = object : View(this) {
+                private val topPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = bannerBg }
+                private val botPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = background }
+                private val slantPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = lighterBandColor }
+                private val path = android.graphics.Path()
+                override fun onDraw(canvas: android.graphics.Canvas) {
+                    val w = width.toFloat(); val ch = height.toFloat()
+                    val splitY = if (orderedWidgets.isNotEmpty()) ch * 0.52f else ch
+                    canvas.drawRect(0f, 0f, w, splitY, topPaint)
+                    if (orderedWidgets.isNotEmpty()) {
+                        canvas.drawRect(0f, splitY, w, ch, botPaint)
+                        if (hasClock) {
+                            val contentW = if (hasDiagonalLogo) w * 0.77f else w
+                            val slantDx = (ch - splitY) * 0.30f
+                            val xStart = contentW * 0.17f
+                            val xEnd = contentW * 0.43f
+                            path.reset()
+                            path.moveTo(xStart + slantDx, splitY)
+                            path.lineTo(xEnd + slantDx, splitY)
+                            path.lineTo(xEnd, ch)
+                            path.lineTo(xStart, ch)
+                            path.close()
+                            canvas.drawPath(path, slantPaint)
+                        }
+                    }
+                }
+            }
+            rootBox.addView(bgCanvas, FrameLayout.LayoutParams(-1, -1))
+
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) 0.096f else 0.19f) * ts).coerceAtLeast(13f)
+            val minBannerPx = (maxBannerPx * 0.68f).coerceAtLeast(11f)
+            val bannerView = TextView(this).apply {
+                val combinedTicker = bannerMessages.joinToString("   •   ")
+                text = if (isTickerBanner) "$combinedTicker   •   $combinedTicker" else bannerMessages.firstOrNull().orEmpty()
+                setTextColor(bannerFg)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, maxBannerPx)
+                typeface = android.graphics.Typeface.DEFAULT
+                setLineSpacing(0f, 1.05f)
+                includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL or (if (isTickerBanner) Gravity.START else bannerHGrav)
+                if (isTickerBanner) {
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+                    marqueeRepeatLimit = -1
+                    isSelected = true
+                } else {
+                    maxLines = 3
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                setPadding((totalH * 0.10f).toInt(), (totalH * 0.04f).toInt(), (totalH * 0.06f).toInt(), (totalH * 0.04f).toInt())
+            }
+            val fitBannerText = {
+                bannerView.post {
+                    val availW = bannerView.width - bannerView.paddingLeft - bannerView.paddingRight
+                    val availH = bannerView.height - bannerView.paddingTop - bannerView.paddingBottom
+                    if (availW > 0 && availH > 0) {
+                        var size = maxBannerPx
+                        bannerView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+                        while (size > minBannerPx) {
+                            val layout = bannerView.layout
+                            val ellipsized = layout != null && layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+                            val tooTall = layout != null && layout.height > availH + 2
+                            if (!ellipsized && !tooTall) break
+                            size *= 0.92f
+                            bannerView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+                            bannerView.measure(
+                                View.MeasureSpec.makeMeasureSpec(bannerView.width, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(bannerView.height, View.MeasureSpec.EXACTLY)
+                            )
+                        }
+                    }
+                }
+            }
+            val topBand = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(bannerView, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.80f else 1f))
+                if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.20f))
+            }
+            wrapper.addView(topBand, LinearLayout.LayoutParams(-1, 0, if (orderedWidgets.isNotEmpty()) 0.52f else 1f))
+            fitBannerText()
+            if (orderedWidgets.isNotEmpty()) {
+                val bottomBand = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(row, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.77f else 1f))
+                    if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.23f))
+                }
+                wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 0.48f))
+            }
+            rootBox.addView(wrapper, FrameLayout.LayoutParams(-1, -1))
+
+            if (hasDiagonalLogo) {
+                val wedgeColor = Color.rgb(
+                    (Color.red(background) * 0.58f).toInt(),
+                    (Color.green(background) * 0.58f).toInt(),
+                    (Color.blue(background) * 0.68f).toInt()
+                )
+                val wedgeContainer = object : FrameLayout(this) {
+                    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        style = android.graphics.Paint.Style.FILL
+                        color = wedgeColor
+                    }
+                    private val path = android.graphics.Path()
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        super.onDraw(canvas)
+                        val w = width.toFloat(); val ch = height.toFloat()
+                        val slant = ch * 0.30f
+                        val r = ch * 0.14f
+                        path.reset()
+                        path.moveTo(0f, ch)
+                        path.lineTo(slant - r * 0.35f, r * 0.95f)
+                        path.quadTo(slant, 0f, slant + r, 0f)
+                        path.lineTo(w, 0f)
+                        path.lineTo(w, ch)
+                        path.close()
+                        canvas.drawPath(path, paint)
+                    }
+                }.apply {
+                    setWillNotDraw(false)
+                    setPadding((totalH * 0.24f).toInt(), (totalH * 0.08f).toInt(), (totalH * 0.08f).toInt(), (totalH * 0.08f).toInt())
+                }
+                val wedgeCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 0.34f))
+                    addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, 0.66f))
+                }
+                val overlayRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.74f))
+                    addView(wedgeCol, LinearLayout.LayoutParams(0, -1, 0.26f))
+                }
+                rootBox.addView(overlayRow, FrameLayout.LayoutParams(-1, -1))
+                diagonalLogoHolder = wedgeContainer
+            }
+
+            container.addView(rootBox, FrameLayout.LayoutParams(-1, -1))
+            if (bannerMessages.size > 1 && !isTickerBanner) {
+                var idx = 0
+                val rotate = object : Runnable {
+                    override fun run() {
+                        if (generation != footerGeneration || isDestroyed || !bannerView.isAttachedToWindow) return
+                        idx = (idx + 1) % bannerMessages.size
+                        bannerView.text = bannerMessages[idx]
+                        fitBannerText()
+                        bannerView.postDelayed(this, bannerRotationMs)
+                    }
+                }
+                bannerView.postDelayed(rotate, bannerRotationMs)
+            }
+        } else {
+            container.addView(row, FrameLayout.LayoutParams(-1, -1))
+        }
         val dividerW = (h * 0.12f).toInt().coerceAtLeast(dp(10))
         val dividerH = (h * 0.62f).toInt()
         val dividerMargin = (h * 0.08f).toInt()
         val addDivider = {
-            val separatorColor = safeColor(footer.optString("separatorColor"), accent)
-            val divider = FooterAccentDividerView(separatorColor, slashSeparator)
-            val params = if (slashSeparator) LinearLayout.LayoutParams((h * 0.09f).toInt().coerceAtLeast(dp(6)), -1) else LinearLayout.LayoutParams(dividerW, dividerH)
-            row.addView(divider, params.apply {
-                val margin = if (slashSeparator) (h * 0.07f).toInt() else dividerMargin
-                setMargins(margin, 0, margin, 0)
-            })
+            if (!splitBanner) {
+                val separatorColor = safeColor(footer.optString("separatorColor"), accent)
+                val divider = FooterAccentDividerView(separatorColor, slashSeparator)
+                val params = if (slashSeparator) LinearLayout.LayoutParams((h * 0.09f).toInt().coerceAtLeast(dp(6)), -1) else LinearLayout.LayoutParams(dividerW, dividerH)
+                row.addView(divider, params.apply {
+                    val margin = if (slashSeparator) (h * 0.07f).toInt() else dividerMargin
+                    setMargins(margin, 0, margin, 0)
+                })
+            }
+        }
+        val makeStackedCol = { topView: View, bottomLabel: TextView, weight: Float ->
+            val hPad = (h * 0.07f).toInt().coerceAtLeast(dp(4))
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(hPad, (h * 0.06f).toInt(), hPad, (h * 0.08f).toInt())
+                addView(topView, LinearLayout.LayoutParams(-1, (h * 0.50f).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                addView(bottomLabel.apply {
+                    gravity = Gravity.CENTER
+                    alpha = 0.88f
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(-1, (h * 0.24f).toInt()).apply { topMargin = (h * 0.03f).toInt() })
+            }
+            row.addView(col, LinearLayout.LayoutParams(0, -1, weight))
+        }
+        if (isQrPromoBar && bannerMessages.isNotEmpty()) {
+            val promoView = TextView(this).apply {
+                text = bannerMessages.first()
+                setTextColor(foreground)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (h * 0.24f * ts).coerceAtLeast(14f))
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER_VERTICAL or bannerHGrav
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            row.addView(promoView, LinearLayout.LayoutParams(0, -1, 1.8f).apply { marginEnd = dp(10) })
         }
         orderedWidgets.forEachIndexed { widgetIndex, key ->
-            if (widgetIndex > 0 && key != "logo") addDivider()
+            if (widgetIndex > 0 && key != "logo" && !isCardsBar && !isQrPromoBar) addDivider()
             when (key) {
+                "qrcode" -> {
+                    val qrDataUrl = footer.optString("qr_data_url")
+                    val qrLabel = footer.optString("qrLabel")
+                    val qrView = buildQrWidgetView(qrDataUrl, qrLabel, foreground, h, ts)
+                    row.addView(qrView, LinearLayout.LayoutParams(0, -1, 0.9f))
+                }
                 "clock" -> {
-                    // Hora grande; ao lado, dia da semana em cima e data embaixo.
-                    val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.46f * ts, true), h * 0.46f * ts)
-                    val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.21f * ts, true), h * 0.21f * ts)
-                    val dateView = fitFooterText(footerTextViewPx("", accent, h * 0.21f * ts, true), h * 0.21f * ts)
-                    val dateColumn = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        addView(weekdayView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
-                        addView(dateView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
-                    }
-                    val clockBlock = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        addView(clockView, LinearLayout.LayoutParams(0, (h * 0.80f).toInt(), 1.15f))
-                        addView(dateColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.14f).toInt() })
-                    }
-                    row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.45f))
                     val ptBr = footerLocale
-                    val updateClock = object : Runnable {
-                        override fun run() {
-                            if (generation != footerGeneration) return
-                            val timezone = footer.optString("timezone", "America/Sao_Paulo")
-                            val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
-                            val now = Date()
-                            clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
-                            weekdayView.text = SimpleDateFormat("EEEE", ptBr).apply { timeZone = zone }.format(now)
-                                .replace("-feira", "", ignoreCase = true)
-                                .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
-                            dateView.text = SimpleDateFormat(if (footerLang == "en") "MM/dd" else "dd/MM", ptBr).apply { timeZone = zone }.format(now)
-                            mainHandler.postDelayed(this, 1_000)
+                    if (splitBanner) {
+                        val dayNumView = fitFooterText(footerTextViewPx("--", foreground, h * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.42f * ts)
+                        val monthView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                        val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.42f * ts)
+                        val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                        makeStackedCol(dayNumView, monthView, 0.90f)
+                        makeStackedCol(clockView, weekdayView, 1.35f)
+                        val updateClock = object : Runnable {
+                            override fun run() {
+                                if (generation != footerGeneration) return
+                                val timezone = footer.optString("timezone", "America/Sao_Paulo")
+                                val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
+                                val now = Date()
+                                dayNumView.text = SimpleDateFormat("dd", ptBr).apply { timeZone = zone }.format(now)
+                                monthView.text = SimpleDateFormat("MMMM", ptBr).apply { timeZone = zone }.format(now)
+                                    .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
+                                clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
+                                weekdayView.text = SimpleDateFormat("EEEE", ptBr).apply { timeZone = zone }.format(now)
+                                    .replace("-feira", "", ignoreCase = true)
+                                    .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
+                                mainHandler.postDelayed(this, 1_000)
+                            }
                         }
+                        frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
+                        frameZoneTimers["footer-clock"] = updateClock
+                        updateClock.run()
+                    } else {
+                        // Hora grande; ao lado, dia da semana em cima e data embaixo.
+                        val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.46f * ts, true), h * 0.46f * ts)
+                        val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.21f * ts, true), h * 0.21f * ts)
+                        val dateView = fitFooterText(footerTextViewPx("", accent, h * 0.21f * ts, true), h * 0.21f * ts)
+                        val dateColumn = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(weekdayView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                            addView(dateView, LinearLayout.LayoutParams(-1, (h * 0.29f).toInt()))
+                        }
+                        val clockBlock = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(clockView, LinearLayout.LayoutParams(0, (h * 0.80f).toInt(), 1.15f))
+                            addView(dateColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.14f).toInt() })
+                        }
+                        row.addView(clockBlock, LinearLayout.LayoutParams(0, -1, 1.45f))
+                        val updateClock = object : Runnable {
+                            override fun run() {
+                                if (generation != footerGeneration) return
+                                val timezone = footer.optString("timezone", "America/Sao_Paulo")
+                                val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
+                                val now = Date()
+                                clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
+                                weekdayView.text = SimpleDateFormat("EEEE", ptBr).apply { timeZone = zone }.format(now)
+                                    .replace("-feira", "", ignoreCase = true)
+                                    .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(ptBr) else ch.toString() }
+                                dateView.text = SimpleDateFormat(if (footerLang == "en") "MM/dd" else "dd/MM", ptBr).apply { timeZone = zone }.format(now)
+                                mainHandler.postDelayed(this, 1_000)
+                            }
+                        }
+                        frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
+                        frameZoneTimers["footer-clock"] = updateClock
+                        updateClock.run()
                     }
-                    frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
-                    frameZoneTimers["footer-clock"] = updateClock
-                    updateClock.run()
                 }
                 "quotes" -> {
                     val rates = footer.optJSONArray("rates") ?: JSONArray()
@@ -1099,57 +1562,114 @@ class MainActivity : Activity() {
                     row.addView(quoteRow, LinearLayout.LayoutParams(0, -1, 1.1f))
                 }
                 "weather" -> {
-                    // Cada dia: ícone à esquerda; nome do dia em cima e temperaturas embaixo, sem encostar na borda.
                     val weather = footer.optJSONObject("weather") ?: JSONObject()
-                    val days = weather.optJSONObject("forecast")?.optJSONArray("days")
+                    val forecastObj = weather.optJSONObject("forecast")
+                    val days = forecastObj?.optJSONArray("days")
                     val timezone = footer.optString("timezone", "America/Sao_Paulo")
                     val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
-                    val weatherRow = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER
-                    }
                     val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
-                    val dayFormat = SimpleDateFormat("EEE", footerLocale).apply { timeZone = zone }
-                    val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
-                    for (offset in 0..1) {
-                        val dayObj = days?.optJSONObject(offset)
-                        val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
-                        val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
-                            try { isoFormat.parse(it) } catch (_: Exception) { null }
-                        } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
-                        val rawShort = dayFormat.format(dateObj).replace(".", "")
-                        val label = if (offset == 0) footerWords.getValue("today") else rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
-                        val max = dayObj?.optDouble("max", Double.NaN) ?: Double.NaN
-                        val min = dayObj?.optDouble("min", Double.NaN) ?: Double.NaN
-                        val temp = when {
-                            max.isFinite() && min.isFinite() -> "${min.roundToInt()}° ${max.roundToInt()}°"
-                            max.isFinite() -> "${max.roundToInt()}°"
+                    if (splitBanner) {
+                        val fullDayFormat = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }
+                        val currentTemp = forecastObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
+                        val todayMax = days?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
+                        val tempText = when {
+                            currentTemp.isFinite() -> "${currentTemp.roundToInt()}°"
+                            todayMax.isFinite() -> "${todayMax.roundToInt()}°"
                             else -> "--°"
                         }
-                        val texts = LinearLayout(this).apply {
-                            orientation = LinearLayout.VERTICAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            addView(fitFooterText(footerTextViewPx(label, accent, h * 0.19f * ts, true), h * 0.19f * ts), LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
-                            addView(fitFooterText(footerTextViewPx(temp, foreground, h * 0.22f * ts, true), h * 0.22f * ts), LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
+                        val tempValView = fitFooterText(footerTextViewPx(tempText, foreground, h * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.42f * ts)
+                        val tempLblView = fitFooterText(footerTextViewPx(footerWords.getValue("temp"), foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                        makeStackedCol(tempValView, tempLblView, 1.08f)
+                        val iconSize = (h * 0.44f * ts.coerceAtMost(1.15f)).toInt()
+                        for (offset in 0..1) {
+                            val dayObj = days?.optJSONObject(offset)
+                            val code = dayObj?.optInt("code", if (offset == 0) 0 else 3) ?: if (offset == 0) 0 else 3
+                            val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
+                                try { isoFormat.parse(it) } catch (_: Exception) { null }
+                            } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
+                            val dayName = fullDayFormat.format(dateObj).replace("-feira", "", ignoreCase = true)
+                                .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
+                            val iconBox = FrameLayout(this).apply {
+                                addView(WeatherIconView(code), FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+                            }
+                            val dayLbl = fitFooterText(footerTextViewPx(dayName, foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                            makeStackedCol(iconBox, dayLbl, 0.84f)
                         }
-                        val slot = LinearLayout(this).apply {
+                    } else {
+                        // Cada dia: ícone à esquerda; nome do dia em cima e temperaturas embaixo, sem encostar na borda.
+                        val weatherRow = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            addView(WeatherIconView(code), LinearLayout.LayoutParams(iconSize, iconSize))
-                            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.08f).toInt() })
+                            gravity = Gravity.CENTER
                         }
-                        weatherRow.addView(slot, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                            if (offset > 0) marginStart = (h * 0.10f).toInt()
-                        })
+                        val dayFormat = SimpleDateFormat("EEE", footerLocale).apply { timeZone = zone }
+                        val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
+                        for (offset in 0..1) {
+                            val dayObj = days?.optJSONObject(offset)
+                            val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
+                            val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
+                                try { isoFormat.parse(it) } catch (_: Exception) { null }
+                            } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
+                            val rawShort = dayFormat.format(dateObj).replace(".", "")
+                            val label = if (offset == 0) footerWords.getValue("today") else rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
+                            val max = dayObj?.optDouble("max", Double.NaN) ?: Double.NaN
+                            val min = dayObj?.optDouble("min", Double.NaN) ?: Double.NaN
+                            val temp = when {
+                                max.isFinite() && min.isFinite() -> "${min.roundToInt()}° ${max.roundToInt()}°"
+                                max.isFinite() -> "${max.roundToInt()}°"
+                                else -> "--°"
+                            }
+                            val texts = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(fitFooterText(footerTextViewPx(label, accent, h * 0.19f * ts, true), h * 0.19f * ts), LinearLayout.LayoutParams(-1, (h * 0.27f).toInt()))
+                                addView(fitFooterText(footerTextViewPx(temp, foreground, h * 0.22f * ts, true), h * 0.22f * ts), LinearLayout.LayoutParams(-1, (h * 0.31f).toInt()))
+                            }
+                            val slot = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(WeatherIconView(code), LinearLayout.LayoutParams(iconSize, iconSize))
+                                addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (h * 0.08f).toInt() })
+                            }
+                            weatherRow.addView(slot, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                if (offset > 0) marginStart = (h * 0.10f).toInt()
+                            })
+                        }
+                        row.addView(weatherRow, LinearLayout.LayoutParams(0, -1, 1.4f))
                     }
-                    row.addView(weatherRow, LinearLayout.LayoutParams(0, -1, 1.4f))
                 }
                 "logo" -> {
-                    // A logo ocupa quase toda a altura da faixa; o tamanho escolhido no painel muda a largura reservada.
                     val logoUrl = footer.optString("logo_url")
                     val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
-                    val logoHeight = (h * 0.86f * ls).coerceAtMost(h * 0.94f).toInt()
-                    row.addView(logo, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (h * 0.10f).toInt() })
+                    if (diagonalLogoHolder != null) {
+                        diagonalLogoHolder!!.addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                    } else if (logoShape == "diagonal") {
+                        val wedge = object : FrameLayout(this) {
+                            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                style = android.graphics.Paint.Style.FILL
+                                color = Color.argb(125, 0, 0, 0)
+                            }
+                            private val path = android.graphics.Path()
+                            override fun onDraw(canvas: android.graphics.Canvas) {
+                                super.onDraw(canvas)
+                                val w = width.toFloat(); val ch = height.toFloat()
+                                path.reset()
+                                path.moveTo(w * 0.20f, 0f)
+                                path.lineTo(w, 0f)
+                                path.lineTo(w, ch)
+                                path.lineTo(0f, ch)
+                                path.close()
+                                canvas.drawPath(path, paint)
+                            }
+                        }.apply {
+                            setWillNotDraw(false)
+                            setPadding((h * 0.34f).toInt(), (h * 0.12f).toInt(), (h * 0.14f).toInt(), (h * 0.12f).toInt())
+                            addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                        }
+                        row.addView(wedge, LinearLayout.LayoutParams(0, -1, 1.55f * ls))
+                    } else {
+                        val logoHeight = (h * 0.86f * ls).coerceAtMost(h * 0.94f).toInt()
+                        row.addView(logo, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (h * 0.10f).toInt() })
+                    }
                     if (logoUrl.isNotBlank()) {
                         submit(mediaExecutor) {
                             try {

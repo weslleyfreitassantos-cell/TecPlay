@@ -24,7 +24,7 @@ Atualize primeiro o servidor e depois o APK. Players antigos continuam a reprodu
 
 - Consulta e busca: `get_campaign`, `search_media`, `list_groups`, `list_frames`.
 - Programação: `save_group`, `attach_group`, `schedule_item`, `schedule_campaign`.
-- Diagramação: `create_frame`, `attach_frame`, `move_item_to_frame`, `add_frame_block`, `set_frame_fit`.
+- Diagramação e rodapé interativo: `list_weather_resources`, `create_frame` (aceita presets como `side-left-main-footer`, `layout_key: "custom"` com `zones`, e objeto `footer` completo), `configure_frame_footer` (ativa e personaliza widgets de relógio/clima/cotações/logo, faixa superior de avisos `bannerMessages`, cores, altura e estilo `classic`/`split-banner` por `frame_id` ou `campaign_id`), `attach_frame`, `move_item_to_frame`, `add_frame_block`, `set_frame_fit`.
 - Prévia e publicação: `campaign_preview_link` retorna um caminho que exige sessão autorizada no Studio. `preview_publication` mostra a atribuição atual. `publish_batch` exige `confirm: true` e permissão de publicação. Repetir a mesma atribuição não publica novamente.
 - Versões: `list_versions` e `restore_version` usam instantâneos de campanhas simples anteriores a alterações feitas pelo MCP. Campanhas com módulos, agrupamentos, frames ou horários não são restauradas por esse mecanismo.
 - Com a permissão de relatórios, `playback_report`, `screen_health`, `screen_locations` e `remote_logs` consultam dados da empresa. A localização disponível no legado é manual; histórico GPS não está disponível.

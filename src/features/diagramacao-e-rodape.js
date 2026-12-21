@@ -111,11 +111,26 @@ module.exports = function create(ctx) {
   async function playerFrameFooter(footer, orgId, deviceUuid) {
     if (!footer?.enabled) return null;
     const result = { ...footer };
+    const QRCode = require('qrcode');
+    const makeQrDataUrl = async (url) => {
+      if (!url) return null;
+      try { return await QRCode.toDataURL(url, { width: 240, margin: 1, errorCorrectionLevel: 'M' }); }
+      catch (_) { return null; }
+    };
+    if (footer.qrUrl) result.qr_data_url = await makeQrDataUrl(footer.qrUrl);
+    if (Array.isArray(footer.blocks) && footer.blocks.length) {
+      result.blocks = await Promise.all(footer.blocks.map(async (block) => (
+        block.type === 'qrcode' && (block.qrUrl || footer.qrUrl)
+          ? { ...block, qr_data_url: await makeQrDataUrl(block.qrUrl || footer.qrUrl) }
+          : { ...block }
+      )));
+    }
     if (footer.logoAssetId) {
       const logo = await ctx.get(ctx.db, 'SELECT id FROM media_assets WHERE id=? AND organization_id=? AND media_type=?', [footer.logoAssetId, orgId, 'IMAGE']);
       result.logo_url = logo ? `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(logo.id)}` : null;
     } else result.logo_url = null;
-    if (footer.widgets?.includes('weather') && footer.weatherResourceId) {
+    const needsWeather = footer.widgets?.includes('weather') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'weather'));
+    if (needsWeather && footer.weatherResourceId) {
       const resource = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [footer.weatherResourceId, orgId, 'weather', 'ACTIVE']);
       if (resource) {
         try {
@@ -128,7 +143,8 @@ module.exports = function create(ctx) {
         }
       } else result.weather = { city: '', forecast: null, unavailable: true };
     }
-    if (footer.widgets?.includes('quotes')) result.rates = await Promise.all((footer.currencyPairs || []).map(frameCurrencyRate));
+    const needsQuotes = footer.widgets?.includes('quotes') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'quotes'));
+    if (needsQuotes) result.rates = await Promise.all((footer.currencyPairs || []).map(frameCurrencyRate));
     return result;
   }
 
