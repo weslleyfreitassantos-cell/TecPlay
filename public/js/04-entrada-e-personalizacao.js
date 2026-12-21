@@ -705,8 +705,7 @@ function syncStudioBackgroundFields() {
       fields.classList.toggle('is-visible', visible);
       fields.setAttribute('aria-hidden', visible ? 'false' : 'true');
     });
-    const cardColorFields = card.querySelector('[data-studio-login-card-color-fields]');
-    if (cardColorFields) cardColorFields.hidden = Boolean(card.querySelector('[data-studio-login-card-transparent]')?.checked);
+
   });
 }
 function markStudioBackgroundDirty() {
