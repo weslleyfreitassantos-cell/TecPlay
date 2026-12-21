@@ -8252,3 +8252,19 @@ select option { background: var(--surface); color: var(--text); }
     }
   }
 }
+
+/* Center the global user actions heading over the edit/delete group. */
+#content .platform-admin-users-table th:last-child,
+#content .platform-admin-users-table td:last-child {
+  text-align: center;
+  vertical-align: middle;
+}
+#content .platform-admin-users-table td:last-child > .actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+#content .platform-admin-users-table td:last-child > .actions .btn { margin: 0; }
