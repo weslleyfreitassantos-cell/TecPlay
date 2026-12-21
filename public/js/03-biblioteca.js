@@ -739,7 +739,7 @@ async function loadMediaLibrary() {
   while (pathFolder && !seenFolderIds.has(pathFolder.id)) { folderPath.unshift(pathFolder); seenFolderIds.add(pathFolder.id); pathFolder = folderById.get(pathFolder.parent_id) || null; }
   const visibleFolders = folders.filter((folder) => state.mediaFolderId ? folder.parent_id === state.mediaFolderId : !folder.parent_id);
   void preloadMediaLibraryThumbnails(assets);
-  warmSystemMediaAssets(assets);
+  // Visible previews load on demand; do not download the entire library when opening it.
   const organizationPicker = '';
   const uploadButton = `<button class="btn btn-primary media-library-upload-button" type="button" data-action="media-open-upload" title="${allOrganizations ? 'Selecione uma empresa para enviar arquivos.' : 'Enviar arquivos'}" aria-label="Enviar arquivos" ${allOrganizations ? 'disabled' : ''}>${icon('upload')}<span>Enviar arquivos</span></button><input type="file" data-media-library-upload data-org-id="${escapeHtml(orgId)}" accept="${MEDIA_LIBRARY_ACCEPT}" multiple hidden>`;
   const folderCards = visibleFolders.map((folder) => mediaFolderEntry(folder, orgId, allOrganizations)).join('');
@@ -953,7 +953,15 @@ function bindVideoThumbnails(scope = document) {
   });
   bindImageThumbnails(scope);
 }
-const playlistThumbnailObserver = new MutationObserver(() => bindVideoThumbnails(document));
+const playlistThumbnailObserver = new MutationObserver((records) => {
+  for (const record of records) {
+    for (const node of record.addedNodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+      if (node.matches('[data-video-thumbnail],[data-media-thumbnail-image]')) bindVideoThumbnails(node.parentElement);
+      else if (node.querySelector('[data-video-thumbnail],[data-media-thumbnail-image]')) bindVideoThumbnails(node);
+    }
+  }
+});
 playlistThumbnailObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
 function playlistDrivePlaylistEntries(playlist) {
   const items = playlist.items || [];

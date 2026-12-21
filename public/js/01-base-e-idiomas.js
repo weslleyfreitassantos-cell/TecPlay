@@ -1573,7 +1573,9 @@ function translateRenderedUi(root = document) {
     const translated = translateText(languageTextSources.get(node));
     if (translated !== node.nodeValue) node.nodeValue = translated;
   });
-  root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(node => {
+  const attributeNodes = [...(root.querySelectorAll?.('[placeholder],[title],[aria-label]') || [])];
+  if (root.matches?.('[placeholder],[title],[aria-label]')) attributeNodes.unshift(root);
+  attributeNodes.forEach(node => {
     ['placeholder', 'title', 'aria-label'].forEach(attribute => {
       if (node.closest('#themeToggle')) return;
       if (node.hasAttribute(attribute)) {
@@ -1757,7 +1759,34 @@ function applyLanguage(language) {
 applyLanguage(readLanguagePreference() || 'pt');
 bindHeaderLanguagePicker();
 applyTheme(readThemePreference() || 'dark');
-const languageObserver = new MutationObserver(() => window.queueMicrotask(() => translateRenderedUi(document)));
+// Translate only newly rendered branches. Full scans remain explicit on language changes.
+const pendingTranslationRoots = new Set();
+let translationFrame = 0;
+const languageObserver = new MutationObserver((records) => {
+  for (const record of records) {
+    if (record.type === 'characterData') {
+      const source = languageTextSources.get(record.target);
+      if (source !== undefined && translateText(source) === record.target.nodeValue) continue;
+      if (source !== undefined) languageTextSources.delete(record.target);
+      if (record.target.parentElement) pendingTranslationRoots.add(record.target.parentElement);
+    } else {
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) pendingTranslationRoots.add(node);
+        else if (node.nodeType === Node.TEXT_NODE && node.parentElement) pendingTranslationRoots.add(node.parentElement);
+      }
+    }
+  }
+  if (!pendingTranslationRoots.size || translationFrame) return;
+  translationFrame = window.requestAnimationFrame(() => {
+    translationFrame = 0;
+    const roots = [...pendingTranslationRoots];
+    pendingTranslationRoots.clear();
+    for (const root of roots) {
+      if (!root.isConnected || roots.some(other => other !== root && other.contains(root))) continue;
+      translateRenderedUi(root);
+    }
+  });
+});
 window.addEventListener('DOMContentLoaded',()=>{ interfaceTranslationsDirty=true; translateRenderedUi(document); },{once:true});
 languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 let whiteLabelBuildToken = 0;
