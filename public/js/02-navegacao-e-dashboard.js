@@ -414,8 +414,6 @@ function renderNav() {
       }
       return;
     }
-    state.navGroupExpanded[group.dataset.navGroup] = group.open;
-    try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
   }));
   applySidebarMenuSearch();
   syncProgrammingRail();
@@ -1536,3 +1534,14 @@ function initDashboardWidgets() {
   } catch (_) { dashboardMapInstance = null; fallback(); }
 }
 
+
+/* Save explicit menu choices only. Search and rendering may also toggle details. */
+document.addEventListener('click', (event) => {
+  const summary = event.target.closest('#mainNav .nav-group-toggle');
+  const group = summary?.parentElement;
+  if (!group?.matches('details[data-nav-group]')) return;
+  if (document.getElementById('appShell')?.classList.contains('sidebar-collapsed')) return;
+  if (document.querySelector('[data-sidebar-search]')?.value.trim()) return;
+  state.navGroupExpanded[group.dataset.navGroup] = !group.open;
+  try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
+}, true);

@@ -33,7 +33,7 @@ function readMediaViewMode() { try { const value = localStorage.getItem(MEDIA_VI
 function persistMediaViewMode(mode) { try { localStorage.setItem(MEDIA_VIEW_MODE_STORAGE_KEY, mode); } catch (_) {} }
 const NAV_GROUP_STORAGE_KEY = 'tecplay-nav-group-expanded';
 function readNavGroupExpanded() {
-  const defaults = { operations: true, reports: true, administration: true };
+  const defaults = { operations: true, reports: true, administration: true, 'commercial-ads': true };
   try {
     const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
     return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
