@@ -724,7 +724,7 @@ module.exports = function create(ctx) {
       UNION ALL
       SELECT child.id,child.name,child.type,child.status,child.parent_organization_id
       FROM organizations child JOIN tree parent ON child.parent_organization_id=parent.id
-    ) SELECT id,name FROM tree WHERE id=? AND status='ACTIVE'`, [rootId, orgId]);
+    ) SELECT id,name,type,parent_organization_id FROM tree WHERE id=? AND status='ACTIVE'`, [rootId, orgId]);
   }
 
   async function composeDerivedIcon(source, backgroundColor) {

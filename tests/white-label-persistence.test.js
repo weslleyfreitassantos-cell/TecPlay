@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const sharp = require('sharp');
 const { createApp } = require('../src/server');
+const { run } = require('../src/db');
 
 async function scalar(db, sql, params = []) {
   return new Promise((resolve, reject) => db.get(sql, params, (error, row) => error ? reject(error) : resolve(row)));
@@ -41,6 +42,23 @@ async function setup() {
     }))
   };
 }
+
+test('somente a empresa principal pode gerar o aplicativo', async () => {
+  const s = await setup();
+  try {
+    const root = await scalar(s.runtime.db, "SELECT id FROM organizations WHERE name='Coca-Cola'");
+    const child = { id: 'linked-test' };
+    await run(s.runtime.db, "INSERT INTO organizations(id,name,type,parent_organization_id,status,created_at,updated_at) VALUES(?,?,'LINKED',?,'ACTIVE',?,?)",
+      [child.id, 'Subempresa de teste', root.id, new Date().toISOString(), new Date().toISOString()]);
+    await s.api('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@techplay.local', password: 'TechPlay123!' }) });
+    const branding = id => s.api(`/api/admin/organizations/${id}/studio-branding`);
+    assert.equal((await branding(root.id)).body.branding.can_generate_app, true);
+    assert.equal((await branding(child.id)).body.branding.can_generate_app, false);
+    const build = await s.api(`/api/admin/organizations/${child.id}/android-builds`, { method: 'POST' });
+    assert.equal(build.status, 403);
+  } finally { await s.close(); }
+});
 
 test('configuração de cores e identidade persiste após salvar e recarregar o White Label', async () => {
   const s = await setup();
