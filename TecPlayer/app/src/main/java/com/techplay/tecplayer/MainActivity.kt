@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         val age = locationAge(location)
         if (!hasLocationPermission() || age !in 0..300_000L) return null
         return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude)
-            .put("capturedAt", System.currentTimeMillis() - age)
+            .put("capturedAt", System.currentTimeMillis() - age).put("ageMs", age)
     }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
