@@ -353,7 +353,7 @@ function companyAvatarMarkup(organization, className) {
   const id = String(organization.id || '');
   const initial = companyDisplayInitial(organization.name);
   const source = companyAvatarSource(id);
-  return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="">` : escapeHtml(initial)}</span>`;
+  return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="" decoding="sync">` : '<span class="company-avatar-loading" aria-hidden="true"></span>'}</span>`;
 }
 function companyLogoContrastTone(image) {
   try {
@@ -516,7 +516,13 @@ function preloadCompanyAvatars(organizations) {
         const branding = data.branding || {};
         const saved = readCompanyAvatar(id);
         if (saved && saved.version === (branding.version || '')) return;
-        if (!branding.studio_logo_url) { forgetCompanyAvatar(id); return; }
+        if (!branding.studio_logo_url) {
+          forgetCompanyAvatar(id);
+          document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
+            if (avatar.dataset.companyAvatar === id) avatar.textContent = avatar.dataset.initial || '';
+          });
+          return;
+        }
         const url = new URL(brandingAssetRequestUrl(branding.studio_logo_url), window.location.href);
         url.searchParams.set('size', '160');
         const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
@@ -605,9 +611,12 @@ async function loadSamCompanySwitcherOptions() {
   if (!list || !state.user) return;
   const search = document.querySelector('[data-company-switcher-search]');
   if (search) search.value = '';
-  list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
+  const scope = companySwitcherScope();
+  if (list.dataset.directoryScope !== scope) {
+    list.innerHTML = '<p class="topbar-company-message">Carregando empresas…</p>';
+    delete list.dataset.directorySignature;
+  }
   try {
-    const scope = companySwitcherScope();
     const organizations = await getCompanySwitcherDirectory();
     if (scope !== companySwitcherScope() || !list.isConnected) return;
     const action = state.user.role === 'SUPER_ADMIN' ? 'company-switch-superadmin'
@@ -616,7 +625,12 @@ async function loadSamCompanySwitcherOptions() {
       .filter((organization, index, all) => organization.id && all.findIndex(item => String(item.id) === String(organization.id)) === index)
       .map(organization => ({ ...organization, current: String(organization.id) === activeId }));
     const ordered = sortCompanyFavorites(unique);
-    list.innerHTML = ordered.map(organization => `<div class="company-switcher-row" data-company-id="${escapeHtml(organization.id)}" data-company-name="${escapeHtml(organization.name)}"><button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}">${companyAvatarMarkup(organization, 'topbar-company-option-avatar')}<span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>${companyFavoriteButton(organization.id)}</div>`).join('');
+    const signature = JSON.stringify(ordered.map(o => [o.id, o.name, o.current, companyFavorites().has(String(o.id))]));
+    if (list.dataset.directoryScope !== scope || list.dataset.directorySignature !== signature) {
+      list.innerHTML = ordered.map(organization => `<div class="company-switcher-row" data-company-id="${escapeHtml(organization.id)}" data-company-name="${escapeHtml(organization.name)}"><button type="button" class="topbar-company-option ${organization.current ? 'is-current' : ''}" data-action="${action}" data-id="${escapeHtml(organization.id)}" data-name="${escapeHtml(organization.name)}">${companyAvatarMarkup(organization, 'topbar-company-option-avatar')}<span class="topbar-company-option-copy"><strong>${escapeHtml(organization.name)}</strong><small>${organization.isParent ? 'Empresa principal' : 'Empresa vinculada'}</small></span>${organization.current ? '<span class="topbar-company-option-current">Atual</span>' : ''}</button>${companyFavoriteButton(organization.id)}</div>`).join('');
+      list.dataset.directoryScope = scope;
+      list.dataset.directorySignature = signature;
+    }
     filterCompanySwitcherOptions();
     preloadCompanyAvatars(ordered);
   } catch (_) {

@@ -34,7 +34,13 @@ module.exports = function register(ctx) {
     try {
       const stat = await ctx.fs.promises.stat(resolved);
       if (!stat.isFile()) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-      res.set('Cache-Control', 'no-store, no-cache, must-revalidate').set('Vary', 'Host');
+      // Versioned public branding can be reused by the HTML preload and later
+      // visits. Unversioned or stale URLs must always be revalidated.
+      const version = String(branding.updated_at || '1');
+      const currentVersion = typeof req.query.v === 'string' && req.query.v === version;
+      res.set('Cache-Control', currentVersion ? 'private, max-age=300' : 'no-store');
+      res.vary('Host');
+      res.vary('X-TechPlay-Host');
       const assetBranding = req.query.original === '1' ? null : tenantBranding?.branding;
       return await ctx.sendOrganizationBrandingAsset(res, resolved, assetBranding, kind, ctx.requestedFaviconSize(req));
     } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }

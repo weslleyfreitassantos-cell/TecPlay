@@ -20,7 +20,13 @@ function hostBrandedHtml(template, branding, tenant) {
   let html=template.replace(/<title>[\s\S]*?<\/title>/i,()=>'<title>'+title+'</title>');
   html=html.replace(/(<link id="siteFavicon"[^>]*href=")[^"]*(")/,(_,a,b)=>a+escapeHtml(favicon)+b);
   if (favicon.startsWith('data:image/svg')) html=html.replace('id="siteFavicon" rel="icon" type="image/png"', 'id="siteFavicon" rel="icon" type="image/svg+xml"');
-  html=html.replace('</head>',()=>'<script id="hostBranding" type="application/json">'+safeJson({...branding,host_tenant:tenant})+'</script></head>');
+  const backgroundUrl=String(branding.login_background?.image_url || '');
+  const preloadBackground=['IMAGE','IMAGE_GRADIENT'].includes(branding.login_background?.mode) && /^\/api\/public\/branding\/assets\/login-background\?v=[A-Za-z0-9%:._+-]+$/.test(backgroundUrl);
+  const preloadLogo=typeof logo === 'string' && /^\/api\/public\/branding\/assets\/(studio|login)\?v=[A-Za-z0-9%:._+-]+$/.test(logo);
+  const hints=(preloadBackground?'<link rel="preload" as="image" fetchpriority="high" href="'+escapeHtml(backgroundUrl)+'">'+
+    '<script>document.documentElement.classList.add("login-background-loading");{const image=new Image();image.fetchPriority="high";const finish=()=>document.documentElement.classList.remove("login-background-loading");image.onload=()=>{if(image.decode)image.decode().catch(()=>{}).finally(finish);else finish()};image.onerror=finish;image.src='+safeJson(backgroundUrl)+'}</script>':'')+
+    (preloadLogo?'<link rel="preload" as="image" href="'+escapeHtml(logo)+'">':'');
+  html=html.replace('</head>',()=>hints+'<script id="hostBranding" type="application/json">'+safeJson({...branding,host_tenant:tenant})+'</script></head>');
   html=html.replace('<body>',()=>'<body class="host-login-active" style="'+css+'">');
   html=html.replace('<section id="loginScreen" class="login-screen branding-pending">',()=>'<section id="loginScreen" class="login-screen" data-card-corner="'+escapeHtml(['round','soft','square'].includes(branding.card_corner) ? branding.card_corner : 'round')+'" data-login-card-mode="'+escapeHtml(branding.login_card_mode === 'TRANSPARENT' ? 'TRANSPARENT' : 'SOLID')+'" data-studio-background-mode="'+escapeHtml(branding.login_background?.mode || 'SOLID')+'" data-login-layout="'+escapeHtml(['CARD','SPLIT','SPLIT_RIGHT'].includes(branding.login_layout) ? branding.login_layout : 'CARD')+'" style="'+css+'">');
   if(logo) html=html.replace(/(<img class="brand-logo brand-logo-login" data-studio-logo="login"[^>]*?) hidden>/,(_,prefix)=>prefix+' src="'+escapeHtml(logo)+'">')
