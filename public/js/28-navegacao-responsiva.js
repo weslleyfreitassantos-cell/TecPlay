@@ -94,6 +94,64 @@ if (sidebarShell) {
   new MutationObserver(syncSidebarToggleAccessibility).observe(sidebarShell, { attributes: true, attributeFilter: ['class'] });
   syncSidebarToggleAccessibility();
 }
+
+// Close the expanded mobile navigation when the user returns to the page.
+function collapseMobileNavigation() {
+  if (!sidebarShell || !window.matchMedia('(max-width: 700px)').matches ||
+      sidebarShell.classList.contains('sidebar-collapsed')) return;
+  sidebarShell.classList.add('sidebar-collapsed');
+  setSidebarFlyoutOpenKey();
+  syncSidebarToggleAccessibility();
+}
+document.addEventListener('click', event => {
+  if (event.target instanceof Element && !event.target.closest('#appShell > .sidebar')) collapseMobileNavigation();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !sidebarShell || sidebarShell.classList.contains('sidebar-collapsed')) return;
+  if (!window.matchMedia('(max-width: 700px)').matches) return;
+  collapseMobileNavigation();
+  sidebarShell.querySelector('[data-action="toggle-sidebar"]')?.focus();
+});
+
+// Give ordinary data tables readable labels when their rows become mobile cards.
+// Specialized tables (such as the screen list) retain their own layout.
+function labelMobileTables() {
+  document.querySelectorAll('#content .table-wrap > table:not(.terminal-table)').forEach(table => {
+    const headers = [...(table.tHead?.rows[0]?.cells || [])];
+    if (!headers.length || headers.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) return;
+    const labels = headers.map(cell => cell.textContent.trim());
+    if (labels.some(label => !label)) return;
+    table.classList.add('mobile-stacked-table');
+    for (const body of table.tBodies) for (const row of body.rows) {
+      if (row.cells.length !== labels.length) continue;
+      [...row.cells].forEach((cell, index) => { cell.dataset.mobileLabel = labels[index]; });
+    }
+  });
+}
+const mobileTableContent = document.getElementById('content');
+if (mobileTableContent) {
+  let tableLabelsPending = false;
+  new MutationObserver(() => {
+    if (tableLabelsPending) return;
+    tableLabelsPending = true;
+    requestAnimationFrame(() => { tableLabelsPending = false; labelMobileTables(); });
+  }).observe(mobileTableContent, { childList: true, subtree: true });
+  labelMobileTables();
+}
+
+// On tablets, start with the compact desktop sidebar to leave room for forms.
+const tabletNavigation = window.matchMedia('(min-width: 701px) and (max-width: 1024px)');
+function syncTabletNavigation(event) {
+  if (!sidebarShell) return;
+  const mobile = window.matchMedia('(max-width: 700px)').matches;
+  const collapsed = event.matches || mobile || localStorage.getItem('tecplay-sidebar-collapsed') === '1';
+  sidebarShell.classList.toggle('sidebar-collapsed', collapsed);
+  setSidebarFlyoutOpenKey();
+  syncSidebarToggleAccessibility();
+  if (state.user) renderNav();
+}
+if (tabletNavigation.matches) syncTabletNavigation(tabletNavigation);
+tabletNavigation.addEventListener('change', syncTabletNavigation);
 document.addEventListener('click', event => {
   if (!window.matchMedia('(max-width: 700px)').matches || !sidebarShell || sidebarShell.classList.contains('sidebar-collapsed')) return;
   const backdrop = event.target === sidebarShell;
