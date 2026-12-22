@@ -6555,6 +6555,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
     text-align: left; font-size: calc(13px * var(--font-scale)); line-height: 1.35;
   }
 }
+
 @media (max-width: 700px) {
   #appShell:not(.sidebar-collapsed) #mainNav .nav-group-items .nav-btn { min-height: 44px; }
 }
@@ -8559,5 +8560,109 @@ select option { background: var(--surface); color: var(--text); }
     box-sizing: border-box;
     min-width: 0;
     border-left: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  }
+}
+
+/* Studio on phones and tablets. Keep controls within the available viewport. */
+@media (max-width: 700px) {
+  .app-shell.sidebar-collapsed .sidebar .sidebar-menu-search,
+  .app-shell.sidebar-collapsed .sidebar .sidebar-company-choice { display: none; }
+  .app-shell .sidebar-brand-row .studio-sidebar-brand { max-width: 170px; }
+  .app-shell .sidebar-brand-row .brand-logo-sidebar { max-height: 40px; }
+  .app-shell .topbar-company-switcher { flex: 1 1 0; min-width: 0; }
+  .app-shell .topbar-division-picker { max-width: 100%; }
+  .app-shell .sidebar-division-copy { min-width: 0; }
+  .app-shell .sidebar-division-copy strong, .app-shell .user-label strong {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .app-shell .topbar .user-label, .app-shell .topbar .profile-menu-chevron { display: none; }
+  .app-shell .topbar .user-profile-trigger { min-width: 44px; justify-content: center; }
+  .app-shell .topbar-company-menu { left: 0; width: min(360px, calc(100vw - 24px)); }
+  .main, .content, #content, #content > *, .panel, .panel-body,
+  .view-header > *, .view-actions > *, .form-grid > *, .settings-grid > * {
+    min-width: 0;
+  }
+  #content { overflow-wrap: anywhere; }
+  #content :is(.view-header, .panel-header, .view-actions, .actions, .form-actions,
+    .report-filters, .ops-filter-bar, .table-pager, .panel-actions) {
+    flex-wrap: wrap;
+  }
+  #content :is(.view-header, .panel-header) { align-items: flex-start; }
+  #content :is(.view-actions, .report-filters, .ops-filter-bar) { max-width: 100%; }
+  #content :is(.form-grid, .form-row, .settings-grid, .split-grid, .content-grid,
+    .tenant-brand-identity-grid, .weather-location-grid, .weather-form-row,
+    .techplay-reference-form-grid, .studio-login-editor-layout) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #content :is(.field, .report-filter-field) { min-width: 0; max-width: 100%; }
+  #content :is(.field, .report-filter-field) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea) {
+    width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+  }
+  #content :is(.content-orientation-filter, .media-library-filter-bar, .playlist-library-filters) {
+    max-width: 100%; flex-wrap: wrap;
+  }
+  #content :is(.view-actions, .actions) .btn { white-space: normal; }
+  .modal :is(.modal-body, .modal-footer) { min-width: 0; }
+  .modal :is(.form-grid, .form-row, .settings-grid) { grid-template-columns: minmax(0, 1fr); }
+  .modal :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
+  .modal-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .modal-footer .btn { white-space: normal; }
+  #content .table-wrap > table.mobile-stacked-table {
+    display: block; width: 100%; min-width: 0; border: 0;
+  }
+  #content .table-wrap > table.mobile-stacked-table > thead { display: none; }
+  #content .table-wrap > table.mobile-stacked-table > tbody { display: grid; gap: 10px; }
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+    padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr > td {
+    display: block; min-width: 0; width: auto; padding: 0; border: 0; text-align: left;
+    white-space: normal; overflow-wrap: anywhere; margin: 0;
+  }
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr > td::before {
+    content: attr(data-mobile-label); display: block; color: var(--muted);
+    font-size: calc(11px * var(--font-scale)); font-weight: 650; margin-bottom: 3px;
+  }
+  #content .table-wrap > table.mobile-stacked-table td :is(.actions, .organization-user-actions) {
+    display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px;
+  }
+  #content .table-wrap > table.mobile-stacked-table td :is(.btn, .icon-btn) { margin: 0; }
+  #content .table-wrap > table.mobile-stacked-table td select { max-width: 100%; }
+  .table-pager { justify-content: flex-start; }
+  .table-pager-nav { width: 100%; justify-content: space-between; gap: 6px; }
+  .table-pager-nav .btn { min-height: 40px; }
+}
+
+@media (max-width: 400px) {
+  #content :is(.panel, .card, .modal) { min-width: 0; }
+  #content .content-report-metric strong { white-space: normal; }
+  .app-shell .topbar { padding-inline: 10px; }
+}
+@media (max-width: 700px) {
+  #appShell .topbar-company-switcher .sidebar-division-copy small { display: block; }
+  #appShell .topbar-company-switcher .sidebar-division-copy strong:empty { display: none; }
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;
+  }
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr > td:first-child,
+  #content .table-wrap > table.mobile-stacked-table > tbody > tr > td:last-child { grid-column: 1 / -1; }
+  #content .table-wrap > table.mobile-stacked-table tr[hidden] { display: none !important; }
+  #content .dashboard-overview-rail :is(strong, small), #content .dashboard-metric-card {
+    overflow-wrap: normal;
+  }
+  #content .dashboard-stat-card .stat-label { overflow-wrap: normal; word-break: normal; }
+  #content .dashboard-stat-head { gap: 5px; align-items: flex-start; }
+  #content .dashboard-stat-icon { width: 25px; height: 25px; flex-basis: 25px; }
+  #content .dashboard-stat-icon .icon { width: 15px; height: 15px; }
+  #content .dashboard-stat-card .stat-label { font-size: calc(11px * var(--font-scale)); }
+  #content .view-header {
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+  }
+  #content .view-header > :is(div, .actions, .view-actions) {
+    flex: 0 1 auto; width: 100%; min-width: 0; max-width: 100%;
+  }
+  #content .view-header :is(.rpt-pills, .rpt-actions, .rpt-action-split) {
+    min-width: 0; max-width: 100%; flex-wrap: wrap;
   }
 }
