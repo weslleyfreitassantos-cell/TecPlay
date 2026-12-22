@@ -149,6 +149,24 @@ test('MCP envia mídia, cria e publica campanhas com escopos e isolamento', asyn
     assert.equal(modularFooter.config.footer.blocks.length, 4);
     assert.equal(modularFooter.config.footer.blocks[0].type, 'ticker');
     assert.equal(modularFooter.config.footer.blocks[2].qrUrl, 'https://tecplayer.grupotec.dev.br/');
+    const canvasFooter = await data(write, 'configure_frame_footer', {
+      campaign_id: framed.id,
+      footer: {
+        enabled: true,
+        layoutStyle: 'canvas',
+        canvasLayers: [
+          { id: 'bg', type: 'shape', x: 0, y: 0, width: 100, height: 100, zIndex: 1, clipShape: 'rect', backgroundColor: '#09223B' },
+          { id: 'wedge', type: 'shape', x: 74, y: 34, width: 26, height: 66, zIndex: 2, clipShape: 'rising-wedge', backgroundColor: '#051322' },
+          { id: 'msg', type: 'text', x: 4, y: 10, width: 68, height: 40, zIndex: 3, text: 'Criado livremente no Canva via MCP', align: 'left', textColor: '#FFFFFF' },
+          { id: 'clk', type: 'clock', x: 16, y: 56, width: 20, height: 38, zIndex: 4, textColor: '#FFFFFF' },
+          { id: 'qr', type: 'qrcode', x: 56, y: 56, width: 14, height: 38, zIndex: 5, text: 'App', qrUrl: 'https://tecplayer.grupotec.dev.br' }
+        ]
+      }
+    });
+    assert.equal(canvasFooter.config.footer.layoutStyle, 'canvas');
+    assert.equal(canvasFooter.config.footer.canvasLayers.length, 5);
+    assert.equal(canvasFooter.config.footer.canvasLayers[1].clipShape, 'rising-wedge');
+    assert.equal(canvasFooter.config.footer.canvasLayers[4].qrUrl, 'https://tecplayer.grupotec.dev.br/');
     const link = await data(write, 'campaign_preview_link', { campaign_id: framed.id });
     assert.equal((await fetch(base + link.path)).status, 401);
     const page = await fetch(base + link.path, { headers: { Cookie: cookie } });

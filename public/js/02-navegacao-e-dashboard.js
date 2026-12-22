@@ -346,7 +346,7 @@ function setSidebarFlyoutOpenKey(key = '') {
     if (collapsed && !key && group.open) group.open = false;
   });
 }
-function reportSubnavMarkup() { const playsActive = state.view === 'reports' && reportSection === 'plays'; const contentActive = state.view === 'reports' && reportSection === 'content'; return `<div id="reportsSubnav" class="report-subnav" aria-label="Relatórios disponíveis"><button type="button" class="nav-btn ${playsActive ? 'active' : ''}" data-report-section="plays" title="Relatório de reprodução" aria-label="Relatório de reprodução" ${playsActive ? 'aria-current="page"' : ''}>${icon('play')}<span>Reproduções</span></button><button type="button" class="nav-btn ${contentActive ? 'active' : ''}" data-report-section="content" title="Relatório de exibição de conteúdo" aria-label="Relatório de exibição de conteúdo" ${contentActive ? 'aria-current="page"' : ''}>${icon('eye')}<span>Exibição de conteúdo</span></button></div>`; }
+function reportSubnavMarkup() { const contentActive = state.view === 'reports'; return `<div id="reportsSubnav" class="report-subnav" aria-label="Relatórios disponíveis"><button type="button" class="nav-btn ${contentActive ? 'active' : ''}" data-report-section="content" title="Relatório de exibição de conteúdo" aria-label="Relatório de exibição de conteúdo" ${contentActive ? 'aria-current="page"' : ''}>${icon('eye')}<span>Exibição de conteúdo</span></button></div>`; }
 function positionCollapsedNavFlyout(group) {
   const anchor = group?.querySelector('.nav-group-toggle')?.getBoundingClientRect();
   const sidebar = group?.closest('.sidebar')?.getBoundingClientRect();

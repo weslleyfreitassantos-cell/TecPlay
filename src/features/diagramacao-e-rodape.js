@@ -125,11 +125,18 @@ module.exports = function create(ctx) {
           : { ...block }
       )));
     }
+    if (Array.isArray(footer.canvasLayers) && footer.canvasLayers.length) {
+      result.canvasLayers = await Promise.all(footer.canvasLayers.map(async (layer) => (
+        layer.type === 'qrcode' && (layer.qrUrl || footer.qrUrl)
+          ? { ...layer, qr_data_url: await makeQrDataUrl(layer.qrUrl || footer.qrUrl) }
+          : { ...layer }
+      )));
+    }
     if (footer.logoAssetId) {
       const logo = await ctx.get(ctx.db, 'SELECT id FROM media_assets WHERE id=? AND organization_id=? AND media_type=?', [footer.logoAssetId, orgId, 'IMAGE']);
       result.logo_url = logo ? `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(logo.id)}` : null;
     } else result.logo_url = null;
-    const needsWeather = footer.widgets?.includes('weather') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'weather'));
+    const needsWeather = footer.widgets?.includes('weather') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'weather')) || (Array.isArray(footer.canvasLayers) && footer.canvasLayers.some((l) => l.type === 'weather'));
     if (needsWeather && footer.weatherResourceId) {
       const resource = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [footer.weatherResourceId, orgId, 'weather', 'ACTIVE']);
       if (resource) {
@@ -143,7 +150,7 @@ module.exports = function create(ctx) {
         }
       } else result.weather = { city: '', forecast: null, unavailable: true };
     }
-    const needsQuotes = footer.widgets?.includes('quotes') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'quotes'));
+    const needsQuotes = footer.widgets?.includes('quotes') || (Array.isArray(footer.blocks) && footer.blocks.some((b) => b.type === 'quotes')) || (Array.isArray(footer.canvasLayers) && footer.canvasLayers.some((l) => l.type === 'quotes'));
     if (needsQuotes) result.rates = await Promise.all((footer.currencyPairs || []).map(frameCurrencyRate));
     return result;
   }

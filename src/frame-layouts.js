@@ -189,12 +189,14 @@ function frameLayout(key) {
 }
 
 const FRAME_FOOTER_WIDGETS = new Set(['logo', 'clock', 'weather', 'quotes', 'qrcode', 'ticker']);
-const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'notice-bar', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular', 'custom']);
-const FRAME_FOOTER_LAYOUT_STYLES = new Set(['classic', 'split-banner', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular']);
+const FRAME_FOOTER_TEMPLATES = new Set(['broadcast-bar', 'brand-clock', 'weather-clock', 'market-ticker', 'company-info', 'notice-bar', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular', 'canvas', 'custom']);
+const FRAME_FOOTER_LAYOUT_STYLES = new Set(['classic', 'split-banner', 'ticker-bar', 'cards-bar', 'qr-promo-bar', 'modular', 'canvas']);
 const FRAME_FOOTER_LOGO_SHAPES = new Set(['none', 'diagonal', 'pill']);
 const FRAME_FOOTER_ALIGNMENTS = new Set(['left', 'center', 'right']);
 const FRAME_FOOTER_BLOCK_TYPES = new Set(['clock', 'date', 'weather', 'quotes', 'logo', 'text', 'ticker', 'qrcode']);
 const FRAME_FOOTER_BLOCK_SHAPES = new Set(['flat', 'rounded', 'diagonal-left', 'diagonal-both', 'pill']);
+const FRAME_FOOTER_CANVAS_TYPES = new Set(['shape', 'text', 'ticker', 'clock', 'date', 'weather', 'quotes', 'qrcode', 'logo']);
+const FRAME_FOOTER_CANVAS_SHAPES = new Set(['rect', 'diagonal-left', 'diagonal-both', 'rising-wedge', 'pill']);
 const FRAME_CURRENCY_PAIRS = new Set(['USD/BRL', 'EUR/BRL', 'GBP/BRL']);
 
 function safeFooterUrl(candidate) {
@@ -260,6 +262,55 @@ function normalizedZones(value) {
 const FOOTER_SCALES = [0.85, 1, 1.15, 1.3];
 const footerScale = (value) => (FOOTER_SCALES.includes(Number(value)) ? Number(value) : 1);
 
+function normalizedCanvasLayers(rawLayers, colorFn) {
+  if (!Array.isArray(rawLayers)) return [];
+  const out = [];
+  for (const raw of rawLayers.slice(0, 24)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const type = String(raw.type || '').trim().toLowerCase();
+    if (!FRAME_FOOTER_CANVAS_TYPES.has(type)) continue;
+    const num = (v, min, max, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Number(Math.min(max, Math.max(min, n)).toFixed(2)) : fallback;
+    };
+    const x = num(raw.x, -10, 98, 0);
+    const y = num(raw.y, -10, 98, 0);
+    const width = num(raw.width, 4, 110, 25);
+    const height = num(raw.height, 6, 110, 40);
+    const zIndex = Math.round(num(raw.zIndex, 0, 100, out.length + 1));
+    const rotation = num(raw.rotation, -180, 180, 0);
+    const opacity = num(raw.opacity, 0.05, 1, 1);
+    const borderRadius = Math.round(num(raw.borderRadius, 0, 200, 0));
+    const fontSize = num(raw.fontSize, 0.4, 3, 1);
+    const fontWeight = String(raw.fontWeight || '').toLowerCase() === 'normal' ? 'normal' : 'bold';
+    const clipShape = FRAME_FOOTER_CANVAS_SHAPES.has(String(raw.clipShape || '').trim().toLowerCase()) ? String(raw.clipShape).trim().toLowerCase() : 'rect';
+    const align = FRAME_FOOTER_ALIGNMENTS.has(String(raw.align || '').trim().toLowerCase()) ? String(raw.align).trim().toLowerCase() : (type === 'text' || type === 'ticker' ? 'left' : 'center');
+    const text = String(raw.text || '').replace(/\s+/g, ' ').trim().slice(0, 280);
+    const qrUrl = type === 'qrcode' ? safeFooterUrl(raw.qrUrl) : '';
+    out.push({
+      id: String(raw.id || `layer-${out.length + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || `layer-${out.length + 1}`,
+      type,
+      x,
+      y,
+      width,
+      height,
+      zIndex,
+      rotation,
+      opacity,
+      borderRadius,
+      clipShape,
+      backgroundColor: colorFn(raw.backgroundColor, type === 'shape' ? '#12395B' : null),
+      textColor: colorFn(raw.textColor, '#FFFFFF'),
+      fontSize,
+      fontWeight,
+      align,
+      ...(text ? { text } : {}),
+      ...(qrUrl ? { qrUrl } : {})
+    });
+  }
+  return out;
+}
+
 function normalizedFooter(value, zones) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const enabled = value.enabled === true || value.enabled === 1 || value.enabled === 'true';
@@ -277,9 +328,10 @@ function normalizedFooter(value, zones) {
     .slice(0, 10);
   const bannerText = bannerMessages[0] || '';
   const blocks = normalizedFooterBlocks(value.blocks, color);
+  const canvasLayers = normalizedCanvasLayers(value.canvasLayers, color);
   const qrUrl = safeFooterUrl(value.qrUrl);
   const qrLabel = String(value.qrLabel || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (enabled && widgets.length === 0 && bannerMessages.length === 0 && blocks.length === 0 && !qrUrl) return null;
+  if (enabled && widgets.length === 0 && bannerMessages.length === 0 && blocks.length === 0 && canvasLayers.length === 0 && !qrUrl) return null;
   const currencyPairs = [...new Set((Array.isArray(value.currencyPairs) ? value.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => String(pair).trim().toUpperCase()).filter((pair) => FRAME_CURRENCY_PAIRS.has(pair)))].slice(0, 3);
   let timezone = String(value.timezone || 'America/Sao_Paulo').trim();
   try { new Intl.DateTimeFormat('pt-BR', { timeZone: timezone }).format(); } catch (_) { timezone = 'America/Sao_Paulo'; }
@@ -287,7 +339,8 @@ function normalizedFooter(value, zones) {
   const rawLayoutStyle = String(value.layoutStyle || '').trim();
   const layoutStyle = FRAME_FOOTER_LAYOUT_STYLES.has(rawLayoutStyle)
     ? rawLayoutStyle
-    : (blocks.length > 0 ? 'modular'
+    : (canvasLayers.length > 0 ? 'canvas'
+      : blocks.length > 0 ? 'modular'
       : FRAME_FOOTER_LAYOUT_STYLES.has(templateKey) ? templateKey
       : (templateKey === 'notice-bar' || bannerMessages.length > 0 ? 'split-banner' : 'classic'));
   const bannerAlign = FRAME_FOOTER_ALIGNMENTS.has(String(value.bannerAlign || '').trim().toLowerCase()) ? String(value.bannerAlign).trim().toLowerCase() : 'left';
@@ -315,6 +368,7 @@ function normalizedFooter(value, zones) {
     qrUrl,
     qrLabel,
     blocks,
+    canvasLayers,
     logoAssetId: String(value.logoAssetId || '').trim().slice(0, 100) || null,
     logoAccentShape,
     logoPill: logoAccentShape === 'pill',

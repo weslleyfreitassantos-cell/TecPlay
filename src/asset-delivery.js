@@ -9,7 +9,8 @@ function createAssetDelivery() {
   return async function sendAsset(req, res, body, type, etag) {
     const versioned = typeof req.query.v === 'string' && Boolean(req.query.v);
     res.type(type).set('ETag', `W/${etag}`).vary('Accept-Encoding');
-    res.set('Cache-Control', versioned ? 'public, max-age=31536000, immutable' : 'no-cache');
+    const immutable = versioned && process.env.NODE_ENV === 'production';
+    res.set('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
     const validators = String(req.get('if-none-match') || '').split(',').map(value => value.trim().replace(/^W\//, ''));
     if (validators.includes('*') || validators.includes(etag)) return res.status(304).end();
     const source = Buffer.isBuffer(body) ? body : Buffer.from(body);

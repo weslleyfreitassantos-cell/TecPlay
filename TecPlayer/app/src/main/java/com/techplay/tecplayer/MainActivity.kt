@@ -212,6 +212,7 @@ class MainActivity : Activity() {
     private var currentFooterSignature: String? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
+    private val frameZoneWebViews = mutableMapOf<String, android.webkit.WebView>()
     private val frameZoneFit = mutableMapOf<String, String>()
     private val frameZonePosition = mutableMapOf<String, Pair<Float, Float>>()
     private var currentPlaylistId: String? = null
@@ -572,6 +573,10 @@ class MainActivity : Activity() {
             try { player.release() } catch (_: Exception) { }
         }
         frameZonePlayers.clear()
+        frameZoneWebViews.values.forEach { wv ->
+            try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
+        }
+        frameZoneWebViews.clear()
     }
 
     private fun stopCurrentMedia() {
@@ -596,6 +601,10 @@ class MainActivity : Activity() {
             try { player.release() } catch (_: Exception) { }
         }
         frameZonePlayers.clear()
+        frameZoneWebViews.values.forEach { wv ->
+            try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
+        }
+        frameZoneWebViews.clear()
         isPlayingMedia = false
     }
 
@@ -1175,6 +1184,168 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showCanvasFooter(container: FrameLayout, footer: JSONObject, layers: JSONArray, totalH: Float, ts: Float, generation: Int) {
+        val totalW = container.width.takeIf { it > 0 }?.toFloat()
+            ?: container.layoutParams?.width?.takeIf { it > 0 }?.toFloat()
+            ?: resources.displayMetrics.widthPixels.toFloat()
+        val defaultBg = safeColor(footer.optString("backgroundColor"), Color.rgb(9, 34, 59))
+        val defaultFg = safeColor(footer.optString("textColor"), Color.WHITE)
+        val defaultAccent = safeColor(footer.optString("accentColor"), Color.rgb(56, 189, 248))
+        val footerLang = footer.optString("language", "pt").takeIf { it in setOf("pt", "en", "es") } ?: "pt"
+        val footerLocale = when (footerLang) { "en" -> Locale.US; "es" -> Locale("es", "ES"); else -> Locale("pt", "BR") }
+        val tempWord = if (footerLang == "en") "Temperature" else "Temperatura"
+        val timezone = footer.optString("timezone", "America/Sao_Paulo")
+        val zone = try { TimeZone.getTimeZone(timezone) } catch (_: Exception) { TimeZone.getDefault() }
+        val sorted = (0 until layers.length()).mapNotNull { layers.optJSONObject(it) }
+            .sortedBy { it.optInt("zIndex", 0) }
+        val root = FrameLayout(this).apply { setBackgroundColor(defaultBg) }
+        val clockViews = mutableListOf<Pair<TextView, TextView>>()
+        val dateViews = mutableListOf<Pair<TextView, TextView>>()
+        for (layer in sorted) {
+            val type = layer.optString("type", "shape")
+            val xPx = (totalW * layer.optDouble("x", 0.0).toFloat() / 100f).toInt()
+            val yPx = (totalH * layer.optDouble("y", 0.0).toFloat() / 100f).toInt()
+            val wPx = (totalW * layer.optDouble("width", 25.0).toFloat() / 100f).toInt().coerceAtLeast(dp(12))
+            val hPx = (totalH * layer.optDouble("height", 40.0).toFloat() / 100f).toInt().coerceAtLeast(dp(12))
+            val clipShape = layer.optString("clipShape", "rect")
+            val bgStr = layer.optString("backgroundColor")
+            val hasBg = bgStr.startsWith("#") && bgStr.length == 7
+            val bg = if (hasBg) safeColor(bgStr, defaultBg) else Color.TRANSPARENT
+            val fg = safeColor(layer.optString("textColor"), defaultFg)
+            val radius = dp(layer.optInt("borderRadius", 0)).toFloat()
+            val fs = layer.optDouble("fontSize", 1.0).toFloat().coerceIn(0.4f, 3.0f) * ts
+            val bold = layer.optString("fontWeight", "bold") != "normal"
+            val align = layer.optString("align", "center")
+            val hGrav = when (align) { "left" -> Gravity.START; "right" -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }
+            val box: FrameLayout = if (hasBg && (clipShape == "diagonal-left" || clipShape == "diagonal-both" || clipShape == "rising-wedge")) {
+                object : FrameLayout(this) {
+                    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = bg }
+                    private val path = android.graphics.Path()
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        super.onDraw(canvas)
+                        val w = width.toFloat(); val ch = height.toFloat(); val slant = ch * 0.28f
+                        path.reset()
+                        when (clipShape) {
+                            "diagonal-both" -> {
+                                path.moveTo(slant, 0f); path.lineTo(w, 0f); path.lineTo(w - slant, ch); path.lineTo(0f, ch)
+                            }
+                            "rising-wedge" -> {
+                                val r = ch * 0.14f
+                                path.moveTo(0f, ch); path.lineTo(slant - r * 0.35f, r * 0.95f)
+                                path.quadTo(slant, 0f, slant + r, 0f); path.lineTo(w, 0f); path.lineTo(w, ch)
+                            }
+                            else -> {
+                                path.moveTo(slant, 0f); path.lineTo(w, 0f); path.lineTo(w, ch); path.lineTo(0f, ch)
+                            }
+                        }
+                        path.close(); canvas.drawPath(path, paint)
+                    }
+                }.apply { setWillNotDraw(false) }
+            } else {
+                FrameLayout(this).apply {
+                    if (hasBg) {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(bg)
+                            cornerRadius = if (clipShape == "pill") 999f else radius
+                        }
+                    }
+                }
+            }
+            box.alpha = layer.optDouble("opacity", 1.0).toFloat().coerceIn(0.05f, 1f)
+            box.rotation = layer.optDouble("rotation", 0.0).toFloat()
+            val padH = (hPx * 0.08f).toInt()
+            if (type != "shape") box.setPadding(padH, (hPx * 0.05f).toInt(), padH, (hPx * 0.05f).toInt())
+            val lh = hPx.toFloat()
+            val child: View? = when (type) {
+                "shape" -> null
+                "text" -> TextView(this).apply {
+                    text = layer.optString("text")
+                    setTextColor(fg)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (totalH * 0.10f * fs).coerceAtLeast(12f))
+                    typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                    gravity = Gravity.CENTER_VERTICAL or hGrav
+                    maxLines = 4
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                "ticker" -> TextView(this).apply {
+                    val txt = layer.optString("text")
+                    text = "$txt   •   $txt   •   $txt"
+                    setTextColor(fg)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (totalH * 0.105f * fs).coerceAtLeast(12f))
+                    typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+                    marqueeRepeatLimit = -1
+                    isSelected = true
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                }
+                "clock" -> LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    val v = fitFooterText(footerTextViewPx("--:--", fg, lh * 0.48f * fs, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, lh * 0.48f * fs)
+                    val l = fitFooterText(footerTextViewPx("", fg, lh * 0.20f * fs, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, lh * 0.20f * fs)
+                    clockViews.add(v to l); addView(v); addView(l)
+                }
+                "date" -> LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    val v = fitFooterText(footerTextViewPx("--", fg, lh * 0.48f * fs, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, lh * 0.48f * fs)
+                    val l = fitFooterText(footerTextViewPx("", fg, lh * 0.20f * fs, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, lh * 0.20f * fs)
+                    dateViews.add(v to l); addView(v); addView(l)
+                }
+                "weather" -> LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    val fObj = footer.optJSONObject("weather")?.optJSONObject("forecast")
+                    val cur = fObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
+                    val mx = fObj?.optJSONArray("days")?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
+                    val tStr = when { cur.isFinite() -> "${cur.roundToInt()}°"; mx.isFinite() -> "${mx.roundToInt()}°"; else -> "--°" }
+                    addView(fitFooterText(footerTextViewPx(tStr, fg, lh * 0.48f * fs, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, lh * 0.48f * fs))
+                    addView(fitFooterText(footerTextViewPx(tempWord, fg, lh * 0.20f * fs, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, lh * 0.20f * fs))
+                }
+                "quotes" -> LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    val firstRate = footer.optJSONArray("rates")?.optJSONObject(0)
+                    val amt = firstRate?.optDouble("rate", Double.NaN) ?: Double.NaN
+                    val qStr = if (amt.isFinite()) "R$ ${String.format(Locale.US, "%.2f", amt).replace('.', ',')}" else "--"
+                    addView(fitFooterText(footerTextViewPx(firstRate?.optString("base") ?: "USD", defaultAccent, lh * 0.20f * fs, true).apply { gravity = Gravity.CENTER }, lh * 0.20f * fs))
+                    addView(fitFooterText(footerTextViewPx(qStr, fg, lh * 0.40f * fs, true).apply { gravity = Gravity.CENTER }, lh * 0.40f * fs))
+                }
+                "qrcode" -> buildQrWidgetView(layer.optString("qr_data_url").ifBlank { footer.optString("qr_data_url") }, layer.optString("text"), fg, lh, ts)
+                "logo" -> ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
+                    val logoUrl = footer.optString("logo_url")
+                    if (logoUrl.isNotBlank()) submit(mediaExecutor) {
+                        try {
+                            val bmp = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
+                            mainHandler.post { if (generation == footerGeneration) setImageBitmap(bmp) else bmp.recycle() }
+                        } catch (_: Exception) {}
+                    }
+                }
+                else -> null
+            }
+            if (child != null) box.addView(child, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            root.addView(box, FrameLayout.LayoutParams(wPx, hPx).apply { leftMargin = xPx; topMargin = yPx })
+        }
+        container.removeAllViews()
+        container.addView(root, FrameLayout.LayoutParams(-1, -1))
+        if (clockViews.isNotEmpty() || dateViews.isNotEmpty()) {
+            val tick = object : Runnable {
+                override fun run() {
+                    if (generation != footerGeneration) return
+                    val now = Date()
+                    val t = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = zone }.format(now)
+                    val wd = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }.format(now).replace("-feira", "", ignoreCase = true).replaceFirstChar { it.titlecase(footerLocale) }
+                    val day = SimpleDateFormat("dd", footerLocale).apply { timeZone = zone }.format(now)
+                    val mon = SimpleDateFormat("MMMM", footerLocale).apply { timeZone = zone }.format(now).replaceFirstChar { it.titlecase(footerLocale) }
+                    clockViews.forEach { (v, l) -> v.text = t; l.text = wd }
+                    dateViews.forEach { (v, l) -> v.text = day; l.text = mon }
+                    mainHandler.postDelayed(this, 1_000)
+                }
+            }
+            frameZoneTimers["footer-clock"]?.let(mainHandler::removeCallbacks)
+            frameZoneTimers["footer-clock"] = tick
+            tick.run()
+        }
+    }
+
     private fun showInteractiveFooter(container: FrameLayout, footer: JSONObject, generation: Int) {
         val widgets = footer.optJSONArray("widgets") ?: JSONArray()
         val rawBannerMessages = footer.optJSONArray("bannerMessages")
@@ -1223,6 +1394,11 @@ class MainActivity : Activity() {
         val totalH = barHeightPx.toFloat()
         val ts = footer.optDouble("textScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
         val ls = footer.optDouble("logoScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        val canvasLayers = footer.optJSONArray("canvasLayers")
+        if (layoutStyle == "canvas" && canvasLayers != null && canvasLayers.length() > 0) {
+            showCanvasFooter(container, footer, canvasLayers, totalH, ts, generation)
+            return
+        }
         if (layoutStyle == "modular" && modularBlocks != null && modularBlocks.length() > 0) {
             showModularFooter(container, footer, modularBlocks, totalH, ts, ls, generation)
             return
@@ -1790,6 +1966,159 @@ class MainActivity : Activity() {
     private fun safeColor(value: String, fallback: Int): Int = try { Color.parseColor(value) } catch (_: Exception) { fallback }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    @Suppress("SetJavaScriptEnabled")
+    private fun showYouTubeShowcaseInZone(
+        zoneId: String,
+        container: FrameLayout,
+        yt: JSONObject,
+        item: JSONObject,
+        items: List<JSONObject>,
+        index: Int,
+        generation: Int
+    ) {
+        val videoId = yt.optString("video_id").trim()
+        val bgColor = safeColor(yt.optString("bg_color"), Color.rgb(11, 59, 36))
+        val accentColor = safeColor(yt.optString("accent_color"), Color.rgb(250, 204, 21))
+        val headerTitle = yt.optString("header_title", "GOLS DA RODADA").ifBlank { "GOLS DA RODADA" }.uppercase(Locale("pt", "BR"))
+        val badgeText = yt.optString("badge_text", "").trim()
+        val videoTitle = yt.optString("video_title", item.optString("name", "")).trim()
+        val categoryLabel = yt.optString("category_label", "").trim()
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(bgColor)
+                cornerRadius = dp(14).toFloat()
+            }
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+        }
+
+        val now = Date()
+        val brZone = TimeZone.getTimeZone("America/Sao_Paulo")
+        val dayFmt = SimpleDateFormat("EEEE, dd/MM", Locale("pt", "BR")).apply { timeZone = brZone }
+        val timeFmt = SimpleDateFormat("HH:mm", Locale("pt", "BR")).apply { timeZone = brZone }
+        val dateStr = dayFmt.format(now).replaceFirstChar { it.uppercase() }
+        val timeStr = timeFmt.format(now)
+
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dot = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(3), accentColor)
+            }
+        }
+        headRow.addView(dot, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) })
+        headRow.addView(TextView(this).apply {
+            text = headerTitle
+            setTextColor(Color.rgb(254, 240, 138))
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1.2f))
+        headRow.addView(TextView(this).apply {
+            text = dateStr
+            setTextColor(Color.rgb(209, 250, 229))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        headRow.addView(TextView(this).apply {
+            text = timeStr
+            setTextColor(Color.WHITE)
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+            gravity = Gravity.END
+            isSingleLine = true
+        }, LinearLayout.LayoutParams(-2, -2))
+        card.addView(headRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        val bodyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val playerFrame = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(2), accentColor)
+            }
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            clipToOutline = true
+        }
+        val webView = android.webkit.WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webChromeClient = android.webkit.WebChromeClient()
+            webViewClient = android.webkit.WebViewClient()
+            val embedUrl = "https://www.youtube-nocookie.com/embed/$videoId?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=$videoId"
+            val html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body><iframe src="$embedUrl" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></body></html>"""
+            loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
+        }
+        frameZoneWebViews[zoneId] = webView
+        playerFrame.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        bodyRow.addView(playerFrame, LinearLayout.LayoutParams(0, -1, 1.65f).apply { rightMargin = dp(16) })
+
+        val sideCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.START
+        }
+        if (badgeText.isNotBlank()) {
+            sideCol.addView(TextView(this).apply {
+                text = badgeText
+                setTextColor(bgColor)
+                setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(accentColor)
+                    cornerRadius = dp(7).toFloat()
+                }
+                setPadding(dp(14), dp(5), dp(14), dp(5))
+                isSingleLine = true
+            }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
+        }
+        sideCol.addView(TextView(this).apply {
+            text = videoTitle
+            setTextColor(Color.WHITE)
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22f)
+            maxLines = 4
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(-1, -2))
+        bodyRow.addView(sideCol, LinearLayout.LayoutParams(0, -1, 1f))
+        card.addView(bodyRow, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        if (categoryLabel.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = categoryLabel
+                setTextColor(Color.rgb(167, 243, 208))
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+
+        container.addView(card, FrameLayout.LayoutParams(-1, -1))
+        isPlayingMedia = true
+        val durationSec = item.optInt("duration", 30).coerceIn(8, 300)
+        val next = Runnable {
+            if (generation == playbackGeneration) {
+                recordPlayback(item, durationSec)
+                playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+            }
+        }
+        frameZoneTimers[zoneId] = next
+        mainHandler.postDelayed(next, durationSec * 1000L)
+    }
+
     private fun playFrameZone(zoneId: String, container: FrameLayout, items: List<JSONObject>, index: Int, generation: Int) {
         if (generation != playbackGeneration || items.isEmpty()) return
         val item = items[index.mod(items.size)]
@@ -1802,6 +2131,9 @@ class MainActivity : Activity() {
         frameZonePlayers.remove(zoneId)?.let { player ->
             try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
             try { player.release() } catch (_: Exception) { }
+        }
+        frameZoneWebViews.remove(zoneId)?.let { wv ->
+            try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
         }
         container.removeAllViews()
         if (items.none(::isItemActive)) {
@@ -1819,6 +2151,11 @@ class MainActivity : Activity() {
             val position = item.optJSONObject("zone_position")
             frameZonePosition[zoneId] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
                 ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
+        }
+        val ytShowcase = item.optJSONObject("youtube_showcase")
+        if (ytShowcase != null && ytShowcase.optString("video_id").isNotBlank()) {
+            showYouTubeShowcaseInZone(zoneId, container, ytShowcase, item, items, index, generation)
+            return
         }
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null

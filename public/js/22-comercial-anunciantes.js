@@ -224,18 +224,18 @@ async function loadCommercialProfilesView() {
   }).join('');
 
   return `<div class="rpt-page commercial-page commercial-profiles"><div class="view-header">
-      <div><h2>${t(role === 'PARTNER' ? 'Meus anunciantes' : 'Anunciantes e credenciados')}</h2><p>${t('Comercial & Ads')}</p></div>
-      <div class="actions">${canCreate ? `<button type="button" class="btn btn-primary" data-comm-new-profile>${icon('plus')}${t('Novo perfil comercial')}</button>` : ''}</div>
+      <div><h2>${t(role === 'PARTNER' ? 'Meus anunciantes' : 'Clientes e parceiros')}</h2><p>${t('Cadastre anunciantes e parceiros comerciais e acompanhe as campanhas de cada um.')}</p></div>
+      <div class="actions">${canCreate ? `<button type="button" class="btn btn-primary" data-comm-new-profile>${icon('plus')}${t('Novo cliente / parceiro')}</button>` : ''}</div>
     </div>
     ${kpiHtml}
     <section class="panel rpt-filterbar">
       <div class="rpt-filterbar-top">
         <div class="rpt-pills" role="group">${pills.map(([k, lbl]) => `<button type="button" class="rpt-pill${commercialUiState.profileFilter === k ? ' is-active' : ''}" data-comm-profile-filter="${k}" aria-pressed="${commercialUiState.profileFilter === k}">${t(lbl)}</button>`).join('')}</div>
-        <input type="search" class="comm-search-input" data-comm-profile-search value="${escapeHtml(commercialUiState.profileSearch || '')}" placeholder="${t('Buscar anunciante, credenciado ou e-mail')}" aria-label="${t('Buscar anunciante, credenciado ou e-mail')}">
+        <input type="search" class="comm-search-input" data-comm-profile-search value="${escapeHtml(commercialUiState.profileSearch || '')}" placeholder="${t('Buscar cliente, parceiro ou e-mail')}" aria-label="${t('Buscar cliente, parceiro ou e-mail')}">
       </div>
     </section>
     <section class="panel rpt-card">
-      ${rows ? `${pagedTableFromRows('commercial-profiles', `<th>${t('Nome comercial')}</th><th>${t('Perfil')}</th><th>${t('Telefone')}</th><th class="rpt-num">${t('Campanhas publicitárias')}</th><th>Status</th><th>${t('Ações')}</th>`, rows)}` : commercialEmptyState('Nenhum perfil comercial cadastrado.', 'customers', canCreate ? 'data-comm-new-profile' : '', 'Novo perfil comercial')}
+      ${rows ? `${pagedTableFromRows('commercial-profiles', `<th>${t('Nome comercial')}</th><th>${t('Tipo')}</th><th>${t('Telefone')}</th><th class="rpt-num">${t('Campanhas')}</th><th>Status</th><th>${t('Ações')}</th>`, rows)}` : commercialEmptyState('Nenhum cliente ou parceiro cadastrado.', 'customers')}
     </section></div>`;
 }
 
@@ -424,7 +424,7 @@ async function loadCommercialCampaignsView() {
   if (viewMode === 'kanban') {
     bodyContent = campaigns.length || commercialUiState.campaignSearch || commercialUiState.campaignAttentionOnly
       ? renderCampaignKanbanHtml(campaigns, isManager, t)
-      : `<section class="panel rpt-card">${commercialEmptyState('Nenhuma campanha encontrada.', 'play', isManager ? 'data-comm-new-campaign' : '', 'Nova campanha')}</section>`;
+      : `<section class="panel rpt-card">${commercialEmptyState('Nenhuma campanha encontrada.', 'play')}</section>`;
   } else if (viewMode === 'calendar') {
     bodyContent = `<section class="panel rpt-card">${renderCampaignCalendarHtml(campaigns, t)}</section>`;
   } else if (commercialUiState.campaignGroupByAdvertiser && campaigns.length) {
@@ -439,7 +439,7 @@ async function loadCommercialCampaignsView() {
       <div class="comm-campaign-grid">${list.map((c) => renderCampaignCardHtml(c, isManager, t)).join('')}</div>
     </div>`).join('')}</section>`;
   } else {
-    bodyContent = `<section class="panel rpt-card"><div class="comm-campaign-grid">${campaigns.map((c) => renderCampaignCardHtml(c, isManager, t)).join('') || commercialEmptyState('Nenhuma campanha encontrada.', 'play', isManager && !commercialUiState.campaignSearch && !commercialUiState.campaignStatusFilter && !commercialUiState.campaignAttentionOnly ? 'data-comm-new-campaign' : '', 'Nova campanha')}</div></section>`;
+    bodyContent = `<section class="panel rpt-card"><div class="comm-campaign-grid">${campaigns.map((c) => renderCampaignCardHtml(c, isManager, t)).join('') || commercialEmptyState('Nenhuma campanha encontrada.', 'play')}</div></section>`;
   }
 
   const notifStrip = alerts.length ? `<section class="panel rpt-card">
@@ -451,26 +451,26 @@ async function loadCommercialCampaignsView() {
   </section>` : '';
 
   return `<div class="rpt-page commercial-page commercial-campaigns"><div class="view-header">
-      <div><h2>${t(role === 'ADVERTISER' ? 'Minhas campanhas' : 'Campanhas publicitárias')}</h2><p>${t('Acompanhe a entrega, a aprovação do material e a publicação de cada campanha')}</p></div>
+      <div><h2>${t(role === 'ADVERTISER' ? 'Minhas campanhas' : 'Campanhas')}</h2><p>${t('Acompanhe materiais, aprovação, metas e publicação nas telas.')}</p></div>
       <div class="actions">
         <div class="rpt-pills" role="group">
           <button type="button" class="rpt-pill${viewMode === 'kanban' ? ' is-active' : ''}" data-comm-view-mode="kanban" aria-pressed="${viewMode === 'kanban'}">${t('Kanban')}</button>
-          <button type="button" class="rpt-pill${viewMode === 'cards' ? ' is-active' : ''}" data-comm-view-mode="cards" aria-pressed="${viewMode === 'cards'}">${t('Visão em cartões')}</button>
-          <button type="button" class="rpt-pill${viewMode === 'calendar' ? ' is-active' : ''}" data-comm-view-mode="calendar" aria-pressed="${viewMode === 'calendar'}">${t('Calendário publicitário')}</button>
+          <button type="button" class="rpt-pill${viewMode === 'cards' ? ' is-active' : ''}" data-comm-view-mode="cards" aria-pressed="${viewMode === 'cards'}">${t('Cartões')}</button>
+          <button type="button" class="rpt-pill${viewMode === 'calendar' ? ' is-active' : ''}" data-comm-view-mode="calendar" aria-pressed="${viewMode === 'calendar'}">${t('Calendário')}</button>
         </div>
         ${isManager ? `<button type="button" class="btn btn-primary" data-comm-new-campaign>${icon('plus')}${t('Nova campanha')}</button>` : ''}
       </div>
     </div>
     <section class="rpt-kpi-grid rpt-kpi-grid--4">
-      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Ativa')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('play')}</span></div><strong class="rpt-kpi-value">${activeCount}</strong></article>
+      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Em veiculação')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('play')}</span></div><strong class="rpt-kpi-value">${activeCount}</strong></article>
       <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Precisam de atenção')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('eye')}</span></div><strong class="rpt-kpi-value">${attentionCount}</strong></article>
       <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Meta de exibições')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${totalTarget.toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Exibições reportadas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${totalReported.toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Exibições realizadas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${totalReported.toLocaleString()}</strong></article>
     </section>
     ${notifStrip}
     <section class="panel rpt-filterbar">
       <div class="rpt-filterbar-top">
-        <input type="search" class="comm-search-input" data-comm-camp-search value="${escapeHtml(commercialUiState.campaignSearch)}" placeholder="${t('Buscar campanha, anunciante ou praça')}" aria-label="${t('Buscar campanha, anunciante ou praça')}">
+        <input type="search" class="comm-search-input" data-comm-camp-search value="${escapeHtml(commercialUiState.campaignSearch)}" placeholder="${t('Buscar campanha ou cliente')}" aria-label="${t('Buscar campanha ou cliente')}">
         <div class="rpt-actions">
           <button type="button" class="btn ${commercialUiState.campaignAttentionOnly ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-comm-toggle-attention>${t('Precisam de atenção')}</button>
           ${role !== 'ADVERTISER' && viewMode === 'cards' ? `<button type="button" class="btn ${commercialUiState.campaignGroupByAdvertiser ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" aria-pressed="${commercialUiState.campaignGroupByAdvertiser ? 'true' : 'false'}" data-comm-toggle-group>${icon('customers')}${t('Agrupar por anunciante')}</button>` : ''}
@@ -656,11 +656,10 @@ async function loadCommercialInventoryView() {
   const rows = (data.screens || []).map((sc) => `<tr>
     <td><strong>${escapeHtml(sc.terminal_name)}</strong><br><small class="muted">${escapeHtml(sc.location_label || '—')}</small></td>
     <td>${escapeHtml(sc.playlist_name || '—')}</td>
-    <td>${Number(sc.estimated_slots_operating || 0).toLocaleString()}</td>
-    <td>${Number(sc.committed_target_plays || 0).toLocaleString()}</td>
-    <td>${Number(sc.remaining_available_slots || 0).toLocaleString()}</td>
-    <td><strong>${Number(sc.occupancy_pct || 0)}%</strong></td>
-    <td>${Number(sc.reported_plays_in_period || 0).toLocaleString()}</td>
+    <td class="rpt-num">${Number(sc.estimated_slots_operating || 0).toLocaleString()}</td>
+    <td class="rpt-num">${Number(sc.committed_target_plays || 0).toLocaleString()}</td>
+    <td class="rpt-num">${Number(sc.remaining_available_slots || 0).toLocaleString()}</td>
+    <td class="rpt-num"><strong>${Number(sc.occupancy_pct || 0)}%</strong></td>
   </tr>`).join('');
 
   const calTiles = daily.map((d) => {
@@ -703,43 +702,41 @@ async function loadCommercialInventoryView() {
     <td>${Number(r.reported_plays || 0).toLocaleString()}</td>
   </tr>`).join('');
 
-  return `<div class="rpt-page commercial-page commercial-inventory"><div class="view-header"><div><h2>${t('Inventário publicitário')}</h2><p>${escapeHtml(data.methodology || '')}</p></div></div>
+  return `<div class="rpt-page commercial-page commercial-inventory"><div class="view-header"><div><h2>${t('Espaços disponíveis')}</h2><p>${t('Veja quanto espaço ainda está livre nas telas para vender novas campanhas.')}</p></div></div>
     <section class="panel rpt-filterbar">
       <div class="rpt-filterbar-grid">
         <label class="rpt-field"><span>${t('De')}</span><input type="date" data-inv-field="inventoryFrom" value="${escapeHtml(commercialUiState.inventoryFrom)}"></label>
         <label class="rpt-field"><span>${t('Até')}</span><input type="date" data-inv-field="inventoryTo" value="${escapeHtml(commercialUiState.inventoryTo)}"></label>
-        <label class="rpt-field"><span>${t('Duração do spot (s)')}</span><input type="number" min="5" max="300" data-inv-field="inventorySlotSeconds" value="${commercialUiState.inventorySlotSeconds}"></label>
-        <label class="rpt-field"><span>${t('Horas operacionais/dia')}</span><input type="number" min="1" max="24" data-inv-field="inventoryOperatingHours" value="${commercialUiState.inventoryOperatingHours}"></label>
-        <label class="rpt-field"><span>${t('Região / Praça')}</span><input type="text" data-inv-field="inventoryRegion" value="${escapeHtml(commercialUiState.inventoryRegion)}"></label>
-        <div class="rpt-filterbar-actions"><button type="button" class="btn btn-primary" data-inv-refresh>${icon('refresh')}${t('Atualizar inventário')}</button></div>
+        <label class="rpt-field"><span>${t('Tempo por anúncio (s)')}</span><input type="number" min="5" max="300" data-inv-field="inventorySlotSeconds" value="${commercialUiState.inventorySlotSeconds}"></label>
+        <label class="rpt-field"><span>${t('Horas ligadas/dia')}</span><input type="number" min="1" max="24" data-inv-field="inventoryOperatingHours" value="${commercialUiState.inventoryOperatingHours}"></label>
+        <label class="rpt-field"><span>${t('Local / Região')}</span><input type="text" data-inv-field="inventoryRegion" value="${escapeHtml(commercialUiState.inventoryRegion)}"></label>
+        <div class="rpt-filterbar-actions"><button type="button" class="btn btn-primary" data-inv-refresh>${icon('refresh')}${t('Calcular')}</button></div>
       </div>
     </section>
-    <section class="rpt-kpi-grid rpt-kpi-grid--5">
-      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Capacidade estimada (operação)')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('monitor')}</span></div><strong class="rpt-kpi-value">${Number(s.estimated_slots_operating || 0).toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Reservas comprometidas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('tag')}</span></div><strong class="rpt-kpi-value">${Number(s.committed_target_plays || 0).toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Capacidade restante')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${Number(s.remaining_available_slots || 0).toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Ocupação estimada')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(s.occupancy_pct || 0)}%</strong></article>
-      <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Exibições reportadas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('eye')}</span></div><strong class="rpt-kpi-value">${Number(s.reported_plays_in_period || 0).toLocaleString()}</strong></article>
+    <section class="rpt-kpi-grid rpt-kpi-grid--4">
+      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Espaços no período')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('monitor')}</span></div><strong class="rpt-kpi-value">${Number(s.estimated_slots_operating || 0).toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Já vendidos')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('tag')}</span></div><strong class="rpt-kpi-value">${Number(s.committed_target_plays || 0).toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Disponíveis')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${Number(s.remaining_available_slots || 0).toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Ocupação')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(s.occupancy_pct || 0)}%</strong></article>
     </section>
-    ${overbooking.length ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Alertas de sobreposição / capacidade')}</h3></div><span class="rpt-stat-chip">${overbooking.length}</span></div><div class="comm-alert-list">${overbooking.map((a) => `<div class="comm-alert-row is-${escapeHtml(a.severity)}"><div><strong>${escapeHtml(a.label)}</strong> — ${escapeHtml(a.message)}</div></div>`).join('')}</div></section>` : ''}
+    ${overbooking.length ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Alertas de lotação')}</h3></div><span class="rpt-stat-chip">${overbooking.length}</span></div><div class="comm-alert-list">${overbooking.map((a) => `<div class="comm-alert-row is-${escapeHtml(a.severity)}"><div><strong>${escapeHtml(a.label)}</strong> — ${escapeHtml(a.message)}</div></div>`).join('')}</div></section>` : ''}
     ${calTiles || weeklyRows ? `<section class="panel rpt-card">
       <div class="panel-header">
-        <div><h3>${t('Calendário de disponibilidade publicitária')}</h3><small class="muted">${daily.length}d</small></div>
+        <div><h3>${t('Ocupação por dia')}</h3><small class="muted">${daily.length}d</small></div>
         <div class="rpt-actions">
           <div class="inv-legend"><span><i class="is-low"></i>0–44%</span><span><i class="is-med"></i>45–84%</span><span><i class="is-high"></i>85–100%</span></div>
           <div class="rpt-pills" role="group">
-            <button type="button" class="rpt-pill${commercialUiState.inventoryGranularity !== 'weekly' ? ' is-active' : ''}" data-inv-granularity="daily">${t('Visão diária')}</button>
-            <button type="button" class="rpt-pill${commercialUiState.inventoryGranularity === 'weekly' ? ' is-active' : ''}" data-inv-granularity="weekly">${t('Visão semanal')}</button>
+            <button type="button" class="rpt-pill${commercialUiState.inventoryGranularity !== 'weekly' ? ' is-active' : ''}" data-inv-granularity="daily">${t('Diária')}</button>
+            <button type="button" class="rpt-pill${commercialUiState.inventoryGranularity === 'weekly' ? ' is-active' : ''}" data-inv-granularity="weekly">${t('Semanal')}</button>
           </div>
         </div>
       </div>
-      <div class="rpt-card-body">${commercialUiState.inventoryGranularity === 'weekly' ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Período')}</th><th class="rpt-num">${t('Capacidade estimada (operação)')}</th><th class="rpt-num">${t('Reservas comprometidas')}</th><th class="rpt-num">${t('Capacidade restante')}</th><th class="rpt-num">${t('Ocupação estimada')}</th><th class="rpt-num">${t('Exibições reportadas')}</th></tr></thead><tbody>${weeklyRows}</tbody></table></div>` : `<div class="inv-cal-grid">${calTiles}</div>`}</div>
+      <div class="rpt-card-body">${commercialUiState.inventoryGranularity === 'weekly' ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Semana')}</th><th class="rpt-num">${t('Espaços')}</th><th class="rpt-num">${t('Vendidos')}</th><th class="rpt-num">${t('Livres')}</th><th class="rpt-num">${t('Ocupação')}</th><th class="rpt-num">${t('Exibidos')}</th></tr></thead><tbody>${weeklyRows}</tbody></table></div>` : `<div class="inv-cal-grid">${calTiles}</div>`}</div>
     </section>` : ''}
-    ${compRows ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Comparativo de campanhas no período')}</h3></div><span class="rpt-stat-chip">${campComp.length}</span></div><div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Campanhas publicitárias')}</th><th>Status</th><th>${t('Período')}</th><th class="rpt-num">${t('Telas')}</th><th class="rpt-num">${t('Meta de exibições')}</th><th class="rpt-num">${t('Participação na capacidade')}</th></tr></thead><tbody>${compRows}</tbody></table></div></section>` : ''}
-    ${regionRows ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Disponibilidade por região / praça')}</h3></div><span class="rpt-stat-chip">${regions.length}</span></div><div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Região / Praça')}</th><th class="rpt-num">${t('Telas')}</th><th class="rpt-num">${t('Capacidade estimada (operação)')}</th><th class="rpt-num">${t('Reservas comprometidas')}</th><th class="rpt-num">${t('Capacidade restante')}</th><th class="rpt-num">${t('Ocupação estimada')}</th><th class="rpt-num">${t('Exibições reportadas')}</th></tr></thead><tbody>${regionRows}</tbody></table></div></section>` : ''}
+    ${compRows ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Campanhas ocupando o período')}</h3></div><span class="rpt-stat-chip">${campComp.length}</span></div><div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Campanha')}</th><th>Status</th><th>${t('Período')}</th><th class="rpt-num">${t('Telas')}</th><th class="rpt-num">${t('Meta')}</th><th class="rpt-num">${t('Uso')}</th></tr></thead><tbody>${compRows}</tbody></table></div></section>` : ''}
     <section class="panel rpt-card">
-      <div class="panel-header"><div><h3>${t('Disponibilidade por tela')}</h3></div><span class="rpt-stat-chip">${escapeHtml(countLabel((data.screens || []).length, 'tela', 'telas'))}</span></div>
-      ${rows ? `${pagedTableFromRows('inventory-screens', `<th>${t('Tela')}</th><th>Playlist</th><th class="rpt-num">${t('Capacidade estimada (operação)')}</th><th class="rpt-num">${t('Reservas comprometidas')}</th><th class="rpt-num">${t('Capacidade restante')}</th><th class="rpt-num">${t('Ocupação estimada')}</th><th class="rpt-num">${t('Exibições reportadas')}</th>`, rows)}` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhuma tela encontrada.')}</p></div>`}
+      <div class="panel-header"><div><h3>${t('Espaços por tela')}</h3></div><span class="rpt-stat-chip">${escapeHtml(countLabel((data.screens || []).length, 'tela', 'telas'))}</span></div>
+      ${rows ? `${pagedTableFromRows('inventory-screens', `<th>${t('Tela')}</th><th>Playlist</th><th class="rpt-num">${t('Espaços')}</th><th class="rpt-num">${t('Vendidos')}</th><th class="rpt-num">${t('Livres')}</th><th class="rpt-num">${t('Ocupação')}</th>`, rows)}` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhuma tela encontrada.')}</p></div>`}
     </section></div>`;
 }
 
@@ -753,10 +750,9 @@ renderNav = function renderNavWithCommercialModules() {
 
   if (role === 'ADVERTISER') {
     const items = [
-      ['analytics-bi', 'Inteligência (BI)', 'chart'],
       ['commercial-campaigns', 'Minhas campanhas', 'playlists'],
-      ['audience-hub', 'Audiência', 'eye'],
-      ['report-center', 'Central de relatórios', 'reports']
+      ['reports', 'Exibição de conteúdo', 'eye'],
+      ['audience-hub', 'Audiência', 'chart']
     ];
     nav.innerHTML = `<div class="comm-portal-banner"><strong>${t('Portal do Anunciante')}</strong><small>${escapeHtml(state.user.commercialProfile?.displayName || state.user.name || '')}</small></div>` +
       items.map(([v, lbl, ic]) => `<button type="button" class="nav-btn ${state.view === v ? 'active' : ''}" data-view="${v}">${icon(ic)}<span>${t(lbl)}</span></button>`).join('');
@@ -765,28 +761,24 @@ renderNav = function renderNavWithCommercialModules() {
 
   if (role === 'PARTNER') {
     const items = [
-      ['analytics-bi', 'Inteligência (BI)', 'chart'],
       ['commercial-profiles', 'Meus anunciantes', 'customers'],
       ['commercial-campaigns', 'Campanhas publicitárias', 'playlists'],
-      ['commercial-inventory', 'Inventário disponível', 'tag'],
-      ['report-center', 'Central de relatórios', 'reports']
+      ['commercial-inventory', 'Inventário disponível', 'tag']
     ];
     nav.innerHTML = `<div class="comm-portal-banner"><strong>${t('Portal do Credenciado')}</strong><small>${escapeHtml(state.user.commercialProfile?.displayName || state.user.name || '')}</small></div>` +
       items.map(([v, lbl, ic]) => `<button type="button" class="nav-btn ${state.view === v ? 'active' : ''}" data-view="${v}">${icon(ic)}<span>${t(lbl)}</span></button>`).join('');
     return;
   }
 
-  // Manager / Super Admin: add Comercial & Ads group + BI/Audience/Central links in Relatórios
+  // Manager / Super Admin: add Comercial & Ads group + Audiência in Relatórios
   const reportsSubnav = nav.querySelector('#reportsSubnav');
-  if (reportsSubnav && !reportsSubnav.querySelector('[data-view="analytics-bi"]')) {
+  if (reportsSubnav && !reportsSubnav.querySelector('[data-view="audience-hub"]')) {
     reportsSubnav.insertAdjacentHTML('beforeend',
-      `<button type="button" class="nav-btn ${state.view === 'analytics-bi' ? 'active' : ''}" data-view="analytics-bi">${icon('chart')}<span>${t('Inteligência (BI)')}</span></button>` +
-      `<button type="button" class="nav-btn ${state.view === 'audience-hub' ? 'active' : ''}" data-view="audience-hub">${icon('eye')}<span>${t('Audiência')}</span></button>` +
-      `<button type="button" class="nav-btn ${state.view === 'report-center' ? 'active' : ''}" data-view="report-center">${icon('reports')}<span>${t('Central de relatórios')}</span></button>`
+      `<button type="button" class="nav-btn ${state.view === 'audience-hub' ? 'active' : ''}" data-view="audience-hub">${icon('chart')}<span>${t('Audiência')}</span></button>`
     );
   }
   if (!nav.querySelector('[data-nav-group="commercial-ads"]')) {
-    const commActive = ['commercial-profiles', 'commercial-campaigns', 'commercial-inventory'].includes(state.view);
+    const commActive = ['commercial-profiles', 'commercial-crm', 'commercial-campaigns', 'commercial-inventory'].includes(state.view);
     const groupHtml = `<details class="nav-group" data-nav-group="commercial-ads" open>
       <summary class="nav-group-toggle ${commActive ? 'active' : ''}" data-route-active="${commActive ? 'true' : 'false'}">
         <span class="nav-group-collapsed-icon">${icon('tag')}</span>
@@ -794,9 +786,9 @@ renderNav = function renderNavWithCommercialModules() {
         <svg class="nav-group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </summary>
       <div class="nav-group-items">
-        <button type="button" class="nav-btn ${state.view === 'commercial-campaigns' ? 'active' : ''}" data-view="commercial-campaigns">${icon('playlists')}<span>${t('Campanhas publicitárias')}</span></button>
-        <button type="button" class="nav-btn ${state.view === 'commercial-profiles' ? 'active' : ''}" data-view="commercial-profiles">${icon('customers')}<span>${t('Anunciantes e credenciados')}</span></button>
-        <button type="button" class="nav-btn ${state.view === 'commercial-inventory' ? 'active' : ''}" data-view="commercial-inventory">${icon('tag')}<span>${t('Inventário publicitário')}</span></button>
+        <button type="button" class="nav-btn ${state.view === 'commercial-profiles' ? 'active' : ''}" data-view="commercial-profiles">${icon('customers')}<span>${t('Clientes e parceiros')}</span></button>
+        <button type="button" class="nav-btn ${state.view === 'commercial-campaigns' ? 'active' : ''}" data-view="commercial-campaigns">${icon('playlists')}<span>${t('Campanhas')}</span></button>
+        <button type="button" class="nav-btn ${state.view === 'commercial-inventory' ? 'active' : ''}" data-view="commercial-inventory">${icon('tag')}<span>${t('Espaços disponíveis')}</span></button>
       </div>
     </details></div>`;
     const adminGroup = nav.querySelector('[data-nav-group="administration"]');
@@ -809,7 +801,7 @@ const commercialBaseRenderView = renderView;
 renderView = async function renderViewWithCommercialModules(requestedGeneration, loadingMessage) {
   const role = commercialRoleKind();
   if ((role === 'ADVERTISER' || role === 'PARTNER') && state.view === 'overview') {
-    state.view = 'analytics-bi';
+    state.view = role === 'ADVERTISER' ? 'commercial-campaigns' : 'commercial-profiles';
   }
   const customViews = new Set(['commercial-profiles', 'commercial-campaigns', 'commercial-inventory', 'analytics-bi', 'audience-hub', 'report-center']);
   if (!customViews.has(state.view)) return commercialBaseRenderView(requestedGeneration, loadingMessage);

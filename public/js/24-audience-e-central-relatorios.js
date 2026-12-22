@@ -200,13 +200,14 @@ async function loadAudienceHubView() {
   const modePills = [['all', 'Todos os dados'], ['real', 'Somente reais (sensores)'], ['synthetic', 'Somente sintéticos']]
     .map(([k, lbl]) => `<button type="button" class="btn ${audDataMode === k ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-aud-mode="${k}">${t(lbl)}</button>`).join('');
 
+  const sensorTypeLabel = (type) => ({ EDGE_BOX: 'Câmera dedicada', EXTERNAL_USB: 'Câmera USB', ANDROID_CAMERA: 'Câmera do aparelho' }[String(type || '').toUpperCase()] || type || '—');
   const sensorRows = sensors.map((sc) => `<tr>
     <td><strong>${escapeHtml(sc.terminal_name)}</strong><br><small class="muted">${escapeHtml(sc.location_label || '—')}</small></td>
-    <td>${escapeHtml(sc.sensor_type)}</td>
+    <td>${t(sensorTypeLabel(sc.sensor_type))}</td>
     <td>${Number(sc.retention_days || 30)} dias</td>
     <td>${badge(sc.enabled ? 'ACTIVE' : 'INACTIVE')}</td>
     <td>${sc.enabled
-      ? `<button type="button" class="btn btn-danger" data-aud-disable="${escapeHtml(sc.terminal_id)}">${t('Desativar imediatamente')}</button>`
+      ? `<button type="button" class="btn btn-danger" data-aud-disable="${escapeHtml(sc.terminal_id)}">${t('Desativar')}</button>`
       : `<button type="button" class="btn btn-secondary" data-aud-enable="${escapeHtml(sc.terminal_id)}">${t('Ativar sensor')}</button>`}</td>
   </tr>`).join('');
 
@@ -234,36 +235,32 @@ async function loadAudienceHubView() {
   return `<div class="rpt-page audience-report-page">
     <div class="view-header">
       <div>
-        <h2>${t('TecPlay Audience — Inteligência Anônima de Audiência')}</h2>
-        <p>${t('Sem reconhecimento facial, sem identificação pessoal e sem gravação de vídeo no servidor.')}</p>
+        <h2>${t('Audiência')}</h2>
+        <p>${t('Estimativa anônima de pessoas e atenção nas telas, sem reconhecimento facial.')}</p>
       </div>
       <div class="actions">
-        ${summary.contains_synthetic_data ? `<span class="wl-sync-badge is-warn">${t('CONTÉM DADOS SINTÉTICOS DE LABORATÓRIO')}</span>` : ''}
-        ${isManager ? `<button type="button" class="btn btn-secondary" data-aud-simulate>${icon('refresh')}${t('Laboratório: gerar dados sintéticos (7 dias)')}</button>` : ''}
+        ${summary.contains_synthetic_data ? `<span class="wl-sync-badge is-warn">${t('Inclui dados de teste')}</span>` : ''}
       </div>
     </div>
     <section class="panel rpt-filterbar audience-report-filters">
       <div class="rpt-filterbar-top">
-        <div class="rpt-pills" role="group">${modeSegs}</div>
         <div class="rpt-date-range">
           <label class="rpt-field rpt-field-inline"><span>${t('De')}</span><input type="date" data-aud-date="from" value="${escapeHtml(audReportRange.from)}"></label>
           <label class="rpt-field rpt-field-inline"><span>${t('Até')}</span><input type="date" data-aud-date="to" value="${escapeHtml(audReportRange.to)}"></label>
-          <button type="button" class="btn btn-secondary" data-aud-apply>${t('Aplicar período')}</button>
+          <button type="button" class="btn btn-primary" data-aud-apply>${icon('refresh')}${t('Filtrar')}</button>
         </div>
       </div>
-      ${summary.playback_correlation ? `<div class="rpt-filterbar-meta"><small class="muted">${t('Correlação com reproduções:')} <strong>${Number(summary.playback_correlation.plays_in_audience_buckets || 0).toLocaleString()}</strong> / ${Number(summary.playback_correlation.reported_playback_events || 0).toLocaleString()} (${Number(summary.playback_correlation.coverage_ratio_pct || 0)}%)</small></div>` : ''}
     </section>
-    ${Number(summary.sensor_health?.inactive_over_24h_count || 0) > 0 ? `<div class="rpt-notice is-warn" role="status"><strong>${t('Diagnóstico de sensores:')}</strong> <span>${Number(summary.sensor_health.inactive_over_24h_count)} ${t('sensor(es) ativo(s) sem envio há mais de 24h.')}</span></div>` : ''}
-    <section class="rpt-kpi-grid rpt-kpi-grid--5">
-      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Presença estimada')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('customers')}</span></div><strong class="rpt-kpi-value">${Number(s.total_presence || 0).toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Oportunidades (OTS)')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('eye')}</span></div><strong class="rpt-kpi-value">${Number(s.total_ots || 0).toLocaleString()}</strong></article>
-      <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Atenção visual estimada')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(s.total_estimated_attention || 0).toLocaleString()}</strong><small class="rpt-kpi-note">${Number(s.attention_rate_pct || 0)}% OTS</small></article>
-      <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Tempo médio de atenção')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('clock')}</span></div><strong class="rpt-kpi-value">${Number(s.avg_attention_seconds || 0)}s</strong></article>
-      <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Atenção por exibição')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('play')}</span></div><strong class="rpt-kpi-value">${Number(s.attention_per_play || 0)}</strong></article>
+    ${Number(summary.sensor_health?.inactive_over_24h_count || 0) > 0 ? `<div class="rpt-notice is-warn" role="status"><strong>${t('Atenção')}:</strong> <span>${Number(summary.sensor_health.inactive_over_24h_count)} ${t('sensor(es) ativo(s) sem envio há mais de 24h.')}</span></div>` : ''}
+    <section class="rpt-kpi-grid rpt-kpi-grid--4">
+      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Pessoas detectadas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('customers')}</span></div><strong class="rpt-kpi-value">${Number(s.total_presence || 0).toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Alcance estimado')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('eye')}</span></div><strong class="rpt-kpi-value">${Number(s.total_ots || 0).toLocaleString()}</strong></article>
+      <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Olharam para a tela')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(s.total_estimated_attention || 0).toLocaleString()}</strong><small class="rpt-kpi-note">${Number(s.attention_rate_pct || 0)}%</small></article>
+      <article class="rpt-kpi rpt-kpi--amber"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Tempo médio')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('clock')}</span></div><strong class="rpt-kpi-value">${Number(s.avg_attention_seconds || 0)}s</strong></article>
     </section>
-    <section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Atenção visual estimada')}</h3><small class="muted">${t('Faixa horária')}</small></div></div>${hrCols ? `<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:${byHour.length}">${hrCols}</div></div>` : `<div class="rpt-empty-state">${icon('chart')}<p>${t('Nenhum registro no período selecionado.')}</p></div>`}</section>
-    <section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Ranking de telas')}</h3><small class="muted">${escapeHtml(countLabel(byTerm.length, 'tela', 'telas'))}</small></div></div>${byTermRows ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Tela')}</th><th class="rpt-num">${t('Presença')}</th><th class="rpt-num">${t('OTS')}</th><th>${t('Atenção')}</th><th class="rpt-num">${t('Tempo')}</th></tr></thead><tbody>${byTermRows}</tbody></table></div>` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhum registro no período selecionado.')}</p></div>`}</section>
-    ${isManager ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Sensores por tela (Opt-in)')}</h3><small class="muted">${escapeHtml(summary.methodology?.disclaimer || '')}</small></div><span class="rpt-stat-chip">${escapeHtml(countLabel(sensors.length, 'tela', 'telas'))}</span></div>${sensorRows ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Tela')}</th><th>${t('Sensor')}</th><th>${t('Retenção')}</th><th>Status</th><th>${t('Ações')}</th></tr></thead><tbody>${sensorRows}</tbody></table></div>` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhuma tela encontrada.')}</p></div>`}</section>` : ''}
+    <section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Atenção por horário')}</h3></div></div>${hrCols ? `<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:${byHour.length}">${hrCols}</div></div>` : `<div class="rpt-empty-state">${icon('chart')}<p>${t('Nenhum registro no período selecionado.')}</p></div>`}</section>
+    <section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Audiência por tela')}</h3><small class="muted">${escapeHtml(countLabel(byTerm.length, 'tela', 'telas'))}</small></div></div>${byTermRows ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Tela')}</th><th class="rpt-num">${t('Pessoas')}</th><th class="rpt-num">${t('Alcance')}</th><th>${t('Atenção')}</th><th class="rpt-num">${t('Tempo')}</th></tr></thead><tbody>${byTermRows}</tbody></table></div>` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhum registro no período selecionado.')}</p></div>`}</section>
+    ${isManager ? `<section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Sensores das telas')}</h3></div><span class="rpt-stat-chip">${escapeHtml(countLabel(sensors.length, 'tela', 'telas'))}</span></div>${sensorRows ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>${t('Tela')}</th><th>${t('Sensor')}</th><th>${t('Retenção')}</th><th>Status</th><th>${t('Ações')}</th></tr></thead><tbody>${sensorRows}</tbody></table></div>` : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhuma tela encontrada.')}</p></div>`}</section>` : ''}
   </div>`;
 }
 
@@ -299,15 +296,15 @@ async function loadReportCenterView() {
   ];
   const snapshots = new Set(['screens', 'licenses', 'advertisers', 'partners']);
   const descriptions = {
-    playback: 'Reproduções concluídas, duração total, série diária e sincronização da frota.',
-    campaigns: 'Metas, período, status e vínculos comerciais.',
-    advertisers: 'Carteira de anunciantes e status comercial.',
-    partners: 'Parceiros, agências e representantes comerciais.',
-    screens: 'Conectividade, versão do Player e último contato.',
-    licenses: 'Situação e validade das licenças de telas.',
-    inventory: 'Capacidade estimada por tela no período.',
-    audience: 'Estimativas anônimas de presença e atenção.',
-    queues: 'Senhas e tempos de atendimento do TecPlay Filas.'
+    playback: 'Exibições e tempo total no período.',
+    campaigns: 'Metas, período e status das campanhas.',
+    advertisers: 'Lista de anunciantes e situação.',
+    partners: 'Parceiros e representantes comerciais.',
+    screens: 'Status das telas e última comunicação.',
+    licenses: 'Situação e validade das licenças.',
+    inventory: 'Espaços disponíveis por tela.',
+    audience: 'Pessoas detectadas e atenção nas telas.',
+    queues: 'Senhas e tempos de atendimento.'
   };
   const firstKey = groups.flatMap((g) => g.keys).find((k) => catalog.some((item) => item.key === k)) || '';
   if (!catalog.some((item) => item.key === reportCenterSelected)) reportCenterSelected = firstKey;
@@ -336,10 +333,9 @@ async function loadReportCenterView() {
       <p class="rc-menu-empty" data-rc-menu-empty hidden>${t('Nenhum relatório encontrado.')}</p>
     </aside>`;
   return `<div class="rpt-page report-center"><div class="view-header">
-      <div><h2>${t('Central de relatórios')}</h2><p>${t('Exporte relatórios operacionais, comerciais e de audiência com a identidade visual da empresa.')}</p></div>
+      <div><h2>${t('Exportar relatórios')}</h2><p>${t('Escolha um relatório, ajuste o período e baixe em CSV ou PDF com a sua marca.')}</p></div>
       <div class="actions">
-        <button type="button" class="btn btn-ghost" data-rc-customize>${icon('personalization')}${t('Personalizar cabeçalho/rodapé')}</button>
-        <button type="button" class="btn btn-secondary" data-rc-save-preset>${icon('save')}${t('Salvar configuração de relatório')}</button>
+        <button type="button" class="btn btn-secondary" data-rc-customize>${icon('personalization')}${t('Personalizar PDF')}</button>
       </div>
     </div>
     <section class="panel rpt-filterbar report-center-period">
@@ -350,8 +346,6 @@ async function loadReportCenterView() {
           <label class="rpt-field rpt-field-inline"><span>${t('Até')}</span><input type="date" data-rc-date="to" value="${escapeHtml(to)}" required></label>
         </div>
       </div>
-      <div class="rpt-filterbar-meta"><small class="muted">${t('O período se aplica aos dados históricos. Relatórios de posição atual mostram o estado no momento da consulta.')}</small></div>
-      ${savedReports.length ? `<div class="bi-saved-strip"><strong>${t('Relatórios salvos')}:</strong>${savedReports.map((v) => `<span class="bi-saved-chip"><button type="button" data-rc-saved="${escapeHtml(JSON.stringify(v.config || {}))}">${escapeHtml(v.name)}</button><button type="button" data-bi-del-view="${escapeHtml(v.id)}" aria-label="${t('Excluir')}">×</button></span>`).join('')}</div>` : ''}
     </section>
     <div class="rc-workspace">
       ${cards}
@@ -402,10 +396,8 @@ async function showReportCenterPreview(category) {
     const rows = (report.rows || []).map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(prettyCell(cell))}</td>`).join('')}</tr>`).join('');
     const columns = (report.columns || []).map((column) => `<th scope="col">${t(column)}</th>`).join('');
     panel.innerHTML = `<div class="panel-header"><div><h3>${t(report.title)}</h3><small class="muted">${['screens', 'licenses', 'advertisers', 'partners'].includes(category) ? t('Posição atual') : escapeHtml(`${formatDay(period.from)} — ${formatDay(period.to)}`)}</small></div>
-      <div class="rpt-actions report-center-export"><button type="button" class="btn btn-primary" data-rc-csv="${escapeHtml(category)}">${icon('download')}${t('Baixar CSV')}</button><button type="button" class="btn btn-secondary" data-rc-pdf="${escapeHtml(category)}">${icon('reports')}${t('Gerar PDF A4')}</button>${category === 'playback' ? `<button type="button" class="btn btn-ghost" data-rc-open-exposure>${t('Abrir relatório visual / PDF')}</button>` : ''}</div></div>
-      ${report.methodology ? `<p class="report-center-methodology">${escapeHtml(report.methodology)}</p>` : ''}
+      <div class="rpt-actions report-center-export"><button type="button" class="btn btn-primary" data-rc-csv="${escapeHtml(category)}">${icon('download')}${t('Baixar CSV')}</button><button type="button" class="btn btn-secondary" data-rc-pdf="${escapeHtml(category)}">${icon('reports')}${t('Baixar PDF')}</button></div></div>
       <div class="rpt-kpi-grid rpt-kpi-grid--auto">${(report.kpis || []).map((k, idx) => `<article class="rpt-kpi rpt-kpi--${['brand', 'teal', 'indigo', 'green', 'amber'][idx % 5]}"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t(k.label)}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${escapeHtml(k.value)}</strong></article>`).join('')}</div>
-      ${report.truncation_note ? `<div class="rpt-notice is-warn" role="status"><span>${escapeHtml(report.truncation_note)}</span></div>` : ''}
       ${rows ? `${pagedTableFromRows('report-center-preview', `${columns}`, rows)}` : `<div class="rpt-empty-state">${icon('reports')}<p>${t('Nenhum registro no período selecionado.')}</p></div>`}`;
   } catch (_) {
     if (panel.isConnected && generation === reportCenterPreviewGeneration) {

@@ -1,6 +1,82 @@
 // Static interface translations for Portuguese, English and Spanish.
 localizedText('utilizados','used','utilizados');
 localizedText('Nome da tela','Screen name','Nombre de la pantalla');
+localizedText('Mídia indisponível','Media unavailable','Medio no disponible');
+localizedText('Abrir Filas','Open Queues','Abrir Filas');
+localizedText('Acompanhe exibições, horários de pico, telas e campanhas em um só lugar.','Track plays, peak hours, screens and campaigns in one place.','Sigue reproducciones, horas pico, pantallas y campañas en un solo lugar.');
+localizedText('Alcance','Reach','Alcance');
+localizedText('Alcance estimado','Estimated reach','Alcance estimado');
+localizedText('Atenção por horário','Attention by hour','Atención por hora');
+localizedText('Audiência por tela','Audience by screen','Audiencia por pantalla');
+localizedText('Baixar PDF','Download PDF','Descargar PDF');
+localizedText('Campanha','Campaign','Campaña');
+localizedText('Campanhas ativas','Active campaigns','Campañas activas');
+localizedText('Desempenho','Performance','Desempeño');
+localizedText('Dia da semana por hora','Day of week by hour','Día de la semana por hora');
+localizedText('Escolha um relatório, ajuste o período e baixe em CSV ou PDF com a sua marca.','Choose a report, set the period and download in CSV or PDF with your brand.','Elige un informe, ajusta el período y descárgalo en CSV o PDF con tu marca.');
+localizedText('Espera média','Avg. wait','Espera media');
+localizedText('Estimativa anônima de pessoas e atenção nas telas, sem reconhecimento facial.','Anonymous estimate of people and screen attention, with no facial recognition.','Estimación anónima de personas y atención en las pantallas, sin reconocimiento facial.');
+localizedText('Exibições por local','Plays by location','Reproducciones por ubicación');
+localizedText('Exportar CSV','Export CSV','Exportar CSV');
+localizedText('Exportar relatórios','Export reports','Exportar informes');
+localizedText('Filtrar','Filter','Filtrar');
+localizedText('Filtros selecionados','Selected filters','Filtros seleccionados');
+localizedText('Horário de Brasília','Brasília time','Hora de Brasilia');
+localizedText('Horários de maior exibição','Peak display hours','Horarios de mayor exhibición');
+localizedText('Inclui dados de teste','Includes test data','Incluye datos de prueba');
+localizedText('Na fila','Waiting','En fila');
+localizedText('Nenhuma exibição no período selecionado.','No plays in the selected period.','Ninguna reproducción en el período seleccionado.');
+localizedText('Nenhuma exibição no período.','No plays in the period.','Ninguna reproducción en el período.');
+localizedText('Olharam para a tela','Looked at screen','Miraron la pantalla');
+localizedText('Personalizar PDF','Customize PDF','Personalizar PDF');
+localizedText('Pessoas','People','Personas');
+localizedText('Pessoas detectadas','People detected','Personas detectadas');
+localizedText('Progresso das campanhas','Campaign progress','Progreso de campañas');
+localizedText('Sensores das telas','Screen sensors','Sensores de pantallas');
+localizedText('Telas com mais exibições','Top screens','Pantallas con más reproducciones');
+localizedText('Ver campanhas','View campaigns','Ver campañas');
+localizedText('Acompanhe materiais, aprovação, metas e publicação nas telas.','Track assets, approvals, targets and screen publishing.','Sigue materiales, aprobaciones, metas y publicación en pantallas.');
+localizedText('Acompanhe negociações no funil, envie propostas em PDF e controle contratos ativos.','Track deals in the pipeline, send PDF proposals and manage active contracts.','Sigue negociaciones en el embudo, envía propuestas en PDF y gestiona contratos activos.');
+localizedText('Alertas de lotação','Capacity alerts','Alertas de ocupación');
+localizedText('Buscar campanha ou cliente','Search campaign or client','Buscar campaña o cliente');
+localizedText('Buscar cliente, parceiro ou e-mail','Search client, partner or email','Buscar cliente, socio o correo');
+localizedText('Cadastre anunciantes e parceiros comerciais e acompanhe as campanhas de cada um.','Register advertisers and commercial partners and track their campaigns.','Registra anunciantes y socios comerciales y sigue sus campañas.');
+localizedText('Calcular','Calculate','Calcular');
+localizedText('Calendário','Calendar','Calendario');
+localizedText('Campanhas ocupando o período','Campaigns in this period','Campañas en este período');
+localizedText('Cartões','Cards','Tarjetas');
+localizedText('Cliente','Client','Cliente');
+localizedText('Clientes e parceiros','Clients & partners','Clientes y socios');
+localizedText('Contrato','Contract','Contrato');
+localizedText('Contratos','Contracts','Contratos');
+localizedText('Diária','Daily','Diaria');
+localizedText('Em negociação','In negotiation','En negociación');
+localizedText('Em veiculação','Running','En emisión');
+localizedText('Entrega','Delivery','Entrega');
+localizedText('Espaços','Slots','Espacios');
+localizedText('Espaços disponíveis','Available slots','Espacios disponibles');
+localizedText('Espaços no período','Slots in period','Espacios en el período');
+localizedText('Espaços por tela','Slots per screen','Espacios por pantalla');
+localizedText('Exibições realizadas','Completed plays','Reproducciones realizadas');
+localizedText('Exibidos','Played','Exhibidos');
+localizedText('Fluxo comercial','Commercial workflow','Flujo comercial');
+localizedText('Horas ligadas/dia','Active hours/day','Horas activas/día');
+localizedText('Já vendidos','Sold','Vendidos');
+localizedText('Livres','Free','Libres');
+localizedText('Local / Região','Location / Region','Ubicación / Región');
+localizedText('Meta','Target','Meta');
+localizedText('Novo cliente / parceiro','New client / partner','Nuevo cliente / socio');
+localizedText('Ocupação','Occupancy','Ocupación');
+localizedText('Ocupação por dia','Daily occupancy','Ocupación diaria');
+localizedText('Propostas','Proposals','Propuestas');
+localizedText('Semanal','Weekly','Semanal');
+localizedText('Tempo por anúncio (s)','Ad duration (s)','Duración por anuncio (s)');
+localizedText('Uso','Share','Uso');
+localizedText('Valor em negociação','Pipeline value','Valor en negociación');
+localizedText('Veja quanto espaço ainda está livre nas telas para vender novas campanhas.','See how much screen space is still free to sell new campaigns.','Consulta cuánto espacio libre queda en las pantallas para vender nuevas campañas.');
+localizedText('Vendas e contratos','Sales & contracts','Ventas y contratos');
+localizedText('Vendidos','Sold','Vendidos');
+localizedText('Vigência','Term','Vigencia');
 localizedText('Tela atualizada','Screen updated','Pantalla actualizada');
 localizedText('Nome da tela alterado','Screen name changed','Nombre de pantalla cambiado');
 localizedText('Selecionadas','Selected','Seleccionadas');
@@ -1353,7 +1429,33 @@ Object.assign(LANGUAGE_TRANSLATIONS.en, {
   'Texto ou legenda': 'Text or caption',
   'Ticker de notícias rolando': 'Scrolling news ticker',
   'URL do QR Code': 'QR Code URL',
-  'URL do QR Code (opcional)': 'QR Code URL (optional)'
+  'URL do QR Code (opcional)': 'QR Code URL (optional)',
+  '↑ Frente': '↑ Front',
+  '↓ Trás': '↓ Back',
+  'Arredond. (px)': 'Radius (px)',
+  'Canvas vazio — adicione camadas abaixo': 'Empty canvas — add layers below',
+  'Carregar Wellness no Canva': 'Load Wellness in Canvas',
+  'Clique em "+ Forma", "+ Texto", "+ Relógio" ou "Carregar Wellness no Canva" para começar.': 'Click "+ Shape", "+ Text", "+ Clock" or "Load Wellness in Canvas" to start.',
+  'Clique em qualquer camada para selecionar, arraste para mover, puxe os cantos para redimensionar ou use as setas do teclado (Shift = 5%, Delete = excluir).': 'Click any layer to select, drag to move, pull corners to resize or use arrow keys (Shift = 5%, Delete = remove).',
+  'Cor do texto': 'Text color',
+  'Editor avançado livre (Canva)': 'Free advanced editor (Canva-style)',
+  'Enviar para trás': 'Send backward',
+  'Escala fonte': 'Font scale',
+  'Limpar canvas': 'Clear canvas',
+  'Negrito': 'Bold',
+  'Nenhuma camada.': 'No layers.',
+  'Normal': 'Normal',
+  'Opacidade': 'Opacity',
+  'Palco de edição livre do rodapé': 'Free footer canvas stage',
+  'Peso': 'Weight',
+  'Propriedades da camada': 'Layer properties',
+  'R$ 5,74': 'R$ 5.74',
+  'Rotação (°)': 'Rotation (°)',
+  'Selecione uma camada no palco para editar posição, tamanho, forma, cores e texto.': 'Select a layer on the stage to edit position, size, shape, colors and text.',
+  'Texto / Legenda': 'Text / Caption',
+  'Transp.': 'Transp.',
+  'Trazer para frente': 'Bring forward',
+  'USD/BRL': 'USD/BRL'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Corte diagonal': 'Corte diagonal',
@@ -1395,5 +1497,31 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Texto ou legenda': 'Texto o leyenda',
   'Ticker de notícias rolando': 'Ticker de noticias desplazándose',
   'URL do QR Code': 'URL del código QR',
-  'URL do QR Code (opcional)': 'URL del código QR (opcional)'
+  'URL do QR Code (opcional)': 'URL del código QR (opcional)',
+  '↑ Frente': '↑ Frente',
+  '↓ Trás': '↓ Atrás',
+  'Arredond. (px)': 'Radio (px)',
+  'Canvas vazio — adicione camadas abaixo': 'Lienzo vacío — agrega capas abajo',
+  'Carregar Wellness no Canva': 'Cargar Wellness en el lienzo',
+  'Clique em "+ Forma", "+ Texto", "+ Relógio" ou "Carregar Wellness no Canva" para começar.': 'Haz clic en "+ Forma", "+ Texto", "+ Reloj" o "Cargar Wellness en el lienzo" para empezar.',
+  'Clique em qualquer camada para selecionar, arraste para mover, puxe os cantos para redimensionar ou use as setas do teclado (Shift = 5%, Delete = excluir).': 'Haz clic en una capa para seleccionar, arrastra para mover, tira de las esquinas para redimensionar o usa las flechas (Shift = 5%, Delete = eliminar).',
+  'Cor do texto': 'Color del texto',
+  'Editor avançado livre (Canva)': 'Editor avanzado libre (tipo Canva)',
+  'Enviar para trás': 'Enviar atrás',
+  'Escala fonte': 'Escala fuente',
+  'Limpar canvas': 'Limpiar lienzo',
+  'Negrito': 'Negrita',
+  'Nenhuma camada.': 'Sin capas.',
+  'Normal': 'Normal',
+  'Opacidade': 'Opacidad',
+  'Palco de edição livre do rodapé': 'Lienzo libre del pie de página',
+  'Peso': 'Grosor',
+  'Propriedades da camada': 'Propiedades de la capa',
+  'R$ 5,74': 'R$ 5,74',
+  'Rotação (°)': 'Rotación (°)',
+  'Selecione uma camada no palco para editar posição, tamanho, forma, cores e texto.': 'Selecciona una capa en el lienzo para editar posición, tamaño, forma, colores y texto.',
+  'Texto / Legenda': 'Texto / Leyenda',
+  'Transp.': 'Transp.',
+  'Trazer para frente': 'Traer al frente',
+  'USD/BRL': 'USD/BRL'
 });

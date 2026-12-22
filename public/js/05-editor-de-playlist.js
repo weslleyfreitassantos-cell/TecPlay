@@ -555,13 +555,56 @@ document.getElementById('content').addEventListener('click', async (event) => {
       }
     } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); markPlaylistDraftChanged(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
     } else if (action === 'terminal-preview') {
-      const url = target.dataset.url;
-      if (!url) return;
+      const url = target.dataset.url || '';
       const mediaType = target.dataset.mediaType || 'IMAGE';
       const terminalName = target.dataset.terminalName || 'Tela';
       const playlistName = target.dataset.playlistName || '';
+      const playlistId = target.dataset.playlistId || '';
+      const orgId = target.dataset.orgId || state.user?.organizationId || '';
       const mediaName = target.dataset.name || 'Conteúdo atual';
       const title = [terminalName, playlistName || mediaName].filter(Boolean).join(' · ');
+      if (playlistId && typeof openTvPreviewModalData === 'function') {
+        try {
+          const base = state.user?.role === 'SUPER_ADMIN' && orgId ? `/api/organizations/${encodeURIComponent(orgId)}` : '/api/org';
+          const { playlist } = await request(`${base}/playlists/${encodeURIComponent(playlistId)}`);
+          const frameConfig = playlist?.frame?.config || {};
+          const configuredZones = Array.isArray(frameConfig.zones) && frameConfig.zones.length
+            ? frameConfig.zones
+            : [{ id: 'main', label: 'Tela inteira', x: 0, y: 0, width: 100, height: 100 }];
+          const defaultZoneId = configuredZones.find((z) => z.id !== 'footer')?.id || 'main';
+          const entries = (playlist?.items || []).map((item) => {
+            const mType = String(item.media_type || 'IMAGE').toUpperCase();
+            const fileUrl = item.media_asset_id ? tabUrl(`${base}/media/${encodeURIComponent(item.media_asset_id)}/file`) : '';
+            const rawDur = item.duration_seconds;
+            const duration = rawDur === null || rawDur === undefined || rawDur === '' ? (mType === 'VIDEO' ? -1 : 10) : Number(rawDur);
+            return {
+              url: fileUrl,
+              mediaType: mType,
+              duration,
+              name: item.original_filename || 'Mídia',
+              zoneId: item.zone_id || defaultZoneId,
+              thumb: fileUrl,
+              youtubeShowcase: item.youtube_showcase || null
+            };
+          });
+          openTvPreviewModalData({
+            title: [terminalName, playlist?.name || playlistName || mediaName].filter(Boolean).join(' · '),
+            frameConfig,
+            frameId: playlist?.frame?.resource_id || playlist?.frame?.id || '',
+            entries,
+            zoneFits: playlist?.zone_fit || {},
+            zonePositions: playlist?.zone_positions || {},
+            orgId,
+            playlistId,
+            mediaBase: base,
+            cleanStage: true
+          });
+          return;
+        } catch (err) {
+          console.warn('terminal-preview tv modal fallback:', err);
+        }
+      }
+      if (!url) return;
       previewPlaylistMedia(url, mediaType, title, url, { zoomable: mediaType === 'IMAGE' });
     } else if (action === 'terminal-edit-playlist') {
       if (!target.dataset.playlistId) return;

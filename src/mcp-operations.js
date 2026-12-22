@@ -15,14 +15,14 @@ const definitions = [
   tool('attach_group', 'Adiciona um agrupamento à campanha.', { campaign_id: str, group_id: str, zone_id: str, confirm: yes }, ['campaign_id','group_id'], 'write'),
   tool('list_frames', 'Lista modelos de diagramação e modelos salvos da empresa.'),
   tool('list_weather_resources', 'Lista previsões do tempo cadastradas na empresa para vincular ao rodapé interativo.'),
-  tool('create_frame', 'Cria um modelo reutilizável a partir de um layout disponível (ex.: side-left-main-footer) ou customizado (layout_key="custom" com zones), podendo já ativar e personalizar o rodapé interativo (footer) com layoutStyle (classic, split-banner, ticker-bar, cards-bar, qr-promo-bar, modular), bannerMessages, bannerMode (static/ticker), bannerAlign (left/center/right), qrUrl, qrLabel e blocks[] modulares (type: clock/date/weather/quotes/logo/text/ticker/qrcode, row: top/bottom, widthPercent, backgroundColor, textColor, shape: flat/rounded/diagonal-left/diagonal-both/pill, align, text, qrUrl).', {
+  tool('create_frame', 'Cria um modelo reutilizável a partir de um layout disponível (ex.: side-left-main-footer) ou customizado (layout_key="custom" com zones), podendo já ativar e personalizar o rodapé interativo (footer) com layoutStyle (classic, split-banner, ticker-bar, cards-bar, qr-promo-bar, modular, canvas), bannerMessages, bannerMode (static/ticker), bannerAlign (left/center/right), qrUrl, qrLabel, blocks[] modulares ou canvasLayers[] livres estilo Canva (x, y, width, height em %, zIndex, rotation, opacity, borderRadius, clipShape rect/diagonal-left/diagonal-both/rising-wedge/pill, backgroundColor, textColor, fontSize, fontWeight, align, type shape/text/ticker/clock/date/weather/quotes/qrcode/logo, text, qrUrl).', {
     name: str,
     layout_key: str,
     orientation: str,
     zones: { type: 'array', items: { type: 'object' }, minItems: 1, maxItems: 12 },
     footer: { type: 'object' }
   }, ['name','layout_key'], 'write'),
-  tool('configure_frame_footer', 'Configura ou personaliza o rodapé interativo de uma diagramação existente (por frame_id ou campaign_id): suporta estilos classic, split-banner, ticker-bar (notícias/avisos rolando), cards-bar (cartões arredondados), qr-promo-bar (com QR Code) e modular (blocks[] livres com row top/bottom, widthPercent, cores, shape flat/rounded/diagonal-left/diagonal-both/pill, align left/center/right e conteúdo text/ticker/qrcode/clock/date/weather/quotes/logo).', {
+  tool('configure_frame_footer', 'Configura ou personaliza o rodapé interativo de uma diagramação existente (por frame_id ou campaign_id): suporta estilos classic, split-banner, ticker-bar, cards-bar, qr-promo-bar, modular (blocks[]) e canvas (canvasLayers[] livres estilo Canva com x/y/width/height em %, zIndex, clipShape, cores, formas, texto, ticker, relógio, data, clima, cotações, QR Code e logo).', {
     frame_id: str,
     campaign_id: str,
     footer: { type: 'object' },
