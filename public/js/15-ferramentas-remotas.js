@@ -24,6 +24,9 @@
   ['Permitir publicar em telas', 'Allow publishing to screens', 'Permitir publicar en pantallas'],
   ['Permitir relatórios, localização e diagnósticos', 'Allow reports, location and diagnostics', 'Permitir informes, ubicación y diagnósticos'],
   ['Permitir comandos remotos', 'Allow remote commands', 'Permitir comandos remotos'],
+  ['Permitir criar, editar e excluir empresas', 'Allow creating, editing and deleting organizations', 'Permitir crear, editar y eliminar empresas'],
+  ['O token do editor acessa somente as empresas permitidas ao usuário.', 'The editor token only accesses organizations allowed for the user.', 'El token del editor solo accede a las empresas permitidas al usuario.'],
+  ['O token do Super Admin pode acessar todas as empresas ativas. As operações respeitam as permissões selecionadas.', 'A Super Admin token can access all active organizations. Operations follow the selected permissions.', 'El token del Super Admin puede acceder a todas las empresas activas. Las operaciones respetan los permisos seleccionados.'],
   ['Restringir ferramentas por token', 'Restrict tools per token', 'Restringir herramientas por token'],
   ['Usar somente as ferramentas selecionadas', 'Use selected tools only', 'Usar solo las herramientas seleccionadas'],
   ['O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.', 'The token accesses the selected organization and its active subsidiaries, subject to granted permissions.', 'El token accede a la empresa seleccionada y sus subempresas activas, según los permisos concedidos.']
@@ -113,11 +116,12 @@ function openRemoteTools(orgId, screenId) {
       <div data-remote-logs class="remote-log-list" aria-live="polite"></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-      <section data-remote-panel="mcp" hidden><p>${tr('O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <section data-remote-panel="mcp" hidden><p>${tr(state.user?.role === 'SUPER_ADMIN' ? 'O token do Super Admin pode acessar todas as empresas ativas. As operações respeitam as permissões selecionadas.' : state.user?.organizationRole === 'EDITOR' ? 'O token do editor acessa somente as empresas permitidas ao usuário.' : 'O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
       <label class="remote-scope"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
       <label class="remote-scope"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
         <label class="remote-scope"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
-        <label class="remote-scope"><input type="checkbox" data-remote-device-command> ${tr('Permitir comandos remotos')}</label>
+        <label class="remote-scope" ${state.user?.organizationRole === 'EDITOR' && state.user?.role !== 'SUPER_ADMIN' ? 'hidden' : ''}><input type="checkbox" data-remote-device-command> ${tr('Permitir comandos remotos')}</label>
+        ${canConfigureMcp() && state.user?.organizationRole !== 'EDITOR' ? `<label class="remote-scope"><input type="checkbox" data-remote-organizations> ${tr('Permitir criar, editar e excluir empresas')}</label>` : ''}
         <details><summary>${tr('Restringir ferramentas por token')}</summary>
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
@@ -238,6 +242,7 @@ function openRemoteTools(orgId, screenId) {
         if (q('[data-remote-write]').checked) scopes.push('campaigns:write');
         if (q('[data-remote-publish]').checked) scopes.push('campaigns:publish');
         if (q('[data-remote-device-command]').checked) scopes.push('devices:command');
+        if (q('[data-remote-organizations]')?.checked) scopes.push('organizations:manage');
           if (q('[data-remote-insights]').checked) scopes.push('insights:read');
           const tools = q('[data-remote-restrict]').checked
             ? [...dialog.querySelectorAll('[data-remote-catalog] input:checked')].map(input => input.value) : undefined;
@@ -269,7 +274,7 @@ function openRemoteTools(orgId, screenId) {
 
 function canConfigureMcp() {
   return state.user?.role === 'SUPER_ADMIN' ||
-    (state.user?.role === 'TENANT_ADMIN' && (state.user.organizationRole || 'ADMIN') === 'ADMIN');
+    (state.user?.role === 'TENANT_ADMIN' && ['ADMIN','EDITOR'].includes(state.user.organizationRole || 'ADMIN'));
 }
 
 const mcpProfileSection = document.querySelector('[data-profile-menu-section="company"]');

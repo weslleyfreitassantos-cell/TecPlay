@@ -4,8 +4,10 @@ const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const { get, all, run, nowIso } = require('./db');
 const { requireActiveOrganization } = require('./shared/access-control');
-const { definitions: campaignTools, scopesOf, campaignActor, executeCampaign } = require('./mcp-campaigns');
+const { definitions: campaignTools, scopesOf, executeCampaign } = require('./mcp-campaigns');
 const operations = require('./mcp-operations');
+const organizationTools = require('./mcp-organizations');
+const mcpAccess = require('./mcp-access');
 const { playerState } = require('./shared/terminals');
 
 const COMMANDS = Object.freeze(['status', 'memory', 'storage', 'network', 'refresh']);
@@ -193,17 +195,37 @@ function registerRemoteTools(ctx) {
       { id: req.session.user.id, customerId: req.session.user.customerId });
     return result.success ? res.json(result) : reject(res, result.status, result.code);
   });
-  app.post(base + '/agent-token', admin, async (req, res) => {
+  const tokenAdmin = async (req, res, next) => {
+    const user = await mcpAccess.principal(db, req.session?.user?.id);
+    if (!user) return reject(res, 401, 'AUTH_REQUIRED');
+    if (!sameOrigin(req) || (req.method !== 'GET' && !req.is('application/json'))) return reject(res, 403, 'FORBIDDEN');
+    const role = await mcpAccess.organizationRole(db, user, req.params.orgId);
+    if (!['SUPER_ADMIN','ADMIN','EDITOR'].includes(role)) return reject(res, 403, 'FORBIDDEN');
+    if (role === 'EDITOR' && !await mcpAccess.permission(db, role, req.params.orgId, 'playlists.view')) return reject(res, 403, 'FORBIDDEN');
+    req.mcpRole = role;
+    next();
+  };
+  app.post(base + '/agent-token', tokenAdmin, async (req, res) => {
     const requested = req.body?.scopes ?? ['read'];
-    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish','insights:read','devices:command'].includes(s)) ||
+    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish','insights:read','devices:command','organizations:manage'].includes(s)) ||
       (requested.includes('campaigns:publish') && !requested.includes('campaigns:write'))) return reject(res, 400, 'INVALID_SCOPES');
+    if (req.mcpRole === 'EDITOR' && requested.some(s => ['organizations:manage','devices:command'].includes(s)))
+      return reject(res, 403, 'FORBIDDEN');
+    if (requested.includes('organizations:manage') && !['SUPER_ADMIN','ADMIN'].includes(req.mcpRole))
+      return reject(res, 403, 'FORBIDDEN');
+    if (req.mcpRole === 'EDITOR' && requested.includes('campaigns:publish') &&
+        !await mcpAccess.permission(db, req.mcpRole, req.params.orgId, 'terminals.view')) return reject(res, 403, 'FORBIDDEN');
     const scopes = [...new Set(['read', ...requested])];
+    if (req.mcpRole === 'SUPER_ADMIN') scopes.push('platform:all');
     const selected = req.body?.tools ?? null;
-    const catalog = [...tools, commandTool, ...campaignTools, ...operations.definitions].map(t => t.name);
+    const catalog = [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions].map(t => t.name);
     if (selected !== null && (!Array.isArray(selected) || !selected.length || selected.some(t => !catalog.includes(t))))
       return reject(res, 400, 'INVALID_TOOLS');
-    if (scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) && !await campaignActor(db, req.session.user.id, req.params.orgId))
-      return reject(res, 403, 'CAMPAIGN_PERMISSION_REQUIRED');
+    for (const [scope, permission] of [['campaigns:write','playlists.manage'], ['campaigns:publish','terminals.view'],
+      ['insights:read','reports.view'], ['devices:command','terminals.view']]) {
+      if (scopes.includes(scope) && !await mcpAccess.permission(db, req.mcpRole, req.params.orgId, permission))
+        return reject(res, 403, 'PERMISSION_REQUIRED');
+    }
     const token = 'tp_mcp_' + crypto.randomBytes(32).toString('base64url'), id = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 90 * 86400_000).toISOString();
     await run(db, 'INSERT INTO remote_agent_tokens(id,organization_id,token_hash,scopes_json,tools_json,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -211,12 +233,18 @@ function registerRemoteTools(ctx) {
     await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', req.params.orgId, 'REMOTE_AGENT_TOKEN_CREATED', null, { id, scopes });
     return res.set('Cache-Control', 'no-store').json({ success: true, token, id, expiresAt, scopes });
   });
-  app.get(base + '/agent-token', admin, async (req, res) => {
-    const tokens = await all(db, 'SELECT id,created_at,expires_at,scopes_json,tools_json FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
-    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, commandTool, ...campaignTools, ...operations.definitions].map(t => t.name) });
+  app.get(base + '/agent-token', tokenAdmin, async (req, res) => {
+    const tokens = await all(db, `SELECT id,created_at,expires_at,scopes_json,tools_json FROM remote_agent_tokens
+      WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? AND (? <> 'EDITOR' OR created_by=?)
+      AND (?='SUPER_ADMIN' OR NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scopes_json) THEN scopes_json ELSE '[]' END) WHERE value='platform:all'))
+      ORDER BY created_at DESC`, [req.params.orgId, nowIso(), req.mcpRole, req.session.user.id, req.mcpRole]);
+    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions].map(t => t.name) });
   });
-  app.post(base + '/agent-token/:id/revoke', admin, async (req, res) => {
-    const result = await run(db, 'UPDATE remote_agent_tokens SET revoked_at=? WHERE id=? AND organization_id=? AND revoked_at IS NULL', [nowIso(), req.params.id, req.params.orgId]);
+  app.post(base + '/agent-token/:id/revoke', tokenAdmin, async (req, res) => {
+    const result = await run(db, `UPDATE remote_agent_tokens SET revoked_at=? WHERE id=? AND organization_id=? AND revoked_at IS NULL
+      AND (? <> 'EDITOR' OR created_by=?)
+      AND (?='SUPER_ADMIN' OR NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scopes_json) THEN scopes_json ELSE '[]' END) WHERE value='platform:all'))`,
+      [nowIso(), req.params.id, req.params.orgId, req.mcpRole, req.session.user.id, req.mcpRole]);
     if (!result.changes) return reject(res, 404, 'TOKEN_NOT_FOUND');
     await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'ORGANIZATION', req.params.orgId, 'REMOTE_AGENT_TOKEN_REVOKED', null, { id: req.params.id });
     return res.json({ success: true });
@@ -245,16 +273,22 @@ function registerRemoteTools(ctx) {
   app.post('/api/mcp', limit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const match = /^Bearer (tp_mcp_[A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '');
-    const token = match && await get(db, `SELECT a.organization_id,a.created_by,a.scopes_json,a.tools_json FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
-      WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`, [hash(match[1]), nowIso()]);
+    const token = match && await get(db, `SELECT a.organization_id,a.created_by,a.scopes_json,a.tools_json FROM remote_agent_tokens a
+      WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>?`, [hash(match[1]), nowIso()]);
     if (!token) return reject(res, 401, 'AGENT_AUTH_REQUIRED');
     const scopes = scopesOf(token.scopes_json);
-    const actor = scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) ? await campaignActor(db, token.created_by, token.organization_id) : null;
-    const canWrite = !!actor && scopes.includes('campaigns:write');
+    const user = await mcpAccess.principal(db, token.created_by);
+    const global = scopes.includes('platform:all');
+    const rootRole = await mcpAccess.organizationRole(db, user, token.organization_id);
+    if (!user || (global ? user.role !== 'SUPER_ADMIN' : !rootRole)) return reject(res, 401, 'AGENT_AUTH_REQUIRED');
+    const actor = { id: user.id, customerId: user.customer_id };
+    const canWrite = scopes.includes('campaigns:write') && await mcpAccess.permission(db, rootRole || (global ? 'SUPER_ADMIN' : null), token.organization_id, 'playlists.manage');
     const canPublish = canWrite && scopes.includes('campaigns:publish');
-    let availableTools = [...tools, ...(actor && scopes.includes('devices:command') ? [commandTool] : []), ...(canWrite ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : []),
+    const manage = scopes.includes('organizations:manage') && (global || rootRole === 'ADMIN');
+    let availableTools = [...tools, ...(manage ? organizationTools.definitions : []), ...((global || rootRole === 'ADMIN') && scopes.includes('devices:command') ? [commandTool] : []),
+      ...campaignTools.filter(t => ['list_campaigns','list_media'].includes(t.name) || (canWrite && (t.name !== 'publish_campaign' || canPublish))),
       ...operations.definitions.filter(t => t.scope === 'read' || (t.scope === 'write' && canWrite) ||
-        (t.scope === 'publish' && canPublish) || (t.scope === 'insights' && actor && scopes.includes('insights:read')))
+        (t.scope === 'publish' && canPublish) || (t.scope === 'insights' && scopes.includes('insights:read')))
         .map(({ scope, ...definition }) => definition)];
     availableTools = availableTools.map(t => t.name === 'list_organizations' ? t : ({
       ...t,
@@ -282,38 +316,56 @@ function registerRemoteTools(ctx) {
       if (!availableTools.some(t => t.name === name)) return error(-32602, 'Unknown or unauthorized tool');
       if (!args || typeof args !== 'object' || Array.isArray(args)) return error(-32602, 'Invalid arguments');
       if (name === 'list_organizations' && Object.keys(args).length) return error(-32602, 'Invalid arguments');
-      if (await require('./shared/access-control').isSuspendedOrganizationAccess(db, token.organization_id, null))
-        return error(-32602, 'Organization unavailable');
-      const target = args.organization_id === undefined ? token.organization_id : safeId(args.organization_id);
-      if (!target) return error(-32602, 'Organization not authorized');
-      const authorized = await get(db, `WITH RECURSIVE tree(id) AS (
+      const orgTool = organizationTools.definitions.some(t => t.name === name);
+      const rootCreation = global && name === 'create_organization' && args.organization_id === undefined;
+      const globalListing = global && name === 'list_organizations';
+      const target = rootCreation || globalListing ? null : (args.organization_id === undefined ? token.organization_id : safeId(args.organization_id));
+      if (!target && !rootCreation && !globalListing) return error(-32602, 'Organization not authorized');
+      const authorized = rootCreation || globalListing || (global ? await get(db, "SELECT id FROM organizations WHERE id=? AND type IN ('CUSTOMER','LINKED') AND status='ACTIVE'", [target]) : await get(db, `WITH RECURSIVE tree(id) AS (
         SELECT id FROM organizations WHERE id=? AND status='ACTIVE'
         UNION SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
-      ) SELECT id FROM tree WHERE id=?`, [token.organization_id, target]);
+      ) SELECT id FROM tree WHERE id=?`, [token.organization_id, target]));
       if (!authorized) return error(-32602, 'Organization not authorized');
-      const targetActor = target === token.organization_id ? actor :
-        (scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) ? await campaignActor(db, token.created_by, target) : null);
+      const role = rootCreation || globalListing ? 'SUPER_ADMIN' : await mcpAccess.organizationRole(db, user, target);
+      if (!role) return error(-32602, 'Organization permission required');
       const operation = operations.definitions.find(t => t.name === name);
       const campaignCall = campaignTools.some(t => t.name === name);
-      if ((campaignCall || name === 'request_screen_command' || (operation && operation.scope !== 'read')) && !targetActor)
+      const readTools = ['list_campaigns','list_media'];
+      const permissionKey = name === 'list_organizations' || orgTool ? null :
+        ['list_screens','get_screen_diagnostics','screen_health','screen_locations','remote_logs','request_screen_command'].includes(name) ? 'terminals.view' :
+        ['list_media','search_media'].includes(name) ? 'content.view' :
+        name === 'update_media' ? 'content.edit' : name === 'delete_media' ? 'content.delete' :
+        ['upload_media','begin_media_upload','upload_media_part','finish_media_upload','cancel_media_upload'].includes(name) ? 'content.create' :
+        name === 'playback_report' ? 'reports.view' : (operation?.scope === 'insights' ? 'terminals.view' :
+          (readTools.includes(name) || operation?.scope === 'read' ? 'playlists.view' : 'playlists.manage'));
+      if (permissionKey && !await mcpAccess.permission(db, role, target, permissionKey))
         return error(-32602, 'Organization permission required');
+      if ((orgTool && !['SUPER_ADMIN','ADMIN'].includes(role)) ||
+          (name === 'request_screen_command' && !['SUPER_ADMIN','ADMIN'].includes(role)))
+        return error(-32602, 'Organization permission required');
+      if (!global && name === 'delete_organization' && target === token.organization_id)
+        return error(-32602, 'Cannot delete token organization');
+      const targetActor = actor;
+      const targetCanPublish = canPublish && await mcpAccess.permission(db, role, target, 'playlists.manage') &&
+        await mcpAccess.permission(db, role, target, 'terminals.view');
       const targetArgs = { ...args };
       delete targetArgs.organization_id;
-      await ctx.audit(db, token.created_by, null, 'ORGANIZATION', target, 'MCP_TOOL_CALLED', null, { tool: name, tokenOrganizationId: token.organization_id });
+      await ctx.audit(db, token.created_by, null, 'ORGANIZATION', target || token.organization_id, 'MCP_TOOL_CALLED', null, { tool: name, tokenOrganizationId: token.organization_id });
       let data;
       if (name === 'list_organizations') {
-        data = { organizations: await all(db, `WITH RECURSIVE tree(id,name,parent_organization_id) AS (
-          SELECT id,name,parent_organization_id FROM organizations WHERE id=? AND status='ACTIVE'
-          UNION SELECT o.id,o.name,o.parent_organization_id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
-        ) SELECT id,name,CASE WHEN id=? THEN NULL ELSE parent_organization_id END AS parent_organization_id FROM tree ORDER BY name`, [token.organization_id, token.organization_id]) };
+        data = { organizations: await mcpAccess.visibleOrganizations(db, user, token.organization_id, global) };
+      } else if (orgTool) {
+        try { data = await organizationTools.execute(ctx, name, targetArgs, target, targetActor, global); }
+        catch (failure) { return res.json({ jsonrpc: '2.0', id, result: { isError: true,
+          content: [{ type: 'text', text: failure.toolCode || 'ORGANIZATION_OPERATION_FAILED' }] } }); }
       } else if (operation) {
-        try { data = await operations.execute(ctx, name, targetArgs, target, targetActor, canPublish && !!targetActor); }
+        try { data = await operations.execute(ctx, name, targetArgs, target, targetActor, targetCanPublish); }
         catch (failure) {
           return res.json({ jsonrpc: '2.0', id, result: { isError: true,
             content: [{ type: 'text', text: failure.toolCode || 'OPERATION_FAILED' }] } });
         }
       } else if (campaignTools.some(t => t.name === name)) {
-        try { data = await executeCampaign(ctx, name, targetArgs, target, targetActor, canPublish && !!targetActor); }
+        try { data = await executeCampaign(ctx, name, targetArgs, target, targetActor, targetCanPublish); }
         catch (failure) {
           return res.json({ jsonrpc: '2.0', id, result: { isError: true,
             content: [{ type: 'text', text: failure.toolCode || 'CAMPAIGN_OPERATION_FAILED' }] } });

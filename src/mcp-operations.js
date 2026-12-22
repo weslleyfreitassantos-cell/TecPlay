@@ -8,6 +8,9 @@ const ids = { type: 'array', items: str, minItems: 1, maxItems: 50 };
 const tool = (name, description, properties = {}, required = [], scope = 'read') =>
   ({ name, description, inputSchema: obj(properties, required), scope });
 const definitions = [
+  tool('delete_campaign', 'Exclui uma campanha. Requer confirmação e permissão de publicação se estiver em uso.', { campaign_id: str, confirm: yes }, ['campaign_id','confirm'], 'write'),
+  tool('update_media', 'Renomeia uma mídia da biblioteca.', { media_id: str, name: str, confirm: yes }, ['media_id','name','confirm'], 'write'),
+  tool('delete_media', 'Exclui uma mídia. Requer confirmação; mídias em uso também são removidas das playlists.', { media_id: str, confirm: yes }, ['media_id','confirm'], 'write'),
   tool('get_campaign', 'Consulta sequência, blocos e diagramação de uma campanha.', { campaign_id: str }, ['campaign_id']),
   tool('search_media', 'Busca mídias por nome, tipo e duração.', { query: str, type: str, min_duration: num, max_duration: num }),
   tool('list_groups', 'Lista agrupamentos reutilizáveis de mídias.'),
@@ -69,6 +72,26 @@ async function execute(ctx, name, a, org, actor, canPublish) {
     if (res.statusCode >= 400 || res.data?.success === false) fail(res.data?.code || 'OPERATION_FAILED');
     return res.data;
   };
+  if (['delete_campaign','update_media','delete_media'].includes(name)) {
+    if (a.confirm !== true) fail('CONFIRMATION_REQUIRED');
+    if (name === 'delete_campaign') {
+      const campaignId = id(a.campaign_id);
+      const live = await get(ctx.db, 'SELECT 1 FROM terminal_playlist_assignments WHERE organization_id=? AND playlist_id=? AND active=1 LIMIT 1', [org,campaignId]);
+      if (live && !canPublish) fail('LIVE_CONFIRMATION_REQUIRED');
+      return call(ctx.deletePlaylistForOrganization, campaignId);
+    }
+    const mediaId = id(a.media_id);
+    if (name === 'update_media') {
+      if (typeof a.name !== 'string' || !a.name.trim() || a.name.length > 240) fail('INVALID_NAME');
+      req.body = { name: a.name.trim() };
+      return call(ctx.updateMediaAsset, mediaId);
+    }
+    const live = await get(ctx.db, `SELECT 1 FROM playlist_items i JOIN terminal_playlist_assignments t ON t.playlist_id=i.playlist_id
+      WHERE i.media_asset_id=? AND t.organization_id=? AND t.active=1 LIMIT 1`, [mediaId,org]);
+    if (live && !canPublish) fail('LIVE_CONFIRMATION_REQUIRED');
+    req.body = { confirm: true };
+    return call(ctx.deleteMediaAsset, mediaId);
+  }
   const campaign = async () => {
     const p = await ctx.playlistDetail(org, id(a.campaign_id));
     if (!p) fail('CAMPAIGN_NOT_FOUND'); return p;
