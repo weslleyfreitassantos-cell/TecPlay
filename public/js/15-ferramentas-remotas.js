@@ -23,9 +23,10 @@
   , ['Permitir criar e editar campanhas', 'Allow creating and editing campaigns', 'Permitir crear y editar campañas'],
   ['Permitir publicar em telas', 'Allow publishing to screens', 'Permitir publicar en pantallas'],
   ['Permitir relatórios, localização e diagnósticos', 'Allow reports, location and diagnostics', 'Permitir informes, ubicación y diagnósticos'],
+  ['Permitir comandos remotos', 'Allow remote commands', 'Permitir comandos remotos'],
   ['Restringir ferramentas por token', 'Restrict tools per token', 'Restringir herramientas por token'],
   ['Usar somente as ferramentas selecionadas', 'Use selected tools only', 'Usar solo las herramientas seleccionadas'],
-  ['O token acessa apenas a empresa selecionada.', 'The token accesses only the selected organization.', 'El token accede solo a la empresa seleccionada.']
+  ['O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.', 'The token accesses the selected organization and its active subsidiaries, subject to granted permissions.', 'El token accede a la empresa seleccionada y sus subempresas activas, según los permisos concedidos.']
   , ['Histórico de comandos', 'Command history', 'Historial de comandos'],
   ['Comandos recentes enviados pelo Studio.', 'Recent commands sent from Studio.', 'Comandos recientes enviados desde Studio.'],
   ['Nenhum comando registrado.', 'No commands recorded.', 'No hay comandos registrados.'],
@@ -112,10 +113,11 @@ function openRemoteTools(orgId, screenId) {
       <div data-remote-logs class="remote-log-list" aria-live="polite"></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-      <section data-remote-panel="mcp" hidden><p>${tr('O token acessa apenas a empresa selecionada.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <section data-remote-panel="mcp" hidden><p>${tr('O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
       <label class="remote-scope"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
       <label class="remote-scope"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
         <label class="remote-scope"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
+        <label class="remote-scope"><input type="checkbox" data-remote-device-command> ${tr('Permitir comandos remotos')}</label>
         <details><summary>${tr('Restringir ferramentas por token')}</summary>
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
@@ -235,6 +237,7 @@ function openRemoteTools(orgId, screenId) {
         const scopes = ['read'];
         if (q('[data-remote-write]').checked) scopes.push('campaigns:write');
         if (q('[data-remote-publish]').checked) scopes.push('campaigns:publish');
+        if (q('[data-remote-device-command]').checked) scopes.push('devices:command');
           if (q('[data-remote-insights]').checked) scopes.push('insights:read');
           const tools = q('[data-remote-restrict]').checked
             ? [...dialog.querySelectorAll('[data-remote-catalog] input:checked')].map(input => input.value) : undefined;
