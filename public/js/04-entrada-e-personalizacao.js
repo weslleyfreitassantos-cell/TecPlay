@@ -100,7 +100,7 @@ async function renderView() {
                             : state.view === 'activations' ? await loadTerminals()
                                   : state.view === 'personalization' ? await loadPersonalizationView()
                                     : state.view === 'system-colors' ? await loadSystemColorsView()
-                                : state.view === 'reports' ? reportSection === 'content' ? await loadContentExposureReport() : await loadReports()
+                                : state.view === 'reports' ? await loadContentExposureReport()
                                   : await loadAudit();
     if (renderGeneration !== renderViewGeneration) return;
     const contentRoot = document.getElementById('content');

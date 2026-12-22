@@ -233,7 +233,7 @@ async function loadCommercialCrmView() {
   const contracts = contRes.contracts || [];
   const activeContracts = contracts.filter((c) => c.status === 'ACTIVE').length;
 
-  const stageFilters = [['', 'Todos'], ['LEAD', 'Lead'], ['PROPOSAL_SENT', 'Proposta enviada'], ['NEGOTIATION', 'Negociação'], ['APPROVED', 'Aprovada'], ['CONVERTED', 'Convertida'], ['LOST', 'Perdida']];
+  const stageFilters = [['', 'Todos'], ['LEAD', 'Contato inicial'], ['PROPOSAL_SENT', 'Proposta enviada'], ['NEGOTIATION', 'Negociação'], ['APPROVED', 'Aprovada'], ['CONVERTED', 'Convertida'], ['LOST', 'Perdida']];
   const searchNeedle = (crmUiState.search || '').trim().toLowerCase();
   const filteredProposals = searchNeedle
     ? proposals.filter((p) => [p.title, p.prospect_name, p.region_label, p.commercial_owner].filter(Boolean).join(' ').toLowerCase().includes(searchNeedle))
@@ -255,7 +255,7 @@ async function loadCommercialCrmView() {
   </tr>`).join('');
 
   const kanbanCols = [
-    { key: 'LEAD', stages: ['LEAD', 'QUALIFIED'], label: 'Lead', tone: 'indigo' },
+    { key: 'LEAD', stages: ['LEAD', 'QUALIFIED'], label: 'Contato inicial', tone: 'indigo' },
     { key: 'PROPOSAL_SENT', stages: ['PROPOSAL_SENT'], label: 'Proposta enviada', tone: 'brand' },
     { key: 'NEGOTIATION', stages: ['NEGOTIATION'], label: 'Negociação', tone: 'amber' },
     { key: 'APPROVED', stages: ['APPROVED'], label: 'Aprovada', tone: 'teal' },
@@ -326,23 +326,23 @@ async function loadCommercialCrmView() {
   }).join('');
 
   return `<div class="rpt-page commercial-page commercial-crm"><div class="view-header">
-      <div><h2>${t('Propostas e contratos')}</h2><p>${t('Comercial & Ads')}</p></div>
+      <div><h2>${t('Vendas e contratos')}</h2><p>${t('Acompanhe negociações no funil, envie propostas em PDF e controle contratos ativos.')}</p></div>
       <div class="actions">
         ${isManager || role === 'PARTNER' ? `<button type="button" class="btn btn-primary" data-crm-new-proposal>${icon('plus')}${t('Nova proposta')}</button>` : ''}
         ${isManager ? `<button type="button" class="btn btn-secondary" data-crm-new-contract>${icon('plus')}${t('Novo contrato')}</button>` : ''}
       </div>
     </div>
     <section class="rpt-kpi-grid rpt-kpi-grid--4">
-      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Propostas abertas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('reports')}</span></div><strong class="rpt-kpi-value">${Number(ps.open || 0)}</strong></article>
+      <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Em negociação')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('reports')}</span></div><strong class="rpt-kpi-value">${Number(ps.open || 0)}</strong></article>
       <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Taxa de conversão')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(ps.conversion_rate_pct || 0)}%</strong></article>
-      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Pipeline estimado')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('tag')}</span></div><strong class="rpt-kpi-value">${escapeHtml(formatCentsBrl(ps.pipeline_value_cents || 0))}</strong></article>
+      <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Valor em negociação')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('tag')}</span></div><strong class="rpt-kpi-value">${escapeHtml(formatCentsBrl(ps.pipeline_value_cents || 0))}</strong></article>
       <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Contratos ativos')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${activeContracts} / ${contracts.length}</strong></article>
     </section>
     <section class="panel rpt-filterbar">
       <div class="rpt-filterbar-top">
         <div class="rpt-pills" role="tablist">
-          <button type="button" class="rpt-pill${crmUiState.tab === 'proposals' ? ' is-active' : ''}" data-crm-tab="proposals" aria-pressed="${crmUiState.tab === 'proposals'}">${t('Propostas comerciais')} (${proposals.length})</button>
-          <button type="button" class="rpt-pill${crmUiState.tab === 'contracts' ? ' is-active' : ''}" data-crm-tab="contracts" aria-pressed="${crmUiState.tab === 'contracts'}">${t('Contratos publicitários')} (${contracts.length})</button>
+          <button type="button" class="rpt-pill${crmUiState.tab === 'proposals' ? ' is-active' : ''}" data-crm-tab="proposals" aria-pressed="${crmUiState.tab === 'proposals'}">${t('Propostas')} (${proposals.length})</button>
+          <button type="button" class="rpt-pill${crmUiState.tab === 'contracts' ? ' is-active' : ''}" data-crm-tab="contracts" aria-pressed="${crmUiState.tab === 'contracts'}">${t('Contratos')} (${contracts.length})</button>
         </div>
         ${crmUiState.tab === 'proposals' ? `<div class="rpt-actions">
           <input type="search" class="comm-search-input" data-crm-search value="${escapeHtml(crmUiState.search || '')}" placeholder="${t('Buscar proposta ou cliente')}" aria-label="${t('Buscar proposta ou cliente')}">
@@ -356,9 +356,9 @@ async function loadCommercialCrmView() {
     </section>
     ${crmUiState.tab === 'proposals'
       ? (crmUiState.viewMode !== 'list'
-        ? (filteredProposals.length || searchNeedle ? renderProposalKanban() : `<section class="panel rpt-card">${commercialEmptyState('Nenhuma proposta cadastrada.', 'reports', canDragProposal ? 'data-crm-new-proposal' : '', 'Nova proposta')}</section>`)
-        : `<section class="panel rpt-card">${propRows ? `${pagedTableFromRows('crm-proposals', `<th>${t('Cliente / Prospect')}</th><th>${t('Etapa')}</th><th>${t('Período')}</th><th class="rpt-num">${t('Valor proposto (R$)')}</th><th>${t('Ações')}</th>`, propRows)}` : commercialEmptyState('Nenhuma proposta cadastrada.', 'reports', canDragProposal ? 'data-crm-new-proposal' : '', 'Nova proposta')}</section>`)
-      : `${contRes.legal_disclaimer ? `<div class="rpt-notice is-info"><strong>${t('Aviso jurídico:')}</strong> <span>${escapeHtml(contRes.legal_disclaimer)}</span></div>` : ''}<section class="panel rpt-card">${contRows ? `${pagedTableFromRows('crm-contracts', `<th>${t('Código')}</th><th>Status</th><th>${t('Renovação')}</th><th>${t('Entrega vs. Contratado')}</th><th class="rpt-num">${t('Valor')}</th><th>${t('Ações')}</th>`, contRows)}` : commercialEmptyState('Nenhum contrato cadastrado.', 'reports', isManager ? 'data-crm-new-contract' : '', 'Novo contrato')}</section>`}
+        ? (filteredProposals.length || searchNeedle ? renderProposalKanban() : `<section class="panel rpt-card">${commercialEmptyState('Nenhuma proposta cadastrada.', 'reports')}</section>`)
+        : `<section class="panel rpt-card">${propRows ? `${pagedTableFromRows('crm-proposals', `<th>${t('Cliente')}</th><th>${t('Etapa')}</th><th>${t('Período')}</th><th class="rpt-num">${t('Valor')}</th><th>${t('Ações')}</th>`, propRows)}` : commercialEmptyState('Nenhuma proposta cadastrada.', 'reports')}</section>`)
+      : `<section class="panel rpt-card">${contRows ? `${pagedTableFromRows('crm-contracts', `<th>${t('Contrato')}</th><th>Status</th><th>${t('Vigência')}</th><th>${t('Entrega')}</th><th class="rpt-num">${t('Valor')}</th><th>${t('Ações')}</th>`, contRows)}` : commercialEmptyState('Nenhum contrato cadastrado.', 'reports')}</section>`}
   </div>`;
 }
 
@@ -567,8 +567,8 @@ renderNav = function renderNavWithCommercialCrm() {
   const t = (text) => escapeHtml(translateText(text));
   if (role === 'PARTNER') {
     if (!nav.querySelector('[data-view="commercial-crm"]')) {
-      const target = nav.querySelector('[data-view="commercial-campaigns"]');
-      const btn = `<button type="button" class="nav-btn ${state.view === 'commercial-crm' ? 'active' : ''}" data-view="commercial-crm">${icon('reports')}<span>${t('Propostas e contratos')}</span></button>`;
+      const target = nav.querySelector('[data-view="commercial-profiles"]');
+      const btn = `<button type="button" class="nav-btn ${state.view === 'commercial-crm' ? 'active' : ''}" data-view="commercial-crm">${icon('reports')}<span>${t('Vendas e contratos')}</span></button>`;
       if (target) target.insertAdjacentHTML('afterend', btn);
     }
     return;
@@ -576,7 +576,10 @@ renderNav = function renderNavWithCommercialCrm() {
   if (role === 'ADVERTISER') return;
   const commItems = nav.querySelector('[data-nav-group="commercial-ads"] .nav-group-items');
   if (commItems && !commItems.querySelector('[data-view="commercial-crm"]')) {
-    commItems.insertAdjacentHTML('afterbegin', `<button type="button" class="nav-btn ${state.view === 'commercial-crm' ? 'active' : ''}" data-view="commercial-crm">${icon('reports')}<span>${t('Propostas e contratos')}</span></button>`);
+    const profilesBtn = commItems.querySelector('[data-view="commercial-profiles"]');
+    const btn = `<button type="button" class="nav-btn ${state.view === 'commercial-crm' ? 'active' : ''}" data-view="commercial-crm">${icon('reports')}<span>${t('Vendas e contratos')}</span></button>`;
+    if (profilesBtn) profilesBtn.insertAdjacentHTML('afterend', btn);
+    else commItems.insertAdjacentHTML('afterbegin', btn);
   }
 };
 

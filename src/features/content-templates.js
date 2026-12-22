@@ -37,6 +37,7 @@ module.exports = function create(ctx) {
     'cta-qrcode': ['varejo', 'restaurantes', 'eventos', 'saude', 'educacao'],
     'social-instagram-card': ['redes-sociais', 'varejo', 'restaurantes', 'eventos'],
     'social-youtube-card': ['redes-sociais', 'educacao', 'corporativo', 'esportes'],
+    'youtube-video-showcase': ['esportes', 'redes-sociais', 'restaurantes', 'varejo', 'corporativo'],
     'quick-news-bulletin': ['corporativo', 'varejo', 'saude', 'educacao'],
     'health-clinic-tip': ['saude'],
     'education-academic-notice': ['educacao', 'eventos'],
@@ -388,6 +389,31 @@ module.exports = function create(ctx) {
         durationTag: '08:30 · EM DESTAQUE',
         summary: 'Aponte a câmera para assistir ao vídeo completo no YouTube.',
         qrUrl: 'https://www.youtube.com'
+      }
+    },
+    {
+      key: 'youtube-video-showcase',
+      category: 'social',
+      name: 'Vídeo YouTube em Destaque (Gols da Rodada)',
+      description: 'Moldura editorial com vídeo real do YouTube rodando à esquerda, cabeçalho com data/hora, tag de destaque e título à direita.',
+      dynamic: true,
+      manualSocial: false,
+      defaultDuration: 30,
+      supportsImage: false,
+      supportsQr: false,
+      fields: [
+        { key: 'headerTitle', label: 'Título do cabeçalho', type: 'text', required: true, maxLength: 40, placeholder: 'GOLS DA RODADA' },
+        { key: 'badgeText', label: 'Tag de destaque', type: 'text', maxLength: 24, placeholder: 'GOL!' },
+        { key: 'videoTitle', label: 'Título do vídeo', type: 'text', required: true, maxLength: 100, placeholder: 'Melhores momentos da rodada' },
+        { key: 'youtubeUrl', label: 'URL oficial do vídeo no YouTube', type: 'url', required: true, maxLength: 300, placeholder: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+        { key: 'categoryLabel', label: 'Categoria / Rodapé do card', type: 'text', maxLength: 80, placeholder: 'Esportes • Melhores Momentos' }
+      ],
+      defaults: {
+        headerTitle: 'GOLS DA RODADA',
+        badgeText: 'GOL!',
+        videoTitle: 'Melhores momentos da rodada',
+        youtubeUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        categoryLabel: 'Esportes • Melhores Momentos'
       }
     },
     {
@@ -1298,6 +1324,35 @@ module.exports = function create(ctx) {
         ${rowsSvg}
         ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="12" fill="#FFFFFF"/>` : ''}
       </svg>`;
+    } else if (spec.key === 'youtube-video-showcase') {
+      const cardBg = backgroundColor || '#0B3B24';
+      const cardAccent = accentColor || '#FACC15';
+      const headerLabel = (fields.headerTitle || 'GOLS DA RODADA').toUpperCase();
+      const badgeLabel = fields.badgeText || '';
+      const titleLines = wrapLines(fields.videoTitle || 'Vídeo em destaque', portrait ? 20 : 16, 4);
+      const catLabel = fields.categoryLabel || '';
+      const nowBr = new Date();
+      const weekdayBr = nowBr.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'America/Sao_Paulo' });
+      const dateStr = `${weekdayBr.charAt(0).toUpperCase() + weekdayBr.slice(1)}, ${nowBr.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })}`;
+      const timeStr = nowBr.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' });
+      const vBox = portrait ? { x: 40, y: 140, w: W - 80, h: 420 } : { x: 44, y: 118, w: 770, h: 486 };
+      const textX = portrait ? 44 : 848;
+      const textY = portrait ? 620 : 196;
+      const badgeW = badgeLabel ? Math.min(280, Math.max(106, badgeLabel.length * 19 + 38)) : 0;
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <rect width="${W}" height="${H}" fill="#111315"/>
+        <rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="22" fill="${cardBg}"/>
+        <circle cx="64" cy="64" r="16" fill="none" stroke="${cardAccent}" stroke-width="5"/>
+        <circle cx="64" cy="64" r="6" fill="${cardAccent}"/>
+        <text x="96" y="75" fill="#FEF08A" font-family="${font}" font-size="28" font-weight="900" letter-spacing="1">${xmlEscape(headerLabel)}</text>
+        ${portrait ? '' : `<text x="${Math.round(W * 0.54)}" y="74" text-anchor="middle" fill="#D1FAE5" font-family="${font}" font-size="24">${xmlEscape(dateStr)}</text>`}
+        <text x="${W - 44}" y="75" text-anchor="end" fill="#FFFFFF" font-family="${font}" font-size="30" font-weight="800">${xmlEscape(timeStr)}</text>
+        <rect x="${vBox.x}" y="${vBox.y}" width="${vBox.w}" height="${vBox.h}" rx="16" fill="#06120C" stroke="${cardAccent}" stroke-width="3.5"/>
+        <polygon points="${Math.round(vBox.x + vBox.w / 2 - 24)},${Math.round(vBox.y + vBox.h / 2 - 34)} ${Math.round(vBox.x + vBox.w / 2 - 24)},${Math.round(vBox.y + vBox.h / 2 + 34)} ${Math.round(vBox.x + vBox.w / 2 + 34)},${Math.round(vBox.y + vBox.h / 2)}" fill="${cardAccent}" fill-opacity="0.9"/>
+        ${badgeLabel ? `<rect x="${textX}" y="${portrait ? 590 : 122}" width="${badgeW}" height="50" rx="10" fill="${cardAccent}"/><text x="${textX + Math.round(badgeW / 2)}" y="${portrait ? 624 : 156}" text-anchor="middle" fill="${cardBg}" font-family="${font}" font-size="26" font-weight="900">${xmlEscape(badgeLabel)}</text>` : ''}
+        ${renderTextLines(titleLines, textX, badgeLabel ? textY + 40 : textY, 54, `fill="#FFFFFF" font-family="${font}" font-size="42" font-weight="900"`)}
+        ${catLabel ? `<text x="44" y="${H - 42}" fill="#A7F3D0" font-family="${font}" font-size="23" font-weight="600">${xmlEscape(catLabel)}</text>` : ''}
+      </svg>`;
     } else {
       // social-youtube-card
       const thumbBox = portrait ? { w: W - 88, h: 356, left: 44, top: 156 } : { w: 680, h: 382, left: 56, top: 156 };
@@ -1481,6 +1536,15 @@ module.exports = function create(ctx) {
     const filePath = ctx.mediaStoragePath(storageKey);
     const digest = ctx.crypto.createHash('sha256').update(png).digest('hex');
     const filename = `template-${ctx.slugify(name) || spec.key}.png`;
+    const extractYtId = (rawUrl) => {
+      const s = String(rawUrl || '').trim();
+      const m = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/) || s.match(/^([A-Za-z0-9_-]{11})$/);
+      return m ? m[1] : null;
+    };
+    const youtubeVideoId = spec.key === 'youtube-video-showcase' ? extractYtId(fields.youtubeUrl) : null;
+    if (spec.key === 'youtube-video-showcase' && !youtubeVideoId) {
+      return ctx.fail(res, 400, 'INVALID_YOUTUBE_URL', 'Informe um link válido de vídeo do YouTube (ex: https://www.youtube.com/watch?v=...).');
+    }
     const config = {
       templateKey: spec.key,
       category: spec.category,
@@ -1495,6 +1559,7 @@ module.exports = function create(ctx) {
       fontStyle: ctx.clean(body.fontStyle, 20) || 'sans',
       headerAlign: body.headerAlign === 'center' ? 'center' : 'left',
       liveWeather,
+      ...(youtubeVideoId ? { youtubeVideoId, youtubeUrl: fields.youtubeUrl } : {}),
       renderedAssetId: assetId
     };
 

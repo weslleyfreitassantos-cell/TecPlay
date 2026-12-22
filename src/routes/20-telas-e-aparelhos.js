@@ -28,13 +28,17 @@ module.exports = function register(ctx) {
       WHERE a.entity_type = 'LICENSE' AND a.entity_id = ? ORDER BY a.created_at DESC LIMIT 50`, [license.id]);
     return ctx.ok(res, { license, audit: auditLogs });
   });
-  ctx.app.get('/api/studio/terminals', ctx.requireTenant, async (req, res) => ctx.ok(res, { terminals: ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, l.license_number,
+  ctx.app.get('/api/studio/terminals', ctx.requireTenant, async (req, res) => {
+    const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, l.license_number,
     d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
     LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
     LEFT JOIN playlists p ON p.id=tpa.playlist_id
-    WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [ctx.tenantId(req), ctx.organizationId(req)])) }));
+    WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [ctx.tenantId(req), ctx.organizationId(req)]));
+    await ctx.attachTerminalFramePreviews(ctx.db, terminals);
+    return ctx.ok(res, { terminals });
+  });
   ctx.app.get('/api/studio/terminals/:id', ctx.requireTenant, async (req, res) => {
     const terminal = await ctx.getTerminalDetail(ctx.db, req.params.id);
     if (!terminal || terminal.customer_id !== ctx.tenantId(req) || terminal.organization_id !== ctx.organizationId(req)) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');

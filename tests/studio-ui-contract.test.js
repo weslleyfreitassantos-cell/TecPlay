@@ -706,7 +706,6 @@ test('Programação e Biblioteca usam abas superiores; Relatórios mantém suas 
   assert.match(appSource, /function programmingSourceTabsMarkup\(\)/);
   assert.match(appSource, /state\.view === 'playlists' && state\.playlistId[\s\S]*?\? `\$\{programmingSourceTabsMarkup\(\)\}\$\{html\}`/);
   assert.match(appSource, /key === 'reports' \? reportSubnavMarkup\(\) : groupItems\.map\(renderButton\)\.join\(''\)/);
-  assert.match(appSource, /title="Relatório de reprodução" aria-label="Relatório de reprodução"/);
   assert.match(appSource, /title="Relatório de exibição de conteúdo" aria-label="Relatório de exibição de conteúdo"/);
 });
 

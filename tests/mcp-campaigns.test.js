@@ -88,6 +88,85 @@ test('MCP envia mídia, cria e publica campanhas com escopos e isolamento', asyn
     await data(write, 'attach_frame', { campaign_id: framed.id, frame_id: frame.frame_id });
     const framedDetail = await data(write, 'get_campaign', { campaign_id: framed.id });
     await data(write, 'move_item_to_frame', { campaign_id: framed.id, item_id: framedDetail.items[0].id, zone_id: 'secondary' });
+    const weatherList = await data(write, 'list_weather_resources', {});
+    assert.ok(Array.isArray(weatherList.weather_resources));
+    const richFrame = await data(write, 'create_frame', {
+      name: 'Wellness lateral + rodapé rico',
+      layout_key: 'side-left-main-footer',
+      footer: {
+        enabled: true,
+        templateKey: 'notice-bar',
+        layoutStyle: 'split-banner',
+        bannerMessages: ['No nosso app você tem acesso aos treinos.', 'Baixe agora mesmo!'],
+        bannerBackgroundColor: '#12395B',
+        bannerTextColor: '#FFFFFF',
+        bannerRotationSeconds: 10,
+        backgroundColor: '#09223B',
+        textColor: '#FFFFFF',
+        accentColor: '#38BDF8',
+        logoAssetId: asset.id,
+        logoAccentShape: 'diagonal',
+        widgets: ['clock', 'weather', 'logo']
+      }
+    });
+    assert.equal(richFrame.config.layoutKey, 'side-left-main-footer');
+    assert.equal(richFrame.config.footer.enabled, true);
+    assert.equal(richFrame.config.footer.layoutStyle, 'split-banner');
+    assert.equal(richFrame.config.footer.bannerMessages.length, 2);
+    assert.equal(richFrame.config.footer.logoAccentShape, 'diagonal');
+    const updatedFooter = await data(write, 'configure_frame_footer', {
+      campaign_id: framed.id,
+      footer_height_percent: 28,
+      footer: {
+        enabled: true,
+        layoutStyle: 'split-banner',
+        bannerText: 'Comunicado via MCP no rodapé.',
+        widgets: ['clock', 'logo'],
+        logoAssetId: asset.id
+      }
+    });
+    assert.equal(updatedFooter.config.footer.enabled, true);
+    assert.equal(updatedFooter.config.footer.bannerText, 'Comunicado via MCP no rodapé.');
+    assert.ok(updatedFooter.config.zones.some(z => z.id === 'footer' && z.height === 28));
+    const framedAfterFooter = await data(write, 'get_campaign', { campaign_id: framed.id });
+    assert.equal(framedAfterFooter.frame.footer.bannerText, 'Comunicado via MCP no rodapé.');
+    const modularFooter = await data(write, 'configure_frame_footer', {
+      campaign_id: framed.id,
+      footer: {
+        enabled: true,
+        layoutStyle: 'modular',
+        qrUrl: 'https://tecplayer.grupotec.dev.br',
+        qrLabel: 'Acesse',
+        blocks: [
+          { type: 'ticker', row: 'top', widthPercent: 100, shape: 'flat', align: 'left', backgroundColor: '#12395B', textColor: '#FFFFFF', text: 'Notícias ao vivo no ticker' },
+          { type: 'clock', row: 'bottom', widthPercent: 30, shape: 'diagonal-both', align: 'center', backgroundColor: '#17436B', textColor: '#FFFFFF' },
+          { type: 'qrcode', row: 'bottom', widthPercent: 30, shape: 'rounded', align: 'center', backgroundColor: '#0E3A5E', textColor: '#FFFFFF', text: 'QR', qrUrl: 'https://tecplayer.grupotec.dev.br' },
+          { type: 'logo', row: 'bottom', widthPercent: 40, shape: 'diagonal-left', align: 'center', backgroundColor: '#051322', textColor: '#FFFFFF' }
+        ]
+      }
+    });
+    assert.equal(modularFooter.config.footer.layoutStyle, 'modular');
+    assert.equal(modularFooter.config.footer.blocks.length, 4);
+    assert.equal(modularFooter.config.footer.blocks[0].type, 'ticker');
+    assert.equal(modularFooter.config.footer.blocks[2].qrUrl, 'https://tecplayer.grupotec.dev.br/');
+    const canvasFooter = await data(write, 'configure_frame_footer', {
+      campaign_id: framed.id,
+      footer: {
+        enabled: true,
+        layoutStyle: 'canvas',
+        canvasLayers: [
+          { id: 'bg', type: 'shape', x: 0, y: 0, width: 100, height: 100, zIndex: 1, clipShape: 'rect', backgroundColor: '#09223B' },
+          { id: 'wedge', type: 'shape', x: 74, y: 34, width: 26, height: 66, zIndex: 2, clipShape: 'rising-wedge', backgroundColor: '#051322' },
+          { id: 'msg', type: 'text', x: 4, y: 10, width: 68, height: 40, zIndex: 3, text: 'Criado livremente no Canva via MCP', align: 'left', textColor: '#FFFFFF' },
+          { id: 'clk', type: 'clock', x: 16, y: 56, width: 20, height: 38, zIndex: 4, textColor: '#FFFFFF' },
+          { id: 'qr', type: 'qrcode', x: 56, y: 56, width: 14, height: 38, zIndex: 5, text: 'App', qrUrl: 'https://tecplayer.grupotec.dev.br' }
+        ]
+      }
+    });
+    assert.equal(canvasFooter.config.footer.layoutStyle, 'canvas');
+    assert.equal(canvasFooter.config.footer.canvasLayers.length, 5);
+    assert.equal(canvasFooter.config.footer.canvasLayers[1].clipShape, 'rising-wedge');
+    assert.equal(canvasFooter.config.footer.canvasLayers[4].qrUrl, 'https://tecplayer.grupotec.dev.br/');
     const link = await data(write, 'campaign_preview_link', { campaign_id: framed.id });
     assert.equal((await fetch(base + link.path)).status, 401);
     const page = await fetch(base + link.path, { headers: { Cookie: cookie } });
