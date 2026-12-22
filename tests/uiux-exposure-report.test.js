@@ -43,6 +43,9 @@ test('exibição agrega dias de Brasília e respeita período, conteúdo, tela e
     const query = new URLSearchParams({ from:'2026-12-18',to:'2026-12-19',assetId:asset.id,terminalId:terminal.id,playlistId:playlist.id });
     const report = await api('/api/studio/reports/playback?' + query,null,'GET');
     assert.equal(report.summary.total_plays,3);
+    assert.equal(report.hour_counts.length,24);
+    assert.equal(report.hour_counts.reduce((sum,hour)=>sum+hour.play_count,0),3);
+    for (const hour of [0,20,23]) assert.equal(report.hour_counts[hour].play_count,1);
     assert.deepEqual(report.days.map(d=>[d.day,d.play_count]),[['2026-12-18',2],['2026-12-19',1]]);
     query.set('to','2026-12-18');
     const localDay = await api('/api/studio/reports/playback?' + query,null,'GET');

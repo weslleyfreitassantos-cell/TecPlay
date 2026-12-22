@@ -671,6 +671,8 @@ module.exports = function create(ctx) {
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds
       FROM playback_events pe WHERE ${where} GROUP BY pe.played_at ORDER BY pe.played_at`, params);
     const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+    const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' });
+    const hourCounts = Array.from({ length: 24 }, (_, hour) => ({ hour, play_count: 0 }));
     const dayCounts = new Map();
     const dayDurations = new Map();
     for (const row of instants) {
@@ -678,6 +680,7 @@ module.exports = function create(ctx) {
       if (Number.isNaN(instant.getTime())) continue;
       const parts = Object.fromEntries(dayFormat.formatToParts(instant).map(part => [part.type, part.value]));
       const day = `${parts.year}-${parts.month}-${parts.day}`;
+      hourCounts[Number(hourFormat.format(instant))].play_count += Number(row.play_count);
       dayCounts.set(day, (dayCounts.get(day) || 0) + Number(row.play_count));
       dayDurations.set(day, (dayDurations.get(day) || 0) + Number(row.duration_seconds || 0));
     }
@@ -763,6 +766,7 @@ module.exports = function create(ctx) {
     const totalPlays = Number(summary?.total_plays || 0);
     return {
       days,
+      hour_counts: hourCounts,
       day_durations,
       playlists,
       summary: {
