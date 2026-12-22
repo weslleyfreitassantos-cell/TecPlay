@@ -398,6 +398,31 @@ function openWhiteLabelReportCustomizeModal() {
   });
 }
 
+localizedText('Exibições por horário (Brasília)', 'Views by hour (Brasília)', 'Reproducciones por hora (Brasília)');
+localizedText('Total por hora no período', 'Total per hour in the period', 'Total por hora en el período');
+localizedText('Horário', 'Hour', 'Hora');
+
+function exposureHourlyChart(hourCounts, accent) {
+  const values = Array.from({ length: 24 }, (_, hour) => Math.max(0, Number(hourCounts?.find(item => Number(item.hour) === hour)?.play_count) || 0));
+  const maximum = Math.max(1, ...values);
+  const magnitude = 10 ** Math.floor(Math.log10(maximum));
+  const step = Math.max(1, Math.ceil(maximum / (4 * magnitude)) * magnitude);
+  const ceiling = Math.ceil(maximum / step) * step;
+  const left = 58, right = 874, top = 20, bottom = 228;
+  const x = hour => left + hour * (right - left) / 23;
+  const y = value => bottom - value * (bottom - top) / ceiling;
+  const points = values.map((value, hour) => `${x(hour)},${y(value)}`);
+  const line = `M${points.join(' L')}`;
+  const area = `${line} L${right},${bottom} L${left},${bottom} Z`;
+  let grid = '';
+  for (let value = 0; value <= ceiling; value += step) {
+    grid += `<line x1="${left}" y1="${y(value)}" x2="${right}" y2="${y(value)}" stroke="currentColor" opacity=".13"/><text x="${left - 12}" y="${y(value) + 4}" text-anchor="end">${value.toLocaleString()}</text>`;
+  }
+  const labels = [0, 4, 8, 12, 16, 20, 23].map(hour => `<text x="${x(hour)}" y="251" text-anchor="middle">${String(hour).padStart(2, '0')}h</text>`).join('');
+  const dots = values.map((value, hour) => `<circle cx="${x(hour)}" cy="${y(value)}" r="4" fill="${accent}" stroke="var(--surface)" stroke-width="2"><title>${String(hour).padStart(2, '0')}h · ${value.toLocaleString()} ${escapeHtml(translateText('Exibições'))}</title></circle>`).join('');
+  return `<div class="exposure-hour-chart"><svg viewBox="0 0 900 282" role="img" aria-label="${escapeHtml(translateText('Exibições por horário (Brasília)'))}"><defs><linearGradient id="exposure-hour-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${accent}" stop-opacity=".48"/><stop offset="100%" stop-color="${accent}" stop-opacity=".025"/></linearGradient></defs><g class="exposure-chart-labels">${grid}${labels}<text x="15" y="124" transform="rotate(-90 15 124)" text-anchor="middle">${escapeHtml(translateText('Exibições'))}</text><text x="466" y="277" text-anchor="middle">${escapeHtml(translateText('Horário'))}</text></g><path d="${area}" fill="url(#exposure-hour-fill)"/><path d="${line}" fill="none" stroke="${accent}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg></div>`;
+}
+
 loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   syncWhiteLabelReportPrefsEpoch();
   const epoch = accountViewEpoch;
@@ -451,17 +476,6 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
 
   const visibleContent = whiteLabelReportPrefs.showAllRanking ? contentList : contentList.slice(0, 10);
   const rows = visibleContent.map((r) => '<tr><td><strong>' + escapeHtml(r.original_filename) + '</strong></td><td>' + Number(r.play_count || 0).toLocaleString() + '</td><td>' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td>' + Number(r.terminal_count || 0) + '</td></tr>').join('');
-
-  const visibleDays = days.slice(-31);
-  const maxDayVal = Math.max(1, ...visibleDays.map((d) => Number(d.play_count || 0)));
-  const dayStep = visibleDays.length > 14 ? Math.ceil(visibleDays.length / 8) : 1;
-  const chartCols = visibleDays.map((d, idx) => {
-    const val = Number(d.play_count || 0);
-    const pct = Math.max(val > 0 ? 4 : 0, Math.round((val / maxDayVal) * 100));
-    const showLbl = idx === 0 || idx === visibleDays.length - 1 || idx % dayStep === 0;
-    const shortDay = String(d.day || '').slice(5);
-    return '<div class="rpt-col" title="' + escapeHtml(`${d.day}: ${val}`) + '"><span class="rpt-col-val">' + (visibleDays.length <= 16 ? val : '') + '</span><span class="rpt-col-bar-wrap"><span class="rpt-col-bar" style="height:' + pct + '%;--bar-accent:' + escapeHtml(accent) + '"></span></span><span class="rpt-col-lbl">' + (showLbl ? escapeHtml(shortDay) : '') + '</span></div>';
-  }).join('');
 
   const unsyncedCount = Number(sync.unsynced_screens || 0);
   const fleetRowsHtml = fleet.map((screen) => '<tr><td><strong>' + escapeHtml(screen.terminal_name) + '</strong></td><td>' + badge(screen.is_online ? 'ONLINE' : 'OFFLINE') + '</td><td>' + escapeHtml(screen.app_version || '—') + '</td><td>' + escapeHtml(screen.last_seen_at ? reportLocalTimestamp(screen.last_seen_at) : translateText('Nunca conectou')) + '</td><td>' + Number(screen.play_count_in_period || 0).toLocaleString() + '</td><td>' + (screen.unsynced_warning ? '<span class="wl-sync-badge is-warn">' + t('Pendente de sincronização') + '</span>' : '<span class="wl-sync-badge is-ok">' + t('Sincronizado') + '</span>') + '</td></tr>').join('');
@@ -518,8 +532,8 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
           metric('refresh', peak ? `${formatDay(peak.day)} (${Number(peak.play_count).toLocaleString()})` : '—', 'Dia de pico (Brasília)') +
         '</div>' +
         '<section class="panel content-report-chart">' +
-          '<div class="panel-header"><h3>' + icon('chart') + ' ' + t('Exibições por dia (Brasília)') + '</h3><small>' + t('Fuso horário: America/Sao_Paulo') + '</small></div>' +
-          (chartCols ? '<div class="rpt-chart-area"><div class="rpt-columns" style="--cols:' + visibleDays.length + '">' + chartCols + '</div></div>' : '<div class="content-report-empty">' + icon('eye') + '<span>' + t('Nenhuma exibição no período e filtros escolhidos.') + '</span></div>') +
+          '<div class="panel-header"><h3>' + icon('chart') + ' ' + t('Exibições por horário (Brasília)') + '</h3><small>' + t('Total por hora no período') + '</small></div>' +
+          exposureHourlyChart(data.hour_counts, accent) +
         '</section>' +
         '<section class="panel content-report-ranking">' +
           '<div class="panel-header"><h3>' + icon('list') + ' ' + t('Ranking de conteúdos') + '</h3>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '<small>' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small>') + '</div>' +
