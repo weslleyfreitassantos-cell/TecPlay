@@ -224,7 +224,9 @@ async function enhanceDashboardOnboardingChecklist(root) {
   const t = (text) => escapeHtml(translateText(text));
   try {
     const data = await requestCached(`/api/org/onboarding/status?organizationId=${encodeURIComponent(orgId)}`);
-    if (!slot.isConnected || state.view !== 'overview' || !data?.steps?.length) return;
+    if (!slot.isConnected || state.view !== 'overview' ||
+        String(state.organizationId || state.user?.organizationId || '') !== String(orgId) ||
+        (data?.organization_id && String(data.organization_id) !== String(orgId)) || !data?.steps?.length) return;
     const steps = data.steps.slice();
     const screenIndex = steps.findIndex((step) => step.key === 'screens');
     steps.splice(screenIndex < 0 ? steps.length : screenIndex + 1, 0, {
@@ -294,12 +296,8 @@ document.addEventListener('click', async (event) => {
   }
   const gotoView = event.target.closest('[data-ops-goto-view]');
   if (gotoView) {
-    if (gotoView.dataset.opsGotoView === 'tenant-personalization') {
-      await navigateAppView({ dataset: { view: 'tenant-personalization' } });
-      return;
-    }
-    state.view = gotoView.dataset.opsGotoView;
-    await renderView();
+    const target = gotoView.dataset.opsGotoView;
+    await navigateAppView({ dataset: target === 'library' ? { view: 'contents', contentSection: 'files' } : { view: target } });
     return;
   }
   const orientationFilter = event.target.closest('[data-ops-orientation]');

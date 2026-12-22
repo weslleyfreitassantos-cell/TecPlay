@@ -828,9 +828,9 @@ function dashboardFleetPanel(analytics) {
 }
 
 function dashboardSetupChecklist({ admin, playlists, onlineTerminals }) {
-  if (admin) return '';
+  if (admin && !state.organizationId) return '';
   // The operational checklist enriches this slot with company readiness.
-  return `<div data-dashboard-onboarding-slot data-playlists="${playlists}" data-online-terminals="${onlineTerminals}"></div>`;
+  return `<div data-dashboard-onboarding-slot data-organization-id="${escapeHtml(state.organizationId || state.user?.organizationId || '')}" data-playlists="${playlists}" data-online-terminals="${onlineTerminals}"></div>`;
 }
 
 function dashboardQuickActions(admin) {
