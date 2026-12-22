@@ -13,3 +13,11 @@ test('rejects missing, invalid, stale, future and placeholder fixes', () => {
     {latitude: 1, longitude: 1, capturedAt: 699999},
     {latitude: 1, longitude: 1, capturedAt: 1030001}]) assert.equal(deviceLocationFix(fix, 1000000), null);
 });
+
+test('uses monotonic fix age when device and server clocks differ', () => {
+  assert.deepEqual(deviceLocationFix({ latitude: 1, longitude: 2, capturedAt: 1500000, ageMs: 1200 }, 1000000),
+    { latitude: 1, longitude: 2, capturedAt: 998800 });
+  for (const ageMs of [-1, 300001, null, '0', Infinity]) {
+    assert.equal(deviceLocationFix({ latitude: 1, longitude: 2, capturedAt: 1500000, ageMs }, 1000000), null);
+  }
+});
