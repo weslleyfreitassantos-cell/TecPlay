@@ -1061,6 +1061,9 @@ async function showApp() {
   // Branding and palette must not block navigation or the first view.
   void loadPublicBranding().catch(() => {});
   void loadAndApplySystemPalette().catch(() => {});
+  // Populate the hidden switcher and decode its logos as soon as the session
+  // is available, before the company menu is opened.
+  if (typeof loadSamCompanySwitcherOptions === 'function') void loadSamCompanySwitcherOptions().catch(() => {});
   updateSystemColorsEntry();
   document.getElementById('userName').textContent = state.user.name;
   document.getElementById('userRole').textContent = translateText(state.user.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : state.user.organizationRole === 'EDITOR' ? 'EDITOR' : 'ADMINISTRADOR DA EMPRESA');
