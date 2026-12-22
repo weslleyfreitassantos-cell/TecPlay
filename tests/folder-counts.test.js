@@ -33,3 +33,19 @@ test('falha restaura a contagem', async () => {
   assert.equal(nodes[0].textContent, '2 arquivos');
   assert.equal(nodes[1].textContent, '2 arquivos');
 });
+
+test('retirar da pasta envia destino raiz sem excluir o arquivo', async () => {
+  const calls = [];
+  const { context, nodes } = setup(async (...args) => { calls.push(args); });
+  await vm.runInContext("moveMediaAssetToFolder('x','','org')", context);
+  assert.equal(calls[0][0], '/api/org/media/x/folder');
+  assert.equal(calls[0][1].method, 'PATCH');
+  assert.equal(JSON.parse(calls[0][1].body).folderId, null);
+  assert.equal(nodes[0].textContent, '1 arquivo');
+});
+
+test('ação em lote aparece dentro da pasta e usa a movimentação para a raiz', () => {
+  const view = fs.readFileSync('public/js/07-noticias.js', 'utf8');
+  assert.match(view, /if \(state\.mediaFolderId\) \{[\s\S]*?rootAction\.dataset\.action = 'media-bulk-root'/);
+  assert.match(editor, /action === 'media-bulk-root'[\s\S]*?moveMediaAssetToFolder\(box\.value, '', orgId\)/);
+});

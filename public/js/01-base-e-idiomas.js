@@ -2073,3 +2073,14 @@ function companyDisplayInitial(value) {
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
   return (display.match(/[\p{L}\p{N}]/u)?.[0] || name.match(/[\p{L}\p{N}]/u)?.[0] || '').toLocaleUpperCase();
 }
+
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Retirar da pasta': 'Remove from folder',
+  'Arquivos retirados da pasta.': 'Files moved out of the folder.',
+  'Alguns arquivos não puderam ser retirados da pasta.': 'Some files could not be moved out of the folder.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Retirar da pasta': 'Sacar de la carpeta',
+  'Arquivos retirados da pasta.': 'Archivos sacados de la carpeta.',
+  'Alguns arquivos não puderam ser retirados da pasta.': 'No se pudieron sacar algunos archivos de la carpeta.'
+});
