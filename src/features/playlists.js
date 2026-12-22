@@ -48,11 +48,31 @@ module.exports = function create(ctx) {
       LEFT JOIN news_items ni ON ni.rendered_asset_id=ma.id AND ni.organization_id=ma.organization_id
       LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id
       WHERE pi.playlist_id=? ORDER BY pi.sort_order, pi.created_at`, [playlistId]);
+    const ytTemplates = await ctx.all(ctx.db, `SELECT config_json FROM techplay_module_resources WHERE organization_id=? AND module_key='template' AND resource_type='youtube-video-showcase' AND status='ACTIVE'`, [orgId]);
+    const ytByAsset = new Map();
+    for (const row of ytTemplates) {
+      try {
+        const cfg = JSON.parse(row.config_json || '{}');
+        if (cfg.renderedAssetId && cfg.youtubeVideoId) {
+          ytByAsset.set(cfg.renderedAssetId, {
+            video_id: cfg.youtubeVideoId,
+            youtube_url: cfg.youtubeUrl || cfg.fields?.youtubeUrl || '',
+            header_title: cfg.fields?.headerTitle || 'GOLS DA RODADA',
+            badge_text: cfg.fields?.badgeText || '',
+            video_title: cfg.fields?.videoTitle || '',
+            category_label: cfg.fields?.categoryLabel || '',
+            bg_color: cfg.backgroundColor || '#0B3B24',
+            accent_color: cfg.accentColor || '#FACC15'
+          });
+        }
+      } catch (_) {}
+    }
     playlist.items.forEach((item) => {
       const raw = item.effective_schedule_json || item.schedule_json;
       item.schedule = raw ? (ctx.parseSchedule(raw) || (() => { try { return JSON.parse(raw); } catch (_) { return null; } })()) : null;
       delete item.schedule_json;
       delete item.effective_schedule_json;
+      if (ytByAsset.has(item.media_asset_id)) item.youtube_showcase = ytByAsset.get(item.media_asset_id);
     });
     playlist.zone_fit = ctx.parseZoneFit(playlist.zone_fit_json); delete playlist.zone_fit_json;
     playlist.zone_positions = ctx.parseZonePositions(playlist.zone_position_json); delete playlist.zone_position_json;

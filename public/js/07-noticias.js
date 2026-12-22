@@ -1219,7 +1219,6 @@ function setTvPreviewVideoAudio(video, enabled, resume = false) {
 
 function openPlaylistTvPreviewModal(editor) {
   const frameConfig = currentPlaylistFrameResource?.config || {};
-  const orientation = frameConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
   const configuredZones = Array.isArray(frameConfig.zones) && frameConfig.zones.length
     ? frameConfig.zones
     : [{ id: 'main', label: 'Tela inteira', x: 0, y: 0, width: 100, height: 100 }];
@@ -1235,6 +1234,27 @@ function openPlaylistTvPreviewModal(editor) {
     const zoneId = row.dataset.zoneId || configuredZones.find((z) => z.id !== 'footer')?.id || 'main';
     return { url, mediaType, duration, name, zoneId, thumb: img?.getAttribute('src') || url };
   });
+  openTvPreviewModalData({
+    title: 'Prévia na TV',
+    frameConfig,
+    frameId: currentPlaylistFrameResource?.id || '',
+    entries,
+    orgId: editor.dataset.orgId || '',
+    playlistId: editor.dataset.playlistId || '',
+    mediaBase: playlistBase(editor.dataset.orgId),
+    editor
+  });
+}
+
+function openTvPreviewModalData(options = {}) {
+  const frameConfig = options.frameConfig || {};
+  const orientation = frameConfig.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const configuredZones = Array.isArray(frameConfig.zones) && frameConfig.zones.length
+    ? frameConfig.zones
+    : [{ id: 'main', label: 'Tela inteira', x: 0, y: 0, width: 100, height: 100 }];
+  const entries = Array.isArray(options.entries) ? options.entries : [];
+  const mediaBase = options.mediaBase || playlistBase(options.orgId);
+  const editor = options.editor || null;
   const playableZones = configuredZones.filter((z) => z.id !== 'footer');
   const zoneQueues = new Map();
   playableZones.forEach((zone, zIdx) => {
@@ -1249,29 +1269,40 @@ function openPlaylistTvPreviewModal(editor) {
   const mm = String(now.getMinutes()).padStart(2, '0');
   const dateText = `${weekdays[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
   const footerWidgets = Array.isArray(footer.widgets) && footer.widgets.length ? footer.widgets : ['clock', 'quotes', 'weather', 'logo'];
-  const pillPref = footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${currentPlaylistFrameResource?.id || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })();
+  const pillPref = footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${options.frameId || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })();
+  const footerLogoSrc = footer.logoAssetId ? tabUrl(`${mediaBase}/media/${encodeURIComponent(footer.logoAssetId)}/file`) : '';
   const footerHtml = (key) => {
     if (key === 'clock') return `<span class="tv-footer-item tv-footer-clock"><strong>${hh}:${mm}</strong><small>${escapeHtml(dateText)}</small></span>`;
     if (key === 'quotes') return `<span class="tv-footer-item tv-footer-quotes"><small>Dólar R$ 5,75</small><small>Euro R$ 6,20</small></span>`;
     if (key === 'weather') return `<span class="tv-footer-item tv-footer-weather"><span>☀ 26°C</span><small>Seg · Ter</small></span>`;
     if (key === 'logo') {
-      const logoSrc = footer.logoAssetId ? tabUrl(`${playlistBase()}/media/${encodeURIComponent(footer.logoAssetId)}/file`) : '';
-      return `<span class="tv-footer-item tv-footer-logo${pillPref ? ' is-logo-pill' : ''}">${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="Logo">` : '<strong>TECPLAY</strong>'}</span>`;
+      return `<span class="tv-footer-item tv-footer-logo${pillPref ? ' is-logo-pill' : ''}">${footerLogoSrc ? `<img src="${escapeHtml(footerLogoSrc)}" alt="Logo">` : '<strong>TECPLAY</strong>'}</span>`;
     }
     return '';
   };
+  const cleanStage = Boolean(options.cleanStage);
   const zonesMarkup = configuredZones.map((zone) => {
     const style = `left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%`;
     if (zone.id === 'footer' && (footer.enabled || footerZone)) {
+      if (typeof footerTvBarMarkup === 'function') {
+        const footerBar = footerTvBarMarkup({
+          ...footer,
+          widgets: footerWidgets,
+          logoPill: pillPref,
+          logoThumbUrl: footerLogoSrc,
+          language: footer.language || state.language || 'pt'
+        });
+        return `<div class="tv-preview-zone tv-preview-zone--footer is-rich-tvbar" style="${style}"><div class="tvbar-frame tv-preview-footer-frame">${footerBar}</div></div>`;
+      }
       const bg = footer.backgroundColor || '#0F172A';
       const tx = footer.textColor || '#FFFFFF';
       const ac = footer.accentColor || '#2B6FD6';
-      return `<div class="tv-preview-zone tv-preview-zone--footer" style="${style};background:${escapeHtml(bg)};color:${escapeHtml(tx)};--tv-footer-accent:${escapeHtml(ac)}">${footerWidgets.map(footerHtml).join(`<i class="tv-footer-sep" aria-hidden="true"></i>`)}<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Rodapé')}</strong><small>${frameZonePixelText(zone, orientation)}</small></span></div>`;
+      return `<div class="tv-preview-zone tv-preview-zone--footer" style="${style};background:${escapeHtml(bg)};color:${escapeHtml(tx)};--tv-footer-accent:${escapeHtml(ac)}">${footerWidgets.map(footerHtml).join(`<i class="tv-footer-sep" aria-hidden="true"></i>`)}${cleanStage ? '' : `<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Rodapé')}</strong><small>${frameZonePixelText(zone, orientation)}</small></span>`}</div>`;
     }
-    return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div><span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Bloco')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span></div>`;
+    return `<div class="tv-preview-zone" data-tv-zone-id="${escapeHtml(zone.id)}" style="${style}"><div class="tv-preview-zone-media" data-tv-zone-media="${escapeHtml(zone.id)}"></div>${cleanStage ? '' : `<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Bloco')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span>`}</div>`;
   }).join('');
   const body = `<div class="tv-preview-shell"><div class="tv-preview-stage${orientation === 'portrait' ? ' is-portrait' : ''}" data-tv-preview-stage>${zonesMarkup}</div><div class="tv-preview-controls"><div class="tv-preview-buttons"><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-prev title="Anterior">${icon('arrowLeft')}</button><button type="button" class="btn btn-primary btn-sm" data-tv-preview-toggle data-paused="0">${icon('pause')}<span>Pausar</span></button><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-next title="Próximo">${icon('arrowRight')}</button></div><button type="button" class="btn btn-secondary btn-sm" data-tv-preview-audio aria-pressed="false" hidden>Ativar áudio</button></div></div>`;
-  infoModal('Prévia na TV', body, 'tv-preview-modal');
+  infoModal(options.title || 'Prévia na TV', body, 'tv-preview-modal');
   const modal = document.getElementById('activeModal');
   if (!modal) return;
   const closeButton = modal.querySelector('.modal-footer [data-close-modal]');
@@ -1280,27 +1311,31 @@ function openPlaylistTvPreviewModal(editor) {
     header.append(closeButton);
     modal.querySelector('.modal-footer')?.remove();
   }
+  if (typeof fitTvBars === 'function') window.requestAnimationFrame(() => fitTvBars(modal));
   // A prévia usa o mesmo enquadramento por área enviado ao player Android.
-  let zoneFits = {};
-  let zonePositions = {};
+  let zoneFits = options.zoneFits || {};
+  let zonePositions = options.zonePositions || {};
   const applyFraming = (slot, id) => {
     const media = slot.querySelector(':scope > img, :scope > video');
     if (!media) return;
-    const draft = getZoneFramingDrafts(editor).get(id);
-    const fit = draft?.fit || zoneFits[id] || 'contain';
+    const draft = editor ? getZoneFramingDrafts(editor).get(id) : null;
+    const fit = draft?.fit || zoneFits[id] || (cleanStage ? 'fill' : 'contain');
     const position = draft?.position || zonePositions[id] || { x: 50, y: 50 };
     media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'cover';
     media.style.objectPosition = `${position.x}% ${position.y}%`;
     syncFramingBackdrop(media, fit);
   };
-  request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}`)
-    .then(({ playlist }) => {
-      zoneFits = playlist.zone_fit || {};
-      zonePositions = playlist.zone_positions || {};
-      modal.querySelectorAll('[data-tv-zone-media]').forEach((slot) => applyFraming(slot, slot.dataset.tvZoneMedia));
-    }).catch(() => {});
+  if (editor && options.playlistId) {
+    request(`${mediaBase}/playlists/${encodeURIComponent(options.playlistId)}`)
+      .then(({ playlist }) => {
+        zoneFits = playlist.zone_fit || {};
+        zonePositions = playlist.zone_positions || {};
+        modal.querySelectorAll('[data-tv-zone-media]').forEach((slot) => applyFraming(slot, slot.dataset.tvZoneMedia));
+      }).catch(() => {});
+  }
   const cursors = new Map(playableZones.map((z) => [z.id, 0]));
   const clocks = new Map();
+  const failedInZone = new Map(playableZones.map((z) => [z.id, new Set()]));
   let paused = false;
   let audioEnabled = false;
   const updateAudioControl = () => {
@@ -1333,7 +1368,29 @@ function openPlaylistTvPreviewModal(editor) {
       }
       const idx = (cursors.get(zone.id) || 0) % queue.length;
       const item = queue[idx];
-      if (item.mediaType === 'VIDEO') {
+      if (item.youtubeShowcase?.video_id) {
+        const yt = item.youtubeShowcase;
+        const ytNow = new Date();
+        const ytWd = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'][ytNow.getDay()];
+        const ytDate = `${ytWd}, ${String(ytNow.getDate()).padStart(2, '0')}/${String(ytNow.getMonth() + 1).padStart(2, '0')}`;
+        const ytTime = `${String(ytNow.getHours()).padStart(2, '0')}:${String(ytNow.getMinutes()).padStart(2, '0')}`;
+        const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.video_id)}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${encodeURIComponent(yt.video_id)}`;
+        slot.innerHTML = `<div class="tv-yt-showcase" style="--yt-bg:${escapeHtml(yt.bg_color || '#0B3B24')};--yt-accent:${escapeHtml(yt.accent_color || '#FACC15')}">
+          <div class="tv-yt-head">
+            <span class="tv-yt-brand"><i aria-hidden="true"></i><strong>${escapeHtml((yt.header_title || 'GOLS DA RODADA').toUpperCase())}</strong></span>
+            <span class="tv-yt-date">${escapeHtml(ytDate)}</span>
+            <strong class="tv-yt-time">${escapeHtml(ytTime)}</strong>
+          </div>
+          <div class="tv-yt-body">
+            <div class="tv-yt-player"><iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(yt.video_title || item.name)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+            <div class="tv-yt-side">
+              ${yt.badge_text ? `<span class="tv-yt-badge">${escapeHtml(yt.badge_text)}</span>` : ''}
+              <strong class="tv-yt-title">${escapeHtml(yt.video_title || item.name)}</strong>
+            </div>
+          </div>
+          ${yt.category_label ? `<div class="tv-yt-foot">${escapeHtml(yt.category_label)}</div>` : ''}
+        </div>`;
+      } else if (item.mediaType === 'VIDEO') {
         slot.innerHTML = `<video src="${escapeHtml(item.url)}" muted playsinline preload="auto"></video><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
       } else if (item.mediaType === 'AUDIO') {
         slot.innerHTML = `<div class="tv-preview-empty">${icon('music')}<span>${escapeHtml(item.name)}</span></div>`;
@@ -1344,9 +1401,21 @@ function openPlaylistTvPreviewModal(editor) {
       const clock = createTvPreviewClock(item.duration > 0 ? item.duration : item.mediaType === 'VIDEO' ? -1 : 10, () => advanceZone(zone));
       clocks.set(zone.id, clock);
       const video = slot.querySelector(':scope > video');
+      const img = slot.querySelector(':scope > img');
+      const handleMediaError = (el) => {
+        if (!slot.contains(el)) return;
+        const failed = failedInZone.get(zone.id);
+        failed?.add(idx);
+        clock.dispose();
+        if (failed && failed.size < queue.length) {
+          advanceZone(zone);
+          return;
+        }
+        slot.innerHTML = `<div class="tv-preview-empty">${escapeHtml(zone.label || 'Bloco')} · ${escapeHtml(translateText('Mídia indisponível'))}</div>`;
+      };
       if (video) {
         video.muted = !audioEnabled;
-        video.addEventListener('playing', () => { if (!paused) clock.resume(); });
+        video.addEventListener('playing', () => { failedInZone.get(zone.id)?.delete(idx); if (!paused) clock.resume(); });
         video.addEventListener('waiting', () => clock.pause());
         video.addEventListener('ended', () => {
           if (item.duration > 0) {
@@ -1356,20 +1425,20 @@ function openPlaylistTvPreviewModal(editor) {
             if (!paused) clock.resume();
           } else advanceZone(zone);
         });
-        video.addEventListener('error', () => {
-          if (!slot.contains(video)) return;
-          clock.dispose();
-          const fallback = createTvPreviewClock(10, () => advanceZone(zone));
-          clocks.set(zone.id, fallback);
-          if (!paused) fallback.resume();
-        }, { once: true });
+        video.addEventListener('error', () => handleMediaError(video), { once: true });
         if (!paused) video.play().catch(() => {
           if (!slot.contains(video) || !audioEnabled) return;
           audioEnabled = false;
           updateAudioControl();
           video.play().catch(() => {});
         });
-      } else if (!paused) clock.resume();
+      } else {
+        if (img) {
+          img.addEventListener('load', () => { failedInZone.get(zone.id)?.delete(idx); }, { once: true });
+          img.addEventListener('error', () => handleMediaError(img), { once: true });
+        }
+        if (!paused) clock.resume();
+      }
     });
     updateAudioControl();
   };

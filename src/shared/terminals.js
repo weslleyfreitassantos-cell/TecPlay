@@ -6,12 +6,71 @@ const { audit } = require('./access-control');
 
 const ACTIVATION_TTL_MS = 15 * 60 * 1000;
 function terminalPreviewFields() {
-  const latestAsset = '(SELECT pe.media_asset_id FROM playback_events pe WHERE pe.terminal_id=t.id ORDER BY pe.played_at DESC, pe.created_at DESC LIMIT 1)';
-  const assignedAsset = '(SELECT pi.media_asset_id FROM playlist_items pi WHERE pi.playlist_id=p.id ORDER BY pi.sort_order, pi.created_at LIMIT 1)';
+  const latestAsset = "(SELECT pe.media_asset_id FROM playback_events pe JOIN playlist_items pi ON pi.playlist_id=p.id AND pi.media_asset_id=pe.media_asset_id WHERE pe.terminal_id=t.id AND pe.playlist_id=p.id ORDER BY CASE WHEN pi.zone_id='main' THEN 0 ELSE 1 END, pe.played_at DESC, pe.created_at DESC LIMIT 1)";
+  const assignedAsset = "(SELECT pi.media_asset_id FROM playlist_items pi WHERE pi.playlist_id=p.id ORDER BY CASE WHEN pi.zone_id='main' THEN 0 ELSE 1 END, pi.sort_order, pi.created_at LIMIT 1)";
   const assetExpression = 'COALESCE(' + latestAsset + ',' + assignedAsset + ')';
   return assetExpression + ' AS preview_asset_id,'
     + '(SELECT ma.media_type FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_type,'
     + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name';
+}
+
+async function attachTerminalFramePreviews(db, terminals) {
+  if (!Array.isArray(terminals) || !terminals.length) return terminals;
+  const playlistIds = [...new Set(terminals.map((t) => t.playlist_id).filter(Boolean))];
+  if (!playlistIds.length) return terminals;
+  const placeholders = playlistIds.map(() => '?').join(',');
+  const frames = await all(db, `SELECT pmr.playlist_id, r.id AS resource_id, r.config_json
+    FROM playlist_techplay_module_resources pmr
+    JOIN techplay_module_resources r ON r.id = pmr.resource_id
+    WHERE pmr.playlist_id IN (${placeholders}) AND r.module_key = 'frame' AND r.status = 'ACTIVE'`, playlistIds);
+  if (!frames.length) return terminals;
+  const frameByPlaylist = new Map();
+  for (const row of frames) {
+    if (frameByPlaylist.has(row.playlist_id)) continue;
+    try {
+      const cfg = JSON.parse(row.config_json || '{}');
+      const zones = Array.isArray(cfg.zones) ? cfg.zones : [];
+      const hasMulti = zones.length > 1 || Boolean(cfg.footer?.enabled);
+      if (hasMulti && zones.length) frameByPlaylist.set(row.playlist_id, cfg);
+    } catch (_) { /* ignore malformed frame json */ }
+  }
+  if (!frameByPlaylist.size) return terminals;
+  const framedIds = [...frameByPlaylist.keys()];
+  const itemPlaceholders = framedIds.map(() => '?').join(',');
+  const items = await all(db, `SELECT pi.playlist_id, COALESCE(NULLIF(pi.zone_id, ''), 'main') AS zone_id,
+    pi.media_asset_id AS asset_id, ma.media_type, ma.original_filename AS name
+    FROM playlist_items pi
+    JOIN media_assets ma ON ma.id = pi.media_asset_id
+    WHERE pi.playlist_id IN (${itemPlaceholders}) AND ma.media_type IN ('IMAGE', 'VIDEO')
+    ORDER BY CASE WHEN ma.source_type = 'UPLOAD' THEN 0 WHEN ma.source_type != 'GOOGLE_DRIVE' THEN 1 ELSE 2 END, pi.sort_order, pi.created_at`, framedIds);
+  const mediaByPlaylist = new Map();
+  for (const item of items) {
+    if (!mediaByPlaylist.has(item.playlist_id)) mediaByPlaylist.set(item.playlist_id, {});
+    const map = mediaByPlaylist.get(item.playlist_id);
+    if (!map[item.zone_id]) map[item.zone_id] = { asset_id: item.asset_id, media_type: item.media_type, name: item.name };
+  }
+  for (const terminal of terminals) {
+    const cfg = terminal.playlist_id ? frameByPlaylist.get(terminal.playlist_id) : null;
+    if (!cfg) continue;
+    const footer = cfg.footer || {};
+    terminal.preview_layout = {
+      orientation: cfg.orientation === 'portrait' ? 'portrait' : 'landscape',
+      zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
+      footer: footer.enabled ? {
+        enabled: true,
+        layoutStyle: footer.layoutStyle || 'classic',
+        backgroundColor: footer.backgroundColor || '#0F172A',
+        textColor: footer.textColor || '#FFFFFF',
+        accentColor: footer.accentColor || '#2B6FD6',
+        bannerBackgroundColor: footer.bannerBackgroundColor || '#12395B',
+        bannerTextColor: footer.bannerTextColor || '#FFFFFF',
+        bannerText: (Array.isArray(footer.bannerMessages) && footer.bannerMessages[0]) || footer.bannerText || '',
+        logoAccentShape: footer.logoAccentShape || (footer.logoPill ? 'pill' : 'none')
+      } : null,
+      zone_media: mediaByPlaylist.get(terminal.playlist_id) || {}
+    };
+  }
+  return terminals;
 }
 
 async function getCustomer(db, customerId) { return get(db, 'SELECT * FROM customers WHERE id = ?', [customerId]); }
@@ -220,4 +279,4 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
   });
 }
 
-module.exports = { terminalPreviewFields, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice };
+module.exports = { terminalPreviewFields, attachTerminalFramePreviews, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice };

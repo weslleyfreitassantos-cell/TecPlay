@@ -14,7 +14,22 @@ const definitions = [
   tool('save_group', 'Cria ou edita agrupamento de mídias.', { group_id: str, name: str, media_ids: ids, duration_seconds: num, confirm: yes }, ['name','media_ids'], 'write'),
   tool('attach_group', 'Adiciona um agrupamento à campanha.', { campaign_id: str, group_id: str, zone_id: str, confirm: yes }, ['campaign_id','group_id'], 'write'),
   tool('list_frames', 'Lista modelos de diagramação e modelos salvos da empresa.'),
-  tool('create_frame', 'Cria um modelo reutilizável a partir de um layout disponível.', { name: str, layout_key: str }, ['name','layout_key'], 'write'),
+  tool('list_weather_resources', 'Lista previsões do tempo cadastradas na empresa para vincular ao rodapé interativo.'),
+  tool('create_frame', 'Cria um modelo reutilizável a partir de um layout disponível (ex.: side-left-main-footer) ou customizado (layout_key="custom" com zones), podendo já ativar e personalizar o rodapé interativo (footer) com layoutStyle (classic, split-banner, ticker-bar, cards-bar, qr-promo-bar, modular, canvas), bannerMessages, bannerMode (static/ticker), bannerAlign (left/center/right), qrUrl, qrLabel, blocks[] modulares ou canvasLayers[] livres estilo Canva (x, y, width, height em %, zIndex, rotation, opacity, borderRadius, clipShape rect/diagonal-left/diagonal-both/rising-wedge/pill, backgroundColor, textColor, fontSize, fontWeight, align, type shape/text/ticker/clock/date/weather/quotes/qrcode/logo, text, qrUrl).', {
+    name: str,
+    layout_key: str,
+    orientation: str,
+    zones: { type: 'array', items: { type: 'object' }, minItems: 1, maxItems: 12 },
+    footer: { type: 'object' }
+  }, ['name','layout_key'], 'write'),
+  tool('configure_frame_footer', 'Configura ou personaliza o rodapé interativo de uma diagramação existente (por frame_id ou campaign_id): suporta estilos classic, split-banner, ticker-bar, cards-bar, qr-promo-bar, modular (blocks[]) e canvas (canvasLayers[] livres estilo Canva com x/y/width/height em %, zIndex, clipShape, cores, formas, texto, ticker, relógio, data, clima, cotações, QR Code e logo).', {
+    frame_id: str,
+    campaign_id: str,
+    footer: { type: 'object' },
+    zones: { type: 'array', items: { type: 'object' }, minItems: 1, maxItems: 12 },
+    footer_height_percent: num,
+    confirm: yes
+  }, ['footer'], 'write'),
   tool('attach_frame', 'Vincula um modelo salvo a uma campanha sem diagramação.', { campaign_id: str, frame_id: str, confirm: yes }, ['campaign_id','frame_id'], 'write'),
   tool('move_item_to_frame', 'Move uma mídia para uma área existente da diagramação.', { campaign_id: str, item_id: str, zone_id: str, confirm: yes }, ['campaign_id','item_id','zone_id'], 'write'),
   tool('schedule_item', 'Define datas e horários de um item da campanha. schedule usa startDate, endDate, startTime, endTime e days.', { campaign_id: str, item_id: str, schedule: { type: 'object' }, confirm: yes }, ['campaign_id','item_id','schedule'], 'write'),
@@ -73,7 +88,7 @@ async function execute(ctx, name, a, org, actor, canPublish) {
     const p = await campaign();
     return { id: p.id, name: p.name, version: p.version, playback_mode: p.playback_mode,
       items: p.items.map(i => ({ id: i.id, media_id: i.media_asset_id, duration_seconds: i.duration_seconds, zone_id: i.zone_id, schedule: i.schedule })),
-      frame: p.frame ? { zones: p.frame.config?.zones || [] } : null };
+      frame: p.frame ? { id: p.frame.resource_id || p.frame.id, name: p.frame.name, layout_key: p.frame.config?.layoutKey || null, zones: p.frame.config?.zones || [], footer: p.frame.config?.footer || null } : null };
   }
   if (name === 'campaign_preview_link') {
     const p = await campaign();
@@ -92,15 +107,94 @@ async function execute(ctx, name, a, org, actor, canPublish) {
   if (name === 'list_groups') return ctx.playlistGroupingRows(org);
   if (name === 'list_frames') return { layouts: Object.values(FRAME_LAYOUTS),
     frames: await all(ctx.db, "SELECT id,name,config_json FROM techplay_module_resources WHERE organization_id=? AND module_key='frame' AND status='ACTIVE' ORDER BY name", [org]) };
+  if (name === 'list_weather_resources') {
+    const rows = await all(ctx.db, "SELECT id,name,identifier,config_json,updated_at FROM techplay_module_resources WHERE organization_id=? AND module_key='weather' AND status='ACTIVE' ORDER BY name", [org]);
+    return { weather_resources: rows };
+  }
+  const validateFooterRefs = async (footer) => {
+    if (!footer || typeof footer !== 'object' || Array.isArray(footer)) return;
+    if (footer.logoAssetId) {
+      const logo = await get(ctx.db, "SELECT id FROM media_assets WHERE id=? AND organization_id=? AND media_type='IMAGE'", [id(footer.logoAssetId), org]);
+      if (!logo) fail('FOOTER_LOGO_NOT_FOUND');
+    }
+    if (footer.weatherResourceId) {
+      const weather = await get(ctx.db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='weather' AND status='ACTIVE'", [id(footer.weatherResourceId), org]);
+      if (!weather) fail('FOOTER_WEATHER_NOT_FOUND');
+    }
+  };
   if (name === 'create_frame') {
-    if (typeof a.name !== 'string' || !a.name.trim() || a.name.length > 160 || !Object.hasOwn(FRAME_LAYOUTS, a.layout_key)) fail('INVALID_FRAME');
-    const config = ctx.normalizeFrameConfig({ layoutKey: a.layout_key });
+    const isCustom = a.layout_key === 'custom';
+    if (typeof a.name !== 'string' || !a.name.trim() || a.name.length > 160 || (!isCustom && !Object.hasOwn(FRAME_LAYOUTS, a.layout_key))) fail('INVALID_FRAME');
+    if (a.footer) await validateFooterRefs(a.footer);
+    const config = ctx.normalizeFrameConfig({
+      layoutKey: a.layout_key,
+      ...(a.orientation ? { orientation: a.orientation } : {}),
+      ...(isCustom ? { zones: a.zones } : {}),
+      ...(a.footer ? { footer: a.footer } : {})
+    });
     if (!config) fail('INVALID_FRAME');
     const frameId = crypto.randomUUID(), stamp = nowIso();
     await run(ctx.db, "INSERT INTO techplay_module_resources(id,organization_id,module_key,resource_type,name,config_json,status,created_at,updated_at) VALUES(?,?,'frame','layout',?,?,'ACTIVE',?,?)",
       [frameId, org, a.name.trim(), JSON.stringify(config), stamp, stamp]);
     await ctx.audit(ctx.db, actor.id, actor.customerId, 'TECHPLAY_MODULE_RESOURCE', frameId, 'MCP_FRAME_CREATED', null, { organizationId: org });
     return { frame_id: frameId, config };
+  }
+  if (name === 'configure_frame_footer') {
+    if (!a.footer || typeof a.footer !== 'object' || Array.isArray(a.footer)) fail('INVALID_FOOTER');
+    let targetFrameId = a.frame_id ? id(a.frame_id) : '';
+    if (!targetFrameId && a.campaign_id) {
+      const p = await campaign();
+      await liveGuard();
+      const attachedFrameId = p.frame?.resource_id || p.frame?.id;
+      if (!attachedFrameId) fail('FRAME_NOT_FOUND');
+      targetFrameId = attachedFrameId;
+    }
+    if (!targetFrameId) fail('FRAME_NOT_FOUND');
+    const frameRow = await get(ctx.db, "SELECT id,name,config_json FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='frame' AND status='ACTIVE'", [targetFrameId, org]);
+    if (!frameRow) fail('FRAME_NOT_FOUND');
+    if (!a.campaign_id) {
+      const liveUsingFrame = await get(ctx.db, `SELECT 1 AS live FROM playlist_techplay_module_resources pmr
+        JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pmr.playlist_id AND tpa.organization_id=pmr.organization_id AND tpa.active=1
+        WHERE pmr.resource_id=? AND pmr.organization_id=? LIMIT 1`, [targetFrameId, org]);
+      if (liveUsingFrame && (!canPublish || a.confirm !== true)) fail('LIVE_CONFIRMATION_REQUIRED');
+    }
+    let currentConfig = {};
+    try { currentConfig = JSON.parse(frameRow.config_json || '{}'); } catch (_) { currentConfig = {}; }
+    const mergedFooter = { ...(currentConfig.footer || {}), ...a.footer };
+    await validateFooterRefs(mergedFooter);
+    let nextZones = Array.isArray(a.zones) ? a.zones : (Array.isArray(currentConfig.zones) ? currentConfig.zones.map(z => ({ ...z })) : []);
+    let layoutKey = Array.isArray(a.zones) ? 'custom' : (currentConfig.layoutKey || 'footer');
+    if (mergedFooter.enabled && !nextZones.some(z => z.id === 'footer')) {
+      const footerH = Number.isFinite(a.footer_height_percent) ? Math.min(40, Math.max(10, Number(a.footer_height_percent))) : (mergedFooter.layoutStyle === 'split-banner' || mergedFooter.bannerText || mergedFooter.bannerMessages?.length ? 26 : 18);
+      const scale = (100 - footerH) / 100;
+      nextZones = nextZones.map(z => ({ ...z, y: Number((z.y * scale).toFixed(3)), height: Number((z.height * scale).toFixed(3)) }));
+      nextZones.push({ id: 'footer', label: 'Rodapé', x: 0, y: Number((100 - footerH).toFixed(3)), width: 100, height: footerH });
+      layoutKey = 'custom';
+    } else if (Number.isFinite(a.footer_height_percent) && nextZones.some(z => z.id === 'footer')) {
+      const footerH = Math.min(40, Math.max(10, Number(a.footer_height_percent)));
+      const f = nextZones.find(z => z.id === 'footer');
+      const oldY = f.y;
+      const newY = Number((100 - footerH).toFixed(3));
+      const sameSpan = (z) => z.id !== 'footer' && z.x >= f.x - 0.1 && (z.x + z.width) <= (f.x + f.width) + 0.1 && Math.abs((z.y + z.height) - oldY) <= 0.5;
+      nextZones = nextZones.map(z => z.id === 'footer'
+        ? { ...z, y: newY, height: footerH }
+        : sameSpan(z) ? { ...z, height: Number(Math.max(4, newY - z.y).toFixed(3)) } : z);
+      layoutKey = 'custom';
+    }
+    const nextConfig = ctx.normalizeFrameConfig({
+      ...currentConfig,
+      layoutKey,
+      ...(layoutKey === 'custom' ? { baseLayoutKey: currentConfig.baseLayoutKey || currentConfig.layoutKey || 'footer', zones: nextZones } : {}),
+      footer: mergedFooter
+    });
+    if (!nextConfig) fail('INVALID_FOOTER');
+    const stamp = nowIso();
+    await require('./db').withTransaction(ctx.db, async () => {
+      await run(ctx.db, 'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=?', [JSON.stringify(nextConfig), stamp, targetFrameId, org]);
+      await run(ctx.db, `UPDATE playlists SET version=version+1,updated_at=? WHERE organization_id=? AND id IN (SELECT playlist_id FROM playlist_techplay_module_resources WHERE resource_id=? AND organization_id=?)`, [stamp, org, targetFrameId, org]);
+      await ctx.audit(ctx.db, actor.id, actor.customerId, 'TECHPLAY_MODULE_RESOURCE', targetFrameId, 'MCP_FRAME_FOOTER_UPDATED', null, { organizationId: org, campaignId: a.campaign_id || null });
+    });
+    return { frame_id: targetFrameId, config: nextConfig };
   }
   if (name === 'save_group') {
     if (typeof a.name !== 'string' || !a.name.trim() || !Array.isArray(a.media_ids) || !a.media_ids.length || a.media_ids.length > 50) fail('INVALID_GROUP');

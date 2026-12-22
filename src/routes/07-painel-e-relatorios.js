@@ -121,10 +121,30 @@ module.exports = function register(ctx) {
         ...(Object.keys(daySchedules).length ? { daySchedules } : {})
       };
     };
+    const ytTemplateRows = row.organization_id ? await ctx.all(ctx.db, `SELECT config_json FROM techplay_module_resources WHERE organization_id=? AND module_key='template' AND resource_type='youtube-video-showcase' AND status='ACTIVE'`, [row.organization_id]) : [];
+    const ytShowcaseByAsset = new Map();
+    for (const tr of ytTemplateRows) {
+      try {
+        const cfg = JSON.parse(tr.config_json || '{}');
+        if (cfg.renderedAssetId && cfg.youtubeVideoId) {
+          ytShowcaseByAsset.set(cfg.renderedAssetId, {
+            video_id: cfg.youtubeVideoId,
+            youtube_url: cfg.youtubeUrl || cfg.fields?.youtubeUrl || '',
+            header_title: cfg.fields?.headerTitle || 'GOLS DA RODADA',
+            badge_text: cfg.fields?.badgeText || '',
+            video_title: cfg.fields?.videoTitle || '',
+            category_label: cfg.fields?.categoryLabel || '',
+            bg_color: cfg.backgroundColor || '#0B3B24',
+            accent_color: cfg.accentColor || '#FACC15'
+          });
+        }
+      } catch (_) {}
+    }
     let manifestItems = [];
     for (const item of items) {
       if (String(item.zone_id || '').toLowerCase() === 'footer' || !await scheduleAllowed(item)) continue;
-      manifestItems.push({ ...item, schedule: androidSchedule(item.schedule), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
+      const ytShowcase = ytShowcaseByAsset.get(item.media_id) || null;
+      manifestItems.push({ ...item, schedule: androidSchedule(item.schedule), ...(ytShowcase ? { youtube_showcase: ytShowcase } : {}), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
     }
     const frameResource = row.playlist_id ? await ctx.get(ctx.db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
     let frame = null;

@@ -239,6 +239,13 @@ async function enhanceDashboardOnboardingChecklist(root) {
       done: Number(slot.dataset.playlists) > 0, view: 'playlists'
     });
     const completed = steps.filter((step) => step.done).length;
+    if (completed >= steps.length) {
+      slot.dataset.loaded = 'true';
+      slot.replaceChildren();
+      slot.hidden = true;
+      return;
+    }
+    slot.hidden = false;
     const card = document.createElement('section');
     card.className = 'panel dashboard-setup-panel';
     card.dataset.opsOnboardingCard = 'true';
