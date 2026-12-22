@@ -1530,6 +1530,15 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
     bulkBar.setAttribute('data-media-bulk-bar', '');
     bulkBar.hidden = true;
     bulkBar.innerHTML = `<span class="media-bulk-count" aria-live="polite"><strong data-media-bulk-count>0</strong> <span>Selecionados</span></span><div class="media-bulk-actions" hidden><button type="button" class="btn btn-primary btn-sm" data-action="media-bulk-select-all">${icon('check')}<span>${escapeHtml(translateText('Selecionar todos'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-playlist">${icon('plus')}<span>${escapeHtml(translateText('Adicionar à playlist'))}</span></button><button type="button" class="btn btn-secondary btn-sm" data-action="media-bulk-folder">${icon('folder')}<span>${escapeHtml(translateText('Organizar em pasta'))}</span></button><button type="button" class="btn btn-danger btn-sm" data-action="media-bulk-delete">${icon('trash')}<span>Excluir selecionados</span></button></div>`;
+    if (state.mediaFolderId) {
+      const folderAction = bulkBar.querySelector('[data-action="media-bulk-folder"]');
+      const rootAction = document.createElement('button');
+      rootAction.type = 'button';
+      rootAction.className = 'btn btn-secondary btn-sm';
+      rootAction.dataset.action = 'media-bulk-root';
+      rootAction.innerHTML = `${icon('folder')}<span>${escapeHtml(translateText('Retirar da pasta'))}</span>`;
+      folderAction?.after(rootAction);
+    }
     grid.before(bulkBar);
     const empty = document.createElement('div');
     empty.className = 'empty media-library-filter-empty';

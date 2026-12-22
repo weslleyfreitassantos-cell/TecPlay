@@ -396,6 +396,19 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
       if (!checked.length) return;
       await openBulkMediaFolderModal(checked.map((box) => ({ id: box.value, organizationId: box.dataset.orgId || playlistTargetOrg(), name: box.dataset.assetName || 'Arquivo' })));
+    } else if (action === 'media-bulk-root') {
+      const checked = [...document.querySelectorAll('[data-media-bulk-select]:checked')];
+      if (!checked.length || target.disabled) return;
+      target.disabled = true;
+      let moved = 0, failed = 0;
+      for (const box of checked) {
+        const orgId = box.dataset.orgId || playlistTargetOrg();
+        if (state.user.role === 'SUPER_ADMIN' && (!orgId || orgId === 'all')) { failed++; continue; }
+        try { await moveMediaAssetToFolder(box.value, '', orgId); moved++; }
+        catch { failed++; }
+      }
+      await renderView();
+      toast(translateText(failed ? 'Alguns arquivos não puderam ser retirados da pasta.' : 'Arquivos retirados da pasta.'), failed > 0);
     } else if (action === 'playlist-tv-preview') {
       const editor = document.querySelector('[data-playlist-editor]');
       if (editor) openPlaylistTvPreviewModal(editor);

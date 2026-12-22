@@ -2068,6 +2068,16 @@ const ICONS = {
   currency: '<path d="M3 7h18M3 17h18"/><path d="M12 3v18M7.5 10.5c.6-1 1.6-1.5 3-1.5h2.8a2.2 2.2 0 0 1 0 4.4h-2.6a2.2 2.2 0 0 0 0 4.4h2.8c1.2 0 2.2-.5 2.8-1.5"/>'
 };
 
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Retirar da pasta': 'Remove from folder',
+  'Arquivos retirados da pasta.': 'Files moved out of the folder.',
+  'Alguns arquivos não puderam ser retirados da pasta.': 'Some files could not be moved out of the folder.'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Retirar da pasta': 'Sacar de la carpeta',
+  'Arquivos retirados da pasta.': 'Archivos sacados de la carpeta.',
+  'Alguns arquivos não puderam ser retirados da pasta.': 'No se pudieron sacar algunos archivos de la carpeta.'
+});
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
