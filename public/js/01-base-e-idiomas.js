@@ -36,7 +36,7 @@ function readNavGroupExpanded() {
   const defaults = { operations: true, reports: true, administration: true };
   try {
     const saved = JSON.parse(localStorage.getItem(NAV_GROUP_STORAGE_KEY) || '{}');
-    return Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false]));
+    return { ...Object.fromEntries(Object.keys(defaults).map(key => [key, saved[key] !== false])), 'commercial-ads': saved['commercial-ads'] !== false };
   } catch (_) { return defaults; }
 }
 const state = { user: null, view: 'overview', organizationId: null, organizationName: '', organizationTab: 'summary', organizationReturnView: null, organizationListScrollY: 0, playlistId: null, lastPlaylistId: null, lastPlaylistOrganizationId: null, playlistSection: 'playlists', playlistLibrarySource: 'files', playlistSearch: '', playlistLibrarySearch: '', playlistLibraryTypeFilter: 'ALL', playlistLibrarySort: 'recent', playlistLibraryAssetMeta: new Map(), playlistItemSearch: '', googleDriveSearch: '', programmingExpanded: false, contentSection: 'files', contentsExpanded: false, youtubeSubnavExpanded: false, youtubeMode: 'lives', youtubePlaylistType: 'live', tiktokSubnavExpanded: false, tiktokMode: 'accounts', playlistOrganizationId: null, mediaFolderId: '', mediaSearch: '', mediaTypeFilter: 'ALL', mediaLibrarySort: 'recent', mediaViewMode: readMediaViewMode(), navGroupExpanded: readNavGroupExpanded(), reportOrganizationId: '', reportAssetId: '', reportTerminalId: '', reportExportFormat: 'pdf', reportData: null, reportFilters: { from: '', to: '' }, licenseCustomerId: '', licenseSearch: '', auditFilters: { customerId: '', actionGroup: '', action: '' }, googleDriveOpenSourceIds: [] };
@@ -996,6 +996,9 @@ function localizedText(portuguese, english, spanish) {
   ['Identidade visual do rodapé', 'Footer visual identity', 'Identidad visual del pie'],
   ['TecPlay Azul', 'TecPlay Blue', 'TecPlay Azul'], ['Corporativo', 'Corporate', 'Corporativo'],
   ['Claro', 'Light', 'Claro'], ['Grafite', 'Graphite', 'Grafito'],
+  ['Oceano', 'Ocean', 'Océano'], ['Âmbar', 'Amber', 'Ámbar'],
+  ['Terracota', 'Terracotta', 'Terracota'], ['Ameixa', 'Plum', 'Ciruela'],
+  ['Neblina', 'Mist', 'Neblina'], ['Cobre', 'Copper', 'Cobre'],
   ['Texto', 'Text', 'Texto'], ['Destaque', 'Accent', 'Destacado'],
   ['Logo da empresa', 'Company logo', 'Logo de la empresa'], ['Sem logo', 'No logo', 'Sin logo'],
   ['Previsão cadastrada', 'Registered weather', 'Pronóstico registrado'],
@@ -1163,6 +1166,8 @@ function localizedText(portuguese, english, spanish) {
   ['Esvaziar playlist', 'Empty playlist', 'Vaciar playlist'],
   ['Claro Corporativo', 'Corporate Light', 'Claro Corporativo'],
   ['Âmbar Varejo', 'Retail Amber', 'Ámbar Minorista'],
+  ['Safira', 'Sapphire', 'Zafiro'], ['Jade', 'Jade', 'Jade'],
+  ['Ardósia', 'Slate', 'Pizarra'],
   ['Tamanho da letra', 'Font size', 'Tamaño de letra'],
   ['Descartar', 'Discard', 'Descartar'],
   ['Marcadores de demonstração', 'Demo markers', 'Marcadores de demostración'],

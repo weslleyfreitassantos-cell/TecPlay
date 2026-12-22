@@ -6942,6 +6942,22 @@ select option { background: var(--surface); color: var(--text); }
   max-width:none; overflow:visible; text-overflow:clip; white-space:normal; line-height:1.25;
 }
 #mainNav .nav-btn[data-platform-admin-shortcut] > .icon { flex-shrink:0; }
+/* Make additional administration options discoverable on shorter screens. */
+.app-shell .sidebar #mainNav {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+  scrollbar-gutter: auto;
+  -ms-overflow-style: auto;
+}
+.app-shell .sidebar #mainNav::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+.app-shell .sidebar #mainNav::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 6px;
+}
 
 /* Fit the complete background image into the space beside the login form. */
 .login-screen[data-login-layout^="SPLIT"] { --login-panel-width:min(480px, 45vw); background-origin:content-box; background-clip:border-box; background-size:contain !important; background-position:center; }
@@ -6974,7 +6990,7 @@ select option { background: var(--surface); color: var(--text); }
 @media (min-width:641px) {
   #content .customers-table th:not(:first-child),
   #content .customers-table td:not(:first-child) { text-align:center; vertical-align:middle; }
-  #content .customers-table .company-directory-actions { justify-content:center; }
+  #content .customers-table .company-directory-actions { justify-content:start ; }
   #content .customers-table td:nth-child(3) small { display:inline-block; text-align:center; }
 }
 
@@ -8272,7 +8288,180 @@ select option { background: var(--surface); color: var(--text); }
 
 #content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
 
-.remote-token-list { display: grid; gap: 12px; margin: 16px 0; }
-.remote-token-row { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.remote-token-footer { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.remote-token-list { display: grid; flex: 1; min-width: 0; gap: 8px; margin: 0; }
+.remote-token-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remote-token-row time { text-align: right; }
-.remote-tools-dialog [data-remote-token-create] { display: block; margin: 10px 0 0 auto; }
+.remote-token-row select { width: auto; max-width: 100%; min-width: 0; }
+.remote-token-copy-row { display: flex; align-items: center; gap: 8px; }
+.remote-token-copy-row input { flex: 1 1 0; min-width: 0; }
+.remote-token-copy-row button { flex: 0 0 auto; }
+
+.remote-tools-dialog [data-remote-token-create] { flex: 0 0 auto; margin: 0; }
+@media (max-width: 440px) {
+  .remote-token-row { flex-wrap: wrap; }
+  .remote-token-row time { margin-left: auto; }
+}
+
+/* Playlist news controls */
+[data-news-playlist-source] .playlist-source-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+[data-news-playlist-source] .news-context-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
+  gap: 10px;
+  width: 100%;
+  margin: 16px 0 0;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form,
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  grid-column: 1;
+  width: auto;
+  margin: 0;
+  justify-self: start;
+}
+[data-news-playlist-source] .news-context-actions > .news-search-form {
+  grid-row: 1;
+  width: min(360px, 100%);
+}
+[data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  grid-row: 2;
+}
+[data-news-playlist-source] .news-source-body { margin-top: 16px; }
+
+/* Keep inline playlist controls on the same surface in the light theme. */
+:root[data-theme="light"] #content .playlist-editor .playlist-item-controls,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-settings,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-duration-setting,
+:root[data-theme="light"] #content .playlist-editor .playlist-duration,
+:root[data-theme="light"] #content .playlist-editor .playlist-item-actions {
+  background: transparent;
+}
+:root[data-theme="light"] #content .playlist-editor .playlist-duration input {
+  background: transparent;
+  color: var(--text);
+}
+:root[data-theme="light"] #content .playlist-editor .playlist-duration input:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Content search fields follow the content surface, including custom palettes.
+   Sidebar colors can differ from the page colors. */
+#content {
+  --content-search-bg: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --content-search-hover: color-mix(in srgb, var(--text) 13%, var(--surface));
+  --content-search-hint: color-mix(in srgb, var(--text) 76%, var(--surface));
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) {
+  background: var(--content-search-bg) !important;
+  color: var(--content-search-hint);
+  border: 0;
+  border-radius: 12px;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):hover,
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):focus-within {
+  background: var(--content-search-hover) !important;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) input[type="search"] {
+  color: var(--text);
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0;
+  box-shadow: none;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search) input::placeholder {
+  color: var(--content-search-hint);
+  opacity: 1;
+}
+#content :is(.organization-user-search, .directory-search-field, .platform-admin-search):focus-within {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+#content :is(.organization-user-filters, .platform-admin-user-filters) .lifecycle-status-select {
+  color: var(--text);
+  background: var(--content-search-bg);
+}
+
+/* Distribute system palette choices across the available width on each row. */
+.palette-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.palette-presets > .palette-preset {
+  flex: 1 0 130px;
+  min-width: 0;
+  align-content: center;
+}
+@media (max-width: 360px) {
+  .palette-presets > .palette-preset { flex-basis: 115px; }
+}
+
+@supports (container-type: inline-size) {
+  .palette-studio { container-type: inline-size; }
+  @container (min-width: 1000px) {
+    .palette-presets {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+  }
+}
+
+/* Center the global user actions heading over the edit/delete group. */
+#content .platform-admin-users-table th:last-child,
+#content .platform-admin-users-table td:last-child {
+  text-align: center;
+  vertical-align: middle;
+}
+#content .platform-admin-users-table td:last-child > .actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+#content .platform-admin-users-table td:last-child > .actions .btn { margin: 0; }
+
+/* Keep pagination labels and controls together on the same line. */
+.table-pager { align-items: center; gap: 12px 20px; }
+.table-pager-size { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; white-space: nowrap; }
+.table-pager-size > span { white-space: nowrap; }
+.table-pager-size select { width: 72px; min-width: 72px; }
+.table-pager-nav { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .table-pager { justify-content: flex-start; }
+}
+
+/* Align playlist news orientation filters with the search input. */
+#content [data-news-playlist-source] .news-context-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+#content [data-news-playlist-source] .news-context-actions > .news-search-form {
+  flex: 1 1 180px;
+  width: auto;
+  max-width: 360px;
+  min-width: 0;
+}
+#content [data-news-playlist-source] .news-context-actions > .content-orientation-filter {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+}
+#content [data-news-playlist-source] .content-orientation-option {
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: calc(11px * var(--font-scale));
+}

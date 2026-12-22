@@ -497,6 +497,13 @@ function preloadCompanyAvatars(organizations) {
   organizations.forEach(organization => {
     const id = String(organization.id || '');
     const key = scope + ':' + id;
+    // Markup may already contain a cached image. Bind contrast even when no
+    // branding request is needed (or a warm request has already run).
+    if (id) document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
+      if (avatar.dataset.companyAvatar !== id) return;
+      const source = companyAvatarSource(id);
+      if (source) showCompanyAvatarLogo(avatar, source);
+    });
     if (!id || companyAvatarWarmRequests.has(key)) return;
     companyAvatarWarmRequests.set(key, true);
     queueSystemWarmTask(async () => {

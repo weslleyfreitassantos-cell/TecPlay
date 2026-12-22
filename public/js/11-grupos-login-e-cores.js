@@ -334,11 +334,17 @@ const LOGIN_THEMES = [
   { name: 'Vinho', card: '#FFFFFF', background: '#5A0F1C', accent: '#9B1C31' },
   { name: 'Floresta', card: '#F4FBF7', background: '#0F3D2E', accent: '#0F7A55' },
   { name: 'Violeta', card: '#171433', background: '#0B0A1A', accent: '#7C5CFF' },
+  { name: 'Oceano', card: '#F0F9FF', background: '#103B59', accent: '#0879B5' },
+  { name: 'Âmbar', card: '#FFF8E8', background: '#593910', accent: '#A65D08' },
+  { name: 'Terracota', card: '#FFF3EB', background: '#653025', accent: '#B34E32' },
+  { name: 'Ameixa', card: '#FDF2FA', background: '#422039', accent: '#963B7B' },
+  { name: 'Neblina', card: '#F1F6F7', background: '#263D46', accent: '#397583' },
+  { name: 'Cobre', card: '#30221E', background: '#191310', accent: '#C77D52' },
 ];
 function loginTextsMarkup(branding, inherited) {
   const value = (key) => escapeHtml(branding[key] || '');
   const select = (name, label, current, options) => `<div class="field"><label for="login-text-${name}">${translateText(label)}</label><select id="login-text-${name}" name="${name}">${options.map(([key, text]) => `<option value="${key}" ${current === key ? 'selected' : ''}>${text}</option>`).join('')}</select></div>`;
-  const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${theme.name}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${theme.name}</button>`).join('');
+  const themes = LOGIN_THEMES.map((theme, index) => `<button type="button" class="login-theme" data-login-theme="${index}" title="${escapeHtml(translateText(theme.name))}"><span style="background:${theme.background}"><i style="background:${theme.card}"></i><b style="background:${theme.accent}"></b></span>${escapeHtml(translateText(theme.name))}</button>`).join('');
   return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label for="login-text-title">Título da entrada</label><input id="login-text-title" name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label for="login-text-message">Mensagem</label><input id="login-text-message" name="message" maxlength="200" placeholder="Mensagem opcional" value="${value('login_message')}"></div><div class="field"><label for="login-text-support">E-mail de suporte</label><input id="login-text-support" name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
@@ -547,6 +553,12 @@ const SYSTEM_PALETTE_PRESETS = [
   { name: 'Violeta', primary: '#6D4AE0', secondary: '#8B5CF6', background: '#171033', menu: '#1D1442', companyActive: '#3A306D' },
   { name: 'Claro Corporativo', primary: '#1F63C2', secondary: '#0284C7', background: '#F4F7FB', menu: '#102A43', companyActive: '#1F4E79' },
   { name: 'Âmbar Varejo', primary: '#D97706', secondary: '#F59E0B', background: '#1C140D', menu: '#271A0E', companyActive: '#75430B' },
+  { name: 'Safira', primary: '#315FC4', secondary: '#5B83DB', background: '#101D3B', menu: '#14264B', companyActive: '#284679' },
+  { name: 'Jade', primary: '#14856F', secondary: '#20A590', background: '#092B29', menu: '#0C3733', companyActive: '#16584E' },
+  { name: 'Terracota', primary: '#B65337', secondary: '#D47851', background: '#2F1813', menu: '#3B2119', companyActive: '#713C2C' },
+  { name: 'Ameixa', primary: '#963E81', secondary: '#B45B9F', background: '#291529', menu: '#351C36', companyActive: '#64335F' },
+  { name: 'Ardósia', primary: '#53768C', secondary: '#7396AC', background: '#19242D', menu: '#202E39', companyActive: '#3B5264' },
+  { name: 'Cobre', primary: '#AD653C', secondary: '#CF8960', background: '#251812', menu: '#312019', companyActive: '#65412D' },
 ];
 // Sem fundo próprio, cada tema usa as cores dele; com fundo, elas valem para os dois.
 function composeSystemPalette({ primary, secondary, background, menu, companyActive }) {
@@ -658,7 +670,7 @@ function syncPaletteStudio() {
   const body = document.querySelector('#content .system-internal-color-body');
   if (!body || body.querySelector('.palette-studio')) return;
   paletteDirty = false;
-  const presets = SYSTEM_PALETTE_PRESETS.map((preset, index) => `<button type="button" class="palette-preset" data-palette-preset="${index}"><span class="palette-dots">${paletteDots(preset)}</span>${preset.name}</button>`).join('');
+  const presets = SYSTEM_PALETTE_PRESETS.map((preset, index) => `<button type="button" class="palette-preset" data-palette-preset="${index}"><span class="palette-dots">${paletteDots(preset)}</span>${escapeHtml(translateText(preset.name))}</button>`).join('');
   const fields = PALETTE_COLORS.map((color) => `<div class="palette-field" data-palette-row="${color.key}" title="${color.help}"><strong>${color.label}</strong><div><input type="color" data-palette-color="${color.key}" aria-label="Cor ${color.label}"><input type="text" class="wl-hex-input" data-palette-hex="${color.key}" maxlength="7" placeholder="padrão" aria-label="Código da cor ${color.label}"></div><small>${color.help}</small></div>`).join('');
   const swatches = PALETTE_COLORS.map((color) => `<figure><i data-palette-swatch="${color.key}"></i><figcaption>${color.label}</figcaption></figure>`).join('');
   body.insertAdjacentHTML('afterbegin', `<div class="palette-studio"><div class="palette-presets">${presets}</div><div class="palette-mocks" data-palette-mocks></div><div class="palette-fields">${fields}</div><div class="palette-strip">${swatches}</div><p class="login-contrast-warning" data-palette-notice hidden></p><div class="palette-font"><strong>Tamanho da fonte</strong><div>${FONT_SIZES.map((size) => `<button type="button" class="palette-preset" data-font-size="${size.value}">${size.label}</button>`).join('')}</div></div><div class="palette-actions"><button type="button" class="btn btn-ghost" data-palette-discard>Descartar alterações</button><button type="button" class="btn btn-ghost" data-palette-default>Restaurar padrão</button><button type="button" class="btn btn-primary" data-palette-save>Salvar cores</button><span data-palette-state></span></div></div>`);
