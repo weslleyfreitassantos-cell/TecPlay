@@ -90,12 +90,13 @@
       domainsButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>Domínios da plataforma</span>';
       group.append(domainsButton);
     }
-    if (!group.querySelector('[data-view="platform-admin"]')) {
-      const active = state.view === 'platform-admin' && state.platformAdminSection !== 'users';
+    if (!group.querySelector('[data-platform-admin-shortcut="overview"]')) {
+      const active = state.view === 'platform-admin' && state.platformAdminSection === 'overview';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `nav-btn${active ? ' active' : ''}`;
       button.dataset.view = 'platform-admin';
+      button.dataset.platformAdminShortcut = 'overview';
       button.dataset.platformAdminSection = 'overview';
       if (active) button.setAttribute('aria-current', 'page');
       button.title = 'Plataforma';
