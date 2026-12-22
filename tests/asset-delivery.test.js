@@ -6,6 +6,8 @@ const http = require('node:http');
 const { createAssetDelivery } = require('../src/asset-delivery');
 
 test('versioned assets support gzip, identity and conditional requests', async () => {
+  const previousEnvironment = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
   const app = express();
   const send = createAssetDelivery();
   const body = 'const example = 1;'.repeat(500);
@@ -28,5 +30,9 @@ test('versioned assets support gzip, identity and conditional requests', async (
     assert.equal(plain.body.toString(), body);
     assert.equal(plain.headers['cache-control'], 'no-cache');
     assert.equal((await get({ 'if-none-match': compressed.headers.etag })).status, 304);
-  } finally { await new Promise(resolve => server.close(resolve)); }
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnvironment;
+  }
 });
