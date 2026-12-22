@@ -222,9 +222,15 @@ function clearSystemPaletteOverrides() {
   ['--bg','--surface','--surface-2','--surface-3','--text','--muted','--line','--line-strong','--control-bg'].forEach(name => document.documentElement.style.removeProperty(name));
 }
 let loadedSystemPaletteEndpoint = null;
+function effectivePaletteEndpoint() {
+  if (state.user?.role !== 'SUPER_ADMIN' && state.user?.organizationId) {
+    return '/api/active-branding?org=' + encodeURIComponent(state.user.organizationId);
+  }
+  return paletteEndpoint();
+}
 async function loadAndApplySystemPalette() {
   if (!state.user) return;
-  const endpoint = paletteEndpoint();
+  const endpoint = effectivePaletteEndpoint();
   if (loadedSystemPaletteEndpoint !== endpoint) {
     loadedSystemPaletteEndpoint = endpoint;
     activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE);
@@ -233,7 +239,7 @@ async function loadAndApplySystemPalette() {
   }
   try {
     const data = await request(endpoint);
-    if (endpoint !== paletteEndpoint()) return;
+    if (endpoint !== effectivePaletteEndpoint()) return;
     activeSystemPalette = normalizedSystemPalette(data.palette);
     systemPaletteDraft = structuredClone(activeSystemPalette);
     applySystemPaletteForTheme();

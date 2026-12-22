@@ -604,3 +604,29 @@ test('Super Admin edita a identidade da empresa selecionada com os mesmos contro
     assert.equal(invalid.status, 404);
   } finally { await s.close(); }
 });
+
+test('Editor recebe somente a paleta efetiva da empresa ativa', async () => {
+  const s = await setup();
+  try {
+    await login(s);
+    const root = await get(s.runtime.db, "SELECT id FROM organizations WHERE type='CUSTOMER' LIMIT 1");
+    const customer = await get(s.runtime.db, "SELECT id FROM customers WHERE ? = 'customer-' || id", [root.id]);
+    const initial = await s.api('/api/admin/organizations/' + root.id + '/system-palette');
+    const palette = { ...initial.body.palette, sharedPrimary: '#8765AB' };
+    const saved = await s.api('/api/admin/organizations/' + root.id + '/system-palette', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palette })
+    });
+    assert.equal(saved.status, 200);
+    const user = crypto.randomUUID(), now = new Date().toISOString();
+    const hash = await require('bcryptjs').hash('SenhaTeste123!', 10);
+    await run(s.runtime.db, "INSERT INTO users(id,customer_id,organization_id,name,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'TENANT_ADMIN','ACTIVE',?,?)", [user,customer.id,root.id,'Editor','editor-palette@local.test',hash,now,now]);
+    await run(s.runtime.db, "INSERT INTO memberships(user_id,organization_id,role,created_at) VALUES(?,?,'EDITOR',?)", [user,root.id,now]);
+    const signed = await s.api('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'editor-palette@local.test', password: 'SenhaTeste123!' }) });
+    assert.equal(signed.status, 200);
+    const branding = await s.api('/api/active-branding?org=' + root.id);
+    assert.equal(branding.status, 200);
+    assert.deepEqual(branding.body.palette, saved.body.palette);
+    assert.equal((await s.api('/api/active-branding?org=other')).status, 404);
+    assert.equal((await s.api('/api/studio/system-palette', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palette }) })).status, 403);
+  } finally { await s.close(); }
+});
