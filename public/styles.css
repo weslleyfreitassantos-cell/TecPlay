@@ -8293,7 +8293,7 @@ select option { background: var(--surface); color: var(--text); }
 
 #content .content-source-tabs-clean { flex-wrap: wrap; overflow: visible; height: auto; }
 
-.remote-token-footer { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.remote-token-footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .remote-token-list { display: grid; flex: 1; min-width: 0; gap: 8px; margin: 0; }
 .remote-token-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remote-token-row time { text-align: right; }
@@ -8303,6 +8303,7 @@ select option { background: var(--surface); color: var(--text); }
 .remote-token-copy-row button { flex: 0 0 auto; }
 
 .remote-tools-dialog [data-remote-token-create] { flex: 0 0 auto; margin: 0; }
+.remote-token-footer button { min-height: 36px; margin: 0; align-self: center; }
 @media (max-width: 440px) {
   .remote-token-row { flex-wrap: wrap; }
   .remote-token-row time { margin-left: auto; }

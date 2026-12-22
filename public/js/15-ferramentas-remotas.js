@@ -129,6 +129,7 @@ function openRemoteTools(orgId, screenId) {
   const q = selector => dialog.querySelector(selector);
   const post = (url, body = {}) => request(url, { method: 'POST', body: JSON.stringify(body) });
   let enabled = false, tab = 'overview', closed = false, loading = false;
+  let copyFeedbackTimer;
   const pending = new Map(), seen = new Set();
   let lastCommands = [], logSignature = '';
   function renderLogs() {
@@ -240,7 +241,13 @@ function openRemoteTools(orgId, screenId) {
           const data = await post(base + '/agent-token', { scopes, tools });
         if (closed) return;
         q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
-      } else if (target.hasAttribute('data-remote-copy')) await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);
+      } else if (target.hasAttribute('data-remote-copy')) {
+        await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);
+        if (closed) return;
+        clearTimeout(copyFeedbackTimer);
+        target.textContent = tr('Copiado');
+        copyFeedbackTimer = setTimeout(() => { target.textContent = tr('Copiar'); }, 1000);
+      }
     } catch { fail(); }
   });
   q('[data-remote-command]').addEventListener('submit', async event => {
@@ -253,7 +260,7 @@ function openRemoteTools(orgId, screenId) {
     } catch { fail(); }
   });
   const timer = screenId ? setInterval(() => void refresh(), 3000) : null;
-  dialog.addEventListener('close', () => { closed = true; clearInterval(timer); q('[data-remote-token-secret] input').value = ''; dialog.remove(); }, { once: true });
+  dialog.addEventListener('close', () => { closed = true; clearInterval(timer); clearTimeout(copyFeedbackTimer); q('[data-remote-token-secret] input').value = ''; dialog.remove(); }, { once: true });
   selectTab(screenId ? tab : 'mcp'); dialog.showModal(); if (screenId) void refresh();
 }
 
