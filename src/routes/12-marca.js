@@ -12,7 +12,7 @@ module.exports = function register(ctx) {
     branding.studio_logo_url = asset('studio');
     branding.login_logo_url = asset('login');
     res.set('Cache-Control', 'no-store');
-    return ctx.ok(res, { branding });
+    return ctx.ok(res, { branding, palette: ctx.studioSystemPalette(resolved.branding.system_palette_json) });
   });
   ctx.app.get('/api/active-branding/assets/:kind', ctx.requireAuth, async (req, res) => {
     const id = req.session.user.organizationId;
