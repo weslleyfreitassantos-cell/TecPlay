@@ -21,6 +21,9 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -60,9 +63,20 @@ class MainActivity : Activity() {
     private var lastDeviceLocation: Location? = null
     private var playerAuthorized = false
     private var activityResumed = false
+    private val locationRequests = mutableListOf<CancellationSignal>()
+    private fun locationAge(location: Location): Long =
+        (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            if (lastDeviceLocation == null || location.time > lastDeviceLocation!!.time) lastDeviceLocation = location
+            val age = locationAge(location)
+            if (age !in 0..300_000L) return
+            val previous = lastDeviceLocation
+            if (previous == null || locationAge(previous) !in 0..300_000L ||
+                (location.hasAccuracy() && (!previous.hasAccuracy() || location.accuracy < previous.accuracy)) ||
+                (location.elapsedRealtimeNanos > previous.elapsedRealtimeNanos &&
+                    (!previous.hasAccuracy() || !location.hasAccuracy() || location.accuracy <= previous.accuracy * 1.5f))) {
+                lastDeviceLocation = location
+            }
         }
         @Deprecated("Legacy callback")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
@@ -78,6 +92,14 @@ class MainActivity : Activity() {
                 if (!locationManager.isProviderEnabled(provider)) continue
                 locationManager.getLastKnownLocation(provider)?.let { locationListener.onLocationChanged(it) }
                 locationManager.requestLocationUpdates(provider, 60_000L, 0f, locationListener)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val signal = CancellationSignal()
+                    locationRequests.add(signal)
+                    locationManager.getCurrentLocation(provider, signal, mainExecutor) { location ->
+                        locationRequests.remove(signal)
+                        if (location != null && activityResumed) locationListener.onLocationChanged(location)
+                    }
+                }
             } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
         }
     }
@@ -96,6 +118,8 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         activityResumed = false
+        locationRequests.forEach { it.cancel() }
+        locationRequests.clear()
         try { locationManager.removeUpdates(locationListener) } catch (_: SecurityException) {}
         super.onPause()
     }
@@ -105,8 +129,10 @@ class MainActivity : Activity() {
     }
     private fun deviceLocationPayload(): JSONObject? {
         val location = lastDeviceLocation ?: return null
-        if (!hasLocationPermission() || System.currentTimeMillis() - location.time !in 0..300_000L) return null
-        return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude).put("capturedAt", location.time)
+        val age = locationAge(location)
+        if (!hasLocationPermission() || age !in 0..300_000L) return null
+        return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude)
+            .put("capturedAt", System.currentTimeMillis() - age)
     }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
