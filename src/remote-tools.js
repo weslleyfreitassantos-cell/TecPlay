@@ -173,32 +173,36 @@ function registerRemoteTools(ctx) {
     await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'TERMINAL', terminal.id, 'REMOTE_TOOLS_SETTINGS', null, { enabled: req.body.enabled });
     return res.json({ success: true });
   });
-  app.post(base + '/screens/:id/commands', admin, async (req, res) => {
-    const terminal = await screen(req.params.orgId, req.params.id);
-    if (!terminal) return reject(res, 404, 'SCREEN_NOT_FOUND');
-    const command = req.body.command;
-    if (!COMMANDS.includes(command)) return reject(res, 400, 'INVALID_COMMAND');
+  async function queueScreenCommand(orgId, screenId, command, actor) {
+    const terminal = await screen(orgId, screenId);
+    if (!terminal) return { status: 404, code: 'SCREEN_NOT_FOUND' };
+    if (!COMMANDS.includes(command)) return { status: 400, code: 'INVALID_COMMAND' };
     const settings = await get(db, 'SELECT enabled FROM remote_device_settings WHERE terminal_id=?', [terminal.id]);
-    if (!settings?.enabled) return reject(res, 409, 'REMOTE_DISABLED');
+    if (!settings?.enabled) return { status: 409, code: 'REMOTE_DISABLED' };
     const id = crypto.randomUUID(), stamp = nowIso();
-    const inserted = await run(db, `INSERT INTO remote_device_commands(id,terminal_id,command,created_at,expires_at)
-      SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM remote_device_settings WHERE terminal_id=? AND enabled=1)`,
+    const inserted = await run(db, `INSERT INTO remote_device_commands(id,terminal_id,command,status,created_at,expires_at)
+      SELECT ?,?,?,'PENDING',?,? WHERE EXISTS (SELECT 1 FROM remote_device_settings WHERE terminal_id=? AND enabled=1)`,
       [id, terminal.id, command, stamp, new Date(Date.now() + 90_000).toISOString(), terminal.id]);
-    if (!inserted.changes) return reject(res, 409, 'REMOTE_DISABLED');
-    await run(db, "DELETE FROM remote_device_commands WHERE terminal_id=? AND created_at<?", [terminal.id, new Date(Date.now() - 86400_000).toISOString()]);
-    await ctx.audit(db, req.session.user.id, req.session.user.customerId, 'TERMINAL', terminal.id, 'REMOTE_DIAGNOSTIC_COMMAND', null, { command, id });
-    return res.json({ success: true, id });
+    if (!inserted.changes) return { status: 409, code: 'REMOTE_DISABLED' };
+    await run(db, 'DELETE FROM remote_device_commands WHERE terminal_id=? AND created_at<?', [terminal.id, new Date(Date.now() - 86400_000).toISOString()]);
+    await ctx.audit(db, actor.id, actor.customerId, 'TERMINAL', terminal.id, 'REMOTE_DIAGNOSTIC_COMMAND', null, { command, id });
+    return { success: true, id };
+  }
+  app.post(base + '/screens/:id/commands', admin, async (req, res) => {
+    const result = await queueScreenCommand(req.params.orgId, req.params.id, req.body.command,
+      { id: req.session.user.id, customerId: req.session.user.customerId });
+    return result.success ? res.json(result) : reject(res, result.status, result.code);
   });
   app.post(base + '/agent-token', admin, async (req, res) => {
     const requested = req.body?.scopes ?? ['read'];
-    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish','insights:read'].includes(s)) ||
+    if (!Array.isArray(requested) || requested.some(s => !['read','campaigns:write','campaigns:publish','insights:read','devices:command'].includes(s)) ||
       (requested.includes('campaigns:publish') && !requested.includes('campaigns:write'))) return reject(res, 400, 'INVALID_SCOPES');
     const scopes = [...new Set(['read', ...requested])];
     const selected = req.body?.tools ?? null;
-    const catalog = [...tools, ...campaignTools, ...operations.definitions].map(t => t.name);
+    const catalog = [...tools, commandTool, ...campaignTools, ...operations.definitions].map(t => t.name);
     if (selected !== null && (!Array.isArray(selected) || !selected.length || selected.some(t => !catalog.includes(t))))
       return reject(res, 400, 'INVALID_TOOLS');
-    if ((scopes.includes('campaigns:write') || scopes.includes('insights:read')) && !await campaignActor(db, req.session.user.id, req.params.orgId))
+    if (scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) && !await campaignActor(db, req.session.user.id, req.params.orgId))
       return reject(res, 403, 'CAMPAIGN_PERMISSION_REQUIRED');
     const token = 'tp_mcp_' + crypto.randomBytes(32).toString('base64url'), id = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 90 * 86400_000).toISOString();
@@ -209,7 +213,7 @@ function registerRemoteTools(ctx) {
   });
   app.get(base + '/agent-token', admin, async (req, res) => {
     const tokens = await all(db, 'SELECT id,created_at,expires_at,scopes_json,tools_json FROM remote_agent_tokens WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC', [req.params.orgId, nowIso()]);
-    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, ...campaignTools, ...operations.definitions].map(t => t.name) });
+    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, commandTool, ...campaignTools, ...operations.definitions].map(t => t.name) });
   });
   app.post(base + '/agent-token/:id/revoke', admin, async (req, res) => {
     const result = await run(db, 'UPDATE remote_agent_tokens SET revoked_at=? WHERE id=? AND organization_id=? AND revoked_at IS NULL', [nowIso(), req.params.id, req.params.orgId]);
@@ -218,9 +222,13 @@ function registerRemoteTools(ctx) {
     return res.json({ success: true });
   });
   const tools = [
+    { name: 'list_organizations', description: 'Lista a empresa autorizada e suas subempresas ativas, com seus IDs para uso em organization_id.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     { name: 'list_screens', description: 'Lista telas da empresa autorizada e o estado da conexão.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     { name: 'get_screen_diagnostics', description: 'Lê o último diagnóstico autorizado de uma tela.', inputSchema: { type: 'object', properties: { screen_id: { type: 'string' } }, required: ['screen_id'], additionalProperties: false } }
   ];
+  const commandTool = { name: 'request_screen_command', description: 'Solicita um comando remoto permitido a uma tela com acesso remoto habilitado. Requer confirmação explícita.',
+    inputSchema: { type: 'object', properties: { screen_id: { type: 'string' }, command: { type: 'string', enum: COMMANDS }, confirm: { const: true } },
+      required: ['screen_id','command','confirm'], additionalProperties: false } };
   const allowedMcpOrigins = new Set((process.env.TECPLAY_MCP_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
   app.all('/api/mcp', (req, res, next) => {
     const origin = req.get('origin');
@@ -241,13 +249,19 @@ function registerRemoteTools(ctx) {
       WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`, [hash(match[1]), nowIso()]);
     if (!token) return reject(res, 401, 'AGENT_AUTH_REQUIRED');
     const scopes = scopesOf(token.scopes_json);
-    const actor = scopes.some(s => ['campaigns:write','insights:read'].includes(s)) ? await campaignActor(db, token.created_by, token.organization_id) : null;
+    const actor = scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) ? await campaignActor(db, token.created_by, token.organization_id) : null;
     const canWrite = !!actor && scopes.includes('campaigns:write');
     const canPublish = canWrite && scopes.includes('campaigns:publish');
-    let availableTools = [...tools, ...(canWrite ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : []),
+    let availableTools = [...tools, ...(actor && scopes.includes('devices:command') ? [commandTool] : []), ...(canWrite ? campaignTools.filter(t => t.name !== 'publish_campaign' || canPublish) : []),
       ...operations.definitions.filter(t => t.scope === 'read' || (t.scope === 'write' && canWrite) ||
         (t.scope === 'publish' && canPublish) || (t.scope === 'insights' && actor && scopes.includes('insights:read')))
         .map(({ scope, ...definition }) => definition)];
+    availableTools = availableTools.map(t => t.name === 'list_organizations' ? t : ({
+      ...t,
+      description: t.description + ' Use organization_id para selecionar uma subempresa; por padrão usa a empresa do token.',
+      inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties,
+        organization_id: { type: 'string', description: 'ID retornado por list_organizations.' } } }
+    }));
     if (token.tools_json) {
       let selected = [];
       try { selected = JSON.parse(token.tools_json); } catch { /* fail closed */ }
@@ -267,26 +281,54 @@ function registerRemoteTools(ctx) {
       const name = body.params?.name, args = body.params?.arguments || {};
       if (!availableTools.some(t => t.name === name)) return error(-32602, 'Unknown or unauthorized tool');
       if (!args || typeof args !== 'object' || Array.isArray(args)) return error(-32602, 'Invalid arguments');
-      await ctx.audit(db, token.created_by, null, 'ORGANIZATION', token.organization_id, 'MCP_TOOL_CALLED', null, { tool: name });
+      if (name === 'list_organizations' && Object.keys(args).length) return error(-32602, 'Invalid arguments');
+      if (await require('./shared/access-control').isSuspendedOrganizationAccess(db, token.organization_id, null))
+        return error(-32602, 'Organization unavailable');
+      const target = args.organization_id === undefined ? token.organization_id : safeId(args.organization_id);
+      if (!target) return error(-32602, 'Organization not authorized');
+      const authorized = await get(db, `WITH RECURSIVE tree(id) AS (
+        SELECT id FROM organizations WHERE id=? AND status='ACTIVE'
+        UNION SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
+      ) SELECT id FROM tree WHERE id=?`, [token.organization_id, target]);
+      if (!authorized) return error(-32602, 'Organization not authorized');
+      const targetActor = target === token.organization_id ? actor :
+        (scopes.some(s => ['campaigns:write','insights:read','devices:command'].includes(s)) ? await campaignActor(db, token.created_by, target) : null);
+      const operation = operations.definitions.find(t => t.name === name);
+      const campaignCall = campaignTools.some(t => t.name === name);
+      if ((campaignCall || name === 'request_screen_command' || (operation && operation.scope !== 'read')) && !targetActor)
+        return error(-32602, 'Organization permission required');
+      const targetArgs = { ...args };
+      delete targetArgs.organization_id;
+      await ctx.audit(db, token.created_by, null, 'ORGANIZATION', target, 'MCP_TOOL_CALLED', null, { tool: name, tokenOrganizationId: token.organization_id });
       let data;
-      if (operations.definitions.some(t => t.name === name)) {
-        try { data = await operations.execute(ctx, name, args, token.organization_id, actor, canPublish); }
+      if (name === 'list_organizations') {
+        data = { organizations: await all(db, `WITH RECURSIVE tree(id,name,parent_organization_id) AS (
+          SELECT id,name,parent_organization_id FROM organizations WHERE id=? AND status='ACTIVE'
+          UNION SELECT o.id,o.name,o.parent_organization_id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id WHERE o.status='ACTIVE'
+        ) SELECT id,name,CASE WHEN id=? THEN NULL ELSE parent_organization_id END AS parent_organization_id FROM tree ORDER BY name`, [token.organization_id, token.organization_id]) };
+      } else if (operation) {
+        try { data = await operations.execute(ctx, name, targetArgs, target, targetActor, canPublish && !!targetActor); }
         catch (failure) {
           return res.json({ jsonrpc: '2.0', id, result: { isError: true,
             content: [{ type: 'text', text: failure.toolCode || 'OPERATION_FAILED' }] } });
         }
       } else if (campaignTools.some(t => t.name === name)) {
-        try { data = await executeCampaign(ctx, name, args, token.organization_id, actor, canPublish); }
+        try { data = await executeCampaign(ctx, name, targetArgs, target, targetActor, canPublish && !!targetActor); }
         catch (failure) {
           return res.json({ jsonrpc: '2.0', id, result: { isError: true,
             content: [{ type: 'text', text: failure.toolCode || 'CAMPAIGN_OPERATION_FAILED' }] } });
         }
+      } else if (name === 'request_screen_command') {
+        if (targetArgs.confirm !== true || !safeId(targetArgs.screen_id)) return error(-32602, 'Confirmation and screen required');
+        const queued = await queueScreenCommand(target, targetArgs.screen_id, targetArgs.command, targetActor);
+        if (!queued.success) return error(-32602, queued.code);
+        data = queued;
       } else if (name === 'list_screens') {
         data = await all(db, `SELECT t.id,t.name,s.enabled,s.reported_at FROM terminals t LEFT JOIN remote_device_settings s ON s.terminal_id=t.id
-          WHERE t.organization_id=? AND t.status='ACTIVE' ORDER BY t.name LIMIT 500`, [token.organization_id]);
+          WHERE t.organization_id=? AND t.status='ACTIVE' ORDER BY t.name LIMIT 500`, [target]);
       } else {
         const screenId = safeId(args.screen_id);
-        if (!screenId || !await screen(token.organization_id, screenId)) return error(-32602, 'Screen not found');
+        if (!screenId || !await screen(target, screenId)) return error(-32602, 'Screen not found');
         const row = await get(db, 'SELECT enabled,telemetry_json,reported_at FROM remote_device_settings WHERE terminal_id=?', [screenId]);
         data = { enabled: !!row?.enabled, reportedAt: row?.reported_at || null, telemetry: row?.enabled && row.telemetry_json ? JSON.parse(row.telemetry_json) : null };
       }

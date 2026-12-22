@@ -10,6 +10,10 @@ No Android, toque duas vezes na reprodução ou pressione OK/Enter no controle. 
 
 Na aba **Conexão MCP**, escolha as permissões, gere um token e copie-o antes de fechar. O token é válido por 90 dias, pertence à empresa e pode ser revogado na mesma tela. Configure um cliente MCP com transporte Streamable HTTP, URL `https://SEU-DOMINIO/api/mcp` e cabeçalho `Authorization: Bearer TOKEN`. Guarde o token no gerenciador de segredos do cliente.
 
+O token também pode acessar as subempresas ativas da empresa que o gerou. Use `list_organizations` para descobrir os IDs e passe `organization_id` nas ferramentas para selecionar uma delas. Sem esse parâmetro, a chamada usa a empresa do token. Um token de subempresa acessa somente sua própria árvore. Empresas suspensas e empresas fora da árvore ficam bloqueadas.
+
+**Permitir comandos remotos** libera `request_screen_command` com `organization_id`, `screen_id`, `command` e `confirm: true`. A tela precisa ter acesso remoto habilitado. Os comandos aceitos são os mesmos do Studio. As permissões do criador e as restrições de ferramentas continuam sendo verificadas.
+
 O acesso padrão oferece `list_screens` e `get_screen_diagnostics` (`screen_id`). Para campanhas, habilite **Permitir criar e editar campanhas** ao gerar o token. Isso libera `list_campaigns`, `list_media`, `upload_media`, `create_campaign` e `update_campaign`. Campanhas correspondem às playlists do Studio.
 
 `upload_media` aceita até 6 MiB em base64. Para arquivos maiores, use `begin_media_upload`, envie cada parte numerada a partir de zero com `upload_media_part` e conclua com `finish_media_upload`. O limite é 512 MiB por arquivo, com partes de 4 MiB. `cancel_media_upload` descarta um envio pendente.

@@ -34,6 +34,7 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
     const customer = await get(db, "SELECT * FROM customers LIMIT 1");
     const licenses = await all(db, 'SELECT id FROM licenses WHERE customer_id=? ORDER BY id LIMIT 2', [customer.id]);
     await run(db, "INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES('other-org','Other',?,'LINKED','ACTIVE',?,?)", [org.id, stamp, stamp]);
+    await run(db, "INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES('other-org','playlists.manage',1)");
     for (const [id, orgId, license] of [['screen-a', org.id, licenses[0]], ['screen-b', 'other-org', licenses[1]]]) {
       await run(db, 'INSERT INTO terminals(id,customer_id,organization_id,license_id,name,status,created_at,updated_at) VALUES(?,?,?,?,?,\'ACTIVE\',?,?)',
         [id, customer.id, orgId, license.id, id, stamp, stamp]);
@@ -83,6 +84,44 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
     const screens = (await mcp('tools/call', { name: 'list_screens' })).body.result.content[0].text;
     assert.ok(screens.includes('screen-a') && !screens.includes('screen-b'));
     assert.equal((await mcp('tools/call', { name: 'get_screen_diagnostics', arguments: { screen_id: 'screen-b' } })).body.error.code, -32602);
+    const call = (name, args = {}) => mcp('tools/call', { name, arguments: args });
+    const organizations = JSON.parse((await call('list_organizations')).body.result.content[0].text).organizations;
+    assert.ok(organizations.some(o => o.id === org.id) && organizations.some(o => o.id === 'other-org'));
+    const childScreens = JSON.parse((await call('list_screens', { organization_id: 'other-org' })).body.result.content[0].text);
+    assert.deepEqual(childScreens.map(s => s.id), ['screen-b']);
+    assert.equal((await call('request_screen_command', { organization_id: 'other-org', screen_id: 'screen-b', command: 'status', confirm: true })).body.error.code, -32602);
+    const commandToken = (await api(path + '/agent-token', { method: 'POST', body: { scopes: ['devices:command'] } })).body.token;
+    const commandCall = args => api('/api/mcp', { method: 'POST', session: false, authorization: 'Bearer ' + commandToken,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'request_screen_command', arguments: args } } });
+    const commandArgs = { organization_id: 'other-org', screen_id: 'screen-b', command: 'status', confirm: true };
+    assert.equal((await commandCall(commandArgs)).body.error.message, 'REMOTE_DISABLED');
+    await run(db, "INSERT INTO remote_device_settings(terminal_id,enabled) VALUES('screen-b',1)");
+    assert.equal((await commandCall({ ...commandArgs, confirm: false })).body.error.code, -32602);
+    assert.equal((await commandCall({ ...commandArgs, command: 'shell' })).body.error.message, 'INVALID_COMMAND');
+    assert.equal(JSON.parse((await commandCall(commandArgs)).body.result.content[0].text).success, true);
+    assert.equal((await get(db, "SELECT command FROM remote_device_commands WHERE terminal_id='screen-b'")).command, 'status');
+    const writeToken = (await api(path + '/agent-token', { method: 'POST', body: { scopes: ['campaigns:write'] } })).body.token;
+    const writeCall = (name, args) => api('/api/mcp', { method: 'POST', session: false, authorization: 'Bearer ' + writeToken,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } });
+    const frame = await writeCall('create_frame', { organization_id: 'other-org', name: 'Filha', layout_key: 'split' });
+    assert.equal(frame.body.result.isError, undefined);
+    assert.ok(await get(db, "SELECT id FROM techplay_module_resources WHERE organization_id='other-org' AND name='Filha'"));
+    assert.equal((await writeCall('create_frame', { organization_id: 'unrelated', name: 'No', layout_key: 'split' })).body.error.code, -32602);
+    assert.equal((await call('get_screen_diagnostics', { organization_id: 'other-org', screen_id: 'screen-a' })).body.error.code, -32602);
+    assert.equal((await call('list_screens', { organization_id: 'unrelated' })).body.error.code, -32602);
+    const childToken = 'tp_mcp_' + crypto.randomBytes(32).toString('base64url');
+    await run(db, `INSERT INTO remote_agent_tokens(id,organization_id,token_hash,scopes_json,created_by,created_at,expires_at)
+      SELECT ?,?,?,'["read"]',created_by,created_at,expires_at FROM remote_agent_tokens WHERE id=?`,
+    [crypto.randomUUID(), 'other-org', crypto.createHash('sha256').update(childToken).digest('hex'), token.id]);
+    const childCall = (name, args = {}) => api('/api/mcp', { method: 'POST', session: false, authorization: 'Bearer ' + childToken,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } });
+    const childOrgs = JSON.parse((await childCall('list_organizations')).body.result.content[0].text).organizations;
+    assert.deepEqual(childOrgs.map(o => o.id), ['other-org']);
+    assert.equal(childOrgs[0].parent_organization_id, null);
+    assert.equal((await childCall('list_screens', { organization_id: org.id })).body.error.code, -32602);
+    await run(db, "UPDATE organizations SET status='SUSPENDED' WHERE id='other-org'");
+    assert.equal((await call('list_screens', { organization_id: 'other-org' })).body.error.code, -32602);
+    assert.equal((await childCall('list_screens')).status, 401);
     await api(path + '/agent-token/' + token.id + '/revoke', { method: 'POST', body: {} });
     assert.equal((await mcp('tools/list')).status, 401);
     await api(screen + '/settings', { method: 'POST', body: { enabled: false } });
