@@ -6797,6 +6797,22 @@ select option { background: var(--surface); color: var(--text); }
   max-width:none; overflow:visible; text-overflow:clip; white-space:normal; line-height:1.25;
 }
 #mainNav .nav-btn[data-platform-admin-shortcut] > .icon { flex-shrink:0; }
+/* Make additional administration options discoverable on shorter screens. */
+.app-shell .sidebar #mainNav {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+  scrollbar-gutter: auto;
+  -ms-overflow-style: auto;
+}
+.app-shell .sidebar #mainNav::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+.app-shell .sidebar #mainNav::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 6px;
+}
 
 /* Fit the complete background image into the space beside the login form. */
 .login-screen[data-login-layout^="SPLIT"] { --login-panel-width:min(480px, 45vw); background-origin:content-box; background-clip:border-box; background-size:contain !important; background-position:center; }
