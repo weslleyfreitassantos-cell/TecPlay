@@ -491,7 +491,8 @@ async function getCompanySwitcherDirectory() {
 }
 
 function preloadCompanyAvatars(organizations) {
-  if (!(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN'))) return;
+  const editor = state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'EDITOR';
+  if (!(state.user?.role === 'SUPER_ADMIN' || (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN') || editor)) return;
   const scope = companySwitcherScope();
   const generation = systemWarmGeneration;
   organizations.forEach(organization => {
@@ -509,6 +510,21 @@ function preloadCompanyAvatars(organizations) {
     queueSystemWarmTask(async () => {
       try {
         if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+        if (editor) {
+          // Editors can read their active branding through the scoped endpoint.
+          // The company administration endpoint requires an administrator.
+          if (id !== activeBrandingOrganizationId()) return;
+          const branding = await preloadOrganizationBranding(id);
+          if (!branding) { companyAvatarWarmRequests.delete(key); return; }
+          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+          const source = companyAvatarSource(id, branding);
+          document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
+            if (avatar.dataset.companyAvatar !== id) return;
+            if (source) showCompanyAvatarLogo(avatar, source);
+            else avatar.textContent = avatar.dataset.initial || '';
+          });
+          return;
+        }
         const endpoint = state.user.role === 'SUPER_ADMIN'
           ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
           : `/api/org/branding/${encodeURIComponent(id)}`;
