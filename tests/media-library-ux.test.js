@@ -5,6 +5,12 @@ const { readFile } = require('node:fs/promises');
 
 let app;
 let css;
+
+test('pastas exibem todos os arquivos sem filtros internos de tipo', () => {
+  const source = readAppSource();
+  assert.match(source, /if \(state\.mediaFolderId\) \{\s*state\.mediaTypeFilter = 'ALL';\s*typeFilters\?\.remove\(\)/);
+  assert.match(source, /if \(typeFilters && !state\.mediaFolderId\) filters\.append\(typeFilters\)/);
+});
 before(async () => {
   [app, css] = await Promise.all([
     Promise.resolve(readAppSource()),
