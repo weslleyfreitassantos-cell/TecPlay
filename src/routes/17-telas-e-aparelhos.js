@@ -147,6 +147,14 @@ module.exports = function register(ctx) {
     if (req.body.preview === true) return ctx.ok(res, { preview: true, licenses: licenses.map((l) => l.id), impact });
     try { await ctx.withTransaction(ctx.db, async () => { for (const license of licenses) { if (action === 'suspend') { await ctx.run(ctx.db, "UPDATE licenses SET status='SUSPENDED', updated_at=? WHERE id=? AND status IN ('AVAILABLE','ACTIVE')", [ctx.nowIso(), license.id]); await ctx.audit(ctx.db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_SUSPENDED', null, { impact }); } else if (action === 'reactivate') { const terminal = await ctx.get(ctx.db, "SELECT id FROM terminals WHERE license_id=? AND status!='INACTIVE' LIMIT 1", [license.id]); await ctx.run(ctx.db, "UPDATE licenses SET status=?, updated_at=? WHERE id=? AND status='SUSPENDED'", [terminal ? 'ACTIVE' : 'AVAILABLE', ctx.nowIso(), license.id]); await ctx.audit(ctx.db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_REACTIVATED', null, { impact }); } else { const expiresAt = ctx.parseOptionalDate(req.body.expiresAt); if (license.license_type === 'TRIAL' && !expiresAt) throw Object.assign(new Error('TRIAL exige expiresAt.'), { statusCode: 400, code: 'EXPIRY_REQUIRED' }); await ctx.run(ctx.db, 'UPDATE licenses SET expires_at=?, updated_at=? WHERE id=?', [expiresAt || null, ctx.nowIso(), license.id]); await ctx.audit(ctx.db, req.session.user.id, license.customer_id, 'LICENSE', license.id, 'LICENSE_BULK_VALIDITY_UPDATED', null, { expiresAt: expiresAt || null }); } } }); return ctx.ok(res, { updated: ids.length, impact }); } catch (e) { return ctx.fail(res, e.statusCode || 500, e.code || 'BULK_FAILED', e.message); }
   });
+  ctx.app.get('/api/admin/terminals/connectivity', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = ctx.clean(req.query.organizationId, 100);
+    if (org && !(await ctx.organizationExists(org))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id
+      WHERE (?='' OR COALESCE(t.organization_id,'customer-' || t.customer_id)=?)`, [org, org]);
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { terminals: ctx.addConnectionStatus(rows) });
+  });
   ctx.app.get('/api/admin/terminals', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const organizationId = ctx.clean(req.query.organizationId, 100);
     if (organizationId && !(await ctx.organizationExists(organizationId))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
