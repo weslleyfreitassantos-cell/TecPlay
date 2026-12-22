@@ -60,6 +60,7 @@ module.exports = function register(ctx) {
 
   ctx.app.post('/api/admin/organizations/:orgId/android-builds', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo é gerenciado pela empresa principal.');
     const profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
     if (!profile) return ctx.fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
     const versionCode = Number(profile.version_code);

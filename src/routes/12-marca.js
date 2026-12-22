@@ -42,6 +42,7 @@ module.exports = function register(ctx) {
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
     branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
     branding.domain_hostname = domain?.hostname || null;
+    branding.can_generate_app = organization.type === 'CUSTOMER' && !organization.parent_organization_id;
     return ctx.ok(res, { branding });
   });
   ctx.app.get('/api/org/branding/:orgId/assets/:kind', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
@@ -61,7 +62,7 @@ module.exports = function register(ctx) {
   });
   ctx.app.get('/api/admin/organizations/:orgId/studio-branding', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const orgId = ctx.clean(req.params.orgId, 100);
-    const organization = await ctx.get(ctx.db, 'SELECT id,name,status FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
+    const organization = await ctx.get(ctx.db, 'SELECT id,name,status,type,parent_organization_id FROM organizations WHERE id=? AND status=\'ACTIVE\'', [orgId]);
     if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada ou indisponível.');
     const resolved = await ctx.resolveOrganizationBranding(organization.id);
     const domain = await ctx.get(ctx.db, 'SELECT hostname FROM organization_domains WHERE organization_id=?', [organization.id]);
@@ -75,6 +76,7 @@ module.exports = function register(ctx) {
     branding.login_background = { ...branding.login_background, image_url: assetUrl('login-background') };
     branding.site_title = ctx.brandingSiteTitle(domain?.hostname, organization.name, resolved.branding.site_title);
     branding.domain_hostname = domain?.hostname || null;
+    branding.can_generate_app = organization.type === 'CUSTOMER' && !organization.parent_organization_id;
     return ctx.ok(res, { branding });
   });
   ctx.app.get('/api/admin/organizations/:orgId/studio-branding/assets/:kind', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {

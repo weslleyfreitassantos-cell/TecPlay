@@ -133,6 +133,7 @@ module.exports = function create(ctx) {
 
   async function queueTenantAndroidBuild(req, res) {
     const org = req.whiteLabelOrganization;
+    if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo é gerenciado pela empresa principal.');
     const profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
     if (!profile) return ctx.fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
     const versionCode = Number(profile.version_code), applicationId = ctx.clean(profile.application_id, 160);

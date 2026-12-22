@@ -2078,6 +2078,9 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
   'Arquivos retirados da pasta.': 'Archivos sacados de la carpeta.',
   'Alguns arquivos não puderam ser retirados da pasta.': 'No se pudieron sacar algunos archivos de la carpeta.'
 });
+LANGUAGE_TRANSLATIONS.en['O aplicativo é gerenciado pela empresa principal.'] = 'The app is managed by the parent company.';
+LANGUAGE_TRANSLATIONS.es['O aplicativo é gerenciado pela empresa principal.'] = 'La aplicación la administra la empresa principal.';
+
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
