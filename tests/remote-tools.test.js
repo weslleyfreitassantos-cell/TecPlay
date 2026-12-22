@@ -35,6 +35,8 @@ test('acesso remoto exige autorização, isola empresas e revoga tokens MCP', as
     const licenses = await all(db, 'SELECT id FROM licenses WHERE customer_id=? ORDER BY id LIMIT 2', [customer.id]);
     await run(db, "INSERT INTO organizations(id,name,parent_organization_id,type,status,created_at,updated_at) VALUES('other-org','Other',?,'LINKED','ACTIVE',?,?)", [org.id, stamp, stamp]);
     await run(db, "INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES('other-org','playlists.manage',1)");
+    for (const key of ['terminals.view','playlists.view','content.view','content.create','content.edit','content.delete','reports.view'])
+      await run(db, "INSERT INTO organization_permissions(organization_id,permission,enabled) VALUES('other-org',?,1)", [key]);
     for (const [id, orgId, license] of [['screen-a', org.id, licenses[0]], ['screen-b', 'other-org', licenses[1]]]) {
       await run(db, 'INSERT INTO terminals(id,customer_id,organization_id,license_id,name,status,created_at,updated_at) VALUES(?,?,?,?,?,\'ACTIVE\',?,?)',
         [id, customer.id, orgId, license.id, id, stamp, stamp]);
