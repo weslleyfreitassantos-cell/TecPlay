@@ -8509,3 +8509,55 @@ select option { background: var(--surface); color: var(--text); }
   .content-report-page .content-report-metric strong { grid-column: 1; grid-row: 2; font-size: calc(14px * var(--font-scale)); }
   .content-report-page .content-report-metric small { grid-column: 1; grid-row: 3; }
 }
+
+/* Keep the desktop toggle inside the sidebar so the header and content have
+   their own uninterrupted edge throughout the sidebar transition. */
+@media (min-width: 701px) {
+  #appShell > .sidebar {
+    border-right: 1px solid color-mix(in srgb, var(--sidebar-text, #d9e8f4) 20%, transparent);
+  }
+  #appShell > .sidebar .sidebar-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #appShell > .sidebar .sidebar-brand-row .studio-sidebar-brand {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  #appShell > .sidebar .sidebar-brand-row .sidebar-collapse-button {
+    position: static;
+    flex: 0 0 28px;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--sidebar-text, #d9e8f4) 35%, transparent);
+    background: color-mix(in srgb, var(--sidebar-text, #d9e8f4) 10%, var(--sidebar-bg, #14324b));
+    transform: none;
+    box-shadow: none;
+    transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+  }
+  #appShell > .sidebar .sidebar-collapse-button .sidebar-collapse-glyph {
+    width: 14px;
+    height: 14px;
+  }
+  #appShell.sidebar-collapsed > .sidebar .sidebar-collapse-button {
+    transform: rotate(180deg);
+  }
+  #appShell > .sidebar .sidebar-collapse-button:focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+  #appShell > .main {
+    min-width: 0;
+    width: 100%;
+  }
+  #appShell > .main > .topbar {
+    box-sizing: border-box;
+    min-width: 0;
+    border-left: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  }
+}
