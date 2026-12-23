@@ -402,7 +402,7 @@ async function hydrateFooterLibraryView(root) {
   try {
     const [modRes, mediaRes, weatherRes] = await Promise.all([
       request(techPlayModulePath('footer')),
-      requestCached(`${base}/media`).catch(() => ({ assets: [] })),
+      requestCached(`${base}/media?includeFolders=1&mediaType=IMAGE`).catch(() => ({ assets: [] })),
       requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] }))
     ]);
     if (!root.isConnected) return;
@@ -421,7 +421,7 @@ async function hydrateFooterLibraryView(root) {
 async function openFooterLibraryEditorModal(existingResource = null, presetConfig = null, initialName = '') {
   const base = techPlayModuleBasePath();
   const [mediaRes, weatherRes] = await Promise.all([
-    requestCached(`${base}/media`).catch(() => ({ assets: [] })),
+    requestCached(`${base}/media?includeFolders=1&mediaType=IMAGE`).catch(() => ({ assets: [] })),
     requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] }))
   ]);
   const mediaAssets = mediaRes.assets || [];
@@ -463,6 +463,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
             <button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>${t('Enviar')}</span></button>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden>
           </div>
+          <small data-footer-logo-description aria-live="polite"></small>
         </div>
         <label class="fc-lib-field">
           <span>${t('Fuso horário')}</span>
@@ -631,6 +632,7 @@ function collectFooterConfigFromModal(formElement, resourceId = '') {
 
 function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) {
   const renderPreview = (preferredOrder = null) => {
+    syncFooterLogoDescription(modal, mediaAssets);
     const checked = new Set([...modal.querySelectorAll('[name="footerWidget"]:checked')].map((i) => i.value));
     const currentChips = [...modal.querySelectorAll('[data-footer-widget-chip]')].map((c) => c.dataset.footerWidgetChip);
     const baseOrder = Array.isArray(preferredOrder) ? preferredOrder : (currentChips.length ? currentChips : ['logo', 'clock', 'weather', 'quotes', 'qrcode']);

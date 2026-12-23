@@ -614,6 +614,17 @@ const frameFooterColorPresets = Object.freeze([
 const FOOTER_SIZE_OPTIONS = [[0.85, 'Pequeno'], [1, 'Médio'], [1.15, 'Grande'], [1.3, 'Muito grande']];
 // Miniatura da faixa do rodapé igual à da TV: as medidas usam a altura da faixa (cqh), como no app.
 // Imagens carregadas por <img> precisam do identificador da aba para acessar a empresa selecionada.
+function footerLogoDescription(asset) {
+  if (!asset) return '';
+  const name = asset.original_filename || asset.name || 'Logo';
+  const width = Number(asset.width), height = Number(asset.height);
+  return width > 0 && height > 0 ? name + ' · ' + width + ' × ' + height + ' px' : name;
+}
+function syncFooterLogoDescription(modal, assets) {
+  const select = modal?.querySelector('[name="footerLogo"]');
+  const description = modal?.querySelector('[data-footer-logo-description]');
+  if (description) description.textContent = footerLogoDescription(assets.find(asset => String(asset.id) === String(select?.value || '')));
+}
 function footerLogoPreviewUrl(asset) {
   const url = asset?.url || asset?.thumbnail_url || asset?.thumb_url || '';
   return url ? tabUrl(url) : '';
@@ -845,6 +856,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
             <button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar</span></button>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden>
           </div>
+          <small data-footer-logo-description aria-live="polite"></small>
         </div>
         <label data-footer-option-for="clock">
           <span>Fuso horário (horário exibido)</span>
@@ -956,7 +968,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   if (moduleKey === 'frame') {
     const base = techPlayModuleBasePath();
     const [media, weather, footers] = await Promise.all([
-      requestCached(`${base}/media`).catch(() => ({ assets: [] })),
+      requestCached(`${base}/media?includeFolders=1&mediaType=IMAGE`).catch(() => ({ assets: [] })),
       requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] })),
       requestCached(techPlayModulePath('footer')).catch(() => ({ resources: [] }))
     ]);
@@ -1248,7 +1260,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const chipOrder = [...(modal?.querySelectorAll('[data-footer-widget-chip]') || [])].map((chip) => chip.dataset.footerWidgetChip);
       const order = [...new Set([...preferredOrder, ...chipOrder, ...checkedWidgets])].filter((w) => checkedWidgets.includes(w));
       const selectedLogoId = modal?.querySelector('[name="footerLogo"]')?.value || '';
-      const selectedLogoAsset = mediaAssets.find((asset) => asset.id === selectedLogoId);
+      const selectedLogoAsset = mediaAssets.find((asset) => String(asset.id) === String(selectedLogoId));
       const logoThumbUrl = footerLogoPreviewUrl(selectedLogoAsset);
       const logoAccentShape = modal?.querySelector('[name="footerLogoShape"]')?.value || (modal?.querySelector('[name="footerLogoPill"]')?.checked ? 'pill' : 'none');
       const logoPill = logoAccentShape === 'pill';
@@ -1421,6 +1433,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     };
     const updateFramePreview = (preferredFooterOrder = []) => {
       if (!modal) return;
+      syncFooterLogoDescription(modal, mediaAssets);
       const footerEnabled = modal.querySelector('[name="footerEnabled"]')?.checked === true;
       const checkedWidgets = [...modal.querySelectorAll('[name="footerWidget"]:checked')].map((input) => input.value);
       const footerState = footerPreviewState(preferredFooterOrder);
@@ -1519,7 +1532,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           }
         }
         const selectedLogoId = modal.querySelector('[name="footerLogo"]')?.value || '';
-        const selectedLogoAsset = mediaAssets.find((asset) => asset.id === selectedLogoId);
+        const selectedLogoAsset = mediaAssets.find((asset) => String(asset.id) === String(selectedLogoId));
         const logoThumbUrl = footerLogoPreviewUrl(selectedLogoAsset);
         const selectedWeatherName = modal.querySelector('[name="footerWeather"]')?.value ? modal.querySelector('[name="footerWeather"]')?.selectedOptions[0]?.textContent : 'São Paulo';
         const labels = {
