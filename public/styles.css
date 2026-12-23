@@ -8949,3 +8949,11 @@ select option { background: var(--surface); color: var(--text); }
 .frame-footer-options-grid > [data-footer-option-for="clock"] { display: grid; align-content: start; gap: 5px; color: var(--muted); font-size: calc(11px * var(--font-scale)); font-weight: 600; }
 .frame-footer-field-label { display: grid; gap: 5px; color: var(--text); }
 @media (max-width: 650px) { .footer-city-picker-grid { grid-template-columns: 1fr; } .footer-quick-tune-grid { grid-template-columns: 1fr; } }
+
+/* Seleção de cidade compacta no editor de rodapé. */
+.footer-city-disclosure { min-width: 0; }
+.footer-city-disclosure > summary { width: fit-content; color: var(--text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
+.footer-city-disclosure[open] { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.footer-city-disclosure > summary:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 3px; }
+.footer-city-disclosure .footer-city-results { max-height: 145px; }
+.footer-city-saved-control { margin-top: 0; }
