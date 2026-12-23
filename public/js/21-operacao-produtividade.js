@@ -99,23 +99,8 @@ function enhancePlaylistEditorProductivity() {
 async function enhanceLibraryProductivity(root) {
   if (!root || state.view !== 'contents' || state.contentSection !== 'files') return;
   const grid = root.querySelector('.media-library-grid');
-  if (!grid || root.querySelector('[data-ops-media-filter-bar]')) return;
-  const t = (text) => escapeHtml(translateText(text));
-
-  const bar = document.createElement('div');
-  bar.className = 'ops-filter-bar';
-  bar.dataset.opsMediaFilterBar = 'true';
-  const filters = [['all', 'Todos'], ['in-use', 'Em uso'], ['unused', 'Sem uso'], ['templates', 'Templates']];
-  bar.innerHTML = filters.map(([key, label]) => `<button type="button" class="btn ${opsMediaUsageFilter === key ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-ops-media-filter="${key}" aria-pressed="${opsMediaUsageFilter === key}">${t(label)}</button>`).join('');
-  const orientation = document.createElement('div');
-  orientation.className = 'ops-orientation-filters';
-  orientation.setAttribute('role', 'group');
-  orientation.setAttribute('aria-label', translateText('Filtrar por orientação'));
-  orientation.innerHTML = [['HORIZONTAL','Horizontal'], ['VERTICAL','Vertical']].map(([key,label]) =>
-    `<button type="button" class="btn btn-ghost ops-chip-btn" data-ops-orientation="${key}" aria-pressed="false">${t(label)}</button>`).join('');
-  bar.append(orientation);
-  grid.parentElement?.insertBefore(bar, grid);
-  applyOpsMediaFilter(root);
+  if (!grid) return;
+  root.querySelectorAll('[data-ops-media-filter-bar]').forEach(bar => bar.remove());
 
   try {
     const targetOrg = state.organizationId || (state.user?.role === 'SUPER_ADMIN' ? state.platformAdminOrganizationId : null);
@@ -139,7 +124,6 @@ async function enhanceLibraryProductivity(root) {
         body.prepend(usageRow);
       }
     });
-    applyOpsMediaFilter(root);
   } catch (_) {}
 }
 

@@ -1012,10 +1012,9 @@ function applyContentOrientation(key, scope = document) {
       const searchScope = card.closest(isPlaylistAsset ? '[data-playlist-editor]' : '[data-media-library-panel]');
       const searchSelector = isPlaylistAsset ? '[data-playlist-library-search]' : '[data-media-library-search]';
       const query = normalizeSearch(searchScope?.querySelector(searchSelector)?.value || '');
-      const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
+      const typeMatches = !isPlaylistAsset || normalizedMediaType === 'ALL' || type === normalizedMediaType;
       const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
-      const usageMatches = isPlaylistAsset || typeof opsMediaMatchesUsage !== 'function' || opsMediaMatchesUsage(card);
-      matchesWithType = matches && typeMatches && searchMatches && usageMatches;
+      matchesWithType = (!isPlaylistAsset || matches) && typeMatches && searchMatches;
     }
     card.hidden = !matchesWithType;
   });
@@ -1093,12 +1092,7 @@ function syncContentOrientationFilters(scope = document) {
     target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key, target));
   };
   scope.querySelectorAll('.media-library-panel').forEach((panel) => {
-    const filters = panel.querySelector('.media-library-inline-filters');
-    if (!filters) return;
-    panel.querySelectorAll('.media-library-type-filters').forEach((typeFilters) => typeFilters.remove());
-    const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
-    orientationFilter?.remove();
-    mount(filters, 'files');
+    panel.querySelectorAll('.media-library-inline-filters, .media-library-type-filters, .media-library-combined-filters, [data-ops-media-filter-bar]').forEach(filters => filters.remove());
   });
   scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => {
     const heading = bar.closest('.playlist-library-column')?.querySelector('.playlist-section-heading');
