@@ -56,17 +56,7 @@ async function attachTerminalFramePreviews(db, terminals) {
     terminal.preview_layout = {
       orientation: cfg.orientation === 'portrait' ? 'portrait' : 'landscape',
       zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
-      footer: footer.enabled ? {
-        enabled: true,
-        layoutStyle: footer.layoutStyle || 'classic',
-        backgroundColor: footer.backgroundColor || '#0F172A',
-        textColor: footer.textColor || '#FFFFFF',
-        accentColor: footer.accentColor || '#2B6FD6',
-        bannerBackgroundColor: footer.bannerBackgroundColor || '#12395B',
-        bannerTextColor: footer.bannerTextColor || '#FFFFFF',
-        bannerText: (Array.isArray(footer.bannerMessages) && footer.bannerMessages[0]) || footer.bannerText || '',
-        logoAccentShape: footer.logoAccentShape || (footer.logoPill ? 'pill' : 'none')
-      } : null,
+      footer: footer.enabled ? footer : null,
       zone_media: mediaByPlaylist.get(terminal.playlist_id) || {}
     };
   }

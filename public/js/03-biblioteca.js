@@ -224,12 +224,13 @@ function terminalPreviewMiniLayout(t, base) {
   const zonesHtml = layout.zones.map((zone) => {
     const style = `left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%`;
     if (zone.id === 'footer' && footer) {
-      const isSplit = ['split-banner', 'ticker-bar'].includes(footer.layoutStyle) || Boolean(footer.bannerText);
       const bg = escapeHtml(footer.backgroundColor || '#0F172A');
-      const topBg = escapeHtml(footer.bannerBackgroundColor || '#12395B');
       const accent = escapeHtml(footer.accentColor || '#2B6FD6');
-      if (isSplit) {
-        return `<span class="terminal-preview-mini-zone terminal-preview-mini-footer is-split" style="${style};background:${bg}"><span class="terminal-preview-mini-footer-top" style="background:${topBg}"></span><span class="terminal-preview-mini-footer-bottom" style="background:${bg};border-top-color:${accent}"></span></span>`;
+      if (typeof footerTvBarMarkup === 'function') {
+        const logoUrl = footer.logoAssetId ? tabUrl(base + '/media/' + encodeURIComponent(footer.logoAssetId) + '/file') : '';
+        const bar = footerTvBarMarkup({ ...footer, logoThumbUrl: logoUrl });
+        const tall = ['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(footer.layoutStyle);
+        return `<span class="terminal-preview-mini-zone terminal-preview-mini-footer" style="${style}"><span class="tvbar-frame terminal-preview-mini-tvbar${tall ? ' is-split-banner' : ''}">${bar}</span></span>`;
       }
       return `<span class="terminal-preview-mini-zone terminal-preview-mini-footer" style="${style};background:${bg};border-top-color:${accent}"></span>`;
     }
@@ -243,7 +244,7 @@ function terminalPreviewMiniLayout(t, base) {
     }
     return `<span class="terminal-preview-mini-zone is-empty" style="${style}"></span>`;
   }).join('');
-  return `<span class="terminal-preview-mini-stage" aria-hidden="true">${zonesHtml}</span>`;
+  return `<span class="terminal-preview-mini-stage${layout.orientation === 'portrait' ? ' is-portrait' : ''}" aria-hidden="true">${zonesHtml}</span>`;
 }
 function terminalPreview(t) { const hasContent = Boolean(t.preview_asset_id && ['IMAGE', 'VIDEO'].includes(t.preview_media_type)); const hasPlaylist = Boolean(t.playlist_id); const canPreview = hasContent || hasPlaylist; const base = state.user?.role === 'SUPER_ADMIN' ? '/api/organizations/' + encodeURIComponent(t.organization_id || state.user.organizationId || '') : '/api/org'; const previewUrl = hasContent ? tabUrl(base + '/media/' + encodeURIComponent(t.preview_asset_id) + '/file') : ''; const miniLayout = terminalPreviewMiniLayout(t, base); const mediaMarkup = miniLayout || (hasContent && t.preview_media_type === 'IMAGE' ? '<img class="terminal-preview-media" src="' + escapeHtml(previewUrl) + '" alt="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" loading="lazy">' : hasContent ? '<video class="terminal-preview-media" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" src="' + escapeHtml(previewUrl) + '"></video>' : '<div class="terminal-preview-empty">' + icon('terminals') + '<span>' + (hasPlaylist ? 'Prévia da tela' : 'Sem conteúdo') + '</span></div>'); const mediaLabel = miniLayout ? (t.playlist_name || t.preview_media_name || 'Tela') : (t.preview_media_name || t.playlist_name || 'Nenhuma playlist'); const screenMarkup = canPreview ? '<button type="button" class="terminal-preview-screen' + (hasContent || miniLayout ? ' has-content' : '') + (miniLayout ? ' is-layout-preview' : '') + ' is-clickable" data-action="terminal-preview" data-url="' + escapeHtml(previewUrl) + '" data-media-type="' + escapeHtml(t.preview_media_type || '') + '" data-name="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') + '" data-playlist-name="' + escapeHtml(t.playlist_name || '') + '" data-playlist-id="' + escapeHtml(t.playlist_id || '') + '" data-org-id="' + escapeHtml(t.organization_id || '') + '" title="Ver prévia da tela" aria-label="Ver prévia da tela">' + mediaMarkup + '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button>' : '<div class="terminal-preview-screen">' + mediaMarkup + '</div>'; return '<div class="terminal-preview">' + screenMarkup + '<small title="' + escapeHtml(mediaLabel) + '">' + escapeHtml(mediaLabel) + '</small></div>'; }
 function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
