@@ -28,7 +28,7 @@ const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./te
 const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig, gridFrameZones } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 const { createPasswordResetMailer } = require('./password-reset-email');
-const { serveAppBundle } = require('./app-bundle');
+const { serveAppBundle, appBundle } = require('./app-bundle');
 const { createAssetDelivery } = require('./asset-delivery');
 const sendStyles = createAssetDelivery();
 const { normalizeSchedule, parseSchedule } = require('./item-schedule');
@@ -521,6 +521,17 @@ async function createApp(options = {}) {
     handler: (req, res) => fail(res, 429, 'ACTIVATION_RATE_LIMITED', 'Muitas tentativas de ativação. Aguarde alguns minutos e tente novamente.')
   });
   let publicIndexHtml = null;
+  let publicAssetVersions = null;
+  function versionPublicAssets(html) {
+    if (!publicAssetVersions || process.env.NODE_ENV !== 'production') {
+      const js = appBundle().etag.replace(/[^a-f0-9]/g, '');
+      const css = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, 'styles.css'))).digest('hex');
+      publicAssetVersions = { js, css };
+    }
+    return html
+      .replace(/(\/app\.js\?v=)[^"']+/g, (_, prefix) => prefix + publicAssetVersions.js)
+      .replace(/(\/styles\.css\?v=)[^"']+/g, (_, prefix) => prefix + publicAssetVersions.css);
+  }
   app.get(['/', '/index.html'], async (req, res, next) => {
     try {
       if (publicIndexHtml === null) publicIndexHtml = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
@@ -532,7 +543,7 @@ async function createApp(options = {}) {
             organization_name: tenantBranding.organization.name }
         : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
       const { hostBrandedHtml } = require('./shared/host-branding-html');
-      const html = hostBrandedHtml(publicIndexHtml, branding, Boolean(tenantBranding));
+      const html = hostBrandedHtml(versionPublicAssets(publicIndexHtml), branding, Boolean(tenantBranding));
       return res.set('Cache-Control', 'no-store').type('html').send(html);
     } catch (error) { return next(error); }
   });

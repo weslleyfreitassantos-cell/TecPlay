@@ -36,3 +36,29 @@ test('versioned assets support gzip, identity and conditional requests', async (
     else process.env.NODE_ENV = previousEnvironment;
   }
 });
+
+test('HTML de produção versiona o painel e o CSS pelo conteúdo atual', async () => {
+  const crypto = require('node:crypto');
+  const fs = require('node:fs');
+  const { createApp } = require('../src/server');
+  const { appBundle } = require('../src/app-bundle');
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
+  const server = runtime.app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/');
+    const html = await response.text();
+    const jsHash = appBundle().etag.replaceAll('"', '');
+    const cssHash = crypto.createHash('sha256').update(fs.readFileSync('public/styles.css')).digest('hex');
+    assert.ok(html.includes('/app.js?v=' + jsHash));
+    assert.ok(html.includes('/styles.css?v=' + cssHash));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    await runtime.close();
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
