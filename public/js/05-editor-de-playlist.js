@@ -1364,14 +1364,14 @@ playlistEditorMarkup = function playlistEditorMarkupWithRegionGroups(playlist, a
       entry.append(select);
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'btn btn-danger icon-btn playlist-sequence-delete';
-      remove.dataset.action = 'playlist-sequence-delete';
+      remove.className = 'btn btn-ghost icon-btn playlist-sequence-delete';
+      remove.dataset.action = sequenceMode ? 'playlist-sequence-delete' : 'playlist-spatial-delete';
       remove.dataset.zoneId = zone.id;
       remove.title = `Excluir bloco ${zoneIndex + 1}`;
       remove.setAttribute('aria-label', `Excluir bloco ${zoneIndex + 1}`);
-      remove.disabled = zones.length <= 1;
+      remove.disabled = zones.length <= 1 || !editor.dataset.frameResourceId;
       remove.innerHTML = icon('trash');
-      if (sequenceMode) entry.append(remove);
+      entry.append(remove);
       regionNav.append(entry);
     }
     const panel = document.createElement('section');
@@ -1534,6 +1534,13 @@ restorePlaylistPreview = function restorePlaylistPreviewByRegion(editor) {
 };
 
 document.getElementById('content')?.addEventListener('click', (event) => {
+  const spatialDelete = event.target.closest('[data-action="playlist-spatial-delete"]');
+  if (spatialDelete) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void removePlaylistSpatialBlock(spatialDelete.closest('[data-playlist-editor]'), spatialDelete.dataset.zoneId);
+    return;
+  }
   const sequenceAdd = event.target.closest('[data-action="playlist-sequence-add"]');
   const sequenceDelete = event.target.closest('[data-action="playlist-sequence-delete"]');
   const sequenceSelect = event.target.closest('[data-action="playlist-region-select"]');
@@ -1674,6 +1681,17 @@ async function addPlaylistSequenceBlock(editor) {
   } catch (error) {
     toast(error.message || 'Não foi possível adicionar o bloco.', true);
     return false;
+  }
+}
+async function removePlaylistSpatialBlock(editor, zoneId) {
+  if (!editor || !zoneId || !confirm('Excluir este bloco? Se houver conteúdo, ele será movido para o primeiro bloco restante.')) return;
+  try {
+    await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/blocks/${encodeURIComponent(zoneId)}`, { method: 'DELETE' });
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor();
+    toast('Bloco excluído da playlist.');
+  } catch (error) {
+    toast(error.message || 'Não foi possível excluir o bloco.', true);
   }
 }
 async function removePlaylistSequenceBlock(editor, zoneId) {

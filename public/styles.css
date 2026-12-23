@@ -4236,6 +4236,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 #content .playlist-editor .playlist-sequence-count { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--surface-2) 85%, transparent); color: var(--muted); font-size: calc(11px * var(--font-scale)); font-weight: 600; white-space: nowrap; }
 #content .playlist-editor .playlist-sequence-delete { width: 28px !important; min-width: 28px !important; height: 28px !important; min-height: 28px !important; padding: 5px !important; border-radius: 8px; border-color: transparent; background: transparent; }
 #content .playlist-editor .playlist-sequence-delete:disabled { opacity: .35; }
+#content .playlist-editor .playlist-sequence-delete { flex: 0 0 28px; color: var(--muted); }
+#content .playlist-editor .playlist-sequence-delete:not(:disabled):hover,
+#content .playlist-editor .playlist-sequence-delete:not(:disabled):focus-visible { color: #ef4444; background: color-mix(in srgb, #ef4444 12%, transparent); border-color: transparent; }
 #content .playlist-editor .playlist-sequence-delete > svg { width: 14px; height: 14px; }
 #content .playlist-editor .playlist-region-nav .playlist-sequence-add { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; width: auto !important; min-width: 0 !important; height: 44px !important; min-height: 44px !important; margin: 0; padding: 0 14px !important; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); font-size: calc(12px * var(--font-scale)); font-weight: 700; }
 #content .playlist-editor .playlist-region-nav .playlist-sequence-add:hover { border-color: var(--brand-primary); color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 7%, var(--surface)); }

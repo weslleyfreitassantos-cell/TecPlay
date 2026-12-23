@@ -310,6 +310,7 @@ async function createApp(options = {}) {
     get renameTerminal() { return renameTerminal; },
     get saveZoneFit() { return saveZoneFit; },
     get addSpatialBlock() { return addSpatialBlock; },
+    get removeSpatialBlock() { return removeSpatialBlock; },
     get sendAccessLink() { return sendAccessLink; },
     get sendMediaThumbnail() { return sendMediaThumbnail; },
     get sendOrganizationBrandingAsset() { return sendOrganizationBrandingAsset; },
@@ -365,7 +366,7 @@ async function createApp(options = {}) {
   };
   // Funções por assunto em src/features (antes declaradas aqui dentro).
   const { serializeBuildCreation, publicBuildErrorSummary, whiteLabelBuildSnapshot, buildMatchesProfile, whiteLabelOrganization, ensureWhiteLabelProfile, updateTenantWhiteLabel, restoreTenantWhiteLabel, queueTenantAndroidBuild } = require('./features/aplicativo-android')(routeContext);
-  const { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, addSpatialBlock, frameCurrencyRate, footerLogoAsset, playerFrameFooter } = require('./features/diagramacao-e-rodape')(routeContext);
+  const { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, addSpatialBlock, removeSpatialBlock, frameCurrencyRate, footerLogoAsset, playerFrameFooter } = require('./features/diagramacao-e-rodape')(routeContext);
   const { publicOrganizationDomain, resolveDomainAddresses, checkOrganizationDomainDns, checkOrganizationDomainHttps, verifyOrganizationDomain, organizationDomainForProxy, refreshPlatformManagedOrganizationDomain, platformSubdomainAvailability, getAdminDomainOrganization } = require('./features/dominios')(routeContext);
   const { findPasswordReset, passwordResetBaseOrigin, passwordResetOrigin, passwordResetBrandContext, passwordResetAssetPath, createSelfRegisteredAccount, organizationExists, organizationPathMiddleware, organizationAccountRootId, platformCustomerOrganization, updateChildOrganizationStatus } = require('./features/empresas-e-contas')(routeContext);
   const { sendAccessLink, validExternalUrl, fetchExternalText, loadExternalPreviewImage, validApplicationId, studioPrimaryOrDefault, fontScaleField, targetBulk } = require('./features/geral')(routeContext);
