@@ -67,7 +67,7 @@ module.exports = function create(ctx) {
     if (!resource || resource.module_key !== 'weather') return resource;
     const config = ctx.parseModuleConfig(resource.config_json);
     let location = { city: config.city, country: config.country, countryCode: config.countryCode, admin1: config.admin1, latitude: Number(config.latitude), longitude: Number(config.longitude), timezone: config.timezone };
-    if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) location = await weatherGeocode(location);
+    if (config.latitude == null || config.longitude == null || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) || Math.abs(location.latitude) > 90 || Math.abs(location.longitude) > 180) location = await weatherGeocode(location);
     const age = Date.now() - Date.parse(config.forecast?.fetchedAt || '');
     const isFresh = !force && age >= 0 && age < 30 * 60 * 1000 && Number.isFinite(config.forecast?.currentTemp) && Array.isArray(config.forecast.days) && config.forecast.days.length >= 7;
     if (!isFresh) config.forecast = await weatherForecast(location, config.unit || 'CELSIUS');

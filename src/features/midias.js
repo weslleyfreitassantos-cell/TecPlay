@@ -58,9 +58,10 @@ module.exports = function create(ctx) {
     const metadata = await probes.get(key);
     if (metadata) Object.assign(asset, { width: metadata.width, height: metadata.height, duration: metadata.duration || asset.duration, video_metadata_version: 1 });
   }
-  async function mediaRows(orgId, folderId = null, includeFolders = false) {
+  async function mediaRows(orgId, folderId = null, includeFolders = false, mediaType = null) {
     const params = [];
     const clauses = [];
+    if (mediaType === 'IMAGE') clauses.push("ma.media_type='IMAGE'");
     if (orgId) { clauses.push('ma.organization_id=?'); params.push(orgId); }
     if (folderId) { clauses.push('ma.folder_id=?'); params.push(folderId); }
     else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
