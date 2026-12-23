@@ -28,6 +28,25 @@ test('background CSS rejects unsafe values',()=>{
   assert.doesNotMatch(css,/javascript|position:fixed/);
 });
 
+test('card appearance is present in the initial HTML before JavaScript',()=>{
+  const html=hostBrandedHtml(template,{
+    login_card_mode:'SOLID', login_card_color:'#101114', studio_primary_color:'#7C5CFF',
+    login_layout:'SPLIT', card_corner:'square', logo_size:'large',
+    show_login_language_picker:false, login_title:'Acesso <Santa Lúcia>', login_message:'Bem-vindo'
+  },true);
+  const section=html.match(/<section id="loginScreen"[^>]*>/)[0];
+  assert.match(section,/--login-card-color:#101114;/);
+  assert.match(section,/--login-card-text:#F7FAFC;/);
+  assert.match(section,/--studio-primary:#7C5CFF;/);
+  assert.match(section,/data-login-layout="SPLIT"/);
+  assert.match(section,/data-card-corner="square"/);
+  assert.match(section,/data-logo-size="large"/);
+  assert.match(html,/class="login-language-tools" hidden/);
+  assert.match(html,/<h1>Acesso &lt;Santa Lúcia&gt;<\/h1><p>Bem-vindo<\/p>/);
+  const unsafe=hostBrandedHtml(template,{login_card_color:'red;display:none',studio_primary_color:'red;display:none'},true);
+  assert.doesNotMatch(unsafe.match(/<section id="loginScreen"[^>]*>/)[0],/display:none/);
+});
+
 test('background preloads only trusted image URLs in image modes',()=>{
   const html=hostBrandedHtml(template,{login_background:{mode:'IMAGE',image_url:'https://example.com/tracker'}},false);
   assert.doesNotMatch(html,/<link rel="preload"[^>]+tracker/);
