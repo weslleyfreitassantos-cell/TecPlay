@@ -1505,6 +1505,14 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     row.dataset.playlistItemId = item.id || '';
     const dimensions = mediaDimensions(item.width, item.height);
     if (dimensions) { row.dataset.mediaWidth = String(dimensions.width); row.dataset.mediaHeight = String(dimensions.height); }
+    const metadata = main?.querySelector('.playlist-item-meta');
+    if (metadata && ['IMAGE', 'VIDEO'].includes(item.media_type) && dimensions) {
+      const resolution = document.createElement('small');
+      resolution.className = 'playlist-item-resolution';
+      resolution.textContent = `${dimensions.width} × ${dimensions.height} px`;
+      metadata.hidden = true;
+      metadata.after(resolution);
+    }
     row.dataset.playlistSchedule = JSON.stringify(item.schedule || {});
     if (actions) actions.insertAdjacentHTML('afterbegin', `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${item.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="playlist-item-schedule" data-item-id="${escapeHtml(item.id || '')}">${icon('schedule')}</button>`);
     const primary = document.createElement('div');
