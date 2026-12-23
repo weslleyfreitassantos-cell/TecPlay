@@ -9,8 +9,8 @@ async function scenario(fn) {
   const runtime = await createApp({ dbPath: ':memory:', sessionSecret: crypto.randomUUID(), seed: true });
   const server = await new Promise((resolve) => { const s = runtime.app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (url, { method = 'GET', body, cookie, host } = {}) => {
-    const response = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(host ? { 'X-TechPlay-Host': host } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const call = async (url, { method = 'GET', body, cookie, host, headers = {} } = {}) => {
+    const response = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(host ? { 'X-TechPlay-Host': host } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, headers: response.headers, body: await response.json().catch(() => null) };
   };
   const login = async (email) => (await call('/api/auth/login', { method: 'POST', body: { email, password: 'TechPlay123!' } })).headers.get('set-cookie').split(';')[0];
@@ -67,3 +67,37 @@ test('cantos, tamanho da logo e formato à direita; quem já tinha marca não mu
   assert.deepEqual([(await publicBranding()).card_corner, (await publicBranding()).logo_size], ['square', 'large']);
   for (const invalid of [{ corner: 'oval' }, { logoSize: 'gigante' }]) assert.equal((await put(invalid)).status, 400, JSON.stringify(invalid));
 }));
+
+test('Super Admin salva formato e idiomas somente na empresa selecionada', () => scenario(async ({ runtime, call, login }) => {
+  const cookie = await login('admin@techplay.local');
+  const first = await get(runtime.db, "SELECT organization_id AS id FROM users WHERE email='admin@cocacola.local'");
+  const second = { id: 'linked-scope-test' };
+  await run(runtime.db, "INSERT INTO organizations(id,name,type,parent_organization_id,status,created_at,updated_at) VALUES(?,?,'LINKED',?,'ACTIVE',?,?)",
+    [second.id, 'Subempresa de teste', first.id, nowIso(), nowIso()]);
+  const scoped = (id, body) => call('/api/studio/branding/login-texts', {
+    method: 'PUT', cookie, headers: { 'X-TecPlay-Branding-Organization': id }, body
+  });
+  assert.equal((await scoped(first.id, { layout: 'SPLIT', showLanguagePicker: false, corner: 'square' })).status, 200);
+  assert.equal((await scoped(second.id, { layout: 'CARD', showLanguagePicker: true, corner: 'round' })).status, 200);
+  const read = async id => (await call('/api/admin/organizations/' + id + '/studio-branding', { cookie })).body.branding;
+  const a = await read(first.id), b = await read(second.id);
+  assert.deepEqual([a.login_layout, a.show_login_language_picker, a.card_corner], ['SPLIT', false, 'square']);
+  assert.deepEqual([b.login_layout, b.show_login_language_picker, b.card_corner], ['CARD', true, 'round']);
+  const platform = (await call('/api/admin/studio-branding', { cookie })).body.branding;
+  assert.equal(platform.login_layout, 'CARD');
+  assert.equal(platform.show_login_language_picker, true);
+  assert.equal((await scoped('missing-organization', { layout: 'CARD' })).status, 404);
+}));
+
+test('editor escolhe o endpoint pelo escopo da tela, inclusive para Super Admin', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync('public/js/11-grupos-login-e-cores.js', 'utf8');
+  const fn = source.slice(source.indexOf('function loginTextsEndpoint()'), source.indexOf('// Temas prontos:'));
+  let company = true;
+  const context = { document: { querySelector: () => company ? {} : null }, state: { user: { role: 'SUPER_ADMIN' } } };
+  vm.runInNewContext(fn, context);
+  assert.equal(context.loginTextsEndpoint().write, '/api/studio/branding/login-texts');
+  company = false;
+  assert.equal(context.loginTextsEndpoint().write, '/api/admin/studio-branding/login-texts');
+});
