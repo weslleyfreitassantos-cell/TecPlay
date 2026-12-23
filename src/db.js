@@ -131,7 +131,7 @@ CREATE INDEX IF NOT EXISTS idx_remote_samples_terminal ON remote_device_samples(
 CREATE INDEX IF NOT EXISTS idx_remote_commands_terminal ON remote_device_commands(terminal_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS remote_agent_tokens (
   id TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
   token_hash TEXT NOT NULL UNIQUE,
   scopes_json TEXT NOT NULL DEFAULT '["read"]',
   tools_json TEXT,
@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS remote_agent_tokens (
   revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_agent_org ON remote_agent_tokens(organization_id);
+CREATE INDEX IF NOT EXISTS idx_remote_agent_user ON remote_agent_tokens(created_by);
 
 CREATE TABLE IF NOT EXISTS activation_requests (
   id TEXT PRIMARY KEY,
@@ -629,6 +630,35 @@ async function migrateLegacy(db) {
   }
   await addColumn('remote_agent_tokens', 'scopes_json', `TEXT NOT NULL DEFAULT '["read"]'`);
   await addColumn('remote_agent_tokens', 'tools_json', 'TEXT');
+  const remoteTokenCols = await all(db, 'PRAGMA table_info(remote_agent_tokens)');
+  if (remoteTokenCols.some((c) => c.name === 'organization_id' && Number(c.notnull) === 1)) {
+    await run(db, 'PRAGMA foreign_keys = OFF');
+    try {
+      await withTransaction(db, async () => {
+        await run(db, `CREATE TABLE remote_agent_tokens_new (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          scopes_json TEXT NOT NULL DEFAULT '["read"]',
+          tools_json TEXT,
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          revoked_at TEXT
+        )`);
+        await run(db, `INSERT INTO remote_agent_tokens_new(id,organization_id,token_hash,scopes_json,tools_json,created_by,created_at,expires_at,revoked_at)
+          SELECT id,organization_id,token_hash,scopes_json,tools_json,created_by,created_at,expires_at,revoked_at FROM remote_agent_tokens`);
+        await run(db, 'DROP TABLE remote_agent_tokens');
+        await run(db, 'ALTER TABLE remote_agent_tokens_new RENAME TO remote_agent_tokens');
+        await run(db, 'CREATE INDEX IF NOT EXISTS idx_remote_agent_org ON remote_agent_tokens(organization_id)');
+        await run(db, 'CREATE INDEX IF NOT EXISTS idx_remote_agent_user ON remote_agent_tokens(created_by)');
+      });
+    } finally {
+      await run(db, 'PRAGMA foreign_keys = ON');
+    }
+  } else {
+    await run(db, 'CREATE INDEX IF NOT EXISTS idx_remote_agent_user ON remote_agent_tokens(created_by)');
+  }
   await addColumn('licenses', 'owner_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'allocated_organization_id', 'TEXT REFERENCES organizations(id)');
   await addColumn('licenses', 'license_type', "TEXT NOT NULL DEFAULT 'STANDARD'");

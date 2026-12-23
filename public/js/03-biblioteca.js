@@ -439,7 +439,58 @@ async function loadTerminals() {
 }
 function playlistDuration(seconds) { const value = Number(seconds || 0); if (!value) return '—'; return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`; }
 function playlistAssetPreviewUrl(playlist, item) { const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media'; return tabUrl(`${base}/${encodeURIComponent(item.media_asset_id)}/file`); }
-function playlistCardPreview(playlist) { const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)); if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`; const slides = items.map((item, index) => { const url = playlistAssetPreviewUrl(playlist, item); const name = item.original_filename || 'Conteúdo'; const media = item.media_type === 'IMAGE' ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async">` : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`; return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`; }).join(''); return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`; }
+function playlistCompositePreview(playlist) {
+  const layout = playlist.preview_layout;
+  if (!layout || !Array.isArray(layout.zones) || !layout.zones.length) return '';
+  const base = state.user.role === 'SUPER_ADMIN' ? `/api/organizations/${encodeURIComponent(playlist.organization_id)}/media` : '/api/org/media';
+  const zoneMedia = layout.zone_media || {};
+  const fallbackItem = (playlist.preview_items || []).find((item) => ['IMAGE', 'VIDEO'].includes(item.media_type)) || null;
+  const footer = layout.footer && layout.footer.enabled ? layout.footer : null;
+  const isPortrait = layout.orientation === 'portrait';
+  const zonesHtml = layout.zones.map((zone) => {
+    const style = `left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%`;
+    if (zone.id === 'footer' && footer) {
+      if (typeof footerTvBarMarkup === 'function') {
+        const logoUrl = footer.logoAssetId ? tabUrl(`${base}/${encodeURIComponent(footer.logoAssetId)}/file`) : '';
+        const barHtml = footerTvBarMarkup({
+          ...footer,
+          logoThumbUrl: logoUrl
+        });
+        const isTall = ['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(footer.layoutStyle);
+        return `<div class="playlist-mini-zone playlist-mini-footer-zone" style="${style}"><div class="tvbar-frame playlist-mini-footer-tvbar${isTall ? ' is-split-banner' : ''}">${barHtml}</div></div>`;
+      }
+      const bg = escapeHtml(footer.backgroundColor || '#0F172A');
+      const accent = escapeHtml(footer.accentColor || '#2B6FD6');
+      return `<div class="playlist-mini-zone playlist-mini-footer-zone" style="${style};background:${bg};border-top:2px solid ${accent}"></div>`;
+    }
+    const media = zoneMedia[zone.id] || (zone.id === 'main' && fallbackItem ? { asset_id: fallbackItem.media_asset_id, media_type: fallbackItem.media_type, name: fallbackItem.original_filename } : null);
+    if (media && media.asset_id) {
+      const mUrl = tabUrl(`${base}/${encodeURIComponent(media.asset_id)}/file`);
+      const inner = media.media_type === 'VIDEO'
+        ? `<video class="playlist-mini-zone-media" muted preload="metadata" playsinline data-video-thumbnail src="${escapeHtml(mUrl)}"></video>`
+        : `<img class="playlist-mini-zone-media" src="${escapeHtml(mUrl)}" alt="" loading="lazy" onerror="this.hidden=true">`;
+      return `<div class="playlist-mini-zone" style="${style}">${inner}</div>`;
+    }
+    return `<div class="playlist-mini-zone is-empty" style="${style}"><span>${escapeHtml(zone.label || '')}</span></div>`;
+  }).join('');
+  const zoneCount = layout.zones.length;
+  return `<div class="playlist-card-preview is-layout-preview" aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-mini-stage${isPortrait ? ' is-portrait' : ''}">${zonesHtml}</div><span class="playlist-carousel-counter playlist-layout-badge">${zoneCount} ${zoneCount === 1 ? 'região' : 'regiões'}</span></div>`;
+}
+function playlistCardPreview(playlist) {
+  const composite = playlistCompositePreview(playlist);
+  if (composite) return composite;
+  const items = (playlist.preview_items || []).filter((item) => ['IMAGE', 'VIDEO'].includes(item.media_type));
+  if (!items.length) return `<div class="playlist-card-preview playlist-card-preview-empty">${icon('playlists')}<span>Nenhum conteúdo</span></div>`;
+  const slides = items.map((item, index) => {
+    const url = playlistAssetPreviewUrl(playlist, item);
+    const name = item.original_filename || 'Conteúdo';
+    const media = item.media_type === 'IMAGE'
+      ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async" onerror="this.hidden=true">`
+      : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`;
+    return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`;
+  }).join('');
+  return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`;
+}
 function playlistCard(playlist) { const searchText = normalizeSearch([playlist.name, playlist.organization_name].filter(Boolean).join(' ')); const itemCount = Number(playlist.item_count || 0); return `<article class="playlist-card" data-playlist-card data-playlist-search="${escapeHtml(searchText)}"><div class="playlist-card-content">${playlistCardPreview(playlist)}<div class="playlist-card-info"><h3>${escapeHtml(playlist.name)}</h3><p>${itemCount} ${itemCount === 1 ? 'item' : 'itens'}${playlist.duration_seconds ? ` · ${escapeHtml(playlistDuration(playlist.duration_seconds))}` : ''}</p>${playlist.organization_name ? `<small class="playlist-card-owner">${escapeHtml(playlist.organization_name)}</small>` : ''}</div></div><div class="actions playlist-card-actions"><button class="btn btn-secondary icon-btn" data-action="playlist-edit" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Editar playlist" aria-label="Editar playlist">${icon('edit')}</button><button class="btn btn-ghost icon-btn" data-action="playlist-duplicate" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Copiar playlist" aria-label="Copiar playlist">${icon('copy')}</button><button class="btn btn-danger icon-btn" data-action="playlist-delete" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" title="Excluir playlist" aria-label="Excluir playlist">${icon('trash')}</button><button class="btn btn-ghost icon-btn" data-action="playlist-assign-screens" data-id="${escapeHtml(playlist.id)}" data-org-id="${escapeHtml(playlist.organization_id)}" data-name="${escapeHtml(playlist.name)}" title="${escapeHtml(translateText('Associar às telas'))}" aria-label="${escapeHtml(translateText('Associar às telas'))}">${icon('plus')}</button></div></article>`; }
 const playlistNameCollator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 function sortPlaylistsByName(playlists) {

@@ -110,7 +110,7 @@ function restoreViewState() {
       state.playlistSection = saved.playlistSection === 'external' ? 'external' : 'playlists';
       state.playlistLibrarySource = 'files';
     }
-    if (['files', 'templates', 'drive', 'grouping', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'external'].includes(saved.contentSection)) state.contentSection = saved.contentSection;
+    if (['files', 'templates', 'footer', 'drive', 'grouping', 'news', 'weather', 'youtube', 'instagram', 'music', 'tiktok', 'flights', 'championships', 'clock', 'external'].includes(saved.contentSection)) state.contentSection = saved.contentSection;
     state.contentsExpanded = state.view === 'contents';
   } catch (_) {}
 }

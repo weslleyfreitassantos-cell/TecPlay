@@ -28,9 +28,9 @@
       { id: 'notice-txt', type: 'text', x: 3, y: 6, width: 71, height: 40, zIndex: 4, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1.05, fontWeight: 'normal', align: 'left', text: 'No nosso app você tem acesso aos treinos e ao agendamento das aulas coletivas em todas as unidades. Baixe agora mesmo!' },
       { id: 'date-col', type: 'date', x: 2, y: 56, width: 13, height: 40, zIndex: 5, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
       { id: 'clock-col', type: 'clock', x: 15, y: 56, width: 18, height: 40, zIndex: 6, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
-      { id: 'weather-col', type: 'weather', x: 35, y: 56, width: 22, height: 40, zIndex: 7, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
+      { id: 'weather-col', type: 'weather', x: 35, y: 56, width: 37, height: 40, zIndex: 7, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
       { id: 'qr-col', type: 'qrcode', x: 58, y: 56, width: 14, height: 40, zIndex: 8, rotation: 0, opacity: 1, borderRadius: 8, clipShape: 'rect', backgroundColor: '#0E3557', textColor: '#FFFFFF', fontSize: 0.9, fontWeight: 'bold', align: 'center', text: 'App', qrUrl: 'https://tecplayer.grupotec.dev.br' },
-      { id: 'logo-wedge', type: 'shape', x: 74, y: 34, width: 26, height: 66, zIndex: 9, rotation: 0, opacity: 1, borderRadius: 12, clipShape: 'rising-wedge', backgroundColor: '#051322', textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
+      { id: 'logo-wedge', type: 'shape', x: 74, y: 34, width: 26, height: 66, zIndex: 9, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rising-wedge', backgroundColor: '#051322', textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' },
       { id: 'logo-item', type: 'logo', x: 80, y: 44, width: 17, height: 46, zIndex: 10, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' }
     ];
   }
@@ -63,10 +63,13 @@
   function layerInnerMarkup(layer, state = {}) {
     const lang = ['en', 'es'].includes(state.language) ? state.language : 'pt';
     const locale = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' }[lang];
+    const tz = String(state.timezone || 'America/Sao_Paulo').trim() || 'America/Sao_Paulo';
     const now = new Date();
-    const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const weekday = now.toLocaleDateString(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
-    const month = now.toLocaleDateString(locale, { month: 'long' }).replace(/^./, (c) => c.toUpperCase());
+    const fmt = (loc, opts) => { try { return new Intl.DateTimeFormat(loc, { ...opts, timeZone: tz }).format(now); } catch (_) { return new Intl.DateTimeFormat(loc, opts).format(now); } };
+    const time = fmt('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const dayNum = fmt('pt-BR', { day: '2-digit' });
+    const weekday = fmt(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
+    const month = fmt(locale, { month: 'long' }).replace(/^./, (c) => c.toUpperCase());
     const tempWord = lang === 'en' ? 'Temperature' : 'Temperatura';
     const fs = Number(layer.fontSize) || 1;
     const fw = layer.fontWeight === 'normal' ? '500' : '800';
@@ -81,10 +84,15 @@
       return `<span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${time}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(weekday)}</small></span>`;
     }
     if (layer.type === 'date') {
-      return `<span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${String(now.getDate()).padStart(2, '0')}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(month)}</small></span>`;
+      return `<span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${dayNum}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(month)}</small></span>`;
     }
     if (layer.type === 'weather') {
-      return `<span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">23°</b><small style="font-size:calc(8.5cqh * ${fs})">${tempWord}</small></span>`;
+      const tomorrow = new Date(now.getTime() + 86400000);
+      const tomorrowDay = fmt(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
+      const nextDay = (() => { try { return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: tz }).format(tomorrow).replace('-feira', '').replace(/^./, (c) => c.toUpperCase()); } catch (_) { return tomorrowDay; } })();
+      const sunSvg = '<svg class="fc-weather-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      const cloudSvg = '<svg class="fc-weather-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 18.5h11a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7.3 9.2 3.5 3.5 0 0 0 6.5 18.5z"/></svg>';
+      return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">23°</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="fc-layer-stack">${sunSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(weekday)}</small></span><span class="fc-layer-stack">${cloudSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(nextDay)}</small></span></span>`;
     }
     if (layer.type === 'quotes') {
       return `<span class="fc-layer-stack"><b style="font-size:calc(16cqh * ${fs})">R$ 5,74</b><small style="font-size:calc(8.5cqh * ${fs})">USD/BRL</small></span>`;
@@ -99,12 +107,103 @@
   }
 
   function layerBoxStyle(layer) {
-    const bg = layer.backgroundColor ? `background:${escapeHtml(layer.backgroundColor)};` : 'background:transparent;';
-    const radius = layer.clipShape === 'pill' ? 'border-radius:999px;' : (layer.borderRadius ? `border-radius:${Number(layer.borderRadius)}px;` : '');
+    const isRisingWedge = layer.clipShape === 'rising-wedge';
+    const bg = isRisingWedge
+      ? `background:transparent;--fc-wedge-bg:${escapeHtml(layer.backgroundColor || '#051322')};`
+      : (layer.backgroundColor ? `background:${escapeHtml(layer.backgroundColor)};` : 'background:transparent;');
+    const radius = layer.clipShape === 'pill' ? 'border-radius:999px;' : (!isRisingWedge && layer.borderRadius ? `border-radius:${Number(layer.borderRadius)}px;` : '');
     const rot = layer.rotation ? `transform:rotate(${Number(layer.rotation)}deg);` : '';
     const just = layer.align === 'left' ? 'flex-start' : layer.align === 'right' ? 'flex-end' : 'center';
     return `left:${layer.x}%;top:${layer.y}%;width:${layer.width}%;height:${layer.height}%;z-index:${layer.zIndex || 1};opacity:${layer.opacity ?? 1};color:${escapeHtml(layer.textColor || '#FFFFFF')};${bg}${radius}${rot}justify-content:${just};`;
   }
+
+  window.footerConfigToCanvasLayers = function footerConfigToCanvasLayers(cfg = {}) {
+    if (Array.isArray(cfg.canvasLayers) && cfg.canvasLayers.length) {
+      return cfg.canvasLayers.map((l) => ({ ...l }));
+    }
+    const style = cfg.layoutStyle || 'classic';
+    const bg = cfg.backgroundColor || '#09223B';
+    const tx = cfg.textColor || '#FFFFFF';
+    const ac = cfg.accentColor || '#2B6FD6';
+    const bannerBg = cfg.bannerBackgroundColor || '#12395B';
+    const bannerTx = cfg.bannerTextColor || '#FFFFFF';
+    const msg = (Array.isArray(cfg.bannerMessages) && cfg.bannerMessages[0]) || cfg.bannerText || 'Seu aviso ou comunicado em destaque aqui!';
+    if (style === 'split-banner') {
+      const layers = wellnessCanvasPreset().filter((l) => l.id !== 'qr-col');
+      const topBand = layers.find((l) => l.id === 'bg-top');
+      if (topBand) topBand.backgroundColor = bannerBg;
+      const botBand = layers.find((l) => l.id === 'bg-bot');
+      if (botBand) botBand.backgroundColor = bg;
+      const notice = layers.find((l) => l.id === 'notice-txt');
+      if (notice) { notice.text = msg; notice.textColor = bannerTx; notice.align = cfg.bannerAlign || 'center'; }
+      return layers;
+    }
+    if (style === 'ticker-bar') {
+      return [
+        { id: 'tk-top', type: 'shape', x: 0, y: 0, width: 100, height: 46, zIndex: 1, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: bannerBg, textColor: bannerTx, fontSize: 1, fontWeight: 'bold', align: 'left' },
+        { id: 'tk-bot', type: 'shape', x: 0, y: 46, width: 100, height: 54, zIndex: 2, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: bg, textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'left' },
+        { id: 'tk-txt', type: 'ticker', x: 2, y: 6, width: 96, height: 34, zIndex: 3, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: bannerTx, fontSize: 1.05, fontWeight: 'bold', align: 'left', text: (Array.isArray(cfg.bannerMessages) && cfg.bannerMessages.length ? cfg.bannerMessages.join('  •  ') : msg) },
+        { id: 'tk-logo', type: 'logo', x: 3, y: 52, width: 18, height: 42, zIndex: 4, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'center' },
+        { id: 'tk-date', type: 'date', x: 25, y: 52, width: 15, height: 42, zIndex: 5, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'center' },
+        { id: 'tk-clock', type: 'clock', x: 43, y: 52, width: 20, height: 42, zIndex: 6, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: '#163F66', textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'center' },
+        { id: 'tk-weather', type: 'weather', x: 67, y: 52, width: 28, height: 42, zIndex: 7, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'center' }
+      ];
+    }
+    if (style === 'modular' && Array.isArray(cfg.blocks) && cfg.blocks.length) {
+      let curX = 0;
+      const totalW = cfg.blocks.reduce((sum, b) => sum + (Number(b.widthPercent || b.width) || 25), 0) || 100;
+      return cfg.blocks.map((b, idx) => {
+        const w = Math.max(8, Math.round(((Number(b.widthPercent || b.width) || 25) / totalW) * 100));
+        const x = curX;
+        curX = Math.min(96, curX + w);
+        const isPill = b.shape === 'pill';
+        return {
+          id: `mod-${idx + 1}`,
+          type: ['text', 'ticker', 'clock', 'date', 'weather', 'quotes', 'qrcode', 'logo'].includes(b.type) ? b.type : 'text',
+          x: isPill ? x + 1 : x,
+          y: isPill ? 24 : 8,
+          width: isPill ? Math.max(8, w - 2) : w,
+          height: isPill ? 52 : 84,
+          zIndex: idx + 1,
+          rotation: 0,
+          opacity: 1,
+          borderRadius: isPill ? 99 : (b.shape === 'rounded' ? 12 : 0),
+          clipShape: isPill ? 'pill' : (b.shape === 'diagonal-left' ? 'diagonal-left' : 'rect'),
+          backgroundColor: b.backgroundColor || bg,
+          textColor: b.textColor || tx,
+          fontSize: isPill ? 0.95 : 1.1,
+          fontWeight: 'bold',
+          align: b.align || 'center',
+          ...(b.text ? { text: b.text } : {}),
+          ...(b.qrUrl ? { qrUrl: b.qrUrl } : {})
+        };
+      });
+    }
+    if (style === 'qr-promo-bar') {
+      return [
+        { id: 'qr-accent', type: 'shape', x: 0, y: 0, width: 2, height: 100, zIndex: 1, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: ac, textColor: tx, fontSize: 1, fontWeight: 'bold', align: 'left' },
+        { id: 'qr-code', type: 'qrcode', x: 4, y: 12, width: 15, height: 76, zIndex: 2, rotation: 0, opacity: 1, borderRadius: 10, clipShape: 'rect', backgroundColor: '#12395B', textColor: tx, fontSize: 0.9, fontWeight: 'bold', align: 'center', text: cfg.qrLabel || 'Aponte', qrUrl: cfg.qrUrl || 'https://tecplay.com.br' },
+        { id: 'qr-kicker', type: 'text', x: 21, y: 16, width: 26, height: 24, zIndex: 3, rotation: 0, opacity: 1, borderRadius: 99, clipShape: 'pill', backgroundColor: ac, textColor: '#07131E', fontSize: 0.85, fontWeight: 'bold', align: 'center', text: (cfg.qrLabel || 'APONTE A CÂMERA').toUpperCase() },
+        { id: 'qr-title', type: 'text', x: 21, y: 44, width: 42, height: 40, zIndex: 4, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.35, fontWeight: 'bold', align: 'left', text: msg },
+        { id: 'qr-clock', type: 'clock', x: 65, y: 18, width: 16, height: 64, zIndex: 5, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.15, fontWeight: 'bold', align: 'center' },
+        { id: 'qr-logo', type: 'logo', x: 82, y: 16, width: 16, height: 68, zIndex: 6, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.1, fontWeight: 'bold', align: 'center' }
+      ];
+    }
+    if (style === 'cards-bar') {
+      return [
+        { id: 'card-logo', type: 'logo', x: 2, y: 14, width: 28, height: 72, zIndex: 1, rotation: 0, opacity: 1, borderRadius: 14, clipShape: 'rect', backgroundColor: '#111C33', textColor: tx, fontSize: 1.1, fontWeight: 'bold', align: 'center' },
+        { id: 'card-clock', type: 'clock', x: 33, y: 14, width: 30, height: 72, zIndex: 2, rotation: 0, opacity: 1, borderRadius: 14, clipShape: 'rect', backgroundColor: '#111C33', textColor: tx, fontSize: 1.2, fontWeight: 'bold', align: 'center' },
+        { id: 'card-weather', type: 'weather', x: 66, y: 14, width: 32, height: 72, zIndex: 3, rotation: 0, opacity: 1, borderRadius: 14, clipShape: 'rect', backgroundColor: '#111C33', textColor: tx, fontSize: 1.15, fontWeight: 'bold', align: 'center' }
+      ];
+    }
+    // classic / default clean starter
+    return [
+      { id: 'cl-logo', type: 'logo', x: 3, y: 16, width: 18, height: 68, zIndex: 1, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.1, fontWeight: 'bold', align: 'center' },
+      { id: 'cl-clock', type: 'clock', x: 25, y: 16, width: 20, height: 68, zIndex: 2, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.2, fontWeight: 'bold', align: 'center' },
+      { id: 'cl-weather', type: 'weather', x: 49, y: 16, width: 22, height: 68, zIndex: 3, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.15, fontWeight: 'bold', align: 'center' },
+      { id: 'cl-quotes', type: 'quotes', x: 75, y: 16, width: 22, height: 68, zIndex: 4, rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null, textColor: tx, fontSize: 1.05, fontWeight: 'bold', align: 'center' }
+    ];
+  };
 
   window.renderFooterCanvasPreview = function renderFooterCanvasPreview(state = {}) {
     const layers = Array.isArray(state.canvasLayers) ? [...state.canvasLayers].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)) : [];
@@ -169,8 +268,11 @@
     const modal = studio.closest('.modal, #activeModal') || document;
     const bg = modal.querySelector('[name="footerBackground"]')?.value || '#09223B';
     const lang = modal.querySelector('[name="footerLanguage"]')?.value || 'pt';
+    const timezone = modal.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo';
+    const weatherSelect = modal.querySelector('[name="footerWeather"]');
+    const weatherLabel = weatherSelect?.value ? (weatherSelect.selectedOptions?.[0]?.textContent || '') : '';
     const logoSelect = modal.querySelector('[name="footerLogo"]');
-    const logoThumbUrl = logoSelect?.value ? (modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '';
+    const logoThumbUrl = studio.dataset.logoThumbUrl || (logoSelect?.value ? (modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '');
     const stage = studio.querySelector('[data-fc-stage]');
     if (stage) {
       stage.style.background = bg;
@@ -178,8 +280,8 @@
       stage.innerHTML = sorted.map((layer) => {
         const sel = layer.id === selectedId;
         const handles = sel ? ['nw', 'ne', 'sw', 'se'].map((dir) => `<i class="fc-handle fc-handle--${dir}" data-fc-resize="${dir}"></i>`).join('') : '';
-        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, logoThumbUrl })}${handles}</div>`;
-      }).join('') || '<div class="fc-stage-empty">Clique em "+ Forma", "+ Texto", "+ Relógio" ou "Carregar Wellness no Canva" para começar.</div>';
+        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, logoThumbUrl })}${handles}</div>`;
+      }).join('') || '<div class="fc-stage-empty">Clique em "+ Forma", "+ Texto", "+ Relógio" ou escolha um modelo base para começar.</div>';
     }
     const list = studio.querySelector('[data-fc-layers-list]');
     if (list) {

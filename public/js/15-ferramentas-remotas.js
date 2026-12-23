@@ -102,9 +102,12 @@ function remoteMetricsMarkup(data, samples = []) {
 }
 
 function openRemoteTools(orgId, screenId) {
-  if (!orgId) return;
-  const tr = translateText, base = '/api/remote/organizations/' + encodeURIComponent(orgId);
-  const screen = base + '/screens/' + encodeURIComponent(screenId);
+  const isMcpAccountModal = !screenId;
+  if (!isMcpAccountModal && !orgId) return;
+  const tr = translateText;
+  const base = orgId ? '/api/remote/organizations/' + encodeURIComponent(orgId) : '';
+  const tokenBase = isMcpAccountModal ? '/api/remote/mcp/tokens' : base + '/agent-token';
+  const screen = screenId ? base + '/screens/' + encodeURIComponent(screenId) : '';
   const dialog = document.createElement('dialog');
   dialog.className = 'remote-tools-dialog';
   dialog.innerHTML = `<header><h2>${tr(screenId ? 'Ferramentas remotas' : 'Conexão MCP')}</h2><button type="button" data-remote-close>${tr('Fechar')}</button></header>
@@ -116,12 +119,12 @@ function openRemoteTools(orgId, screenId) {
       <div data-remote-logs class="remote-log-list" aria-live="polite"></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-      <section data-remote-panel="mcp" hidden><p>${tr(state.user?.role === 'SUPER_ADMIN' ? 'O token do Super Admin pode acessar todas as empresas ativas. As operações respeitam as permissões selecionadas.' : state.user?.organizationRole === 'EDITOR' ? 'O token do editor acessa somente as empresas permitidas ao usuário.' : 'O token acessa a empresa selecionada e suas subempresas ativas, conforme as permissões concedidas.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
-      <label class="remote-scope"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
-      <label class="remote-scope"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
-        <label class="remote-scope"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
-        <label class="remote-scope" ${state.user?.organizationRole === 'EDITOR' && state.user?.role !== 'SUPER_ADMIN' ? 'hidden' : ''}><input type="checkbox" data-remote-device-command> ${tr('Permitir comandos remotos')}</label>
-        ${canConfigureMcp() && state.user?.organizationRole !== 'EDITOR' ? `<label class="remote-scope"><input type="checkbox" data-remote-organizations> ${tr('Permitir criar, editar e excluir empresas')}</label>` : ''}
+      <section data-remote-panel="mcp" hidden><p data-remote-mcp-desc>${tr(state.user?.role === 'SUPER_ADMIN' ? 'O token MCP é da sua conta de Super Admin e acessa todas as empresas ativas, independentemente de qual empresa esteja selecionada.' : 'O token MCP é da sua conta e respeita automaticamente todas as empresas e permissões do seu usuário.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <label class="remote-scope" data-remote-scope-wrap="write"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
+      <label class="remote-scope" data-remote-scope-wrap="publish"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
+        <label class="remote-scope" data-remote-scope-wrap="insights"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
+        <label class="remote-scope" data-remote-scope-wrap="device-command" ${state.user?.organizationRole === 'EDITOR' && state.user?.role !== 'SUPER_ADMIN' ? 'hidden' : ''}><input type="checkbox" data-remote-device-command> ${tr('Permitir comandos remotos')}</label>
+        <label class="remote-scope" data-remote-scope-wrap="organizations" ${state.user?.role !== 'SUPER_ADMIN' && state.user?.organizationRole === 'EDITOR' ? 'hidden' : ''}><input type="checkbox" data-remote-organizations> ${tr('Permitir criar, editar e excluir empresas')}</label>
         <details><summary>${tr('Restringir ferramentas por token')}</summary>
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
@@ -190,8 +193,25 @@ function openRemoteTools(orgId, screenId) {
   }
   async function loadTokens() {
     try {
-      const data = await request(base + '/agent-token');
+      const data = await request(tokenBase);
       if (closed) return;
+      if (data.capabilities) {
+        const cap = data.capabilities;
+        const toggleScope = (key, allowed) => {
+          const wrap = q(`[data-remote-scope-wrap="${key}"]`);
+          if (!wrap) return;
+          wrap.hidden = !allowed;
+          if (!allowed) {
+            const input = wrap.querySelector('input[type="checkbox"]');
+            if (input) input.checked = false;
+          }
+        };
+        toggleScope('write', cap.canWrite);
+        toggleScope('publish', cap.canPublish);
+        toggleScope('insights', cap.canInsights);
+        toggleScope('device-command', cap.canDeviceCommand);
+        toggleScope('organizations', cap.canManageOrgs);
+      }
       const catalog = q('[data-remote-catalog]');
       if (!catalog.childElementCount) for (const name of data.toolCatalog || []) {
         const label = document.createElement('label'), input = document.createElement('input');
@@ -207,7 +227,7 @@ function openRemoteTools(orgId, screenId) {
       button.type = 'button'; button.textContent = tr('Revogar');
       button.onclick = async () => {
         button.disabled = true;
-        try { await post(base + '/agent-token/' + encodeURIComponent(selected.id) + '/revoke'); await loadTokens(); }
+        try { await post(tokenBase + '/' + encodeURIComponent(selected.id) + '/revoke'); await loadTokens(); }
         catch { button.disabled = false; fail(); }
       };
       row.append(button);
@@ -246,7 +266,7 @@ function openRemoteTools(orgId, screenId) {
           if (q('[data-remote-insights]').checked) scopes.push('insights:read');
           const tools = q('[data-remote-restrict]').checked
             ? [...dialog.querySelectorAll('[data-remote-catalog] input:checked')].map(input => input.value) : undefined;
-          const data = await post(base + '/agent-token', { scopes, tools });
+          const data = await post(tokenBase, { scopes, tools });
         if (closed) return;
         q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
       } else if (target.hasAttribute('data-remote-copy')) {
@@ -273,8 +293,7 @@ function openRemoteTools(orgId, screenId) {
 }
 
 function canConfigureMcp() {
-  return state.user?.role === 'SUPER_ADMIN' ||
-    (state.user?.role === 'TENANT_ADMIN' && ['ADMIN','EDITOR'].includes(state.user.organizationRole || 'ADMIN'));
+  return Boolean(state.user && (state.user.role === 'SUPER_ADMIN' || state.user.role === 'TENANT_ADMIN'));
 }
 
 const mcpProfileSection = document.querySelector('[data-profile-menu-section="company"]');
@@ -302,9 +321,7 @@ document.getElementById('userProfileMenu')?.addEventListener('click', event => {
   if (!canConfigureMcp()) return;
   document.getElementById('userProfileMenu')?.classList.remove('is-open');
   document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false');
-  const orgId = state.organizationId || state.user?.organizationId;
-  if (!orgId) { toast(translateText('Selecione uma empresa para configurar a conexão MCP.'), true); return; }
-  openRemoteTools(orgId, null);
+  openRemoteTools(null, null);
 });
 document.getElementById('content').addEventListener('click', event => {
   const button = event.target.closest('[data-action="terminal-remote-tools"]');

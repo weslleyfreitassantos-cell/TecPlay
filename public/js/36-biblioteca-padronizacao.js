@@ -1,0 +1,251 @@
+// Padronização visual unificada de TODAS as abas da Biblioteca (exceto Arquivos/Biblioteca),
+// seguindo exatamente o padrão de Templates e Rodapés (cabeçalho limpo + painel único + sub-abas em pílula).
+(function initLibraryModuleStandardization() {
+  const CATEGORY_TEMPLATES_MAP = Object.freeze({
+    news: {
+      mainTab: 'Minhas notícias',
+      title: 'Modelos prontos para Notícias',
+      subtitle: 'Crie manchetes modernas, boletins, curiosidades e datas comemorativas em segundos.',
+      keys: ['news-breaking-modern', 'quick-news-bulletin', 'curiosity-fact', 'commemorative-date']
+    },
+    weather: {
+      mainTab: 'Minhas cidades',
+      title: 'Modelos prontos para Previsão do tempo',
+      subtitle: 'Peças visuais modernas de clima com previsão de 3 dias ou atualização automática.',
+      keys: ['weather-3day-modern', 'weather-forecast']
+    },
+    drive: {
+      mainTab: 'Minhas pastas',
+      title: 'Modelos prontos para Galeria & Drive',
+      subtitle: 'Transforme fotos em vitrines modernas em tela cheia ou catálogos de produtos.',
+      keys: ['drive-gallery-showcase', 'product-catalog-grid']
+    },
+    powerbi: {
+      mainTab: 'Meus painéis',
+      title: 'Modelos prontos para Indicadores (BI)',
+      subtitle: 'Painéis executivos de KPIs e metas corporativas prontos para TV.',
+      keys: ['powerbi-kpi-wall', 'corporate-kpi']
+    },
+    youtube: {
+      mainTab: 'Meus conteúdos',
+      title: 'Modelos prontos para YouTube',
+      subtitle: 'Destaque vídeos, gols da rodada ou divulgue seu canal com QR Code.',
+      keys: ['youtube-video-showcase', 'social-youtube-card']
+    },
+    instagram: {
+      mainTab: 'Minhas fontes',
+      title: 'Modelos prontos para Instagram',
+      subtitle: 'Cartões visuais para divulgar perfil, postagens e campanhas sociais.',
+      keys: ['social-instagram-card']
+    },
+    music: {
+      mainTab: 'Minhas músicas / rádios',
+      title: 'Modelos prontos para Música / Rádio',
+      subtitle: 'Mostre o que está tocando agora com visual moderno de player e QR Code.',
+      keys: ['music-now-playing']
+    },
+    tiktok: {
+      mainTab: 'Minhas contas TikTok',
+      title: 'Modelos prontos para TikTok',
+      subtitle: 'Divulgue tendências, vídeos curtos e perfil oficial com visual neon.',
+      keys: ['tiktok-spotlight']
+    },
+    flights: {
+      mainTab: 'Meus aeroportos',
+      title: 'Modelos prontos para Voos',
+      subtitle: 'Painel estilo aeroporto com partidas, portões e selos de status.',
+      keys: ['flight-board-modern']
+    },
+    championships: {
+      mainTab: 'Meus campeonatos',
+      title: 'Modelos prontos para Campeonatos',
+      subtitle: 'Placares e quadros esportivos prontos para exibição em TV.',
+      keys: ['sports-scoreboard']
+    },
+    clock: {
+      mainTab: 'Meus relógios',
+      title: 'Modelos prontos para Hora certa e Agenda',
+      subtitle: 'Relógio mundial com fusos internacionais e agenda de eventos do dia.',
+      keys: ['world-clock-modern', 'event-agenda']
+    }
+  });
+
+  const activeSubTabBySection = new Map();
+  let cachedCatalogTemplates = null;
+  let catalogPromise = null;
+  let isMutating = false;
+
+  async function ensureTemplateCatalog() {
+    if (Array.isArray(cachedCatalogTemplates) && cachedCatalogTemplates.length) return cachedCatalogTemplates;
+    if (Array.isArray(window.contentTemplatesState?.catalog?.templates) && window.contentTemplatesState.catalog.templates.length) {
+      cachedCatalogTemplates = window.contentTemplatesState.catalog.templates;
+      return cachedCatalogTemplates;
+    }
+    if (catalogPromise) return catalogPromise;
+    if (typeof contentTemplatesBasePath !== 'function') return [];
+    const basePath = contentTemplatesBasePath();
+    if (!basePath) return [];
+    catalogPromise = request(`${basePath}/catalog`)
+      .then((res) => {
+        const list = res?.templates || [];
+        cachedCatalogTemplates = list;
+        if (typeof contentTemplatesState === 'object' && contentTemplatesState) {
+          contentTemplatesState.catalog = { categories: res.categories || {}, segments: res.segments || {}, templates: list };
+        }
+        return list;
+      })
+      .catch(() => [])
+      .finally(() => { catalogPromise = null; });
+    return catalogPromise;
+  }
+
+  function applySubTabVisibility(contentEl, section) {
+    const active = activeSubTabBySection.get(section) || 'main';
+    const wrap = contentEl.querySelector(`[data-lib-std-tabs-wrap="${section}"]`);
+    const bar = wrap?.querySelector(`[data-lib-std-tabs="${section}"]`);
+    const tplPane = wrap?.querySelector(`[data-lib-std-tpl-pane="${section}"]`);
+    if (!wrap || !bar || !tplPane) return;
+    bar.querySelectorAll('[data-lib-std-tab]').forEach((btn) => {
+      const isAct = btn.dataset.libStdTab === active;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-pressed', String(isAct));
+    });
+    tplPane.hidden = active !== 'templates';
+    const parent = wrap.parentElement;
+    if (!parent) return;
+    [...parent.children].forEach((child) => {
+      if (child === wrap || child.matches('[data-content-source-tabs], .view-header')) return;
+      child.classList.toggle('lib-std-hidden-by-tab', active === 'templates');
+    });
+  }
+
+  async function syncStandardizedLibraryTab(contentEl) {
+    if (!contentEl || isMutating) return;
+    const isStandardizedTab = state.view === 'contents' && state.contentSection && state.contentSection !== 'files';
+    contentEl.classList.toggle('is-lib-module-std', Boolean(isStandardizedTab));
+    if (typeof revealActiveContentSourceTab === 'function') revealActiveContentSourceTab(contentEl);
+    if (!isStandardizedTab) return;
+
+    // Remove cabeçalho interno redundante quando repete exatamente o título do .view-header
+    const pageTitle = normalizeSearch(contentEl.querySelector('.view-header h2')?.textContent || '');
+    if (pageTitle) {
+      contentEl.querySelectorAll('.panel > .panel-header').forEach((ph) => {
+        if (ph.closest('[data-lib-std-tpl-pane]')) return;
+        const h3Text = normalizeSearch(ph.querySelector('h3')?.textContent || '');
+        if (h3Text && h3Text === pageTitle && !ph.querySelector('button, input, select')) {
+          ph.hidden = true;
+        }
+      });
+    }
+
+    const section = state.contentSection;
+    if (section === 'templates' || section === 'footer') return;
+
+    const mapping = CATEGORY_TEMPLATES_MAP[section];
+    if (!mapping) return;
+    if (contentEl.querySelector(`[data-lib-std-tabs="${section}"]`)) {
+      applySubTabVisibility(contentEl, section);
+      return;
+    }
+
+    const catalog = await ensureTemplateCatalog();
+    if (state.view !== 'contents' || state.contentSection !== section) return;
+    if (contentEl.querySelector(`[data-lib-std-tabs="${section}"]`)) return;
+
+    const matched = mapping.keys.map((k) => catalog.find((item) => item.key === k)).filter(Boolean);
+    if (!matched.length) return;
+
+    const anchor = contentEl.querySelector('.view-header') || contentEl.querySelector(':scope > [data-content-source-tabs]');
+    if (!anchor) return;
+
+    const t = (s) => escapeHtml(translateText(s));
+    const thumbBase = typeof contentTemplatesBasePath === 'function' ? contentTemplatesBasePath() : '';
+    const cardsHtml = matched.map((tpl) => {
+      const typeTag = tpl.dynamic
+        ? `<span class="tpl-badge is-dynamic">${t('Dinâmico')}</span>`
+        : tpl.manualSocial
+          ? `<span class="tpl-badge is-manual">${t('Manual')}</span>`
+          : `<span class="tpl-badge">${t('Estático')}</span>`;
+      const thumb = thumbBase ? tabUrl(`${thumbBase}/catalog/${encodeURIComponent(tpl.key)}/thumbnail`) : '';
+      return `<article class="tpl-model-card lib-cat-tpl-model-card">
+        <div class="tpl-created-thumb" data-lib-use-cat-template="${escapeHtml(tpl.key)}" role="button" tabindex="0" title="${escapeHtml(translateText('Editar e personalizar modelo'))}">
+          ${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(translateText(tpl.name))}" loading="lazy">` : ''}
+        </div>
+        <div class="tpl-created-body">
+          <div class="tpl-created-head">
+            <strong>${escapeHtml(translateText(tpl.name))}</strong>
+            ${typeTag}
+          </div>
+          <small>${escapeHtml(translateText(tpl.description || ''))}</small>
+          <div class="tpl-created-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-lib-use-cat-template="${escapeHtml(tpl.key)}">${icon('edit')}<span>${t('Personalizar e usar')}</span></button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+
+    isMutating = true;
+    try {
+      const wrap = document.createElement('div');
+      wrap.className = 'lib-std-tabs-wrap';
+      wrap.dataset.libStdTabsWrap = section;
+      wrap.innerHTML = `
+        <div class="tpl-tabs-bar lib-std-tabs-bar" data-lib-std-tabs="${escapeHtml(section)}">
+          <div class="rpt-pills" role="tablist">
+            <button type="button" class="rpt-pill" data-lib-std-tab="templates" data-lib-std-section="${escapeHtml(section)}" aria-pressed="false">${t('Modelos prontos')} (${matched.length})</button>
+            <button type="button" class="rpt-pill is-active" data-lib-std-tab="main" data-lib-std-section="${escapeHtml(section)}" aria-pressed="true">${t(mapping.mainTab)}</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-lib-open-all-templates>${icon('layout')}<span>${t('Ver todos os templates')}</span></button>
+        </div>
+        <section class="panel content-templates-view lib-std-tpl-pane" data-lib-std-tpl-pane="${escapeHtml(section)}" hidden>
+          <div class="tpl-section">
+            <div class="panel-header">
+              <div><h3>${t(mapping.title)}</h3><small>${t(mapping.subtitle)}</small></div>
+              <span class="rpt-stat-chip">${matched.length}</span>
+            </div>
+            <div class="tpl-model-grid" data-lib-cat-tpl-grid>${cardsHtml}</div>
+          </div>
+        </section>`;
+      anchor.after(wrap);
+      applySubTabVisibility(contentEl, section);
+    } finally {
+      isMutating = false;
+    }
+  }
+
+  const contentRoot = document.getElementById('content');
+  if (contentRoot) {
+    new MutationObserver(() => {
+      if (!isMutating) void syncStandardizedLibraryTab(contentRoot);
+    }).observe(contentRoot, { childList: true });
+    void syncStandardizedLibraryTab(contentRoot);
+  }
+
+  document.addEventListener('click', async (event) => {
+    if (!(event.target instanceof Element)) return;
+    const tabBtn = event.target.closest('[data-lib-std-tab]');
+    if (tabBtn) {
+      event.preventDefault();
+      const section = tabBtn.dataset.libStdSection;
+      activeSubTabBySection.set(section, tabBtn.dataset.libStdTab === 'templates' ? 'templates' : 'main');
+      applySubTabVisibility(document.getElementById('content'), section);
+      return;
+    }
+    const openAll = event.target.closest('[data-lib-open-all-templates]');
+    if (openAll) {
+      event.preventDefault();
+      state.view = 'contents';
+      state.contentSection = 'templates';
+      await renderView();
+      return;
+    }
+    const useBtn = event.target.closest('[data-lib-use-cat-template]');
+    if (useBtn) {
+      event.preventDefault();
+      await ensureTemplateCatalog();
+      if (typeof openContentTemplateEditorModal === 'function') {
+        await openContentTemplateEditorModal(useBtn.dataset.libUseCatTemplate);
+      }
+    }
+  });
+})();

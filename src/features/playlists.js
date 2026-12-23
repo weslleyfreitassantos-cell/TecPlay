@@ -22,16 +22,51 @@ module.exports = function create(ctx) {
       FROM playlists p JOIN organizations o ON o.id=p.organization_id ${where} ORDER BY p.updated_at DESC, p.name COLLATE NOCASE`, params);
     if (!rows.length) return rows;
     const placeholders = rows.map(() => '?').join(',');
-    const previews = await ctx.all(ctx.db, `SELECT pi.playlist_id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height
+    const previews = await ctx.all(ctx.db, `SELECT pi.playlist_id,COALESCE(NULLIF(pi.zone_id,''),'main') AS zone_id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height,ma.source_type
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
-      WHERE pi.playlist_id IN (${placeholders}) ORDER BY pi.playlist_id,pi.sort_order,pi.created_at`, rows.map((row) => row.id));
+      WHERE pi.playlist_id IN (${placeholders})
+      ORDER BY pi.playlist_id, CASE WHEN ma.source_type='UPLOAD' THEN 0 WHEN ma.source_type!='GOOGLE_DRIVE' THEN 1 ELSE 2 END, pi.sort_order, pi.created_at`, rows.map((row) => row.id));
     const byPlaylist = new Map();
+    const zoneMediaByPlaylist = new Map();
     previews.forEach((item) => {
       if (!byPlaylist.has(item.playlist_id)) byPlaylist.set(item.playlist_id, []);
       const items = byPlaylist.get(item.playlist_id);
       if (items.length < 8) items.push(item);
+      if (['IMAGE', 'VIDEO'].includes(item.media_type)) {
+        if (!zoneMediaByPlaylist.has(item.playlist_id)) zoneMediaByPlaylist.set(item.playlist_id, {});
+        const zMap = zoneMediaByPlaylist.get(item.playlist_id);
+        if (!zMap[item.zone_id]) zMap[item.zone_id] = { asset_id: item.media_asset_id, media_type: item.media_type, name: item.original_filename };
+      }
     });
-    rows.forEach((row) => { row.preview_items = byPlaylist.get(row.id) || []; });
+    const frames = await ctx.all(ctx.db, `SELECT pmr.playlist_id, r.config_json
+      FROM playlist_techplay_module_resources pmr
+      JOIN techplay_module_resources r ON r.id = pmr.resource_id
+      WHERE pmr.playlist_id IN (${placeholders}) AND r.module_key = 'frame' AND r.status = 'ACTIVE'`, rows.map((row) => row.id));
+    const frameByPlaylist = new Map();
+    for (const fRow of frames) {
+      if (frameByPlaylist.has(fRow.playlist_id)) continue;
+      try {
+        const raw = JSON.parse(fRow.config_json || '{}');
+        const cfg = typeof ctx.normalizeFrameConfig === 'function' ? (ctx.normalizeFrameConfig(raw) || raw) : raw;
+        const zones = Array.isArray(cfg.zones) ? cfg.zones : [];
+        if (zones.length > 1 || Boolean(cfg.footer?.enabled)) {
+          frameByPlaylist.set(fRow.playlist_id, cfg);
+        }
+      } catch (_) {}
+    }
+    rows.forEach((row) => {
+      row.preview_items = byPlaylist.get(row.id) || [];
+      const cfg = frameByPlaylist.get(row.id);
+      if (cfg && Array.isArray(cfg.zones) && cfg.zones.length) {
+        row.preview_layout = {
+          orientation: cfg.orientation === 'portrait' ? 'portrait' : 'landscape',
+          layoutLabel: cfg.layoutLabel || '',
+          zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
+          footer: cfg.footer?.enabled ? cfg.footer : null,
+          zone_media: zoneMediaByPlaylist.get(row.id) || {}
+        };
+      }
+    });
     return rows;
   }
 

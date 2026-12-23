@@ -60,12 +60,12 @@ test('biblioteca de templates: 20 modelos em 16:9 e 9:16, coleções por segment
     const catRes = await fetch(`${base}/api/org/content-templates/catalog`, { headers: { Cookie: cookie } });
     assert.equal(catRes.status, 200);
     const catalog = await catRes.json();
-    assert.equal(catalog.templates.length, 22);
+    assert.equal(catalog.templates.length, 30);
     assert.equal(Object.keys(catalog.categories).length, 4);
     assert.equal(Object.keys(catalog.segments).length, 8);
     assert.ok(catalog.templates.every((t) => Array.isArray(t.segments) && t.segments.length >= 1), 'every template must belong to at least one segment collection');
     const socialSpecs = catalog.templates.filter((t) => t.category === 'social');
-    assert.equal(socialSpecs.length, 3);
+    assert.equal(socialSpecs.length, 4);
     assert.ok(socialSpecs.filter((t) => !t.dynamic).every((t) => t.manualSocial === true && t.manualNotice), 'manual social templates must be marked manual');
     assert.ok(socialSpecs.some((t) => t.key === 'youtube-video-showcase' && t.dynamic === true), 'youtube-video-showcase must be present and dynamic');
 

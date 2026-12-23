@@ -619,9 +619,11 @@ function footerTvBarMarkup(state = {}) {
   const words = { pt: { today: 'Hoje', USD: 'Dólar', EUR: 'Euro', GBP: 'Libra', logo: 'SUA LOGO' }, en: { today: 'Today', USD: 'Dollar', EUR: 'Euro', GBP: 'Pound', logo: 'YOUR LOGO' }, es: { today: 'Hoy', USD: 'Dólar', EUR: 'Euro', GBP: 'Libra', logo: 'TU LOGO' } }[lang];
   const money = (value) => `R$ ${lang === 'en' ? value.toFixed(2) : value.toFixed(2).replace('.', ',')}`;
   const now = new Date();
-  const weekday = now.toLocaleDateString(locale, { weekday: 'long' }).replace('-feira', '');
-  const date = lang === 'en' ? `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}` : now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const tz = String(state.timezone || 'America/Sao_Paulo').trim() || 'America/Sao_Paulo';
+  const fmtTz = (opts) => { try { return new Intl.DateTimeFormat(locale, { ...opts, timeZone: tz }).format(now); } catch (_) { return new Intl.DateTimeFormat(locale, opts).format(now); } };
+  const weekday = fmtTz({ weekday: 'long' }).replace('-feira', '');
+  const date = fmtTz({ day: '2-digit', month: '2-digit' });
+  const time = (() => { try { return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(now); } catch (_) { return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } })();
   const pairs = (state.currencyPairs?.length ? state.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => ({ 'USD/BRL': [words.USD, money(5.74)], 'EUR/BRL': [words.EUR, money(6.2)], 'GBP/BRL': [words.GBP, money(7.3)] })[pair]).filter(Boolean);
   const logoShape = ['diagonal', 'pill', 'none'].includes(state.logoAccentShape) ? state.logoAccentShape : (state.logoPill ? 'pill' : 'none');
   const bannerLines = Array.isArray(state.bannerMessages) && state.bannerMessages.length ? state.bannerMessages : (state.bannerText ? [state.bannerText] : []);
@@ -681,8 +683,10 @@ function footerTvBarMarkup(state = {}) {
     return `<span class="tvbar tvbar--cards" style="${styleVars}">${cards || '<em>Rodapé</em>'}</span>`;
   }
   if (layoutStyle === 'qr-promo-bar') {
-    const promo = bannerLines[0] || translateText('Aponte a câmera e acesse nossas ofertas!');
-    return `<span class="tvbar tvbar--qr-promo" style="${styleVars}"><span class="tvbar-qr-promo-copy" style="text-align:${bannerAlign}"><strong>${escapeHtml(promo)}</strong></span><span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>${blocks.filter((b) => !b.includes('tvbar-qr-wrap')).join('')}</span>`;
+    const promo = bannerLines[0] || translateText('Ofertas da semana!');
+    const kicker = state.qrLabel || translateText('Aponte a câmera');
+    const sideBlocks = blocks.filter((b) => !b.includes('tvbar-qr-wrap')).join('');
+    return `<span class="tvbar tvbar--qr-promo" style="${styleVars}"><span class="tvbar-qr-promo-hero"><span class="tvbar-qr-box">${qrGlyph.replace('<span class="tvbar-qr-box" aria-hidden="true">', '').replace(/<\/span>$/, '')}</span><span class="tvbar-qr-promo-copy" style="text-align:${bannerAlign}"><span class="tvbar-qr-promo-kicker">${escapeHtml(kicker)}</span><strong class="tvbar-qr-promo-title">${escapeHtml(promo)}</strong></span></span>${sideBlocks ? `<span class="tvbar-qr-promo-side">${sideBlocks}</span>` : ''}</span>`;
   }
   if (isSplit) {
     const noticeCopy = isTicker ? (bannerLines.join('   •   ') || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.')) : (bannerLines[0] || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.'));
@@ -714,12 +718,17 @@ new MutationObserver((records) => {
   if (records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.('.tvbar') || node.querySelector?.('.tvbar'))))) requestAnimationFrame(() => fitTvBars(document));
 }).observe(document.body, { childList: true, subtree: true });
 window.addEventListener('resize', () => requestAnimationFrame(() => fitTvBars(document)));
-function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = [], resourceId = '') {
+function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources = [], resourceId = '', opts = {}) {
   const footer = config.footer || {};
+  const standalone = Boolean(opts?.standalone);
+  const footerResources = Array.isArray(opts?.footerResources) ? opts.footerResources : [];
   const selected = new Set(footer.widgets || frameFooterPresetWidgets[footer.templateKey || 'company-info']);
   const choices = [['logo', 'Logo da empresa', 'brand'], ['clock', 'Hora', 'clock'], ['weather', 'Previsão do tempo', 'weather'], ['quotes', 'Cotações monetárias', 'currency'], ['qrcode', 'QR Code', 'eye']];
   const logoOptions = mediaAssets.filter((asset) => asset.media_type === 'IMAGE').map((asset) => `<option value="${escapeHtml(asset.id)}" ${footer.logoAssetId === asset.id ? 'selected' : ''}>${escapeHtml(asset.original_filename || asset.name || 'Imagem')}</option>`).join('');
   const weatherOptions = weatherResources.map((item) => `<option value="${escapeHtml(item.id)}" ${footer.weatherResourceId === item.id ? 'selected' : ''}>${escapeHtml(item.name || item.identifier || 'Previsão')}</option>`).join('');
+  const timezoneOptions = typeof window.footerTimezoneOptionsMarkup === 'function'
+    ? window.footerTimezoneOptionsMarkup(footer.timezone || 'America/Sao_Paulo')
+    : `<option value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" selected>${escapeHtml(footer.timezone || 'America/Sao_Paulo')}</option>`;
   const bg = footer.backgroundColor || '#0F172A';
   const tx = footer.textColor || '#FFFFFF';
   const ac = footer.accentColor || '#2B6FD6';
@@ -735,25 +744,84 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const logoPill = Boolean(footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${resourceId || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })());
   const logoShape = ['diagonal', 'pill', 'none'].includes(footer.logoAccentShape) ? footer.logoAccentShape : (logoPill ? 'pill' : 'none');
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
-  return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
-    <div class="frame-editor-section-heading"><div><h4 id="frame-footer-heading">Personalização do rodapé</h4><p>Exiba avisos, hora, previsão do tempo, logo e cotações na faixa inferior da tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${footer.enabled ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
-    <div class="frame-footer-fields" data-frame-footer-fields ${footer.enabled ? '' : 'hidden'}>
-      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
-      <details class="frame-footer-group" open data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, estilo, altura na tela e elementos</small></summary><div class="frame-footer-group-body">
-        <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['notice-bar', 'Faixa com aviso + clima + logo'], ['ticker-bar', 'Ticker de notícias rolando'], ['cards-bar', 'Cartões arredondados'], ['qr-promo-bar', 'Promoção com QR Code'], ['modular', 'Construtor livre por blocos'], ['canvas', 'Editor avançado livre (Canva)'], ['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Estilo do rodapé<select name="footerLayoutStyle"><option value="classic" ${layoutStyle === 'classic' ? 'selected' : ''}>Faixa única clássica</option><option value="split-banner" ${layoutStyle === 'split-banner' ? 'selected' : ''}>Duas faixas (aviso + barra)</option><option value="ticker-bar" ${layoutStyle === 'ticker-bar' ? 'selected' : ''}>Ticker de notícias rolando</option><option value="cards-bar" ${layoutStyle === 'cards-bar' ? 'selected' : ''}>Cartões arredondados</option><option value="qr-promo-bar" ${layoutStyle === 'qr-promo-bar' ? 'selected' : ''}>Promoção com QR Code</option><option value="modular" ${layoutStyle === 'modular' ? 'selected' : ''}>Construtor livre por blocos</option><option value="canvas" ${layoutStyle === 'canvas' ? 'selected' : ''}>Editor avançado livre (Canva)</option></select></label><div class="frame-footer-height-row"><span>Altura na tela</span><div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, '12%'], [14, '14%'], [18, '18%'], [22, '22%'], [28, '28%'], [32, '32%']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div></div></div>
+  const libraryPresets = Array.isArray(window.FOOTER_LIBRARY_PRESETS) ? window.FOOTER_LIBRARY_PRESETS : [];
+  const libraryPickerMarkup = standalone ? '' : `
+    <div class="footer-library-picker-box">
+      <div class="footer-library-picker-head">
+        <div class="footer-library-picker-field">
+          <span>Rodapé da Biblioteca</span>
+          <div class="footer-search-picker" data-footer-search-picker>
+            <button type="button" class="footer-search-picker-trigger" data-footer-picker-toggle aria-expanded="false" aria-haspopup="listbox">
+              <span data-footer-picker-label>Escolher rodapé da Biblioteca...</span>
+              <span class="footer-search-picker-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="footer-search-picker-menu" data-footer-picker-menu hidden>
+              <div class="footer-search-picker-search">
+                ${icon('search')}
+                <input type="search" data-footer-picker-search placeholder="Pesquisar rodapé..." aria-label="Pesquisar rodapé" autocomplete="off">
+              </div>
+              <div class="footer-search-picker-list" data-footer-picker-list role="listbox">
+                ${footerResources.length ? `<div class="footer-search-picker-group" data-footer-picker-group="saved"><div class="footer-search-picker-group-label">Meus rodapés salvos</div>${footerResources.map((item) => {
+                  const styleKey = item.config?.layoutStyle || 'classic';
+                  const styleText = { classic: 'Clássico', 'split-banner': 'Duas faixas', 'ticker-bar': 'Ticker', 'cards-bar': 'Cartões', 'qr-promo-bar': 'QR Code', modular: 'Modular', canvas: 'Livre' }[styleKey] || styleKey;
+                  return `<button type="button" class="footer-search-picker-option" role="option" data-footer-picker-option="res:${escapeHtml(item.id)}" data-search-text="${escapeHtml(normalizeSearch(`${item.name || ''} ${styleText}`))}"><strong>${escapeHtml(item.name || 'Rodapé')}</strong><small>${escapeHtml(styleText)}</small></button>`;
+                }).join('')}</div>` : ''}
+                ${libraryPresets.length ? `<div class="footer-search-picker-group" data-footer-picker-group="presets"><div class="footer-search-picker-group-label">Modelos prontos</div>${libraryPresets.map((p) => `<button type="button" class="footer-search-picker-option" role="option" data-footer-picker-option="preset:${escapeHtml(p.key)}" data-search-text="${escapeHtml(normalizeSearch(`${p.name || ''} ${p.badge || ''}`))}"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.badge || '')}</small></button>`).join('')}</div>` : ''}
+                <div class="footer-search-picker-empty" data-footer-picker-empty hidden>Nenhum rodapé encontrado.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="open-footer-library">${icon('layout')}<span>Gerenciar na Biblioteca</span></button>
+      </div>
+      <div class="footer-quick-tune-grid">
+        <div class="frame-footer-option-block" data-footer-option-for="logo">
+          <span class="frame-footer-option-title">Logo da empresa</span>
+          <div class="frame-footer-logo-row">
+            <select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar</span></button>
+            <input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden>
+          </div>
+        </div>
+        <label data-footer-option-for="clock">
+          <span>Fuso horário (horário exibido)</span>
+          <select name="footerTimezone" aria-label="Fuso horário">${timezoneOptions}</select>
+        </label>
+        <label data-footer-option-for="weather">
+          <span>Previsão do tempo (região/cidade)</span>
+          <select name="footerWeather" aria-label="Previsão do tempo"><option value="">Selecione uma cidade</option>${weatherOptions}</select>
+        </label>
+        <div class="frame-footer-height-row">
+          <span>Altura na tela</span>
+          <div class="frame-footer-height-buttons" role="group" aria-label="Altura da faixa do rodapé">${[[12, '12%'], [14, '14%'], [18, '18%'], [22, '22%'], [28, '28%'], [32, '32%']].map(([pct, label]) => `<button type="button" class="frame-footer-height-preset" data-footer-height-preset="${pct}">${label}</button>`).join('')}</div>
+        </div>
+      </div>
+    </div>`;
+  const standaloneBrandFields = standalone ? `
+    <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada (região/cidade)<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Biblioteca → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<select name="footerTimezone">${timezoneOptions}</select><small>Define o horário exibido na TV (Brasil, EUA, Europa etc.).</small></label></div>` : `
+    <div class="frame-footer-options-grid"><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label></div>`;
+  const advancedGroupsHtml = `
+      <details class="frame-footer-group" ${standalone ? 'open' : ''} data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, estilo e elementos</small></summary><div class="frame-footer-group-body">
+        <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['notice-bar', 'Faixa com aviso + clima + logo'], ['ticker-bar', 'Ticker de notícias rolando'], ['cards-bar', 'Cartões arredondados'], ['qr-promo-bar', 'Promoção com QR Code'], ['modular', 'Construtor livre por blocos'], ['canvas', 'Editor avançado livre (Canva)'], ['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Estilo do rodapé<select name="footerLayoutStyle"><option value="classic" ${layoutStyle === 'classic' ? 'selected' : ''}>Faixa única clássica</option><option value="split-banner" ${layoutStyle === 'split-banner' ? 'selected' : ''}>Duas faixas (aviso + barra)</option><option value="ticker-bar" ${layoutStyle === 'ticker-bar' ? 'selected' : ''}>Ticker de notícias rolando</option><option value="cards-bar" ${layoutStyle === 'cards-bar' ? 'selected' : ''}>Cartões arredondados</option><option value="qr-promo-bar" ${layoutStyle === 'qr-promo-bar' ? 'selected' : ''}>Promoção com QR Code</option><option value="modular" ${layoutStyle === 'modular' ? 'selected' : ''}>Construtor livre por blocos</option><option value="canvas" ${layoutStyle === 'canvas' ? 'selected' : ''}>Editor avançado livre (Canva)</option></select></label></div>
         <div class="frame-footer-banner-box"><label class="frame-footer-banner-field"><span>Faixa de aviso / recados (opcional — uma mensagem por linha para alternar)</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Ex.: No nosso app você tem acesso aos treinos e ao agendamento das aulas coletivas. Baixe agora mesmo!">${escapeHtml(bannerMessagesText)}</textarea></label><div class="frame-footer-banner-meta"><label>Modo<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua (ticker)</option></select></label><label>Alinhamento<select name="footerBannerAlign"><option value="left" ${bannerAlign === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${bannerAlign === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${bannerAlign === 'right' ? 'selected' : ''}>Direita</option></select></label><label>Troca (s)<input type="number" name="footerBannerRotation" min="4" max="120" value="${bannerRotation}"></label><label>Fundo do aviso<span class="frame-footer-color-pick"><input name="footerBannerBackground" type="color" value="${escapeHtml(bannerBg)}"><code>${escapeHtml(bannerBg.toUpperCase())}</code></span></label><label>Texto do aviso<span class="frame-footer-color-pick"><input name="footerBannerText" type="color" value="${escapeHtml(bannerTx)}"><code>${escapeHtml(bannerTx.toUpperCase())}</code></span></label></div><div class="frame-footer-qr-meta"><label>URL do QR Code (opcional)<input type="url" name="footerQrUrl" maxlength="500" placeholder="https://suaempresa.com.br/app" value="${escapeHtml(footer.qrUrl || '')}"></label><label>Legenda do QR Code<input type="text" name="footerQrLabel" maxlength="80" placeholder="Ex.: Aponte a câmera" value="${escapeHtml(footer.qrLabel || '')}"></label></div></div>
         <div class="frame-footer-modular-box" data-footer-modular-box ${layoutStyle === 'modular' ? '' : 'hidden'}><div class="frame-footer-modular-head"><div><strong>Construtor livre por blocos</strong><small>Defina largura, cor, forma (reto, arredondado, diagonal, pílula) e conteúdo de cada bloco.</small></div><div class="frame-footer-modular-actions"><button type="button" class="btn btn-ghost btn-sm" data-footer-block-preset="layered-3">Carregar exemplo 3 cores</button><button type="button" class="btn btn-secondary btn-sm" data-footer-block-add>+ Adicionar bloco</button></div></div><div class="frame-footer-block-list" data-footer-block-list>${savedBlocks.map((b, i) => footerBlockCardMarkup(b, i)).join('')}</div></div>
         ${typeof window.footerCanvasEditorMarkup === 'function' ? window.footerCanvasEditorMarkup(savedCanvasLayers, layoutStyle === 'canvas') : ''}
         <div class="frame-footer-size-row">${[['footerTextScale', 'Tamanho dos textos', footer.textScale], ['footerLogoScale', 'Tamanho da logo', footer.logoScale]].map(([name, label, current]) => `<label>${label}<select name="${name}">${FOOTER_SIZE_OPTIONS.map(([value, text]) => `<option value="${value}" ${Number(current || 1) === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`).join('')}<label>Idioma do rodapé na TV<select name="footerLanguage">${[['pt', 'Português'], ['en', 'English'], ['es', 'Español']].map(([value, text]) => `<option value="${value}" ${(footer.language || 'pt') === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label><label>Separador<select name="footerSeparatorStyle"><option value="chevron" ${footer.separatorStyle === 'slash' ? '' : 'selected'}>Seta</option><option value="slash" ${footer.separatorStyle === 'slash' ? 'selected' : ''}>Barra diagonal</option></select></label><label>Cor do separador<span class="frame-footer-separator-color"><input type="color" name="footerSeparatorColor" value="${escapeHtml(footer.separatorColor || footer.accentColor || '#2B6FD6')}" ${footer.separatorColor ? '' : 'disabled'}><span><input type="checkbox" name="footerSeparatorSameAccent" ${footer.separatorColor ? '' : 'checked'}> Mesma cor do destaque</span></span></label></div>
         <div class="frame-footer-widget-grid" data-frame-footer-widget-grid role="group" aria-label="Elementos do rodapé">${choices.map(([key, label, iconName]) => `<div class="frame-footer-widget-item" data-frame-footer-widget-item="${key}"><button class="frame-footer-widget-grip" type="button" draggable="true" data-footer-widget-drag-handle="${key}" title="Arraste para mudar a posição" aria-label="Arraste ${label} para mudar a posição"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="4" cy="4" r="1.2"/><circle cx="12" cy="4" r="1.2"/><circle cx="4" cy="10" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="4" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/></svg></button><label class="frame-footer-widget"><input type="checkbox" name="footerWidget" value="${key}" ${selected.has(key) ? 'checked' : ''}>${icon(iconName, 'icon frame-footer-widget-icon')}<span>${label}</span></label></div>`).join('')}</div>
       </div></details>
-      <details class="frame-footer-group" data-footer-group="brand"><summary><strong>2. Marca e dados</strong><small>Logo, previsão do tempo, fuso horário e cotações</small></summary><div class="frame-footer-group-body">
-        <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><label data-footer-option-for="weather">Previsão cadastrada<select name="footerWeather"><option value="">Selecione uma previsão</option>${weatherOptions}</select><small>${weatherResources.length ? 'Use uma previsão já configurada nesta empresa.' : 'Cadastre uma cidade em Arquivos → Previsão do tempo.'}</small></label><label data-footer-option-for="clock">Fuso horário<input name="footerTimezone" value="${escapeHtml(footer.timezone || 'America/Sao_Paulo')}" placeholder="America/Sao_Paulo"></label></div>
+      <details class="frame-footer-group" ${standalone ? 'open' : ''} data-footer-group="brand"><summary><strong>2. Marca e dados</strong><small>Logo, previsão do tempo, fuso horário e cotações</small></summary><div class="frame-footer-group-body">
+        ${standaloneBrandFields}
         <fieldset class="frame-footer-quotes" data-footer-option-for="quotes"><legend>Cotações de referência · atualizadas pelo provedor</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(footer.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
       </div></details>
       <details class="frame-footer-group" data-footer-group="colors"><summary><strong>3. Cores e contraste</strong><small>Paletas rápidas e verificação de leitura</small></summary><div class="frame-footer-group-body">
         <fieldset class="frame-footer-colors"><legend>Identidade visual do rodapé</legend><div class="frame-footer-color-presets">${colorPresetsMarkup}</div><div class="frame-footer-color-inputs"><label>Fundo<span class="frame-footer-color-pick"><input name="footerBackground" type="color" value="${escapeHtml(bg)}"><code data-footer-color-hex="background">${escapeHtml(bg.toUpperCase())}</code></span></label><label>Texto<span class="frame-footer-color-pick"><input name="footerText" type="color" value="${escapeHtml(tx)}"><code data-footer-color-hex="text">${escapeHtml(tx.toUpperCase())}</code></span></label><label>Destaque<span class="frame-footer-color-pick"><input name="footerAccent" type="color" value="${escapeHtml(ac)}"><code data-footer-color-hex="accent">${escapeHtml(ac.toUpperCase())}</code></span></label></div><p class="frame-footer-contrast-warning" data-frame-footer-contrast-warning hidden></p></fieldset>
-      </div></details>
+      </div></details>`;
+  return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
+    <div class="frame-editor-section-heading" ${standalone ? 'hidden' : ''}><div><h4 id="frame-footer-heading">Rodapé da diagramação</h4><p>Escolha um rodapé pronto da Biblioteca e ajuste logo, fuso horário e previsão do tempo para esta tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${(standalone || footer.enabled) ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
+    <div class="frame-footer-fields" data-frame-footer-fields ${(standalone || footer.enabled) ? '' : 'hidden'}>
+      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
+      ${libraryPickerMarkup}
+      ${standalone ? advancedGroupsHtml : `<details class="frame-footer-group frame-footer-advanced-wrap" data-footer-advanced-wrap hidden><summary><strong>Edição avançada do rodapé</strong><small>Cores, avisos, blocos ou layout completo (para reutilizar em várias telas, edite em Biblioteca → Rodapés)</small></summary><div class="frame-footer-group-body">${advancedGroupsHtml}</div></details>`}
     </div>
     <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
   </section>`;
@@ -779,7 +847,7 @@ function championshipWizardMarkup(step, config, sources) {
   if (step === 3) body += `<section class="championship-wizard-section"><div><h4>Associe o campeonato à fonte RSS</h4><p>Escolha a competição e uma fonte já cadastrada nesta empresa.</p></div><input type="hidden" name="templateKey" value="${escapeHtml(config.templateKey || 'standings')}"><input type="hidden" name="orientation" value="${orientation}"><div class="championship-source-fields"><label class="field"><span>Campeonato</span><select name="leagueCode" required><option value="">Selecione um campeonato</option>${leagueOptions}</select></label><label class="field"><span>Fonte RSS</span><select name="sourceId" required><option value="">Selecione uma fonte RSS</option>${sourceOptions}</select></label></div>${sourceOptions ? `<p class="muted-copy">A fonte escolhida será associada a este campeonato. Cadastre ou atualize a fonte em Informações externas → RSS.</p>` : '<div class="championship-rss-empty"><strong>Nenhuma fonte RSS ativa cadastrada.</strong><span>Cadastre uma fonte em Informações externas → RSS para continuar.</span></div>'}<div class="championship-refresh-note">A configuração ficará preparada para atualização diária ou conforme a rodada quando a integração de dados esportivos e o player forem implementados.</div></section>`;
   return `${body}<div class="championship-wizard-footer">${step > 1 ? '<button type="button" class="btn btn-ghost" data-championship-step-back>Voltar</button>' : '<span></span>'}<span>Etapa ${step} de 3</span></div>`;
 }
-function techPlayModuleForm(module, resource = null, preferredType = '', frameLayouts = [], mediaAssets = [], weatherResources = [], externalSources = []) {
+function techPlayModuleForm(module, resource = null, preferredType = '', frameLayouts = [], mediaAssets = [], weatherResources = [], externalSources = [], footerResources = []) {
   const type = resource?.resource_type || preferredType || module.types[0]?.[0] || '';
   const typeOptions = module.types.map(([key, label]) => `<option value="${escapeHtml(key)}" ${type === key ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
   const moduleKey = moduleKeyFromUi(module);
@@ -804,7 +872,7 @@ function techPlayModuleForm(module, resource = null, preferredType = '', frameLa
     const layoutAddAction = `<button class="btn btn-secondary btn-sm" type="button" data-action="frame-zone-add">${icon('plus')}<span>Adicionar bloco</span></button>`;
     const layoutOrientation = (item) => (String(item?.orientation || '').toLowerCase() === 'portrait' || item?.aspectRatio === '9:16' || /portrait/.test(String(item?.key || '')) ? 'portrait' : 'landscape');
     const layoutHasFooter = (item) => (Array.isArray(item?.zones) ? item.zones : []).some((zone) => zone.id === 'footer');
-    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button>${layoutAddAction}</div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources, resource?.id || '')}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
+    return `<div class="frame-editor-intro"><p>${escapeHtml(assignmentCopy)}</p><small>Personalize as regiões diretamente no palco e ajuste o rodapé interativo na mesma tela.</small></div><div class="frame-editor-top-row"><div class="field frame-editor-name"><label>Nome da diagramação</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Ex.: Principal, lateral e rodapé"></div><label class="field frame-editor-orientation"><span>Orientação</span><select name="frameOrientation"><option value="landscape" ${initialOrientation === 'landscape' ? 'selected' : ''}>Horizontal · 16:9</option><option value="portrait" ${initialOrientation === 'portrait' ? 'selected' : ''}>Vertical · 9:16</option></select></label></div><section class="frame-editor-section" aria-labelledby="frame-layout-heading"><div class="frame-editor-section-heading"><div><h4 id="frame-layout-heading">Modelos prontos</h4><p>Escolha uma base ou ajuste livremente as áreas logo abaixo.</p></div><span class="frame-layout-count">${layouts.length} modelos</span></div><div class="frame-layout-filters" role="group" aria-label="Filtrar modelos de diagramação"><button type="button" class="frame-layout-filter" data-frame-layout-filter="all" aria-pressed="true">Todos</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="footer" aria-pressed="false">Com rodapé</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="landscape" aria-pressed="false">Horizontal</button><button type="button" class="frame-layout-filter" data-frame-layout-filter="portrait" aria-pressed="false">Vertical</button></div><div class="frame-layout-gallery" role="radiogroup" aria-label="Modelos de divisão da tela">${[...layouts, customLayout].map((layout) => `<label class="frame-layout-card" data-frame-layout-card data-layout-orientation="${layoutOrientation(layout)}" data-layout-has-footer="${layoutHasFooter(layout) ? '1' : '0'}"><input type="radio" name="frameLayout" value="${escapeHtml(layout.key)}" ${layout.key === selectedLayout ? 'checked' : ''} required><span class="frame-layout-card-copy"><strong>${escapeHtml(layout.label)}</strong><small>${layout.zones.length} ${layout.zones.length === 1 ? 'região' : 'regiões'}</small></span>${frameLayoutCanvasMarkup(layout)}</label>`).join('')}</div></section><section class="frame-custom-editor" data-frame-custom-editor><div class="frame-custom-editor-heading"><div><h4>Monte sua diagramação</h4><p>Arraste os blocos ou puxe qualquer borda/canto para redimensionar.</p></div><div class="frame-custom-editor-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="frame-zones-tidy" title="Organizar regiões lado a lado sem sobreposição">Encaixar sem sobrepor</button>${layoutAddAction}</div></div><input type="hidden" name="frameBaseLayout" data-frame-base-layout value="${escapeHtml(savedConfig.baseLayoutKey || selectedLayout)}"><div class="frame-custom-workspace"><div class="frame-custom-zone-list" data-frame-custom-zones>${frameCustomZonesMarkup(activeZones)}</div><div class="frame-custom-stage-wrap" data-frame-live-preview><div class="frame-layout-canvas frame-layout-canvas--large${initialOrientation === 'portrait' ? ' is-portrait' : ''} frame-custom-stage" data-frame-custom-stage><span class="frame-snap-guide frame-snap-guide--x" data-snap-guide-x hidden></span><span class="frame-snap-guide frame-snap-guide--y" data-snap-guide-y hidden></span></div><div class="frame-stage-hud" data-frame-stage-hud>Arraste uma região no palco ou use as setas do teclado após clicar nela (Shift para grade de 5%, Alt para movimento livre).</div></div></div></section>${frameFooterEditorMarkup(savedConfig, mediaAssets, weatherResources, resource?.id || '', { footerResources })}<p class="frame-editor-note">As regiões ficam vinculadas à diagramação. Você pode reutilizá-la em outras playlists e escolher a região de cada mídia.</p>`;
   }
   return `<p class="muted-copy">Este cadastro pertence somente ao TecPlay e começa sem contas, referências ou arquivos importados.</p><div class="field"><label>Nome</label><input name="name" maxlength="160" required value="${escapeHtml(resource?.name || '')}" placeholder="Nome para exibir no módulo"></div><div class="field"><label>Tipo</label><select name="resourceType" required>${typeOptions}</select></div><div class="field"><label>URL pública (opcional)</label><input name="url" type="url" maxlength="600" value="${escapeHtml(resource?.url || '')}" placeholder="https://..."></div><div class="field"><label>${escapeHtml(identifierLabel)}</label><input name="identifier" maxlength="180" value="${escapeHtml(resource?.identifier || '')}" placeholder="${escapeHtml(placeholder)}"></div><div class="field"><label>Orientação do conteúdo</label><select name="orientation"><option value="landscape" ${!['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Horizontal · paisagem</option><option value="portrait" ${['portrait', 'vertical'].includes(String(savedModuleConfig.orientation || '').toLowerCase()) ? 'selected' : ''}>Vertical · retrato</option></select><small class="muted-copy">O filtro da biblioteca usa este formato para separar os conteúdos.</small></div>`;
 }
@@ -815,6 +883,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   let moduleData = null;
   let mediaAssets = [];
   let weatherResources = [];
+  let footerResources = [];
   let championshipSources = [];
   if (resourceId || moduleKey === 'frame' || moduleKey === 'championships') moduleData = await requestCached(techPlayModulePath(moduleKey));
   if (moduleKey === 'championships') {
@@ -826,12 +895,14 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   }
   if (moduleKey === 'frame') {
     const base = techPlayModuleBasePath();
-    const [media, weather] = await Promise.all([
+    const [media, weather, footers] = await Promise.all([
       requestCached(`${base}/media`).catch(() => ({ assets: [] })),
-      requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] }))
+      requestCached(techPlayModulePath('weather')).catch(() => ({ resources: [] })),
+      requestCached(techPlayModulePath('footer')).catch(() => ({ resources: [] }))
     ]);
     mediaAssets = media.assets || [];
     weatherResources = weather.resources || [];
+    footerResources = footers.resources || [];
   }
   if (resourceId) resource = moduleData?.resources?.find((item) => item.id === resourceId) || null;
   const frameLayouts = moduleKey === 'frame' ? (moduleData?.layouts || []) : [];
@@ -840,7 +911,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
   let championshipStep = 1;
   const modalTitle = moduleKey === 'championships' ? `${resource ? 'Editar' : 'Adicionar'} campeonato · Escolha um layout` : title;
   const modalActionLabel = moduleKey === 'championships' ? 'Avançar' : 'Salvar';
-  openModal(modalTitle, techPlayModuleForm(module, resource, preferredType, frameLayouts, mediaAssets, weatherResources, championshipSources), modalActionLabel, async (form) => {
+  openModal(modalTitle, techPlayModuleForm(module, resource, preferredType, frameLayouts, mediaAssets, weatherResources, championshipSources, footerResources), modalActionLabel, async (form) => {
     if (moduleKey === 'championships') {
       if (championshipStep === 1) {
         championshipDraft.templateKey = String(form.get('templateKey') || '').trim();
@@ -1160,6 +1231,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         logoThumbUrl,
         logoAccentShape,
         logoPill,
+        timezone: modal?.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
         textScale: Number(modal?.querySelector('[name="footerTextScale"]')?.value || 1),
         logoScale: Number(modal?.querySelector('[name="footerLogoScale"]')?.value || 1),
         language: modal?.querySelector('[name="footerLanguage"]')?.value || 'pt',
@@ -1501,6 +1573,61 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     modal?.addEventListener('click', (event) => {
       if (event.target.closest('[data-action="frame-zones-tidy"]')) { event.preventDefault(); tidyZonesWithoutOverlap(); return; }
       if (event.target.closest('[data-action="footer-logo-upload"]')) { event.preventDefault(); modal.querySelector('[data-footer-logo-file]')?.click(); return; }
+      const pickerToggle = event.target.closest('[data-footer-picker-toggle]');
+      if (pickerToggle) {
+        event.preventDefault();
+        const picker = pickerToggle.closest('[data-footer-search-picker]');
+        const menu = picker?.querySelector('[data-footer-picker-menu]');
+        if (menu) {
+          const opening = menu.hidden;
+          menu.hidden = !opening;
+          pickerToggle.setAttribute('aria-expanded', String(opening));
+          if (opening) {
+            const search = menu.querySelector('[data-footer-picker-search]');
+            if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus(); }
+          }
+        }
+        return;
+      }
+      const pickerOpt = event.target.closest('[data-footer-picker-option]');
+      if (pickerOpt) {
+        event.preventDefault();
+        const val = String(pickerOpt.dataset.footerPickerOption || '');
+        const picker = pickerOpt.closest('[data-footer-search-picker]');
+        let chosenCfg = null;
+        if (val.startsWith('res:')) {
+          const found = footerResources.find((item) => item.id === val.slice(4));
+          chosenCfg = found?.config || null;
+        } else if (val.startsWith('preset:')) {
+          const found = (window.FOOTER_LIBRARY_PRESETS || []).find((p) => p.key === val.slice(7));
+          chosenCfg = found?.config || null;
+        }
+        if (chosenCfg && typeof window.applyFooterConfigToFrameModal === 'function') {
+          const style = chosenCfg.layoutStyle || 'classic';
+          const hasTopModular = style === 'modular' && Array.isArray(chosenCfg.blocks) && chosenCfg.blocks.some((b) => b.row === 'top');
+          const isTallCanvas = style === 'canvas' && Array.isArray(chosenCfg.canvasLayers) && chosenCfg.canvasLayers.some((l) => Number(l.y) < 35) && chosenCfg.canvasLayers.some((l) => Number(l.y) + Number(l.height) > 70 && Number(l.y) >= 30);
+          const recommendedHeight = (['split-banner', 'ticker-bar'].includes(style) || hasTopModular || isTallCanvas)
+            ? 26
+            : (style === 'modular' ? 14 : 16);
+          ensureFooterRegion();
+          applyFooterHeightPreset(recommendedHeight);
+          window.applyFooterConfigToFrameModal(modal, chosenCfg, updateFramePreview);
+          const labelEl = picker?.querySelector('[data-footer-picker-label]');
+          if (labelEl) labelEl.textContent = pickerOpt.querySelector('strong')?.textContent || 'Rodapé selecionado';
+          picker?.querySelectorAll('[data-footer-picker-option]').forEach((o) => o.classList.toggle('is-selected', o === pickerOpt));
+          toast('Rodapé aplicado. Posição e altura ajustadas automaticamente na diagramação.');
+        }
+        const menu = picker?.querySelector('[data-footer-picker-menu]');
+        if (menu) menu.hidden = true;
+        picker?.querySelector('[data-footer-picker-toggle]')?.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      if (!event.target.closest('[data-footer-search-picker]')) {
+        modal.querySelectorAll('[data-footer-picker-menu]:not([hidden])').forEach((menu) => {
+          menu.hidden = true;
+          menu.closest('[data-footer-search-picker]')?.querySelector('[data-footer-picker-toggle]')?.setAttribute('aria-expanded', 'false');
+        });
+      }
       const zoneCard = event.target.closest('[data-frame-zone]');
       if (zoneCard && !event.target.closest('[data-action="frame-zone-remove"]')) {
         const idx = [...zoneCard.parentElement.children].indexOf(zoneCard);
@@ -1527,7 +1654,36 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     modal?.addEventListener('pointerdown', (event) => {
       if (event.target.closest('[data-frame-layout-card]')) rememberCustomDraft();
     });
+    modal?.addEventListener('input', (event) => {
+      const searchInput = event.target.closest?.('[data-footer-picker-search]');
+      if (!searchInput) return;
+      const picker = searchInput.closest('[data-footer-search-picker]');
+      const q = normalizeSearch(searchInput.value || '');
+      let totalVisible = 0;
+      picker?.querySelectorAll('[data-footer-picker-group]').forEach((group) => {
+        let groupVisible = 0;
+        group.querySelectorAll('[data-footer-picker-option]').forEach((opt) => {
+          const match = !q || (opt.dataset.searchText || '').includes(q);
+          opt.hidden = !match;
+          if (match) { groupVisible += 1; totalVisible += 1; }
+        });
+        group.hidden = groupVisible === 0;
+      });
+      const empty = picker?.querySelector('[data-footer-picker-empty]');
+      if (empty) empty.hidden = totalVisible > 0;
+    });
     modal?.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        const openMenu = modal.querySelector('[data-footer-picker-menu]:not([hidden])');
+        if (openMenu) {
+          event.stopPropagation();
+          openMenu.hidden = true;
+          const btn = openMenu.closest('[data-footer-search-picker]')?.querySelector('[data-footer-picker-toggle]');
+          btn?.setAttribute('aria-expanded', 'false');
+          btn?.focus();
+          return;
+        }
+      }
       if (event.target.closest('[data-frame-layout-card]') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) rememberCustomDraft();
     });
     modal?.addEventListener('change', (event) => {
@@ -1571,6 +1727,21 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       } else if (target.matches('[data-zone-label]')) { promoteToCustomLayout(); updateFramePreview(); }
       else if (target.matches('[name="footerEnabled"]')) {
         if (target.checked) ensureFooterRegion(); else updateFramePreview();
+      } else if (target.matches('[data-frame-footer-library-pick]')) {
+        const val = String(target.value || '');
+        if (!val) return;
+        let chosenCfg = null;
+        if (val.startsWith('res:')) {
+          const found = footerResources.find((item) => item.id === val.slice(4));
+          chosenCfg = found?.config || null;
+        } else if (val.startsWith('preset:')) {
+          const found = (window.FOOTER_LIBRARY_PRESETS || []).find((p) => p.key === val.slice(7));
+          chosenCfg = found?.config || null;
+        }
+        if (chosenCfg && typeof window.applyFooterConfigToFrameModal === 'function') {
+          window.applyFooterConfigToFrameModal(modal, chosenCfg, updateFramePreview);
+          toast('Rodapé aplicado. Você pode ajustar logo, fuso horário e clima logo abaixo.');
+        }
       } else if (target.matches('[name="footerTemplate"]')) {
         const widgets = frameFooterPresetWidgets[target.value] || [];
         modal.querySelectorAll('[name="footerWidget"]').forEach((input) => { input.checked = widgets.includes(input.value); });
@@ -1614,7 +1785,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           })
           .catch((error) => toast(error.message, true))
           .finally(() => { target.value = ''; });
-      } else if (target.matches('[name="footerLayoutStyle"], [name="footerBannerMessages"], [name="footerBannerMode"], [name="footerBannerAlign"], [name="footerBannerRotation"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerQrUrl"], [name="footerQrLabel"], [name="footerLogoShape"], [name="footerLanguage"], [name="footerSeparatorStyle"], [name="footerSeparatorColor"], [name="footerSeparatorSameAccent"], [name="footerTextScale"], [name="footerLogoScale"], [name="footerWidget"], [name="footerLogo"], [name="footerLogoPill"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"], [data-fb-type], [data-fb-row], [data-fb-width], [data-fb-shape], [data-fb-align], [data-fb-bg], [data-fb-tx], [data-fb-text], [data-fb-qr], [data-fc-json]')) {
+      } else if (target.matches('[name="footerTimezone"], [name="footerLayoutStyle"], [name="footerBannerMessages"], [name="footerBannerMode"], [name="footerBannerAlign"], [name="footerBannerRotation"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerQrUrl"], [name="footerQrLabel"], [name="footerLogoShape"], [name="footerLanguage"], [name="footerSeparatorStyle"], [name="footerSeparatorColor"], [name="footerSeparatorSameAccent"], [name="footerTextScale"], [name="footerLogoScale"], [name="footerWidget"], [name="footerLogo"], [name="footerLogoPill"], [name="footerWeather"], [name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="currencyPair"], [data-fb-type], [data-fb-row], [data-fb-width], [data-fb-shape], [data-fb-align], [data-fb-bg], [data-fb-tx], [data-fb-text], [data-fb-qr], [data-fc-json]')) {
         if (target.matches('[name="footerBannerBackground"], [name="footerBannerText"]')) {
           const code = target.parentElement?.querySelector('code');
           if (code) code.textContent = String(target.value || '').toUpperCase();
@@ -2384,7 +2555,9 @@ document.addEventListener('change', (event) => {
 }, true);
 // Diagramação em duas abas: "Modelo e áreas" (modelos prontos) e "Rodapé interativo"; o palco continua sempre visível.
 function syncFrameEditorTabs(root = document.getElementById('modalRoot')) {
-  const body = root?.querySelector('#activeModal .modal-body');
+  const modal = root?.querySelector('#activeModal');
+  if (!modal || modal.classList.contains('footer-library-editor-modal')) return;
+  const body = modal.querySelector('.modal-body');
   const footer = body?.querySelector(':scope > .frame-footer-editor');
   if (!body || !footer) return;
   // O palco (.frame-custom-editor) fica sempre visível; as abas trocam só os modelos prontos e o editor do rodapé.

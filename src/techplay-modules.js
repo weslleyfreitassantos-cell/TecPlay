@@ -13,6 +13,16 @@ const TECHPLAY_MODULES = Object.freeze([
     resourceTypes: [{ key: 'layout', label: 'Layout de tela' }]
   },
   {
+    key: 'footer',
+    label: 'Rodapés',
+    icon: 'layout',
+    description: 'Modelos reutilizáveis de rodapé com avisos, relógio, previsão do tempo, logo e cotações.',
+    emptyTitle: 'Nenhum rodapé salvo',
+    emptyCopy: 'Escolha um modelo pronto ou crie um rodapé personalizado para reutilizar nas diagramações.',
+    actionLabel: 'Novo rodapé',
+    resourceTypes: [{ key: 'footer', label: 'Rodapé' }]
+  },
+  {
     key: 'youtube',
     label: 'YouTube',
     icon: 'youtube',

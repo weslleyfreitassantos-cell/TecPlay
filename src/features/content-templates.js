@@ -44,7 +44,15 @@ module.exports = function create(ctx) {
     'sports-scoreboard': ['esportes', 'restaurantes', 'eventos'],
     'product-catalog-grid': ['varejo', 'restaurantes'],
     'queue-welcome-service': ['saude', 'eventos', 'corporativo'],
-    'service-price-table': ['saude', 'varejo', 'corporativo']
+    'service-price-table': ['saude', 'varejo', 'corporativo'],
+    'music-now-playing': ['restaurantes', 'varejo', 'eventos'],
+    'tiktok-spotlight': ['redes-sociais', 'varejo', 'restaurantes', 'eventos'],
+    'flight-board-modern': ['corporativo', 'eventos'],
+    'world-clock-modern': ['corporativo', 'eventos', 'educacao'],
+    'powerbi-kpi-wall': ['corporativo', 'varejo'],
+    'news-breaking-modern': ['corporativo', 'varejo', 'saude', 'educacao', 'eventos'],
+    'weather-3day-modern': ['varejo', 'restaurantes', 'saude', 'educacao', 'corporativo', 'eventos'],
+    'drive-gallery-showcase': ['varejo', 'restaurantes', 'eventos', 'corporativo']
   };
 
   const TEMPLATE_CATALOG = [
@@ -586,6 +594,193 @@ module.exports = function create(ctx) {
         heading: 'Serviços Disponíveis',
         hoursNote: 'Atendimento de Segunda a Sábado · 08h às 19h',
         rowsText: 'Serviço Essencial | 30 min | R$ 60,00\nServiço Completo | 60 min | R$ 110,00\nPlano Mensal | 4 visitas | R$ 360,00',
+        qrUrl: ''
+      }
+    },
+    {
+      key: 'music-now-playing',
+      category: 'info',
+      name: 'Tocando Agora · Música / Rádio',
+      description: 'Cartão moderno estilo player musical com equalizador, faixa atual, rádio/artista e QR Code para ouvir.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 15,
+      supportsImage: true,
+      supportsQr: true,
+      fields: [
+        { key: 'station', label: 'Rádio / Playlist ambiente', type: 'text', required: true, maxLength: 50, placeholder: 'RÁDIO AMBIENTE LOUNGE' },
+        { key: 'trackTitle', label: 'Música / Programa atual', type: 'text', required: true, maxLength: 80, placeholder: 'Sunset Chill Vibes' },
+        { key: 'artist', label: 'Artista / Apresentador', type: 'text', maxLength: 70, placeholder: 'Seleção Exclusiva · Ao Vivo' },
+        { key: 'moodTag', label: 'Estilo / Horário', type: 'text', maxLength: 40, placeholder: 'LOUNGE · 24H' },
+        { key: 'qrUrl', label: 'Link da playlist ou rádio (opcional)', type: 'url', maxLength: 300, placeholder: '' }
+      ],
+      defaults: {
+        station: 'RÁDIO AMBIENTE',
+        trackTitle: 'Seleção Musical do Dia',
+        artist: 'Curadoria exclusiva para o ambiente',
+        moodTag: 'MÚSICA AMBIENTE',
+        qrUrl: ''
+      }
+    },
+    {
+      key: 'tiktok-spotlight',
+      category: 'social',
+      name: 'Destaque TikTok · Trend & Perfil',
+      description: 'Layout moderno neon para divulgar vídeos virais, perfil no TikTok e QR Code de acesso rápido.',
+      dynamic: false,
+      manualSocial: true,
+      manualNotice: 'Template visual manual para divulgação de perfil/vídeo TikTok nas telas.',
+      defaultDuration: 15,
+      supportsImage: true,
+      supportsQr: true,
+      fields: [
+        { key: 'handle', label: 'Perfil (@usuario)', type: 'text', required: true, maxLength: 50, placeholder: '@suaempresa' },
+        { key: 'headline', label: 'Chamada / Título do vídeo', type: 'text', required: true, maxLength: 90, placeholder: 'Bastidores e novidades que estão bombando!' },
+        { key: 'caption', label: 'Descrição curta', type: 'textarea', maxLength: 160, placeholder: 'Acompanhe nossos vídeos curtos, dicas rápidas e promoções exclusivas.' },
+        { key: 'cta', label: 'Selo de ação', type: 'text', maxLength: 40, placeholder: 'SIGA NO TIKTOK' },
+        { key: 'qrUrl', label: 'Link do perfil ou vídeo (opcional)', type: 'url', maxLength: 300, placeholder: '' }
+      ],
+      defaults: {
+        handle: '@suaempresa',
+        headline: 'Confira nossos vídeos mais curtidos!',
+        caption: 'Bastidores, lançamentos e dicas rápidas toda semana.',
+        cta: 'SIGA NO TIKTOK',
+        qrUrl: ''
+      }
+    },
+    {
+      key: 'flight-board-modern',
+      category: 'info',
+      name: 'Painel de Voos Moderno',
+      description: 'Quadro informativo estilo aeroporto com voos, destinos, horários, portões e selos de status coloridos.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 18,
+      supportsImage: false,
+      supportsQr: false,
+      fields: [
+        { key: 'airport', label: 'Aeroporto / Terminal', type: 'text', required: true, maxLength: 60, placeholder: 'AEROPORTO INTERNACIONAL · PARTIDAS' },
+        { key: 'subtitle', label: 'Subtítulo / Observação', type: 'text', maxLength: 80, placeholder: 'Informações atualizadas para passageiros e visitantes' },
+        { key: 'flightsText', label: 'Voos (até 5 linhas: Voo | Destino | Horário | Portão | Status)', type: 'textarea', required: true, maxLength: 520, placeholder: 'LA 3412 | São Paulo (GRU) | 14:20 | B04 | EMBARQUE\nG3 1890 | Rio de Janeiro (SDU) | 14:45 | A11 | NO HORÁRIO\nAD 4105 | Brasília (BSB) | 15:10 | C02 | NO HORÁRIO\nLA 8064 | Miami (MIA) | 16:05 | D08 | CHECK-IN' }
+      ],
+      defaults: {
+        airport: 'PAINEL DE VOOS · PARTIDAS',
+        subtitle: 'Acompanhe horários e portões de embarque',
+        flightsText: 'LA 3412 | São Paulo (GRU) | 14:20 | B04 | EMBARQUE\nG3 1890 | Rio de Janeiro (SDU) | 14:45 | A11 | NO HORÁRIO\nAD 4105 | Brasília (BSB) | 15:10 | C02 | NO HORÁRIO\nLA 8064 | Miami (MIA) | 16:05 | D08 | CHECK-IN'
+      }
+    },
+    {
+      key: 'world-clock-modern',
+      category: 'info',
+      name: 'Relógio Mundial & Fusos',
+      description: 'Painel executivo de hora certa com destaque principal e até 3 fusos internacionais (Brasil, EUA, Europa).',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 15,
+      supportsImage: false,
+      supportsQr: false,
+      fields: [
+        { key: 'heading', label: 'Título do painel', type: 'text', required: true, maxLength: 60, placeholder: 'HORA CERTA & FUSOS MUNDIAIS' },
+        { key: 'mainCity', label: 'Cidade principal', type: 'text', required: true, maxLength: 40, placeholder: 'Brasília / São Paulo' },
+        { key: 'mainTz', label: 'Fuso principal (IANA)', type: 'text', maxLength: 40, placeholder: 'America/Sao_Paulo' },
+        { key: 'worldCitiesText', label: 'Fusos secundários (3 linhas: Cidade | Fuso IANA)', type: 'textarea', maxLength: 260, placeholder: 'Nova York (EUA) | America/New_York\nLisboa (PT) | Europe/Lisbon\nLondres (UK) | Europe/London' }
+      ],
+      defaults: {
+        heading: 'HORA CERTA & FUSOS MUNDIAIS',
+        mainCity: 'Brasília · Brasil',
+        mainTz: 'America/Sao_Paulo',
+        worldCitiesText: 'Nova York · EUA | America/New_York\nLisboa · Portugal | Europe/Lisbon\nLondres · UK | Europe/London'
+      }
+    },
+    {
+      key: 'powerbi-kpi-wall',
+      category: 'institutional',
+      name: 'Painel Executivo de KPIs (BI)',
+      description: 'Grade moderna de 4 indicadores de desempenho com variação percentual e barra de progresso para TVs corporativas.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 18,
+      supportsImage: false,
+      supportsQr: false,
+      fields: [
+        { key: 'title', label: 'Título do dashboard', type: 'text', required: true, maxLength: 70, placeholder: 'Painel Executivo · Performance' },
+        { key: 'period', label: 'Período / Atualização', type: 'text', maxLength: 50, placeholder: 'Resultado em tempo real · Mês atual' },
+        { key: 'kpisText', label: '4 KPIs (Nome | Valor | Variação | Progresso 0-100)', type: 'textarea', required: true, maxLength: 420, placeholder: 'Faturamento | R$ 482 mil | +18% | 88\nMeta Comercial | 94,2% | +6,1% | 94\nSatisfação (NPS) | 89 pts | +4 pts | 89\nSLA Operacional | 99,4% | +0,8% | 99' }
+      ],
+      defaults: {
+        title: 'Painel Executivo de Indicadores',
+        period: 'Acompanhamento Mensal · Operação',
+        kpisText: 'Faturamento | R$ 482 mil | +18% | 88\nMeta Comercial | 94,2% | +6,1% | 94\nSatisfação (NPS) | 89 pts | +4 pts | 89\nSLA Operacional | 99,4% | +0,8% | 99'
+      }
+    },
+    {
+      key: 'news-breaking-modern',
+      category: 'info',
+      name: 'Manchete Moderna · Edição TV',
+      description: 'Visual jornalístico contemporâneo com selo de editoria, manchete de alto impacto, foto opcional e QR Code.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 16,
+      supportsImage: true,
+      supportsQr: true,
+      fields: [
+        { key: 'editorial', label: 'Editoria / Selo', type: 'text', required: true, maxLength: 36, placeholder: 'ÚLTIMA HORA' },
+        { key: 'headline', label: 'Manchete principal', type: 'textarea', required: true, maxLength: 130, placeholder: 'Nova tecnologia amplia eficiência energética em edifícios comerciais' },
+        { key: 'summary', label: 'Resumo da notícia', type: 'textarea', maxLength: 200, placeholder: 'Soluções inteligentes já reduzem custos operacionais em até 30% nas grandes capitais.' },
+        { key: 'source', label: 'Fonte / Crédito', type: 'text', maxLength: 50, placeholder: 'Redação · Portal de Notícias' },
+        { key: 'qrUrl', label: 'Link da matéria completa (opcional)', type: 'url', maxLength: 300, placeholder: '' }
+      ],
+      defaults: {
+        editorial: 'DESTAQUE DO DIA',
+        headline: 'Acompanhe as principais notícias atualizadas na sua tela',
+        summary: 'Informação rápida, clara e com leitura confortável à distância para seu público.',
+        source: 'Central de Notícias',
+        qrUrl: ''
+      }
+    },
+    {
+      key: 'weather-3day-modern',
+      category: 'info',
+      name: 'Previsão Moderna · 3 Dias',
+      description: 'Painel climático moderno com temperatura em destaque e cartões de previsão para os próximos 3 dias.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 15,
+      supportsImage: false,
+      supportsQr: false,
+      fields: [
+        { key: 'city', label: 'Cidade / Região', type: 'text', required: true, maxLength: 60, placeholder: 'São Paulo · SP' },
+        { key: 'currentTemp', label: 'Temperatura atual', type: 'text', required: true, maxLength: 12, placeholder: '26°C' },
+        { key: 'condition', label: 'Condição atual', type: 'text', maxLength: 40, placeholder: 'Ensolarado com nuvens' },
+        { key: 'daysText', label: '3 dias (Dia | Condição | Mín / Máx)', type: 'textarea', required: true, maxLength: 260, placeholder: 'Hoje | Sol entre nuvens | 19° / 28°\nAmanhã | Parcialmente nublado | 18° / 26°\nDepois | Ensolarado | 20° / 30°' }
+      ],
+      defaults: {
+        city: 'Vitória · ES',
+        currentTemp: '27°C',
+        condition: 'Sol com poucas nuvens',
+        daysText: 'Hoje | Ensolarado | 21° / 29°\nAmanhã | Sol entre nuvens | 20° / 27°\nDepois | Clima aberto | 21° / 30°'
+      }
+    },
+    {
+      key: 'drive-gallery-showcase',
+      category: 'commercial',
+      name: 'Vitrine de Fotos · Galeria Moderna',
+      description: 'Destaque fotográfico em tela cheia com legenda moderna translúcida, selo de coleção e QR Code opcional.',
+      dynamic: false,
+      manualSocial: false,
+      defaultDuration: 15,
+      supportsImage: true,
+      supportsQr: true,
+      fields: [
+        { key: 'tag', label: 'Coleção / Selo', type: 'text', maxLength: 36, placeholder: 'GALERIA EM DESTAQUE' },
+        { key: 'title', label: 'Título da foto / destaque', type: 'text', required: true, maxLength: 80, placeholder: 'Nova Coleção Primavera-Verão' },
+        { key: 'subtitle', label: 'Legenda / Chamada', type: 'textarea', maxLength: 160, placeholder: 'Conheça os lançamentos exclusivos disponíveis em nossa loja.' },
+        { key: 'qrUrl', label: 'Link para ver mais fotos (opcional)', type: 'url', maxLength: 300, placeholder: '' }
+      ],
+      defaults: {
+        tag: 'GALERIA',
+        title: 'Momentos e Destaques da Marca',
+        subtitle: 'Selecione uma imagem da biblioteca para compor esta vitrine em tela cheia.',
         qrUrl: ''
       }
     }
@@ -1323,6 +1518,198 @@ module.exports = function create(ctx) {
         <text x="${hx}" y="144" ${hAnchor} fill="#CBD5E1" font-family="${font}" font-size="24">${xmlEscape(fields.hoursNote || orgLabel)}</text>
         ${rowsSvg}
         ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="12" fill="#FFFFFF"/>` : ''}
+      </svg>`;
+    } else if (spec.key === 'music-now-playing') {
+      const qrBox = qrBuffer ? (portrait ? { x: W - 196, y: H - 208, size: 148 } : { x: W - 216, y: H - 216, size: 156 }) : null;
+      if (qrBox) overlays.push({ input: await ctx.sharp(qrBuffer).resize(qrBox.size - 16, qrBox.size - 16).png().toBuffer(), left: qrBox.x + 8, top: qrBox.y + 8 });
+      const coverBox = portrait ? { x: Math.round((W - 340) / 2), y: 170, s: 340 } : { x: 76, y: 168, s: 376 };
+      if (photoBuffer) composites.push({ input: await ctx.sharp(photoBuffer).resize(coverBox.s, coverBox.s, { fit: 'cover' }).png().toBuffer(), left: coverBox.x, top: coverBox.y });
+      const bars = [42, 78, 56, 94, 66, 86, 48, 72, 90, 52, 64, 38];
+      const eqX = portrait ? 130 : 504;
+      const eqY = portrait ? 940 : 492;
+      const eqSvg = bars.map((bh, i) => `<rect x="${eqX + i * 24}" y="${eqY - bh}" width="14" height="${bh}" rx="7" fill="${accent}" fill-opacity="${(0.55 + (i % 3) * 0.15).toFixed(2)}"/>`).join('');
+      const tx = portrait ? 64 : 504;
+      const ty = portrait ? 590 : 250;
+      const titleLines = wrapLines(fields.trackTitle, portrait ? 20 : 20, 2);
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg}"/><stop offset="100%" stop-color="#050914"/></linearGradient></defs>
+        ${photoBuffer ? '' : `<rect width="${W}" height="${H}" fill="url(#mg)"/>`}
+        <circle cx="${portrait ? W / 2 : 264}" cy="${portrait ? 340 : 356}" r="${portrait ? 220 : 240}" fill="${accent}" fill-opacity="0.14"/>
+        ${photoBuffer ? `<rect x="${coverBox.x - 4}" y="${coverBox.y - 4}" width="${coverBox.s + 8}" height="${coverBox.s + 8}" rx="22" fill="none" stroke="${accent}" stroke-width="4"/>` : `<rect x="${coverBox.x}" y="${coverBox.y}" width="${coverBox.s}" height="${coverBox.s}" rx="26" fill="#0F172A" stroke="${accent}" stroke-width="3"/><circle cx="${coverBox.x + coverBox.s / 2}" cy="${coverBox.y + coverBox.s / 2}" r="110" fill="#060B16" stroke="${accent}" stroke-width="6"/><circle cx="${coverBox.x + coverBox.s / 2}" cy="${coverBox.y + coverBox.s / 2}" r="28" fill="${accent}"/>`}
+        <rect x="${tx}" y="${portrait ? 86 : 168}" width="260" height="42" rx="21" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-width="1.5"/>
+        <text x="${tx + 130}" y="${portrait ? 114 : 196}" text-anchor="middle" fill="#FFFFFF" font-family="${font}" font-size="18" font-weight="800" letter-spacing="1">${xmlEscape((fields.moodTag || 'TOCANDO AGORA').toUpperCase())}</text>
+        <text x="${tx}" y="${ty}" fill="#93C5FD" font-family="${font}" font-size="24" font-weight="700" letter-spacing="1">${xmlEscape((fields.station || 'RÁDIO').toUpperCase())}</text>
+        ${renderTextLines(titleLines, tx, ty + 62, 60, `fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 44 : 50}" font-weight="900"`)}
+        <text x="${tx}" y="${ty + 62 + titleLines.length * 60 + 18}" fill="#CBD5E1" font-family="${font}" font-size="26" font-weight="600">${xmlEscape(fields.artist || '')}</text>
+        ${eqSvg}
+        ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="14" fill="#FFFFFF"/>` : ''}
+      </svg>`;
+    } else if (spec.key === 'tiktok-spotlight') {
+      const qrBox = qrBuffer ? (portrait ? { x: W - 196, y: H - 208, size: 148 } : { x: W - 216, y: H - 216, size: 156 }) : null;
+      if (qrBox) overlays.push({ input: await ctx.sharp(qrBuffer).resize(qrBox.size - 16, qrBox.size - 16).png().toBuffer(), left: qrBox.x + 8, top: qrBox.y + 8 });
+      const padX = portrait ? 52 : 76;
+      const headLines = wrapLines(fields.headline, portrait ? 18 : 24, 3);
+      const capLines = wrapLines(fields.caption, portrait ? 30 : 42, 3);
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <rect width="${W}" height="${H}" fill="#090A10"/>
+        <circle cx="${W - 140}" cy="120" r="240" fill="#25F4EE" fill-opacity="0.14"/>
+        <circle cx="140" cy="${H - 120}" r="260" fill="#FE2C55" fill-opacity="0.15"/>
+        <rect x="${padX}" y="72" width="220" height="46" rx="23" fill="#FE2C55"/>
+        <text x="${padX + 110}" y="102" text-anchor="middle" fill="#FFFFFF" font-family="${font}" font-size="20" font-weight="900" letter-spacing="1">${xmlEscape((fields.cta || 'TIKTOK').toUpperCase())}</text>
+        <text x="${padX}" y="196" fill="#25F4EE" font-family="${font}" font-size="${portrait ? 38 : 42}" font-weight="900">${xmlEscape(fields.handle || '@perfil')}</text>
+        ${renderTextLines(headLines, padX, 274, 62, `fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 46 : 54}" font-weight="900"`)}
+        ${renderTextLines(capLines, padX, 274 + headLines.length * 62 + 26, 38, `fill="#CBD5E1" font-family="${font}" font-size="26" font-weight="500"`)}
+        ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="16" fill="#FFFFFF"/>` : ''}
+      </svg>`;
+    } else if (spec.key === 'flight-board-modern') {
+      const rows = String(fields.flightsText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 5).map((l) => {
+        const [code, dest, time, gate, status] = l.split('|').map((s) => s.trim());
+        return { code: code || 'VO 001', dest: dest || 'Destino', time: time || '--:--', gate: gate || '-', status: (status || 'NO HORÁRIO').toUpperCase() };
+      });
+      const padX = portrait ? 36 : 56;
+      const tblW = W - padX * 2;
+      const rowH = portrait ? 136 : 82;
+      const startY = portrait ? 230 : 206;
+      const statusColor = (st) => (/ATRAS|CANCEL/.test(st) ? '#F59E0B' : /EMBARQ|BOARD/.test(st) ? '#38BDF8' : '#22C55E');
+      const rowsSvg = rows.map((r, i) => {
+        const ry = startY + i * (rowH + 14);
+        const sc = statusColor(r.status);
+        return `<rect x="${padX}" y="${ry}" width="${tblW}" height="${rowH}" rx="14" fill="#FFFFFF" fill-opacity="${i % 2 === 0 ? '0.09' : '0.05'}"/>
+          <text x="${padX + 24}" y="${ry + (portrait ? 50 : 50)}" fill="#FACC15" font-family="${font}" font-size="26" font-weight="900">${xmlEscape(r.code.slice(0, 10))}</text>
+          <text x="${padX + (portrait ? 170 : 180)}" y="${ry + (portrait ? 50 : 50)}" fill="#FFFFFF" font-family="${font}" font-size="26" font-weight="700">${xmlEscape(r.dest.slice(0, 26))}</text>
+          <text x="${padX + (portrait ? 24 : Math.round(tblW * 0.57))}" y="${ry + (portrait ? 102 : 50)}" fill="#E2E8F0" font-family="${font}" font-size="26" font-weight="800">${xmlEscape(r.time)}</text>
+          <text x="${padX + (portrait ? 150 : Math.round(tblW * 0.69))}" y="${ry + (portrait ? 102 : 50)}" fill="#93C5FD" font-family="${font}" font-size="24" font-weight="700">${xmlEscape(r.gate)}</text>
+          <rect x="${padX + tblW - 216}" y="${ry + (portrait ? 68 : 20)}" width="194" height="42" rx="21" fill="${sc}" fill-opacity="0.22" stroke="${sc}" stroke-width="1.5"/>
+          <text x="${padX + tblW - 119}" y="${ry + (portrait ? 96 : 48)}" text-anchor="middle" fill="${sc}" font-family="${font}" font-size="18" font-weight="900">${xmlEscape(r.status.slice(0, 14))}</text>`;
+      }).join('');
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <rect width="${W}" height="${H}" fill="${bg}"/>
+        <rect x="0" y="0" width="${W}" height="12" fill="#FACC15"/>
+        <text x="${padX}" y="94" fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 38 : 44}" font-weight="900">${xmlEscape(fields.airport || 'PAINEL DE VOOS')}</text>
+        <text x="${padX}" y="140" fill="#94A3B8" font-family="${font}" font-size="23">${xmlEscape(fields.subtitle || '')}</text>
+        ${rowsSvg}
+      </svg>`;
+    } else if (spec.key === 'world-clock-modern') {
+      const now = new Date();
+      const fmtTz = (tz, opts) => { try { return new Intl.DateTimeFormat('pt-BR', { ...opts, timeZone: tz || 'America/Sao_Paulo' }).format(now); } catch (_) { return new Intl.DateTimeFormat('pt-BR', opts).format(now); } };
+      const mainTime = fmtTz(fields.mainTz || 'America/Sao_Paulo', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const mainDate = fmtTz(fields.mainTz || 'America/Sao_Paulo', { weekday: 'long', day: '2-digit', month: 'long' });
+      const cities = String(fields.worldCitiesText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).map((l) => {
+        const [cName, cTz] = l.split('|').map((s) => s.trim());
+        return { name: cName || 'Cidade', time: fmtTz(cTz || 'UTC', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
+      });
+      const padX = portrait ? 48 : 68;
+      const cardW = portrait ? W - padX * 2 : Math.floor((W - padX * 2 - 40) / 3);
+      const cardY = portrait ? 620 : 476;
+      const cardsSvg = cities.map((c, idx) => {
+        const cx = portrait ? padX : padX + idx * (cardW + 20);
+        const cy = portrait ? cardY + idx * 176 : cardY;
+        const ch = portrait ? 152 : 176;
+        return `<rect x="${cx}" y="${cy}" width="${cardW}" height="${ch}" rx="20" fill="#FFFFFF" fill-opacity="0.08" stroke="${accent}" stroke-opacity="0.35"/>
+          <text x="${cx + 28}" y="${cy + 52}" fill="#93C5FD" font-family="${font}" font-size="24" font-weight="700">${xmlEscape(c.name)}</text>
+          <text x="${cx + 28}" y="${cy + 126}" fill="#FFFFFF" font-family="${font}" font-size="56" font-weight="900">${xmlEscape(c.time)}</text>`;
+      }).join('');
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <rect width="${W}" height="${H}" fill="${bg}"/>
+        <circle cx="${W - 180}" cy="160" r="260" fill="${accent}" fill-opacity="0.16"/>
+        <text x="${padX}" y="96" fill="${accent}" font-family="${font}" font-size="24" font-weight="900" letter-spacing="2">${xmlEscape((fields.heading || 'HORA CERTA').toUpperCase())}</text>
+        <text x="${padX}" y="${portrait ? 260 : 290}" fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 128 : 148}" font-weight="900">${xmlEscape(mainTime)}</text>
+        <text x="${padX}" y="${portrait ? 340 : 362}" fill="#E2E8F0" font-family="${font}" font-size="34" font-weight="700">${xmlEscape(fields.mainCity || 'Brasília')}</text>
+        <text x="${padX}" y="${portrait ? 390 : 410}" fill="#94A3B8" font-family="${font}" font-size="25">${xmlEscape(mainDate)}</text>
+        ${cardsSvg}
+      </svg>`;
+    } else if (spec.key === 'powerbi-kpi-wall') {
+      const kpis = String(fields.kpisText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4).map((l) => {
+        const [label, val, delta, pct] = l.split('|').map((s) => s.trim());
+        return { label: label || 'KPI', val: val || '0', delta: delta || '', pct: Math.max(5, Math.min(100, Number(pct) || 75)) };
+      });
+      const padX = portrait ? 44 : 64;
+      const cols = portrait ? 1 : 2;
+      const cardW = cols === 1 ? W - padX * 2 : Math.floor((W - padX * 2 - 24) / 2);
+      const cardH = portrait ? 210 : 210;
+      const startY = portrait ? 220 : 204;
+      const cardsSvg = kpis.map((k, idx) => {
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const cx = padX + col * (cardW + 24);
+        const cy = startY + row * (cardH + 22);
+        const barW = cardW - 56;
+        const fillW = Math.round((barW * k.pct) / 100);
+        const deltaColor = k.delta.startsWith('-') ? '#F87171' : '#34D399';
+        return `<rect x="${cx}" y="${cy}" width="${cardW}" height="${cardH}" rx="20" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.12"/>
+          <text x="${cx + 28}" y="${cy + 48}" fill="#94A3B8" font-family="${font}" font-size="23" font-weight="700">${xmlEscape(k.label)}</text>
+          ${k.delta ? `<rect x="${cx + cardW - 134}" y="${cy + 22}" width="108" height="36" rx="18" fill="${deltaColor}" fill-opacity="0.2"/><text x="${cx + cardW - 80}" y="${cy + 46}" text-anchor="middle" fill="${deltaColor}" font-family="${font}" font-size="18" font-weight="900">${xmlEscape(k.delta)}</text>` : ''}
+          <text x="${cx + 28}" y="${cy + 126}" fill="#FFFFFF" font-family="${font}" font-size="54" font-weight="900">${xmlEscape(k.val)}</text>
+          <rect x="${cx + 28}" y="${cy + 162}" width="${barW}" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.14"/>
+          <rect x="${cx + 28}" y="${cy + 162}" width="${fillW}" height="14" rx="7" fill="${accent}"/>`;
+      }).join('');
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <rect width="${W}" height="${H}" fill="${bg}"/>
+        <rect x="0" y="0" width="${W}" height="10" fill="${accent}"/>
+        <text x="${padX}" y="94" fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 38 : 44}" font-weight="900">${xmlEscape(fields.title || 'Painel Executivo')}</text>
+        <text x="${padX}" y="140" fill="#94A3B8" font-family="${font}" font-size="24">${xmlEscape(fields.period || '')}</text>
+        ${cardsSvg}
+      </svg>`;
+    } else if (spec.key === 'news-breaking-modern') {
+      const qrBox = qrBuffer ? (portrait ? { x: W - 196, y: H - 208, size: 148 } : { x: W - 216, y: H - 216, size: 156 }) : null;
+      if (qrBox) overlays.push({ input: await ctx.sharp(qrBuffer).resize(qrBox.size - 16, qrBox.size - 16).png().toBuffer(), left: qrBox.x + 8, top: qrBox.y + 8 });
+      if (photoBuffer) composites.push({ input: await ctx.sharp(photoBuffer).resize(W, H, { fit: 'cover' }).png().toBuffer(), left: 0, top: 0 });
+      const padX = portrait ? 48 : 72;
+      const headLines = wrapLines(fields.headline, portrait ? 19 : 28, 3);
+      const sumLines = wrapLines(fields.summary, portrait ? 30 : 48, 3);
+      const cardY = portrait ? 520 : 256;
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <defs><linearGradient id="ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${bg}" stop-opacity="${photoBuffer ? '0.25' : '1'}"/><stop offset="100%" stop-color="#050B16" stop-opacity="0.96"/></linearGradient></defs>
+        <rect width="${W}" height="${H}" fill="url(#ng)"/>
+        <rect x="${padX}" y="${cardY - 72}" width="260" height="48" rx="10" fill="${accent}"/>
+        <text x="${padX + 130}" y="${cardY - 40}" text-anchor="middle" fill="${contrastText(accent)}" font-family="${font}" font-size="21" font-weight="900" letter-spacing="1">${xmlEscape((fields.editorial || 'DESTAQUE').toUpperCase())}</text>
+        ${renderTextLines(headLines, padX, cardY + 24, 62, `fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 44 : 52}" font-weight="900"`)}
+        ${renderTextLines(sumLines, padX, cardY + 24 + headLines.length * 62 + 20, 38, `fill="#CBD5E1" font-family="${font}" font-size="26"`)}
+        <text x="${padX}" y="${H - 46}" fill="#93C5FD" font-family="${font}" font-size="22" font-weight="700">${xmlEscape(fields.source || orgLabel)}</text>
+        ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="14" fill="#FFFFFF"/>` : ''}
+      </svg>`;
+    } else if (spec.key === 'weather-3day-modern') {
+      const days = String(fields.daysText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).map((l) => {
+        const [d, c, mm] = l.split('|').map((s) => s.trim());
+        return { day: d || 'Dia', cond: c || '', minMax: mm || '' };
+      });
+      const padX = portrait ? 48 : 68;
+      const cardW = portrait ? W - padX * 2 : Math.floor((W - padX * 2 - 40) / 3);
+      const cardY = portrait ? 580 : 446;
+      const cardsSvg = days.map((d, idx) => {
+        const cx = portrait ? padX : padX + idx * (cardW + 20);
+        const cy = portrait ? cardY + idx * 190 : cardY;
+        const ch = portrait ? 164 : 204;
+        return `<rect x="${cx}" y="${cy}" width="${cardW}" height="${ch}" rx="22" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+          <text x="${cx + 28}" y="${cy + 52}" fill="#93C5FD" font-family="${font}" font-size="25" font-weight="800">${xmlEscape(d.day)}</text>
+          <text x="${cx + 28}" y="${cy + 98}" fill="#E2E8F0" font-family="${font}" font-size="22">${xmlEscape(d.cond.slice(0, 24))}</text>
+          <text x="${cx + 28}" y="${cy + 148}" fill="#FFFFFF" font-family="${font}" font-size="34" font-weight="900">${xmlEscape(d.minMax)}</text>`;
+      }).join('');
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        <defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0B2545"/><stop offset="100%" stop-color="#0F4C81"/></linearGradient></defs>
+        <rect width="${W}" height="${H}" fill="url(#wg)"/>
+        <circle cx="${W - 140}" cy="150" r="180" fill="#FACC15" fill-opacity="0.22"/>
+        <text x="${padX}" y="110" fill="#93C5FD" font-family="${font}" font-size="30" font-weight="800">${xmlEscape(fields.city || 'Cidade')}</text>
+        <text x="${padX}" y="${portrait ? 276 : 292}" fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 128 : 142}" font-weight="900">${xmlEscape(fields.currentTemp || '26°C')}</text>
+        <rect x="${padX}" y="${portrait ? 316 : 326}" width="360" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.16"/>
+        <text x="${padX + 24}" y="${portrait ? 348 : 358}" fill="#FFFFFF" font-family="${font}" font-size="24" font-weight="700">${xmlEscape(fields.condition || 'Clima atual')}</text>
+        ${cardsSvg}
+      </svg>`;
+    } else if (spec.key === 'drive-gallery-showcase') {
+      const qrBox = qrBuffer ? (portrait ? { x: W - 196, y: H - 208, size: 148 } : { x: W - 216, y: H - 216, size: 156 }) : null;
+      if (qrBox) overlays.push({ input: await ctx.sharp(qrBuffer).resize(qrBox.size - 16, qrBox.size - 16).png().toBuffer(), left: qrBox.x + 8, top: qrBox.y + 8 });
+      if (photoBuffer) composites.push({ input: await ctx.sharp(photoBuffer).resize(W, H, { fit: 'cover' }).png().toBuffer(), left: 0, top: 0 });
+      const padX = portrait ? 48 : 68;
+      const barY = H - (portrait ? 340 : 246);
+      const titleLines = wrapLines(fields.title, portrait ? 20 : 30, 2);
+      const subLines = wrapLines(fields.subtitle, portrait ? 30 : 48, 2);
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+        ${photoBuffer ? '' : `<rect width="${W}" height="${H}" fill="${bg}"/>`}
+        <rect x="0" y="${barY}" width="${W}" height="${H - barY}" fill="#050B16" fill-opacity="0.86"/>
+        <rect x="${padX}" y="${barY - 26}" width="220" height="44" rx="22" fill="${accent}"/>
+        <text x="${padX + 110}" y="${barY + 3}" text-anchor="middle" fill="${contrastText(accent)}" font-family="${font}" font-size="18" font-weight="900" letter-spacing="1">${xmlEscape((fields.tag || 'GALERIA').toUpperCase())}</text>
+        ${renderTextLines(titleLines, padX, barY + 66, 52, `fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 40 : 44}" font-weight="900"`)}
+        ${renderTextLines(subLines, padX, barY + 66 + titleLines.length * 52 + 8, 34, `fill="#CBD5E1" font-family="${font}" font-size="24"`)}
+        ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="14" fill="#FFFFFF"/>` : ''}
       </svg>`;
     } else if (spec.key === 'youtube-video-showcase') {
       const cardBg = backgroundColor || '#0B3B24';

@@ -446,8 +446,11 @@ async function createApp(options = {}) {
   app.post('/api/mcp', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }),
     async (req, res, next) => {
       const match = /^Bearer (tp_mcp_[A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '');
-      const token = match && await get(db, `SELECT a.id FROM remote_agent_tokens a JOIN organizations o ON o.id=a.organization_id
-        WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>? AND o.status='ACTIVE'`,
+      const token = match && await get(db, `SELECT a.id FROM remote_agent_tokens a
+        LEFT JOIN organizations o ON o.id=a.organization_id
+        LEFT JOIN users u ON u.id=a.created_by
+        WHERE a.token_hash=? AND a.revoked_at IS NULL AND a.expires_at>?
+          AND ((a.organization_id IS NOT NULL AND o.status='ACTIVE') OR (a.organization_id IS NULL AND u.status='ACTIVE' AND u.deleted_at IS NULL))`,
       [crypto.createHash('sha256').update(match[1]).digest('hex'), nowIso()]);
       if (!token) return res.status(401).json({ success: false, code: 'AGENT_AUTH_REQUIRED' });
       next();

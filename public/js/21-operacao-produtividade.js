@@ -92,29 +92,8 @@ function openPlaylistBatchScheduleModal(playlistId) {
   });
 }
 
-function enhancePlaylistEditorProductivity(root) {
-  if (!root || state.view !== 'playlists' || !state.playlistId) return;
-  const editor = root.querySelector('.playlist-editor');
-  if (!editor || editor.querySelector('[data-ops-playlist-bar]')) return;
-
-  const items = [...editor.querySelectorAll('[data-playlist-item]')];
-  let totalSec = 0;
-  items.forEach((el) => {
-    const durInput = el.querySelector('input[type="number"]');
-    const val = Number(durInput?.value || el.dataset.durationSeconds || 10);
-    if (Number.isFinite(val) && val > 0) totalSec += val;
-  });
-  const scheduledCount = items.filter((el) => el.querySelector('.is-scheduled, [data-schedule-active="true"]')).length;
-  const t = (text) => escapeHtml(translateText(text));
-  const bar = document.createElement('div');
-  bar.className = 'ops-prod-bar';
-  bar.dataset.opsPlaylistBar = 'true';
-  bar.innerHTML = `<div class="ops-prod-stats">
-      <span class="ops-stat-pill">${icon('clock')}<strong>${t('Duração estimada do ciclo')}:</strong> ${escapeHtml(opsFormatCycleDuration(totalSec))}</span>
-      ${scheduledCount > 0 ? `<span class="ops-stat-pill">${scheduledCount} ${t('itens agendados')}</span>` : ''}
-    </div>
-    <button type="button" class="btn btn-secondary" data-ops-open-batch-schedule="${escapeHtml(state.playlistId)}">${icon('clock')}${t('Programar horário da playlist')}</button>`;
-  editor.prepend(bar);
+function enhancePlaylistEditorProductivity() {
+  // Barra removida para manter o editor de playlist limpo.
 }
 
 async function enhanceLibraryProductivity(root) {

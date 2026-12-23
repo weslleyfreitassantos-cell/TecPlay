@@ -8,6 +8,10 @@ module.exports = function create(ctx) {
     if (moduleKey === 'frame') {
       return ctx.normalizeFrameConfig(value) || {};
     }
+    if (moduleKey === 'footer') {
+      const normalized = ctx.normalizeFrameConfig({ layoutKey: 'footer', footer: { ...value, enabled: true } });
+      return normalized?.footer || {};
+    }
     if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => ctx.clean(assetId, 100)).filter(Boolean))].slice(0, 100), ...(typeof value.orientation === 'string' && ['landscape', 'portrait', 'horizontal', 'vertical'].includes(value.orientation.toLowerCase()) ? { orientation: value.orientation.toLowerCase() } : {}) };
     const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel', 'orientation', 'leagueCode', 'sourceId', 'sourceName', 'refreshPolicy'];
     const output = {};
