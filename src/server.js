@@ -867,7 +867,9 @@ async function createApp(options = {}) {
     console.error('[TechPlay][HTTP]', error);
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });
-  const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  if (process.env.ANDROID_BUILD_WORKER_MODE !== 'external') {
+    const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  }
   let domainVerificationTimer = null;
   let domainVerificationRunning = false;
   const refreshPendingOrganizationDomains = async () => {

@@ -189,7 +189,7 @@ function createBuildWorker(db) {
       await updateProgress(job.id, 72, 'Compilação concluída');
       const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
       if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');
-      const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '36.0.0');
+      const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '35.0.0');
       const signer = path.join(buildTools, 'lib', 'apksigner.jar');
       const aapt = path.join(buildTools, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
       await updateProgress(job.id, 80, 'Validando a assinatura');
@@ -228,9 +228,13 @@ function createBuildWorker(db) {
   async function pump() {
     if (busy) return;
     try {
-      const job = await get(db, "SELECT * FROM android_build_jobs WHERE status='QUEUED' ORDER BY created_at LIMIT 1");
-      if (job) processJob(job).catch(() => {});
-    } catch (_) { /* database closed during shutdown */ }
+      busy = true;
+      const job = await get(db, `UPDATE android_build_jobs SET status='BUILDING',started_at=?,progress_percent=5,progress_phase=?
+        WHERE id=(SELECT id FROM android_build_jobs WHERE status='QUEUED' ORDER BY created_at LIMIT 1)
+        AND status='QUEUED' RETURNING *`, [nowIso(), 'Preparando o projeto']);
+      if (job) processJob(job).catch(() => { busy = false; });
+      else busy = false;
+    } catch (_) { busy = false; }
   }
 
   async function start() {
