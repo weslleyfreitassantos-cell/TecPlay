@@ -1292,7 +1292,7 @@ function openTvPreviewModalData(options = {}) {
           logoThumbUrl: footerLogoSrc,
           language: footer.language || state.language || 'pt'
         });
-        return `<div class="tv-preview-zone tv-preview-zone--footer is-rich-tvbar" style="${style}"><div class="tvbar-frame tv-preview-footer-frame">${footerBar}</div></div>`;
+        return `<div class="tv-preview-zone tv-preview-zone--footer is-rich-tvbar" style="${style}"><div class="tvbar-frame tv-preview-footer-frame">${footerBar}</div>${cleanStage ? '' : `<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Rodapé')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span>`}</div>`;
       }
       const bg = footer.backgroundColor || '#0F172A';
       const tx = footer.textColor || '#FFFFFF';
