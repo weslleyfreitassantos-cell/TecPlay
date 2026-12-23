@@ -8957,3 +8957,13 @@ select option { background: var(--surface); color: var(--text); }
 .footer-city-disclosure > summary:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 3px; }
 .footer-city-disclosure .footer-city-results { max-height: 145px; }
 .footer-city-saved-control { margin-top: 0; }
+
+/* Enlarged footer preview keeps the configured TV aspect ratio. */
+.footer-preview-expand { margin-inline-start: auto; align-self: center; }
+.frame-footer-preview-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.footer-preview-dialog { width: min(96vw, 1800px); max-width: 96vw; padding: 20px; border: 1px solid var(--line, #334155); border-radius: 12px; background: var(--panel, #172033); color: var(--text, #fff); }
+.footer-preview-dialog::backdrop { background: rgba(0,0,0,.65); }
+.footer-preview-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.footer-weather-icon { width: 1em; height: 1em; display: inline-block; vertical-align: middle; }
+.fc-layer-stack > .footer-weather-icon { width: 19cqh; height: 19cqh; }
+.tvbar-logo img, .tvbar-logo-rising img, .fc-layer-logo-img { image-rendering: auto; object-fit: contain; }

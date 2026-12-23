@@ -17,7 +17,7 @@ module.exports = function create(ctx) {
     const output = {};
     for (const key of allowed) {
       if (value[key] === undefined || value[key] === null) continue;
-      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 7).map((day) => ({ date: ctx.clean(day.date, 30), code: Number(day.code || 0), max: Number(day.max || 0), min: Number(day.min || 0) })), fetchedAt: ctx.clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
+      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; const numeric = (v) => v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 7).map((day) => ({ date: ctx.clean(day.date, 30), code: numeric(day.code), max: numeric(day.max), min: numeric(day.min) })), currentTemp: numeric(forecast.currentTemp), currentCode: numeric(forecast.currentCode), isDay: forecast.isDay === true, currentTime: ctx.clean(forecast.currentTime, 30), fetchedAt: ctx.clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
       if (['latitude', 'longitude'].includes(key)) { const number = Number(value[key]); if (Number.isFinite(number)) output[key] = number; continue; }
       if (key === 'fontSize') { const number = Math.round(Number(value[key])); if (Number.isFinite(number)) output[key] = Math.max(14, Math.min(96, number)); continue; }
       output[key] = ctx.clean(value[key], 240);

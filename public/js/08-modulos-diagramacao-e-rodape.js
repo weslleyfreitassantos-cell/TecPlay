@@ -618,6 +618,62 @@ function footerLogoPreviewUrl(asset) {
   const url = asset?.url || asset?.thumbnail_url || asset?.thumb_url || '';
   return url ? tabUrl(url) : '';
 }
+// Forecasts are shared by the diagram and library previews. Keep requests deduplicated.
+const footerForecastCache = new Map();
+function footerWeatherPreview(item, scope, refresh) {
+  if (!item) return null;
+  const config = item.config || {};
+  const lat = config.latitude, lon = config.longitude;
+  if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return config.forecast || null;
+  const key = [item.organization_id, item.id, lat, lon, config.unit || 'CELSIUS'].join('|');
+  let entry = footerForecastCache.get(key);
+  if (!entry) {
+    entry = { forecast: config.forecast || null, until: 0, listeners: new Map() };
+    const age = Date.now() - Date.parse(entry.forecast?.fetchedAt || '');
+    if (Number.isFinite(entry.forecast?.currentTemp) && age >= 0 && age < 15 * 60000) entry.until = Date.now() + 15 * 60000 - age;
+    footerForecastCache.set(key, entry);
+  }
+  if (Date.now() >= entry.until) {
+    if (scope && refresh) entry.listeners.set(scope, refresh);
+    if (!entry.pending) {
+      const query = new URLSearchParams({ latitude: String(lat), longitude: String(lon), unit: config.unit || 'CELSIUS' });
+      entry.pending = request(techPlayModulePath('weather', '/forecast?' + query)).then(data => {
+        if (data.forecast) entry.forecast = data.forecast;
+        entry.until = Date.now() + 15 * 60000;
+      }).catch(() => { entry.until = Date.now() + 60000; }).finally(() => {
+        entry.pending = null;
+        const listeners = [...entry.listeners]; entry.listeners.clear();
+        for (const [element, update] of listeners) if (element.isConnected) update();
+      });
+    }
+  }
+  return entry.forecast;
+}
+function footerWeatherIcon(code) {
+  const cloud = '<path d="M6 18h12a4 4 0 0 0 .4-8 6 6 0 0 0-11-1.5A4.8 4.8 0 0 0 6 18z"/>';
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>';
+  let paths = cloud;
+  if (code === 0) paths = sun;
+  else if (code === 1 || code === 2) paths = '<path d="M5 10a5 5 0 0 1 8-6m-3-3v2M3 5l2 2M1 11h3"/>' + cloud;
+  else if (code === 45 || code === 48) paths = cloud + '<path d="M4 20h16m-14 3h12"/>';
+  else if (code >= 51 && code <= 67 || code >= 80 && code <= 82) paths = cloud + '<path d="m8 20-1 3m6-3-1 3m6-3-1 3"/>';
+  else if (code >= 71 && code <= 77 || code === 85 || code === 86) paths = cloud + '<path d="M8 20v3m5-3v3m5-3v3"/>';
+  else if (code >= 95) paths = cloud + '<path d="m13 17-3 4h4l-3 3"/>';
+  return '<svg class="footer-weather-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
+function footerWeatherDisplay(state = {}, locale = 'pt-BR') {
+  const forecast = state.weatherForecast || {};
+  const numeric = v => v !== null && v !== undefined && Number.isFinite(Number(v));
+  const dayLabel = (date) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return '—';
+    return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z')).replace('-feira', '').replace(/^./, c => c.toUpperCase());
+  };
+  const days = [0, 1].map(i => {
+    const d = forecast.days?.[i] || {};
+    return { label: d.date ? dayLabel(d.date) : (i === 0 ? ({ 'pt-BR': 'Hoje', 'en-US': 'Today', 'es-ES': 'Hoy' }[locale] || 'Hoje') : '—'), icon: numeric(d.code) ? footerWeatherIcon(Number(d.code)) : '—', range: numeric(d.min) && numeric(d.max) ? Math.round(d.min) + '° ' + Math.round(d.max) + '°' : '—' };
+  });
+  return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', days };
+}
 function footerTvBarMarkup(state = {}) {
   const lang = ['en', 'es'].includes(state.language) ? state.language : 'pt';
   const locale = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' }[lang];
@@ -636,9 +692,10 @@ function footerTvBarMarkup(state = {}) {
   const bannerAlign = ['left', 'center', 'right'].includes(state.bannerAlign) ? state.bannerAlign : 'left';
   const isTicker = layoutStyle === 'ticker-bar' || state.bannerMode === 'ticker';
   const isSplit = layoutStyle === 'split-banner' || layoutStyle === 'ticker-bar' || (layoutStyle === 'classic' && bannerLines.length > 0);
-  const monthName = now.toLocaleDateString(locale, { month: 'long' }).replace(/^./, (c) => c.toUpperCase());
+  const monthName = fmtTz({ month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   const weekdayCap = weekday.charAt(0).toUpperCase() + weekday.slice(1);
   const tomorrowCap = new Date(Date.now() + 86400000).toLocaleDateString(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
+  const weather = footerWeatherDisplay(state, locale);
   const tempWord = { pt: 'Temperatura', en: 'Temperature', es: 'Temperatura' }[lang];
   const qrGlyph = `<span class="tvbar-qr-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h3v4h-3v-4zm4 2h3v2h-3v-2z"/></svg></span>`;
   const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${Number(state.logoScale) || 1}`;
@@ -652,9 +709,9 @@ function footerTvBarMarkup(state = {}) {
       if (b.type === 'text') inner = `<span class="tvbar-mod-text">${escapeHtml(b.text || 'Aviso personalizado')}</span>`;
       else if (b.type === 'ticker') inner = `<span class="tvbar-marquee"><span>${escapeHtml(b.text || bannerLines.join('  •  ') || 'Notícias e avisos em destaque...')}</span></span>`;
       else if (b.type === 'clock') inner = `<span class="tvbar-col"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
-      else if (b.type === 'date') inner = `<span class="tvbar-col"><b>${String(now.getDate()).padStart(2, '0')}</b><small>${escapeHtml(monthName)}</small></span>`;
-      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>23°</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span>`;
-      else if (b.type === 'quotes') inner = `<span class="tvbar-col"><b>${pairs[0]?.[1] || 'R$ 5,74'}</b><small>${escapeHtml(pairs[0]?.[0] || words.USD)}</small></span>`;
+      else if (b.type === 'date') inner = `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span>`;
+      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span>`;
+      else if (b.type === 'quotes') inner = `<span class="tvbar-col"><b>${pairs[0]?.[1] || '—'}</b><small>${escapeHtml(pairs[0]?.[0] || words.USD)}</small></span>`;
       else if (b.type === 'qrcode') inner = `<span class="tvbar-qr-wrap">${qrGlyph}${b.text ? `<small>${escapeHtml(b.text)}</small>` : ''}</span>`;
       else if (b.type === 'logo') inner = `<span class="tvbar-logo">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
       return `<span class="tvbar-mod-block is-shape-${escapeHtml(b.shape || 'flat')}" style="${bStyle}">${inner}</span>`;
@@ -667,8 +724,8 @@ function footerTvBarMarkup(state = {}) {
   const hasDiagLogo = isSplit && logoShape === 'diagonal' && (state.widgets || []).includes('logo');
   const blocks = (state.widgets || []).map((key) => {
     if (isSplit) {
-      if (key === 'clock') return `<span class="tvbar-col"><b>${String(now.getDate()).padStart(2, '0')}</b><small>${escapeHtml(monthName)}</small></span><span class="tvbar-col tvbar-col--slant"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
-      if (key === 'weather') return `<span class="tvbar-col"><b>23°</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="tvbar-col"><i>☀</i><small>${escapeHtml(weekdayCap)}</small></span><span class="tvbar-col"><i>☁</i><small>${escapeHtml(tomorrowCap)}</small></span>`;
+      if (key === 'clock') return `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span><span class="tvbar-col tvbar-col--slant"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
+      if (key === 'weather') return `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="tvbar-col"><i>${weather.days[0].icon}</i><small>${escapeHtml(weather.days[0].label)}</small></span><span class="tvbar-col"><i>${weather.days[1].icon}</i><small>${escapeHtml(weather.days[1].label)}</small></span>`;
       if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
       if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
       if (key === 'logo' && !hasDiagLogo) return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
@@ -676,7 +733,7 @@ function footerTvBarMarkup(state = {}) {
     }
     if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekdayCap)}</b><em>${date}</em></span></span>`;
     if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
-    if (key === 'weather') return `<span class="tvbar-weather">${[[words.today, '☁', '21° 27°'], [new Date(Date.now() + 86400000).toLocaleDateString(locale, { weekday: 'short' }).replace('.', ''), '☀', '21° 30°']].map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(state.weatherLabel || (day.charAt(0).toUpperCase() + day.slice(1)))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
+    if (key === 'weather') return `<span class="tvbar-weather">${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(state.weatherLabel || (day.charAt(0).toUpperCase() + day.slice(1)))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
     if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
     if (key === 'logo') return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : logoShape === 'diagonal' ? ' is-diagonal' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
     return '';
@@ -821,7 +878,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
     <div class="frame-editor-section-heading" ${standalone ? 'hidden' : ''}><div><h4 id="frame-footer-heading">Rodapé da diagramação</h4><p>Escolha um rodapé pronto da Biblioteca e ajuste logo, fuso horário e previsão do tempo para esta tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${(standalone || footer.enabled) ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${(standalone || footer.enabled) ? '' : 'hidden'}>
-      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
+      <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small><button type="button" class="btn btn-secondary btn-sm footer-preview-expand" data-footer-preview-expand>${escapeHtml(translateText('Prévia ampliada'))}</button></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
       ${libraryPickerMarkup}
       ${standalone ? advancedGroupsHtml : `<details class="frame-footer-group frame-footer-advanced-wrap" data-footer-advanced-wrap hidden><summary><strong>Edição avançada do rodapé</strong><small>Cores, avisos, blocos ou layout completo (para reutilizar em várias telas, edite em Biblioteca → Rodapés)</small></summary><div class="frame-footer-group-body">${advancedGroupsHtml}</div></details>`}
     </div>
@@ -1202,6 +1259,10 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const qrLabel = String(modal?.querySelector('[name="footerQrLabel"]')?.value || '').trim();
       const blocks = layoutStyle === 'modular' ? readFooterBlocksFromModal(modal) : [];
       const canvasLayers = layoutStyle === 'canvas' && typeof window.readFooterCanvasLayersFromModal === 'function' ? window.readFooterCanvasLayersFromModal(modal) : [];
+      const weatherId = modal?.querySelector('[name="footerWeather"]')?.value;
+      const weatherItem = weatherResources.find(w => w.id === weatherId);
+      const weatherForecast = footerWeatherPreview(weatherItem, modal, () => updateFramePreview());
+      if (modal) modal._footerWeatherForecast = weatherForecast;
       const selectedWeatherOption = modal?.querySelector('[name="footerWeather"]')?.selectedOptions?.[0];
       const weatherCity = modal?.querySelector('[name="footerWeather"]')?.value ? (selectedWeatherOption?.textContent || 'Clima') : '26°C';
       const widgetLabelsShort = { logo: 'Sua logo', clock: '18:20', weather: weatherCity, quotes: currencyPreviewLabel(modal) || 'USD 5,75', qrcode: 'QR Code' };
@@ -1233,6 +1294,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         canvasLayers,
         logoThumbUrl,
         weatherLabel: weatherCity,
+        weatherForecast,
         logoAccentShape,
         logoPill,
         timezone: modal?.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
@@ -2805,3 +2867,29 @@ function footerCityPickerMarkup(weatherOptions = '', emptyLabel = localizedText(
     </details>
   </div>`;
 }
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-footer-preview-expand]');
+  if (!button) return;
+  const frame = button.closest('[data-frame-footer-preview]')?.querySelector('[data-footer-tv-bar]');
+  if (!frame) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'footer-preview-dialog';
+  const heading = document.createElement('div');
+  heading.className = 'footer-preview-dialog-heading';
+  const title = document.createElement('strong');
+  title.textContent = translateText('Prévia ampliada');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'btn btn-secondary btn-sm';
+  close.textContent = translateText('Fechar');
+  close.addEventListener('click', () => dialog.close());
+  heading.append(title, close);
+  const copy = frame.cloneNode(true);
+  copy.removeAttribute('data-footer-tv-bar');
+  dialog.append(heading, copy);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+});

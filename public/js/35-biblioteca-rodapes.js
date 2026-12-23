@@ -273,6 +273,7 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     separatorStyle: f.separatorStyle || 'chevron',
     separatorColor: f.separatorColor || null,
     weatherLabel: weatherItem?.name || weatherItem?.identifier || '',
+    weatherForecast: footerWeatherPreview(weatherItem),
     timezone: f.timezone || 'America/Sao_Paulo'
   });
   const hasTopBlocks = layoutStyle === 'modular' && Array.isArray(f.blocks) && f.blocks.some((b) => b.row === 'top');
@@ -646,6 +647,9 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
     const weatherId = modal.querySelector('[name="footerWeather"]')?.value || '';
     const weatherItem = weatherResources.find((w) => w.id === weatherId);
+    const weatherForecast = footerWeatherPreview(weatherItem, modal, () => renderPreview());
+    modal._footerWeatherForecast = weatherForecast;
+    if (layoutStyle === 'canvas' && typeof window.syncFooterCanvasStudio === 'function') window.syncFooterCanvasStudio(modal);
     const bannerMessages = String(modal.querySelector('[name="footerBannerMessages"]')?.value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const blocks = typeof readFooterBlocksFromModal === 'function' ? readFooterBlocksFromModal(modal) : [];
     const canvasLayers = typeof window.readFooterCanvasLayersFromModal === 'function' ? window.readFooterCanvasLayersFromModal(modal) : [];
@@ -676,6 +680,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
         separatorStyle: modal.querySelector('[name="footerSeparatorStyle"]')?.value || 'chevron',
         separatorColor: modal.querySelector('[name="footerSeparatorSameAccent"]')?.checked === false ? modal.querySelector('[name="footerSeparatorColor"]')?.value || null : null,
         weatherLabel: weatherItem?.name || weatherItem?.identifier || '',
+        weatherForecast,
         timezone: modal.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo'
       });
       requestAnimationFrame(() => fitTvBars(tvBar));
