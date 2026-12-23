@@ -58,6 +58,27 @@ module.exports = function create(ctx) {
     const metadata = await probes.get(key);
     if (metadata) Object.assign(asset, { width: metadata.width, height: metadata.height, duration: metadata.duration || asset.duration, video_metadata_version: 1 });
   }
+  // Include logos referenced by a playlist's frame, counting each playlist once.
+  const mediaUsageCte = `WITH footer_links AS (
+    SELECT pmr.playlist_id, pmr.organization_id,
+      CASE WHEN r.module_key='frame' THEN json_extract(r.config_json,'$.footer')
+           ELSE r.config_json END AS cfg
+    FROM playlist_techplay_module_resources pmr
+    JOIN techplay_module_resources r ON r.id=pmr.resource_id AND r.organization_id=pmr.organization_id
+    WHERE r.module_key IN ('frame','footer') AND r.status='ACTIVE' AND json_valid(r.config_json)
+  ), usage AS (
+    SELECT pi.media_asset_id AS asset_id, pi.playlist_id, 0 AS via_footer FROM playlist_items pi
+    UNION
+    SELECT json_extract(cfg,'$.logoAssetId'), playlist_id, 1 FROM footer_links
+    WHERE json_valid(cfg) AND json_extract(cfg,'$.enabled') IN (1,'true')
+      AND json_extract(cfg,'$.logoAssetId') IS NOT NULL
+      AND (
+        (json_extract(cfg,'$.layoutStyle')='canvas' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.canvasLayers') WHERE json_extract(value,'$.type')='logo'))
+        OR (json_extract(cfg,'$.layoutStyle')='modular' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.blocks') WHERE json_extract(value,'$.type')='logo'))
+        OR (COALESCE(json_extract(cfg,'$.layoutStyle'),'classic') NOT IN ('canvas','modular')
+          AND EXISTS (SELECT 1 FROM json_each(cfg,'$.widgets') WHERE value='logo'))
+      )
+  )`;
   async function mediaRows(orgId, folderId = null, includeFolders = false, mediaType = null) {
     const params = [];
     const clauses = [];
@@ -66,9 +87,11 @@ module.exports = function create(ctx) {
     if (folderId) { clauses.push('ma.folder_id=?'); params.push(folderId); }
     else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
     clauses.push(`NOT EXISTS (SELECT 1 FROM news_items generated_news WHERE generated_news.rendered_asset_id=ma.id)`);
-    const assets = await ctx.all(ctx.db, `SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
-      (SELECT COUNT(*) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_references,
-      (SELECT COUNT(DISTINCT pi.playlist_id) FROM playlist_items pi WHERE pi.media_asset_id=ma.id) AS playlist_count,
+    const assets = await ctx.all(ctx.db, `${mediaUsageCte} SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
+      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_references,
+      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_count,
+      (SELECT GROUP_CONCAT(DISTINCT p.name) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_names,
+      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND u.via_footer=1 AND p.organization_id=ma.organization_id) AS footer_playlist_count,
       CASE WHEN EXISTS (SELECT 1 FROM techplay_module_resources tr WHERE tr.organization_id=ma.organization_id AND tr.module_key='template' AND json_extract(tr.config_json,'$.renderedAssetId')=ma.id) THEN 1 ELSE 0 END AS is_template
       FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
       ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
@@ -367,6 +390,10 @@ module.exports = function create(ctx) {
   async function deleteMediaAsset(req, res, orgId, assetId) {
     const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
     if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    const footerReference = await ctx.get(ctx.db, `SELECT id FROM techplay_module_resources
+      WHERE organization_id=? AND module_key IN ('frame','footer') AND json_valid(config_json)
+        AND (json_extract(config_json,'$.footer.logoAssetId')=? OR json_extract(config_json,'$.logoAssetId')=?) LIMIT 1`, [orgId, assetId, assetId]);
+    if (footerReference) return ctx.fail(res, 409, 'MEDIA_IN_FOOTER', 'Esta logo está associada a uma diagramação ou rodapé. Remova a associação antes de excluir o arquivo.');
     const references = await ctx.all(ctx.db, 'SELECT DISTINCT playlist_id FROM playlist_items WHERE media_asset_id=?', [assetId]);
     const confirmed = req.body?.confirm === true || String(req.body?.confirm || '').toLowerCase() === 'true';
     if (references.length && !confirmed) return ctx.fail(res, 409, 'MEDIA_IN_USE', 'Este arquivo ainda está em uma playlist. Confirme a exclusão para removê-lo também das playlists.', { playlistCount: references.length });
