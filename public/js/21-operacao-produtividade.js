@@ -191,18 +191,8 @@ async function enhanceDashboardOnboardingChecklist(root) {
         String(state.organizationId || state.user?.organizationId || '') !== String(orgId) ||
         (data?.organization_id && String(data.organization_id) !== String(orgId)) || !data?.steps?.length) return;
     const steps = data.steps.slice();
-    const screenIndex = steps.findIndex((step) => step.key === 'screens');
-    steps.splice(screenIndex < 0 ? steps.length : screenIndex + 1, 0, {
-      key: 'connected', label: 'Conecte a tela ao TecPlay',
-      done: Number(slot.dataset.onlineTerminals) > 0, view: 'terminals'
-    });
-    const publishedIndex = steps.findIndex((step) => step.key === 'published');
-    steps.splice(publishedIndex < 0 ? steps.length : publishedIndex, 0, {
-      key: 'playlist', label: 'Crie sua primeira playlist',
-      done: Number(slot.dataset.playlists) > 0, view: 'playlists'
-    });
     const completed = steps.filter((step) => step.done).length;
-    if (completed >= steps.length) {
+    if (data.onboarding_complete || completed >= steps.length) {
       slot.dataset.loaded = 'true';
       slot.replaceChildren();
       slot.hidden = true;

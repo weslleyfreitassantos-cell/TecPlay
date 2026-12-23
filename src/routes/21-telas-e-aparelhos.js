@@ -54,6 +54,12 @@ module.exports = function register(ctx) {
     }
     await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
+    if (device.status === 'AUTHORIZED' && device.terminal_id) {
+      await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at)
+        SELECT organization_id, ? FROM terminals WHERE id=?
+        ON CONFLICT(organization_id) DO UPDATE SET first_connected_at=excluded.first_connected_at
+        WHERE organization_onboarding_progress.first_connected_at IS NULL`, [ctx.nowIso(), device.terminal_id]);
+    }
     const state = await ctx.playerState(ctx.db, deviceUuid);
     return ctx.ok(res, { authorization: state.status, reason: state.reason, state });
   });
