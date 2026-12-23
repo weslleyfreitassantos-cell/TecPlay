@@ -340,6 +340,23 @@ module.exports = function create(ctx) {
     return { organization: originalOrganization, branding: await ensureOrganizationBranding(originalOrganization) };
   }
 
+  // URLs pequenas, autorizadas pelos mesmos endpoints de identidade visual.
+  async function companyDirectoryAvatars(organizations, admin = false) {
+    return Promise.all(organizations.map(async organization => {
+      if (organization.status !== 'ACTIVE') return organization;
+      try {
+        const resolved = await resolveOrganizationBranding(organization.id);
+        if (!resolved.branding || !resolved.organization) return organization;
+        const kind = ['studio', 'login'].find(k => organizationBrandingActivePath(resolved.branding, k, resolved.organization.id));
+        if (!kind) return organization;
+        const id = encodeURIComponent(organization.id);
+        const version = resolved.branding.updated_at || '1';
+        const base = admin ? `/api/admin/organizations/${id}/studio-branding/assets` : `/api/org/branding/${id}/assets`;
+        return { ...organization, avatar_url: `${base}/${kind}?avatar=1&v=${encodeURIComponent(version)}`, avatar_version: version };
+      } catch (_) { return organization; }
+    }));
+  }
+
   async function requireOwnOrganizationBranding(req, res, org) {
     const inherited = await ctx.get(ctx.db, 'SELECT source_organization_id FROM organization_branding_inheritance WHERE organization_id=?', [org.id]);
     if (inherited?.source_organization_id) {
@@ -783,5 +800,5 @@ module.exports = function create(ctx) {
      return ctx.ok(res, { available: result.status === 'REMOVABLE', nativeAlpha: result.status === 'NATIVE', status: result.status, confidence: result.confidence, profile: await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
    }
 
-  return { resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo };
+  return { companyDirectoryAvatars, resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo };
 };

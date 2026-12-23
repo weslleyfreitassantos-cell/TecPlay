@@ -344,14 +344,30 @@ function clearRememberedCompanyAvatars(userId) {
     Object.keys(localStorage).filter(key => key.startsWith(prefix)).forEach(key => localStorage.removeItem(key));
   } catch (_) {}
 }
+// A exibição não depende da disponibilidade ou da quota do localStorage.
+const companyAvatarMemory = new Map();
+const companyAvatarDirectory = new Map();
+function clearCompanyAvatarMemory() {
+  for (const entry of companyAvatarMemory.values()) URL.revokeObjectURL(entry.src);
+  companyAvatarMemory.clear();
+  companyAvatarDirectory.clear();
+  companyAvatarWarmRequests.clear();
+}
 function companyAvatarSource(id, branding = organizationBrandingCache.get(id)) {
+  const directory = companyAvatarDirectory.get(String(id));
+  const version = directory?.version || branding?.version || '';
+  const memory = companyAvatarMemory.get(String(id));
+  if (memory && (!version || memory.version === version)) return memory.src;
   const saved = readCompanyAvatar(id);
-  if (saved && (!branding || (branding.studio_logo_url && (!branding.version || saved.version === branding.version)))) return saved.src;
-  return branding?.studio_logo_url || '';
+  if (saved && (!version || saved.version === version) && (!branding || branding.studio_logo_url || branding.login_logo_url)) return saved.src;
+  return branding?.studio_logo_url || branding?.login_logo_url || companyAvatarDirectory.get(String(id))?.url || '';
 }
 function companyAvatarMarkup(organization, className) {
   const id = String(organization.id || '');
   const initial = companyDisplayInitial(organization.name);
+  if (organization.avatar_url) companyAvatarDirectory.set(id, {
+    url: brandingAssetRequestUrl(organization.avatar_url), version: organization.avatar_version || ''
+  });
   const source = companyAvatarSource(id);
   return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="" decoding="sync">` : '<span class="company-avatar-loading" aria-hidden="true"></span>'}</span>`;
 }
@@ -497,7 +513,10 @@ function preloadCompanyAvatars(organizations) {
   const generation = systemWarmGeneration;
   organizations.forEach(organization => {
     const id = String(organization.id || '');
-    const key = scope + ':' + id;
+    const key = scope + ':' + id + ':' + (organization.avatar_version || '');
+    if (id && organization.avatar_url) companyAvatarDirectory.set(id, {
+      url: brandingAssetRequestUrl(organization.avatar_url), version: organization.avatar_version || ''
+    });
     // Markup may already contain a cached image. Bind contrast even when no
     // branding request is needed (or a warm request has already run).
     if (id) document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
@@ -528,33 +547,40 @@ function preloadCompanyAvatars(organizations) {
         const endpoint = state.user.role === 'SUPER_ADMIN'
           ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
           : `/api/org/branding/${encodeURIComponent(id)}`;
-        const data = await request(endpoint);
-        const branding = data.branding || {};
-        const saved = readCompanyAvatar(id);
-        if (saved && saved.version === (branding.version || '')) return;
-        if (!branding.studio_logo_url) {
+        const directoryAvatar = companyAvatarDirectory.get(id);
+        const branding = directoryAvatar
+          ? { studio_logo_url: directoryAvatar.url, version: directoryAvatar.version }
+          : (await request(endpoint)).branding || {};
+        const logoUrl = branding.studio_logo_url || branding.login_logo_url;
+        if (!logoUrl) {
           forgetCompanyAvatar(id);
           document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
-            if (avatar.dataset.companyAvatar === id) avatar.textContent = avatar.dataset.initial || '';
+            if (avatar.dataset.companyAvatar === id && !avatar.querySelector('img')) avatar.textContent = avatar.dataset.initial || '';
           });
           return;
         }
-        const url = new URL(brandingAssetRequestUrl(branding.studio_logo_url), window.location.href);
-        url.searchParams.set('size', '160');
-        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
+        const previous = companyAvatarMemory.get(id);
+        if (previous && previous.version === (branding.version || '')) return;
+        const url = new URL(brandingAssetRequestUrl(logoUrl), window.location.href);
+        url.searchParams.set('avatar', '1');
+        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders() });
         if (!response.ok) throw new Error('Logo indisponível');
         const objectUrl = URL.createObjectURL(await response.blob());
         try {
           const image = new Image();
           image.src = objectUrl;
           await image.decode();
-          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          companyAvatarMemory.set(id, { src: objectUrl, version: branding.version || '' });
           rememberCompanyAvatar(id, branding.version, image);
-          const source = companyAvatarSource(id);
           document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
-            if (avatar.dataset.companyAvatar === id && source) showCompanyAvatarLogo(avatar, source);
+            if (avatar.dataset.companyAvatar === id) showCompanyAvatarLogo(avatar, objectUrl);
           });
-        } finally { URL.revokeObjectURL(objectUrl); }
+          if (previous) window.setTimeout(() => URL.revokeObjectURL(previous.src), 30000);
+        } catch (error) { URL.revokeObjectURL(objectUrl); throw error; }
       } catch (_) { companyAvatarWarmRequests.delete(key); }
     });
   });
@@ -563,6 +589,11 @@ async function refreshCompanyAvatarBranding(organizationId) {
   const id = String(organizationId || '');
   if (!id) return;
   const previous = organizationBrandingCache.get(id);
+  companyAvatarWarmRequests.clear();
+  companyAvatarDirectory.delete(id);
+  const oldAvatar = companyAvatarMemory.get(id);
+  companyAvatarMemory.delete(id);
+  if (oldAvatar) window.setTimeout(() => URL.revokeObjectURL(oldAvatar.src), 30000);
   organizationBrandingCache.delete(id);
   const branding = await preloadOrganizationBranding(id);
   const source = branding?.studio_logo_url || '';

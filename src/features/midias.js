@@ -455,10 +455,13 @@ module.exports = function create(ctx) {
     return resolved.startsWith(`${root}${ctx.path.sep}`) ? resolved : null;
   }
 
-  async function sendOrganizationBrandingAsset(res, filePath, branding, kind, faviconSize = 512) {
+  async function sendOrganizationBrandingAsset(res, filePath, branding, kind, faviconSize = 512, avatar = false) {
     const color = ['login', 'studio'].includes(kind) ? branding?.logo_color : null;
     let buffer = color ? await ctx.tintedBrandingImage(filePath, color, branding?.updated_at || '') : await ctx.fs.promises.readFile(filePath);
-    if (kind === 'favicon') {
+    if (avatar && ['login', 'studio'].includes(kind)) {
+      buffer = await ctx.sharp(buffer).rotate().resize({ width: 192, height: 192, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+      res.type('png');
+    } else if (kind === 'favicon') {
       buffer = await ctx.sharp(buffer).rotate().trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 }).resize(faviconSize, faviconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
       res.type('png');
     } else if (color) res.type('png');
