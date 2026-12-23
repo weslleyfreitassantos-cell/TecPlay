@@ -19,6 +19,11 @@ async function withApp(fn) {
 }
 const tokenOf = (path) => path.split('#access=')[1];
 
+test('login aceita nome único e mantém a validação da senha', () => withApp(async ({ login }) => {
+  assert.equal((await login('Super Admin', 'TechPlay123!')).status, 200);
+  assert.equal((await login('Super Admin', 'senha-incorreta')).status, 401);
+}));
+
 test('convite: usuario criado sem senha define a propria pelo link, uma unica vez', () => withApp(async ({ call, login, admin }) => {
   const cookie = await admin();
   const created = await call('/api/org/users', { method: 'POST', cookie, body: { name: 'Nova', email: 'nova@cliente.local', role: 'EDITOR' } });

@@ -582,7 +582,13 @@ async function createApp(options = {}) {
   const googleLogin = registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);
+      const identifier = email(req.body.email);
+      let user = await get(db, 'SELECT * FROM users WHERE email = ?', [identifier]);
+      // The login field also accepts a display name when it identifies one account.
+      if (!user && identifier && !identifier.includes('@')) {
+        const matches = await all(db, 'SELECT * FROM users WHERE lower(trim(name)) = ? LIMIT 2', [identifier]);
+        if (matches.length === 1) user = matches[0];
+      }
       if (!user || user.status !== 'ACTIVE' || !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
         return fail(res, 401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.');
       }
