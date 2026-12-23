@@ -1990,6 +1990,7 @@ queueMicrotask(() => {
 });
 
 const ICONS = {
+  search: '<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/>',
   chart: '<path d="M4 20h16M6 17v-5m6 5V7m6 10V3"/>',
   tag: '<path d="M3 4h8l10 10-7 7L3 10z"/><circle cx="7.5" cy="7.5" r="1.2"/>',

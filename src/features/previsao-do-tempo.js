@@ -19,13 +19,18 @@ module.exports = function create(ctx) {
     return { city, country, countryCode, admin1, latitude, longitude, timezone: ctx.clean(match.timezone, 80) || 'auto', label: [city, admin1, country].filter(Boolean).join(' · ') };
   }
 
-  async function weatherGeocodeLocations({ city, countryCode } = {}) {
+  async function weatherGeocodeLocations({ city, countryCode, admin1 } = {}) {
     const name = ctx.clean(city, 120);
     if (!name) throw Object.assign(new Error('Informe a cidade.'), { statusCode: 400, code: 'WEATHER_CITY_REQUIRED' });
-    const params = new URLSearchParams({ name, count: '12', language: 'pt', format: 'json' });
+    const requestedAdmin1 = ctx.clean(admin1, 120);
+    const params = new URLSearchParams({ name, count: requestedAdmin1 ? '100' : '12', language: 'pt', format: 'json' });
     if (countryCode) params.set('countryCode', ctx.clean(countryCode, 4).toUpperCase());
     const data = await weatherJson(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`);
-    return (Array.isArray(data?.results) ? data.results : []).map(weatherLocationFromResult).filter(Boolean);
+    const locations = (Array.isArray(data?.results) ? data.results : []).map(weatherLocationFromResult).filter(Boolean);
+    if (!requestedAdmin1) return locations;
+    const normalizeRegion = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/^(?:estado de|state of)\s+/, '').trim();
+    const targetRegion = normalizeRegion(requestedAdmin1);
+    return locations.filter((location) => normalizeRegion(location.admin1) === targetRegion);
   }
 
   async function weatherGeocode({ city, country, admin1, countryCode } = {}) {

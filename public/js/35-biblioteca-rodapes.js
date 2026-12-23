@@ -467,10 +467,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
           <span>${t('Fuso horário')}</span>
           <select name="footerTimezone" aria-label="${t('Fuso horário')}">${timezoneOptions}</select>
         </label>
-        <label class="fc-lib-field">
-          <span>${t('Previsão do tempo')}</span>
-          <input type="search" data-footer-city-search autocomplete="off" aria-label="${localizedText('Buscar cidade','Search cities','Buscar ciudad')}" placeholder="${localizedText('Buscar cidade','Search cities','Buscar ciudad')}"><small data-footer-city-status role="status"></small><select name="footerWeather" aria-label="${t('Previsão do tempo')}"><option value="">${t('Selecione uma cidade')}</option>${weatherOptions}${footerCitySuggestionsMarkup()}</select>
-        </label>
+        <div class="fc-lib-field" data-footer-option-for="weather">${footerCityPickerMarkup(weatherOptions, t('Selecione uma cidade'), localizedText('Busque uma cidade ou selecione um estado para filtrar.','Search for a city or select a state to narrow the results.','Busca una ciudad o selecciona un estado para filtrar.'))}</div>
         <label class="fc-lib-field fc-lib-field--lang">
           <span>${t('Idioma')}</span>
           <select name="footerLanguage" aria-label="${t('Idioma')}">${[['pt', 'PT'], ['en', 'EN'], ['es', 'ES']].map(([v, l]) => `<option value="${v}" ${(sourceCfg.language || 'pt') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
