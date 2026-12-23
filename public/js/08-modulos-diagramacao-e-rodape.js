@@ -624,7 +624,7 @@ function footerTvBarMarkup(state = {}) {
   const weekday = fmtTz({ weekday: 'long' }).replace('-feira', '');
   const date = fmtTz({ day: '2-digit', month: '2-digit' });
   const time = (() => { try { return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(now); } catch (_) { return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } })();
-  const pairs = (state.currencyPairs?.length ? state.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => ({ 'USD/BRL': [words.USD, money(5.74)], 'EUR/BRL': [words.EUR, money(6.2)], 'GBP/BRL': [words.GBP, money(7.3)] })[pair]).filter(Boolean);
+  const pairs = (Array.isArray(state.currencyPairs) ? state.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => ({ 'USD/BRL': [words.USD, money(5.74)], 'EUR/BRL': [words.EUR, money(6.2)], 'GBP/BRL': [words.GBP, money(7.3)] })[pair]).filter(Boolean);
   const logoShape = ['diagonal', 'pill', 'none'].includes(state.logoAccentShape) ? state.logoAccentShape : (state.logoPill ? 'pill' : 'none');
   const bannerLines = Array.isArray(state.bannerMessages) && state.bannerMessages.length ? state.bannerMessages : (state.bannerText ? [state.bannerText] : []);
   const layoutStyle = state.layoutStyle || (bannerLines.length > 0 ? 'split-banner' : 'classic');
@@ -2605,6 +2605,46 @@ new MutationObserver(() => syncFrameEditorTabs()).observe(document.getElementByI
     const list = picker?.querySelector('[data-footer-city-results]');
     if (list) { list.replaceChildren(); list.hidden = true; }
   };
+  const suggestedCities = [
+    ['São Paulo','São Paulo',-23.5505,-46.6333], ['Rio de Janeiro','Rio de Janeiro',-22.9068,-43.1729],
+    ['Brasília','Distrito Federal',-15.7939,-47.8828], ['Belo Horizonte','Minas Gerais',-19.9167,-43.9345],
+    ['Curitiba','Paraná',-25.4284,-49.2733], ['Porto Alegre','Rio Grande do Sul',-30.0346,-51.2177],
+    ['Salvador','Bahia',-12.9777,-38.5016], ['Recife','Pernambuco',-8.0476,-34.8770],
+    ['Fortaleza','Ceará',-3.7319,-38.5267], ['Manaus','Amazonas',-3.1190,-60.0217],
+    ['Vitória','Espírito Santo',-20.3155,-40.3128]
+  ].map(([city, admin1, latitude, longitude]) => ({ city, admin1, latitude, longitude, country: 'Brasil', countryCode: 'BR', timezone: 'America/Sao_Paulo' }));
+  const showSuggestions = picker => {
+    const select = picker?.querySelector('[name="footerWeather"]');
+    const list = picker?.querySelector('[data-footer-city-results]');
+    if (!select || !list) return;
+    const state = picker.querySelector('[data-footer-city-state]')?.value || '';
+    const cities = suggestedCities.filter(city => !state || normalize(city.admin1) === normalize(state));
+    if (!cities.length) { closeResults(picker); return; }
+    results.set(select, cities);
+    list.replaceChildren();
+    const heading = document.createElement('div');
+    heading.className = 'footer-city-results-heading';
+    heading.textContent = tr('Cidades sugeridas','Suggested cities','Ciudades sugeridas');
+    list.append(heading);
+    cities.forEach((city, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'footer-city-result';
+      button.setAttribute('role', 'option');
+      button.dataset.footerCityResult = String(index);
+      const name = document.createElement('strong');
+      name.textContent = city.city;
+      const region = document.createElement('small');
+      region.textContent = city.admin1 + ' · ' + city.country;
+      button.append(name, region);
+      list.append(button);
+    });
+    list.hidden = false;
+  };
+  root.addEventListener('focusin', event => {
+    const input = event.target.closest('[data-footer-city-search]');
+    if (input && !input.value.trim()) showSuggestions(pickerFor(input));
+  });
   const search = async picker => {
     const input = picker?.querySelector('[data-footer-city-search]');
     const select = picker?.querySelector('[name="footerWeather"]');
@@ -2678,7 +2718,7 @@ new MutationObserver(() => syncFrameEditorTabs()).observe(document.getElementByI
     generations.set(picker, (generations.get(picker) || 0) + 1);
     closeResults(picker);
     const query = input.value.trim();
-    if (query.length < 2) { setStatus(picker, ''); return; }
+    if (query.length < 2) { setStatus(picker, ''); if (!query) showSuggestions(picker); return; }
     timers.set(picker, setTimeout(() => search(picker), 450));
   });
   root.addEventListener('change', event => {
@@ -2688,9 +2728,12 @@ new MutationObserver(() => syncFrameEditorTabs()).observe(document.getElementByI
     generations.set(picker, (generations.get(picker) || 0) + 1);
     const input = picker?.querySelector('[data-footer-city-search]');
     if (input?.value.trim().length >= 2) search(picker);
-    else setStatus(picker, stateSelect.value
-      ? tr('Agora digite o nome da cidade neste estado.','Now enter the city name in this state.','Ahora escribe el nombre de la ciudad en este estado.')
-      : '');
+    else {
+      showSuggestions(picker);
+      setStatus(picker, stateSelect.value
+        ? tr('Selecione uma sugestão ou digite a cidade.','Select a suggestion or enter the city.','Selecciona una sugerencia o escribe la ciudad.')
+        : '');
+    }
   });
   root.addEventListener('click', event => {
     const submit = event.target.closest('[data-footer-city-submit]');
@@ -2765,24 +2808,18 @@ new MutationObserver(() => syncFrameEditorTabs()).observe(document.getElementByI
 })();
 
 document.getElementById('modalRoot')?.addEventListener('change', event => {
-  const select = event.target.closest('[name="footerLogo"]');
-  if (!select?.value) return;
-  const modal = select.closest('#activeModal');
+  const target = event.target;
+  const type = target.matches('[name="footerLogo"]') && target.value ? 'logo'
+    : target.matches('[name="footerWeather"]') && target.value && !target.value.startsWith('geo:') ? 'weather'
+    : target.matches('[name="currencyPair"]') && target.checked ? 'quotes' : '';
+  if (!type) return;
+  const modal = target.closest('#activeModal');
   if (!modal) return;
   const style = modal.querySelector('[name="footerLayoutStyle"]')?.value;
-  if (style === 'canvas') {
-    const input = modal.querySelector('[data-fc-json]');
-    if (!input) return;
-    let layers;
-    try { layers = JSON.parse(input.value || '[]'); } catch { return; }
-    if (!Array.isArray(layers) || layers.some(layer => layer.type === 'logo')) return;
-    layers.push({ id: 'logo-' + Date.now(), type: 'logo', x: 3, y: 16, width: 18, height: 68,
-      zIndex: Math.max(0, ...layers.map(layer => Number(layer.zIndex) || 0)) + 1,
-      rotation: 0, opacity: 1, borderRadius: 0, clipShape: 'rect', backgroundColor: null,
-      textColor: '#FFFFFF', fontSize: 1, fontWeight: 'bold', align: 'center' });
-    input.value = JSON.stringify(layers);
-  } else if (style !== 'modular') {
-    const widget = modal.querySelector('[name="footerWidget"][value="logo"]');
+  if (style === 'canvas' && typeof window.ensureFooterCanvasLayer === 'function') {
+    window.ensureFooterCanvasLayer(modal, type);
+  } else if (style && style !== 'modular') {
+    const widget = modal.querySelector(`[name="footerWidget"][value="${type}"]`);
     if (widget) widget.checked = true;
   }
 }, true);
