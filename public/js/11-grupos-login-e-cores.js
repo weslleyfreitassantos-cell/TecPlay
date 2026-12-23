@@ -324,7 +324,11 @@ function applyLoginTexts(branding) {
 }
 
 function loginTextsEndpoint() {
-  return state.user?.role === 'SUPER_ADMIN' ? { read: '/api/admin/studio-branding', write: '/api/admin/studio-branding/login-texts' } : { read: '/api/studio/branding', write: '/api/studio/branding/login-texts' };
+  // A identidade pertence à empresa aberta no editor, independentemente do papel do usuário.
+  const companyEditor = Boolean(document.querySelector('[data-action="tenant-background-save"]'));
+  return companyEditor
+    ? { read: '/api/studio/branding', write: '/api/studio/branding/login-texts' }
+    : { read: '/api/admin/studio-branding', write: '/api/admin/studio-branding/login-texts' };
 }
 // Temas prontos: preenchem cartão, fundo e destaque; nada é gravado até "Salvar personalização".
 const LOGIN_THEMES = [
@@ -348,6 +352,10 @@ function loginTextsMarkup(branding, inherited) {
   return `<h4>Temas prontos</h4><fieldset ${inherited ? 'disabled' : ''}><div class="login-themes">${themes}</div><h4>Formato e textos</h4>${inherited ? '<p class="muted-copy">Esta empresa herda a identidade de outra. Para editar, use a configuração própria.</p>' : ''}${select('layout', 'Formato da entrada', branding.login_layout, [['CARD', 'Cartão no centro'], ['SPLIT', 'Dividido, formulário à esquerda'], ['SPLIT_RIGHT', 'Dividido, formulário à direita']])}${select('corner', 'Cantos do cartão', branding.card_corner, [['round', 'Arredondados'], ['soft', 'Suaves'], ['square', 'Retos']])}${select('logoSize', 'Tamanho da logo', branding.logo_size, [['small', 'Pequena'], ['medium', 'Média'], ['large', 'Grande']])}<label class="studio-login-transparent-toggle login-language-picker-toggle"><input type="checkbox" name="showLanguagePicker" ${branding.show_login_language_picker !== false ? 'checked' : ''}><span><strong>${translateText('Mostrar seletor de idioma na tela de login')}</strong><small>${translateText('Permitir que cada pessoa escolha português, inglês ou espanhol.')}</small></span></label><div class="field"><label for="login-text-title">Título da entrada</label><input id="login-text-title" name="title" maxlength="80" placeholder="Entre na sua conta" value="${value('login_title')}"></div><div class="field"><label for="login-text-message">Mensagem</label><input id="login-text-message" name="message" maxlength="200" placeholder="Mensagem opcional" value="${value('login_message')}"></div><div class="field"><label for="login-text-support">E-mail de suporte</label><input id="login-text-support" name="supportEmail" type="email" maxlength="160" placeholder="suporte@suaempresa.com" value="${value('support_email')}"></div></fieldset><p class="login-contrast-warning" data-login-contrast hidden>O botão "Entrar" quase não aparece sobre o cartão. Mude a cor de destaque ou a do cartão.</p>`;
 }
 let loginTextsPending = false;
+function loginCustomizationScopeKey() {
+  const companyEditor = Boolean(document.querySelector('[data-action="tenant-background-save"]'));
+  return companyEditor ? 'company:' + String(state.organizationId || state.user?.organizationId || '') : 'studio';
+}
 async function syncLoginTextsPanel() {
   const content = document.getElementById('content');
   const editor = content.querySelector('.studio-background-card .studio-login-editor-layout');
@@ -355,11 +363,13 @@ async function syncLoginTextsPanel() {
   const preview = editor?.querySelector('.studio-login-preview-column');
   if (!controls || !preview || editor.querySelector('.login-texts-section') || loginTextsPending) return;
   loginTextsPending = true;
+  const scope = loginCustomizationScopeKey();
   const section = document.createElement('section');
   section.className = 'login-texts-section';
   controls.append(section);
   try {
     const data = await request(loginTextsEndpoint().read);
+    if (!section.isConnected || scope !== loginCustomizationScopeKey()) return;
     const inherited = Boolean(data.inheritance?.source_organization_id || data.inheritance?.sourceOrganizationId);
     section.innerHTML = loginTextsMarkup(data.branding || {}, inherited);
     if (!inherited) arrangeLoginThemes(controls, section);
@@ -368,7 +378,10 @@ async function syncLoginTextsPanel() {
   } catch (error) {
     section.remove();
     console.warn('[TecPlay] Textos do login indisponíveis.', error);
-  } finally { loginTextsPending = false; }
+  } finally {
+    loginTextsPending = false;
+    if (scope !== loginCustomizationScopeKey() || !section.isConnected) queueMicrotask(() => { void syncLoginTextsPanel(); });
+  }
 }
 new MutationObserver(() => { void syncLoginTextsPanel(); }).observe(document.getElementById('content'), { childList: true, subtree: true });
 
@@ -750,6 +763,7 @@ function loginDraftKey(input) {
 function restoreLoginDraft(controls) {
   // A logo recarrega a tela duas vezes (envio e gravação): o rascunho vale por alguns segundos.
   if (!loginDraft || Date.now() > loginDraft.until) { loginDraft = null; return; }
+  if (loginDraft.scope !== loginCustomizationScopeKey()) { loginDraft = null; return; }
   const draft = loginDraft.fields;
   controls.querySelectorAll('input:not([type="file"]), select').forEach((input) => {
     const key = loginDraftKey(input);
@@ -766,7 +780,7 @@ document.addEventListener('change', (event) => {
   const editor = document.querySelector('.studio-login-editor-layout');
   if (!editor) return;
   if (!document.querySelector('[data-action$="-background-save"]:not([disabled])')) return;
-  loginDraft = { until: Date.now() + 20000, fields: Object.fromEntries([...editor.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
+  loginDraft = { scope: loginCustomizationScopeKey(), until: Date.now() + 20000, fields: Object.fromEntries([...editor.querySelectorAll('input:not([type="file"]), select')].map((field) => [loginDraftKey(field), field.type === 'checkbox' ? field.checked : field.value]).filter(([key]) => key)) };
 }, true);
 
 // Fit the complete form inside each preview, including after text or size changes.
