@@ -264,7 +264,7 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     qrLabel: f.qrLabel || '',
     blocks: Array.isArray(f.blocks) ? f.blocks : [],
     canvasLayers: Array.isArray(f.canvasLayers) ? f.canvasLayers : [],
-    logoThumbUrl: logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '',
+    logoThumbUrl: footerLogoPreviewUrl(logoAsset),
     logoAccentShape: f.logoAccentShape || (f.logoPill ? 'pill' : 'none'),
     logoPill: Boolean(f.logoPill || f.logoAccentShape === 'pill'),
     textScale: Number(f.textScale || 1),
@@ -519,7 +519,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
     if (!studio) return;
     const logoId = modal.querySelector('[name="footerLogo"]')?.value || '';
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
-    studio.dataset.logoThumbUrl = logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '';
+    studio.dataset.logoThumbUrl = footerLogoPreviewUrl(logoAsset);
     if (typeof window.ensureFooterCanvasLayer === 'function') {
       if (logoId) window.ensureFooterCanvasLayer(modal, 'logo');
       if (modal.querySelector('[name="footerWeather"]')?.value) window.ensureFooterCanvasLayer(modal, 'weather');
@@ -668,7 +668,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
         qrLabel: modal.querySelector('[name="footerQrLabel"]')?.value || '',
         blocks,
         canvasLayers,
-        logoThumbUrl: logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '',
+        logoThumbUrl: footerLogoPreviewUrl(logoAsset),
         logoAccentShape: modal.querySelector('[name="footerLogoShape"]')?.value || 'none',
         textScale: Number(modal.querySelector('[name="footerTextScale"]')?.value || 1),
         logoScale: Number(modal.querySelector('[name="footerLogoScale"]')?.value || 1),
