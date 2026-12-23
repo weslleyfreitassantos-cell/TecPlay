@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function canvas() {
+  const window = {};
+  const context = {
+    window,
+    document: { addEventListener() {} },
+    escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
+    Date, Intl
+  };
+  vm.runInNewContext(fs.readFileSync('public/js/34-rodape-canva.js', 'utf8'), context);
+  return window;
+}
+
+test('prévia do rodapé mostra logo, cidade e somente as moedas selecionadas', () => {
+  const api = canvas();
+  const html = api.renderFooterCanvasPreview({
+    logoThumbUrl: '/media/logo.png',
+    weatherLabel: 'Salvador · Bahia',
+    currencyPairs: ['USD/BRL', 'GBP/BRL'],
+    canvasLayers: ['logo', 'weather', 'quotes'].map((type, i) => ({ id: type, type, x: i * 20, y: 0, width: 20, height: 80 }))
+  });
+  assert.match(html, /src="\/media\/logo.png"/);
+  assert.match(html, /Salvador · Bahia/);
+  assert.match(html, /USD\/BRL/);
+  assert.match(html, /GBP\/BRL/);
+  assert.doesNotMatch(html, /EUR\/BRL/);
+});
+
+test('prévia não inclui moedas desmarcadas', () => {
+  const html = canvas().renderFooterCanvasPreview({ currencyPairs: [], canvasLayers: [{ type: 'quotes' }] });
+  assert.doesNotMatch(html, /USD\/BRL|EUR\/BRL|GBP\/BRL/);
+});

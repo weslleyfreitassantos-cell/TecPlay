@@ -468,6 +468,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
           <select name="footerTimezone" aria-label="${t('Fuso horário')}">${timezoneOptions}</select>
         </label>
         <div class="fc-lib-field" data-footer-option-for="weather">${footerCityPickerMarkup(weatherOptions, t('Selecione uma cidade'), localizedText('Busque uma cidade ou selecione um estado para filtrar.','Search for a city or select a state to narrow the results.','Busca una ciudad o selecciona un estado para filtrar.'))}</div>
+        <fieldset class="frame-footer-quotes"><legend>${localizedText('Cotações','Exchange rates','Cotizaciones')}</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(sourceCfg.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${t(label)}</label>`).join('')}</fieldset>
         <label class="fc-lib-field fc-lib-field--lang">
           <span>${t('Idioma')}</span>
           <select name="footerLanguage" aria-label="${t('Idioma')}">${[['pt', 'PT'], ['en', 'EN'], ['es', 'ES']].map(([v, l]) => `<option value="${v}" ${(sourceCfg.language || 'pt') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -492,6 +493,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
       textColor: '#FFFFFF',
       accentColor: '#38BDF8',
       canvasLayers,
+      currencyPairs: [...modal.querySelectorAll('[name="currencyPair"]:checked')].map(input => input.value),
       logoAssetId: modal.querySelector('[name="footerLogo"]')?.value || null,
       weatherResourceId: modal.querySelector('[name="footerWeather"]')?.value || null,
       timezone: modal.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
@@ -518,6 +520,11 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
     const logoId = modal.querySelector('[name="footerLogo"]')?.value || '';
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
     studio.dataset.logoThumbUrl = logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '';
+    if (typeof window.ensureFooterCanvasLayer === 'function') {
+      if (logoId) window.ensureFooterCanvasLayer(modal, 'logo');
+      if (modal.querySelector('[name="footerWeather"]')?.value) window.ensureFooterCanvasLayer(modal, 'weather');
+      if (modal.querySelector('[name="currencyPair"]:checked')) window.ensureFooterCanvasLayer(modal, 'quotes');
+    }
     if (typeof window.syncFooterCanvasStudio === 'function') window.syncFooterCanvasStudio(modal);
   };
   modal.addEventListener('click', (event) => {
@@ -561,7 +568,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
         .finally(() => { target.value = ''; });
       return;
     }
-    if (target.matches('[name="footerBackground"], [name="footerLogo"], [name="footerTimezone"], [name="footerWeather"], [name="footerLanguage"]')) {
+    if (target.matches('[name="footerBackground"], [name="footerLogo"], [name="footerTimezone"], [name="footerWeather"], [name="footerLanguage"], [name="currencyPair"]')) {
       syncLogoAndStage();
     }
   });

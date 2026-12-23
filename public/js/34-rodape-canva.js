@@ -95,7 +95,9 @@
       return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">23°</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="fc-layer-stack">${sunSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(weekday)}</small></span><span class="fc-layer-stack">${cloudSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(nextDay)}</small></span></span>`;
     }
     if (layer.type === 'quotes') {
-      return `<span class="fc-layer-stack"><b style="font-size:calc(16cqh * ${fs})">R$ 5,74</b><small style="font-size:calc(8.5cqh * ${fs})">USD/BRL</small></span>`;
+      const values = { 'USD/BRL': 'R$ 5,74', 'EUR/BRL': 'R$ 6,20', 'GBP/BRL': 'R$ 7,30' };
+      const pairs = Array.isArray(state.currencyPairs) ? state.currencyPairs : ['USD/BRL', 'EUR/BRL'];
+      return `<span class="fc-layer-weather-row">${pairs.filter(pair => values[pair]).map(pair => `<span class="fc-layer-stack"><b style="font-size:calc(16cqh * ${fs})">${values[pair]}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(pair)}</small></span>`).join('')}</span>`;
     }
     if (layer.type === 'qrcode') {
       return `<span class="fc-layer-qr"><span class="fc-layer-qr-box">${QR_SVG}</span>${layer.text ? `<small style="font-size:calc(8cqh * ${fs})">${escapeHtml(layer.text)}</small>` : ''}</span>`;
@@ -273,6 +275,7 @@
     const weatherLabel = weatherSelect?.value ? (weatherSelect.selectedOptions?.[0]?.textContent || '') : '';
     const logoSelect = modal.querySelector('[name="footerLogo"]');
     const logoThumbUrl = logoSelect?.value ? (studio.dataset.logoThumbUrl || modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '';
+    const currencyPairs = [...modal.querySelectorAll('[name="currencyPair"]:checked')].map(input => input.value);
     const stage = studio.querySelector('[data-fc-stage]');
     if (stage) {
       stage.style.background = bg;
@@ -280,7 +283,7 @@
       stage.innerHTML = sorted.map((layer) => {
         const sel = layer.id === selectedId;
         const handles = sel ? ['nw', 'ne', 'sw', 'se'].map((dir) => `<i class="fc-handle fc-handle--${dir}" data-fc-resize="${dir}"></i>`).join('') : '';
-        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, logoThumbUrl })}${handles}</div>`;
+        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, logoThumbUrl, currencyPairs })}${handles}</div>`;
       }).join('') || '<div class="fc-stage-empty">Clique em "+ Forma", "+ Texto", "+ Relógio" ou escolha um modelo base para começar.</div>';
     }
     const list = studio.querySelector('[data-fc-layers-list]');
@@ -326,6 +329,22 @@
         </div>`;
     }
   }
+
+  window.ensureFooterCanvasLayer = function ensureFooterCanvasLayer(scope, type) {
+    const studio = scope?.querySelector('[data-footer-canvas-studio]');
+    if (!studio || studio.hidden || !['logo', 'weather', 'quotes'].includes(type)) return;
+    const layers = getLayers(studio);
+    if (layers.some(layer => layer.type === type)) return;
+    const layer = defaultLayer(type, layers.length);
+    const positions = { logo: 3, weather: 35, quotes: 60 };
+    layer.x = positions[type];
+    layer.y = 16;
+    layer.width = type === 'logo' ? 18 : 24;
+    layer.height = 68;
+    layer.zIndex = Math.max(0, ...layers.map(item => Number(item.zIndex) || 0)) + 1;
+    layers.push(layer);
+    saveLayers(studio, layers, false);
+  };
 
   window.syncFooterCanvasStudio = function syncFooterCanvasStudio(scope) {
     const studio = scope?.querySelector('[data-footer-canvas-studio]');
