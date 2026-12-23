@@ -8983,3 +8983,13 @@ select option { background: var(--surface); color: var(--text); }
 .footer-weather-icon { width: 1em; height: 1em; display: inline-block; vertical-align: middle; }
 .fc-layer-stack > .footer-weather-icon { width: 19cqh; height: 19cqh; }
 .tvbar-logo img, .tvbar-logo-rising img, .fc-layer-logo-img { image-rendering: auto; object-fit: contain; }
+
+/* Dimensões da mídia abaixo do nome na lista da playlist. */
+#content .playlist-editor [data-playlist-item] .playlist-item-resolution {
+  display: block;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.35;
+  font-weight: 500;
+}
+#content .playlist-editor [data-playlist-item] .playlist-item-meta[hidden] { display: none; }
