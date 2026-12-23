@@ -14,6 +14,6 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
 COPY TecPlayer ./TecPlayer
 COPY scripts ./scripts
-RUN mkdir -p /app/artifacts/android /home/node/.gradle && chmod +x /app/TecPlayer/gradlew && chown -R node:node /app /home/node/.gradle
+RUN mkdir -p /app/artifacts/android /home/node/.gradle && sed -i 's/\r$//' /app/TecPlayer/gradlew && chmod +x /app/TecPlayer/gradlew && chown -R node:node /app /home/node/.gradle
 USER node
 CMD ["node", "scripts/android-build-worker.js"]
