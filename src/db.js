@@ -178,6 +178,12 @@ CREATE TABLE IF NOT EXISTS organizations (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS organization_onboarding_progress (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  first_connected_at TEXT,
+  completed_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS template_distribution_plans (
   id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
 );
