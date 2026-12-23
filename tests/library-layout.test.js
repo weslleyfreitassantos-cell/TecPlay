@@ -4,17 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { readAppSource } = require('./support/app-source');
 
-test('biblioteca separa cabeçalho, busca e linha de filtros e ações', () => {
+test('biblioteca preserva busca e acoes sem a barra de filtros', () => {
   const app = readAppSource();
-  assert.match(app, /panelHeader\.append\(viewModes\)/);
-  assert.match(app, /controlRow\.append\(filters\)/);
-  assert.match(app, /controlRow\.append\(panelTools\)/);
-  assert.match(app, /filterBar\.after\(controlRow\)/);
-  assert.match(app, /const filters = panel\.querySelector\('\.media-library-inline-filters'\)/);
-  assert.match(app, /data-action="media-create-folder"/);
-  assert.match(app, /data-action="media-clear-files"/);
-  assert.match(app, /data-action="media-folder-edit"/);
-  assert.match(app, /data-action="media-folder-delete"/);
+  assert.ok(app.includes('panelHeader.append(viewModes)'));
+  assert.ok(app.includes('controlRow.append(panelTools)'));
+  assert.ok(app.includes('filterBar.after(controlRow)'));
+  assert.ok(app.includes('data-media-library-search'));
+  assert.ok(app.includes("panel.querySelectorAll('.media-library-inline-filters, .media-library-type-filters, .media-library-combined-filters, [data-ops-media-filter-bar]')"));
+  assert.ok(app.includes('data-action="media-create-folder"'));
+  assert.ok(app.includes('data-action="media-clear-files"'));
+  assert.ok(app.includes('data-action="media-folder-edit"'));
+  assert.ok(app.includes('data-action="media-folder-delete"'));
 });
 
 test('biblioteca adapta busca e cartões de pasta ao celular', () => {
