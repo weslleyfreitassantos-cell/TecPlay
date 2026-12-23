@@ -620,12 +620,12 @@ function footerLogoPreviewUrl(asset) {
 }
 // Forecasts are shared by the diagram and library previews. Keep requests deduplicated.
 const footerForecastCache = new Map();
-function footerWeatherPreview(item, scope, refresh) {
+function footerWeatherPreview(item, scope, refresh, organizationBase = "") {
   if (!item) return null;
   const config = item.config || {};
   const lat = config.latitude, lon = config.longitude;
   if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return config.forecast || null;
-  const key = [item.organization_id, item.id, lat, lon, config.unit || 'CELSIUS'].join('|');
+  const key = [organizationBase, item.organization_id, item.id, lat, lon, config.unit || 'CELSIUS'].join('|');
   let entry = footerForecastCache.get(key);
   if (!entry) {
     entry = { forecast: config.forecast || null, until: 0, listeners: new Map() };
@@ -637,7 +637,8 @@ function footerWeatherPreview(item, scope, refresh) {
     if (scope && refresh) entry.listeners.set(scope, refresh);
     if (!entry.pending) {
       const query = new URLSearchParams({ latitude: String(lat), longitude: String(lon), unit: config.unit || 'CELSIUS' });
-      entry.pending = request(techPlayModulePath('weather', '/forecast?' + query)).then(data => {
+      const path = organizationBase ? organizationBase + '/techplay/modules/weather/forecast?' + query : techPlayModulePath('weather', '/forecast?' + query);
+      entry.pending = request(path).then(data => {
         if (data.forecast) entry.forecast = data.forecast;
         entry.until = Date.now() + 15 * 60000;
       }).catch(() => { entry.until = Date.now() + 60000; }).finally(() => {
