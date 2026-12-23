@@ -15,7 +15,7 @@ COPY src ./src
 COPY TecPlayer ./TecPlayer
 COPY scripts ./scripts
 RUN mkdir -p /app/artifacts/android /home/node/.gradle && sed -i 's/\r$//' /app/TecPlayer/gradlew && chmod +x /app/TecPlayer/gradlew && \
-    printf 'org.gradle.jvmargs=-Xmx640m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8\nkotlin.compiler.execution.strategy=in-process\norg.gradle.workers.max=2\n' >> /home/node/.gradle/gradle.properties && \
+    printf 'org.gradle.jvmargs=-Xmx640m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\nkotlin.compiler.execution.strategy=in-process\norg.gradle.workers.max=2\n' >> /home/node/.gradle/gradle.properties && \
     chown -R node:node /app /home/node/.gradle
 USER node
 CMD ["node", "scripts/android-build-worker.js"]
