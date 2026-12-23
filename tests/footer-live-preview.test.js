@@ -11,6 +11,8 @@ function canvas() {
     escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
     Date, Intl
   };
+  const source = fs.readFileSync('public/js/08-modulos-diagramacao-e-rodape.js', 'utf8');
+  vm.runInNewContext(source.slice(source.indexOf('function footerWeatherIcon('), source.indexOf('function footerTvBarMarkup(')), context);
   vm.runInNewContext(fs.readFileSync('public/js/34-rodape-canva.js', 'utf8'), context);
   return window;
 }

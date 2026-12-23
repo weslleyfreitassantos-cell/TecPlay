@@ -4,7 +4,8 @@ const { readAppSource } = require('./support/app-source');
 
 const app = readAppSource();
 const start = app.indexOf('function footerTvBarMarkup(');
-const footerTvBarMarkup = new Function('escapeHtml', `${app.slice(start, app.indexOf('\n}\n', start) + 2)}; return footerTvBarMarkup;`)((value) => String(value));
+const helpers = app.slice(app.indexOf('function footerWeatherIcon('), start);
+const footerTvBarMarkup = new Function('escapeHtml', `${helpers}${app.slice(start, app.indexOf('\n}\n', start) + 2)}; return footerTvBarMarkup;`)((value) => String(value));
 
 test('a prévia do rodapé usa o separador escolhido e a cor dele', () => {
   const widgets = ['clock', 'weather', 'quotes'];
