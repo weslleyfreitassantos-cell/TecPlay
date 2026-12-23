@@ -544,7 +544,10 @@ async function createApp(options = {}) {
             organization_name: tenantBranding.organization.name }
         : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
       const { hostBrandedHtml } = require('./shared/host-branding-html');
-      const html = hostBrandedHtml(versionPublicAssets(publicIndexHtml), branding, Boolean(tenantBranding));
+      let html = hostBrandedHtml(versionPublicAssets(publicIndexHtml), branding, Boolean(tenantBranding));
+      if (await googleLogin.isAvailable(req)) {
+        html = html.replace(' disabled title="Acesso com Google ainda não conectado"', ' data-google-available="true"');
+      }
       return res.set('Cache-Control', 'no-store').type('html').send(html);
     } catch (error) { return next(error); }
   });
@@ -576,7 +579,7 @@ async function createApp(options = {}) {
 
   require('./routes/01-publico')(routeContext);
 
-  registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
+  const googleLogin = registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
   app.post('/api/auth/login', async (req, res) => {
     try {
       const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);

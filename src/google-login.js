@@ -93,8 +93,9 @@ function registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegistere
   };
   const goBack = (res, result) => res.redirect(303, c.origin + '/?google_login=' + result);
   const throttle = () => rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
+  const isAvailable = async req => allowed(req) || Boolean(c && req.protocol === 'https' && await verifiedTarget(effectiveHost(req)));
   app.get('/api/auth/google/status', async (req,res) => {
-    const enabled = allowed(req) || Boolean(c && req.protocol === 'https' && await verifiedTarget(effectiveHost(req)));
+    const enabled = await isAvailable(req);
     res.set('Cache-Control','no-store').json({success:true,enabled});
   });
   app.get('/api/v1/auth/oauth/google/finish', throttle(), async (req,res) => {
@@ -253,5 +254,6 @@ function registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegistere
       return goBack(res,'failed');
     }
   });
+  return { isAvailable };
 }
 module.exports = { registerGoogleLogin, verifyGoogleToken, trustedEmail, googleReferenceTime };
