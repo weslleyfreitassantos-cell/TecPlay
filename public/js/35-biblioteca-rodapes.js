@@ -264,7 +264,7 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     qrLabel: f.qrLabel || '',
     blocks: Array.isArray(f.blocks) ? f.blocks : [],
     canvasLayers: Array.isArray(f.canvasLayers) ? f.canvasLayers : [],
-    logoThumbUrl: logoAsset?.thumb_url || logoAsset?.url || '',
+    logoThumbUrl: logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '',
     logoAccentShape: f.logoAccentShape || (f.logoPill ? 'pill' : 'none'),
     logoPill: Boolean(f.logoPill || f.logoAccentShape === 'pill'),
     textScale: Number(f.textScale || 1),
@@ -469,7 +469,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
         </label>
         <label class="fc-lib-field">
           <span>${t('Previsão do tempo')}</span>
-          <select name="footerWeather" aria-label="${t('Previsão do tempo')}"><option value="">${t('Selecione uma cidade')}</option>${weatherOptions}</select>
+          <input type="search" data-footer-city-search autocomplete="off" aria-label="${localizedText('Buscar cidade','Search cities','Buscar ciudad')}" placeholder="${localizedText('Buscar cidade','Search cities','Buscar ciudad')}"><small data-footer-city-status role="status"></small><select name="footerWeather" aria-label="${t('Previsão do tempo')}"><option value="">${t('Selecione uma cidade')}</option>${weatherOptions}${footerCitySuggestionsMarkup()}</select>
         </label>
         <label class="fc-lib-field fc-lib-field--lang">
           <span>${t('Idioma')}</span>
@@ -664,7 +664,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
         qrLabel: modal.querySelector('[name="footerQrLabel"]')?.value || '',
         blocks,
         canvasLayers,
-        logoThumbUrl: logoAsset?.thumb_url || logoAsset?.url || '',
+        logoThumbUrl: logoAsset?.thumbnail_url || logoAsset?.thumb_url || logoAsset?.url || '',
         logoAccentShape: modal.querySelector('[name="footerLogoShape"]')?.value || 'none',
         textScale: Number(modal.querySelector('[name="footerTextScale"]')?.value || 1),
         logoScale: Number(modal.querySelector('[name="footerLogoScale"]')?.value || 1),
