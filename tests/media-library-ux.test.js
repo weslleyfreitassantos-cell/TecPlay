@@ -43,7 +43,13 @@ test('filtros da biblioteca normalizam o tipo e escondem cards filtrados', () =>
 test('programação separa Imagens e vídeos da Biblioteca geral e carrega todas as mídias da empresa', () => {
   assert.match(app, /section === 'files' \? 'Imagens e vídeos' : sourceLabel/);
   assert.match(app, /requestCached\(`\$\{base\}\/media\?includeFolders=1`\)/);
-  assert.match(app, /<h2>Biblioteca<\/h2>/);
+  const start = app.indexOf('async function loadMediaLibrary()');
+  const end = app.indexOf('const driveImagePreloadCache', start);
+  assert.ok(start >= 0 && end > start);
+  const library = app.slice(start, end);
+  assert.match(library, /class="panel media-library-panel"/);
+  assert.ok(library.includes("translateText('Biblioteca de mídias')"));
+  assert.doesNotMatch(library, /class="view-header"/);
 });
 
 test('busca, filtros e ordenação da biblioteca de playlist reaplicam os resultados', () => {
