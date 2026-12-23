@@ -24,6 +24,7 @@ function queueSystemWarmTask(task, priority = false) {
 }
 function clearSystemMediaWarmup() {
   systemWarmGeneration++;
+  if (typeof clearCompanyAvatarMemory === 'function') clearCompanyAvatarMemory();
   systemWarmScheduled = false;
   systemWarmQueue.length = 0;
   for (const entry of systemWarmEntries.values()) {

@@ -134,6 +134,13 @@ test('Super Admin carrega a logo da empresa selecionada com asset restrito à ro
     assert.match(branding.body.branding.studio_logo_url, new RegExp(`/api/admin/organizations/${organization.id}/studio-branding/assets/studio`));
     const asset = await s.api(branding.body.branding.studio_logo_url);
     assert.equal(asset.status, 200);
+    const directory = await s.api('/api/admin/company-directory');
+    const listed = directory.body.organizations.find(item => item.id === organization.id);
+    assert.ok(listed.avatar_url);
+    const thumbnail = await s.api(listed.avatar_url);
+    assert.equal(thumbnail.status, 200);
+    const imageInfo = await sharp(thumbnail.bytes).metadata();
+    assert.ok(imageInfo.width <= 192 && imageInfo.height <= 192);
 
     await login(s, 'admin@cocacola.local');
     assert.equal((await s.api(branding.body.branding.studio_logo_url)).status, 403);

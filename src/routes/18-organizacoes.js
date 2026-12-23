@@ -28,7 +28,7 @@ module.exports = function register(ctx) {
       (SELECT COUNT(*) FROM terminals WHERE organization_id = ? AND status = 'ACTIVE') AS active_terminals,
       (SELECT COUNT(DISTINCT t.id) FROM terminals t JOIN devices d ON d.terminal_id=t.id WHERE t.organization_id = ? AND t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_terminals
       FROM licenses WHERE owner_organization_id = ?`, [parentId, parentId, parentId, parentId, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString(), parentId]);
-    return ctx.ok(res, { organizations, summary: summary || { total_licenses: 0, used_licenses: 0, available_licenses: 0 } });
+    return ctx.ok(res, { organizations: req.session.user.organizationRole === 'ADMIN' ? await ctx.companyDirectoryAvatars(organizations) : organizations, summary: summary || { total_licenses: 0, used_licenses: 0, available_licenses: 0 } });
   });
   ctx.app.get('/api/studio/store/catalog', ctx.requireOrganizationRole('ADMIN'), async (req, res) => {
     const account = await ctx.get(ctx.db, 'SELECT id, name, parent_organization_id FROM organizations WHERE id=?', [req.session.user.organizationId]);

@@ -48,7 +48,7 @@ module.exports = function register(ctx) {
         ) SELECT id FROM hidden
       )) ORDER BY o.name COLLATE NOCASE`, [now,now,now,ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase()]);
     res.set('Cache-Control', 'no-store');
-    return ctx.ok(res, { organizations });
+    return ctx.ok(res, { organizations: await ctx.companyDirectoryAvatars(organizations, true) });
   });
   ctx.app.delete('/api/admin/organizations/:orgId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     if (req.body?.confirm !== true) return ctx.fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão da empresa.');
