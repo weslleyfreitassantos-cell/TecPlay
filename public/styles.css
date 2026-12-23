@@ -8918,3 +8918,7 @@ select option { background: var(--surface); color: var(--text); }
 .lib-cat-tpl-card-head strong { font-size: calc(14px * var(--font-scale)); }
 .lib-cat-tpl-card p { margin: 0; font-size: calc(12px * var(--font-scale)); }
 .lib-cat-tpl-card-actions { margin-top: auto; padding-top: 4px; display: flex; justify-content: flex-start; }
+
+.footer-city-choices { display: flex; flex-wrap: wrap; gap: 5px; }
+.footer-city-choices .btn { white-space: normal; text-align: left; }
+[data-footer-city-status]:empty { display: none; }

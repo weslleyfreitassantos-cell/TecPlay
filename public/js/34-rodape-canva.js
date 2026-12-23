@@ -272,7 +272,7 @@
     const weatherSelect = modal.querySelector('[name="footerWeather"]');
     const weatherLabel = weatherSelect?.value ? (weatherSelect.selectedOptions?.[0]?.textContent || '') : '';
     const logoSelect = modal.querySelector('[name="footerLogo"]');
-    const logoThumbUrl = studio.dataset.logoThumbUrl || (logoSelect?.value ? (modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '');
+    const logoThumbUrl = logoSelect?.value ? (studio.dataset.logoThumbUrl || modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '';
     const stage = studio.querySelector('[data-fc-stage]');
     if (stage) {
       stage.style.background = bg;
