@@ -1312,6 +1312,24 @@ function openTvPreviewModalData(options = {}) {
     modal.querySelector('.modal-footer')?.remove();
   }
   if (typeof fitTvBars === 'function') window.requestAnimationFrame(() => fitTvBars(modal));
+  // Resolve the selected city's forecast in the playlist's company.
+  if (footer.weatherResourceId && typeof footerTvBarMarkup === 'function') {
+    const weatherId = String(footer.weatherResourceId);
+    const refreshFooterWeather = (item) => {
+      if (!modal.isConnected) return;
+      const weatherForecast = footerWeatherPreview(item, modal, () => refreshFooterWeather(item), mediaBase);
+      const frame = modal.querySelector('.tv-preview-footer-frame');
+      if (!frame) return;
+      frame.innerHTML = footerTvBarMarkup({
+        ...footer, widgets: footerWidgets, logoPill: pillPref, logoThumbUrl: footerLogoSrc,
+        language: footer.language || state.language || 'pt', weatherForecast,
+        weatherLabel: item.config?.city || item.identifier || item.name || 'Temperatura'
+      });
+      window.requestAnimationFrame(() => fitTvBars(modal));
+    };
+    requestCached(mediaBase + '/techplay/modules/weather/resources/' + encodeURIComponent(weatherId))
+      .then(({ resource }) => { if (resource) refreshFooterWeather(resource); }).catch(() => {});
+  }
   // A prévia usa o mesmo enquadramento por área enviado ao player Android.
   let zoneFits = options.zoneFits || {};
   let zonePositions = options.zonePositions || {};

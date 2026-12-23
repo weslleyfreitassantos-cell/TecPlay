@@ -78,6 +78,13 @@ module.exports = function create(ctx) {
   function moduleRouteOrganizationId(req) { return req.params.orgId || ctx.organizationId(req); }
 
   function registerTechPlayModuleRoutes(prefix, viewerMiddleware, managerMiddleware, attachExtraMiddleware = []) {
+    ctx.app.get(`${prefix}/techplay/modules/weather/resources/:resourceId`, ...viewerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req);
+      const resource = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [req.params.resourceId, orgId, 'weather', 'ACTIVE']);
+      if (!resource) return ctx.fail(res, 404, 'WEATHER_RESOURCE_NOT_FOUND', 'Previsão não encontrada.');
+      try { await ctx.refreshWeatherResource(resource); } catch (_) { /* Retain the last known forecast during provider outages. */ }
+      return ctx.ok(res, { resource: moduleResourcePublic(resource) });
+    });
     ctx.app.get(`${prefix}/techplay/modules`, ...viewerMiddleware, async (req, res) => {
       const orgId = moduleRouteOrganizationId(req);
       const counts = await ctx.all(ctx.db, 'SELECT module_key, COUNT(*) AS count FROM techplay_module_resources WHERE organization_id=? AND status=? GROUP BY module_key', [orgId, 'ACTIVE']);
