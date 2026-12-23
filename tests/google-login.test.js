@@ -48,6 +48,10 @@ test('Google OAuth: existing account, browser binding, tab isolation, replay, re
   try {
     const status=await api('/api/auth/google/status');
     assert.equal((await status.json()).enabled,true);
+    const html=await (await api('/')).text();
+    const googleButton=html.match(/<button id="googleLoginButton"[^>]*>/)?.[0] || '';
+    assert.match(googleButton,/data-google-available="true"/);
+    assert.doesNotMatch(googleButton,/\bdisabled\b/);
     const rejectedHost = await new Promise((resolve,reject)=>{
       require('node:http').get(base+'/api/auth/google/status',{headers:{Host:'untrusted.example'}},r=>{
         let body='';r.on('data',c=>body+=c);r.on('end',()=>resolve(JSON.parse(body)));

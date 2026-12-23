@@ -528,10 +528,24 @@ function resetGoogleLoginFeedback(button) {
   button.disabled = false;
 }
 document.getElementById('googleLoginButton')?.addEventListener('click', event => startGoogleLoginFeedback(event.currentTarget));
+let googleAvailabilityRequest = null;
+function refreshGoogleLoginAvailability() {
+  const button = document.getElementById('googleLoginButton');
+  if (!button || googleAvailabilityRequest) return;
+  googleAvailabilityRequest = request('/api/auth/google/status').then(availability => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.disabled = !availability.enabled;
+    if (availability.enabled) button.removeAttribute('title');
+    else button.title = translateText('Acesso com Google ainda não conectado');
+  }).catch(() => {
+    // Keep the availability rendered by the server when the status request fails.
+  }).finally(() => { googleAvailabilityRequest = null; });
+}
+refreshGoogleLoginAvailability();
 window.addEventListener('pageshow', event => { if (event.persisted) resetGoogleLoginFeedback(document.getElementById('googleLoginButton')); });
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
-document.getElementById('loginForm').addEventListener('submit', async (event) => { if (event.currentTarget.dataset.authMode && event.currentTarget.dataset.authMode !== 'login') return; event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
+document.getElementById('loginForm').addEventListener('submit', async (event) => { if (event.currentTarget.dataset.authMode && event.currentTarget.dataset.authMode !== 'login') return; event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); try { await showApp(); } catch (_) { location.reload(); return; } window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : err.code === 'ORGANIZATION_SUSPENDED' ? err.message : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
 document.getElementById('logoutBtn').addEventListener('click', async () => { saveTenantOrganizationPreference(state.user); const logoutUserId = state.user?.id; clearAccountView(); state.user = null; await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); clearRememberedCompanyAvatars(logoutUserId); clearSystemPaletteOverrides(); activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE); systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
@@ -1023,11 +1037,7 @@ async function showLogin() {
   const googleButton = document.getElementById('googleLoginButton');
   if (googleButton) {
     resetGoogleLoginFeedback(googleButton);
-    googleButton.disabled = true;
-    void request('/api/auth/google/status').then(availability => {
-      googleButton.disabled = !availability.enabled;
-      if (availability.enabled) googleButton.removeAttribute('title');
-    }).catch(() => { /* fail closed */ });
+    refreshGoogleLoginAvailability();
   }
   const oauthResult = new URLSearchParams(location.search).get('google_login');
   if (oauthResult === 'signup') {
