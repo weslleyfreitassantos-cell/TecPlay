@@ -547,6 +547,24 @@ module.exports = function create(ctx) {
     } catch (error) { return ctx.fail(res, error.statusCode || 500, error.code || 'PLAYLIST_UPDATE_FAILED', error.message || 'Não foi possível atualizar a playlist.'); }
   }
 
+  async function clearPlaylistContents(req, res, orgId, playlistId) {
+    const playlist = await ctx.get(ctx.db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    if (!playlist) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+    const stamp = ctx.nowIso();
+    await ctx.withTransaction(ctx.db, async () => {
+      await ctx.run(ctx.db, 'DELETE FROM playlist_music_resource_items WHERE playlist_id=?', [playlistId]);
+      await ctx.run(ctx.db, 'DELETE FROM playlist_items WHERE playlist_id=?', [playlistId]);
+      await ctx.run(ctx.db, 'DELETE FROM playlist_google_drive_instances WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+      await ctx.run(ctx.db, 'DELETE FROM playlist_google_drive_sources WHERE playlist_id=? AND organization_id=?', [playlistId, orgId]);
+      // Keep the diagram attached, removing all playable module associations.
+      await ctx.run(ctx.db, `DELETE FROM playlist_techplay_module_resources WHERE playlist_id=? AND organization_id=?
+        AND resource_id IN (SELECT id FROM techplay_module_resources WHERE organization_id=? AND module_key<>'frame')`, [playlistId, orgId, orgId]);
+      await ctx.run(ctx.db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
+      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CONTENTS_CLEARED', null, { organizationId: orgId });
+    });
+    return ctx.ok(res, { cleared: true });
+  }
+
   async function duplicatePlaylistForOrganization(req, res, orgId, playlistId) {
     const source = await playlistDetail(orgId, playlistId); if (!source) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
     const newId = ctx.id(); const stamp = ctx.nowIso(); const name = ctx.clean(req.body.name, 160) || `${source.name} (cópia)`; const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, source.playback_mode);
@@ -832,5 +850,5 @@ module.exports = function create(ctx) {
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminal.id, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
   }
 
-  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist };
+  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist };
 };

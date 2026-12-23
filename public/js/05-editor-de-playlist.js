@@ -1813,7 +1813,7 @@ function syncPlaylistClearControl(scope = document) {
     clear.innerHTML = `${icon('trash')}<span>Esvaziar playlist</span>`;
     actions.appendChild(clear);
   }
-  clear.disabled = !editor.querySelector('[data-playlist-item]');
+  clear.disabled = !editor.querySelector('[data-playlist-item], [data-playlist-folder-item], [data-playlist-module-resource]');
   let removeSelected = actions.querySelector('[data-action="playlist-remove-selected"]');
   if (!removeSelected) {
     removeSelected = document.createElement('button');
@@ -1903,16 +1903,27 @@ document.getElementById('content').addEventListener('keydown', (event) => {
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action="playlist-clear"]');
   if (!target || target.disabled) return;
-  const editor = document.querySelector('[data-playlist-editor]');
-  const items = editor ? [...editor.querySelectorAll('[data-playlist-item]')] : [];
-  if (!editor || !items.length || !confirm(translateText('Esvaziar playlist? Todos os itens serão removidos.'))) return;
+  const editor = target.closest('[data-playlist-editor]') || document.querySelector('[data-playlist-editor]');
+  if (!editor || !editor.querySelector('[data-playlist-item], [data-playlist-folder-item], [data-playlist-module-resource]')
+    || !confirm(translateText('Esvaziar playlist? Todos os itens serão removidos.'))) return;
   target.disabled = true;
-  items.forEach((item) => item.remove());
-  const list = editor.querySelector('[data-playlist-items]');
-  list?.insertAdjacentHTML('beforeend', '<div class="playlist-items-empty" aria-hidden="true"></div>');
-  renumberPlaylistItems();
-  markPlaylistDraftChanged();
-  syncPlaylistClearControl(document.getElementById('content'));
+  editor.inert = true;
+  try {
+    if (playlistDraftDirty) await savePlaylistEditor({ refresh: false });
+    await playlistSaveQueue.catch(() => {});
+    await request(`${playlistBase(editor.dataset.orgId)}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/contents`, { method: 'DELETE' });
+    playlistDraftRevision += 1;
+    playlistDraftDirty = false;
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor();
+    toast('Playlist esvaziada.');
+  } catch (error) {
+    toast(error.message || 'Não foi possível esvaziar a playlist.', true);
+  } finally {
+    editor.inert = false;
+    target.disabled = false;
+    syncPlaylistClearControl(document.getElementById('content'));
+  }
 }, false);
 document.getElementById('content').addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action="playlist-remove-selected"]');
