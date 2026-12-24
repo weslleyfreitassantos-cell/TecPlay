@@ -203,7 +203,8 @@ class MainActivity : Activity() {
     } catch (_: Exception) { false }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
-    private val fallbackVideoExecutor = Executors.newFixedThreadPool(2)
+    private val fallbackVideoExecutor = Executors.newFixedThreadPool(12)
+    private val frameVideoSources = mutableMapOf<String, SharedFrameVideoSource>()
     private val fallbackVideos = mutableMapOf<String, AtomicBoolean>()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val videoPreparationExecutor = Executors.newFixedThreadPool(3)
@@ -2690,20 +2691,80 @@ class MainActivity : Activity() {
             .start()
     }
 
+    // Regiões que exibem o mesmo arquivo compartilham o extrator e os quadros.
+    private class SharedFrameVideoSource(file: File) {
+        private val retriever = MediaMetadataRetriever()
+        private val frames = object : android.util.LruCache<Long, Bitmap>(24 * 1024 * 1024) {
+            override fun sizeOf(key: Long, value: Bitmap) = value.allocationByteCount
+        }
+        var references = 0
+        val durationMs: Long
+        private val targetWidth: Int
+        private val targetHeight: Int
+
+        init {
+            try {
+                retriever.setDataSource(file.absolutePath)
+                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 10_000L
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.coerceAtLeast(1) ?: 720
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.coerceAtLeast(1) ?: 1280
+                val scale = minOf(1.0, 1280.0 / maxOf(width, height))
+                targetWidth = maxOf(1, (width * scale).toInt())
+                targetHeight = maxOf(1, (height * scale).toInt())
+            } catch (error: Exception) {
+                try { retriever.release() } catch (_: Exception) { }
+                throw error
+            }
+        }
+
+        @Synchronized fun frameAt(timeUs: Long): Bitmap? {
+            frames.get(timeUs)?.let { return it }
+            val bitmap = if (Build.VERSION.SDK_INT >= 27) {
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, targetWidth, targetHeight)
+            } else retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            if (bitmap != null) frames.put(timeUs, bitmap)
+            return bitmap
+        }
+
+        @Synchronized fun close() {
+            frames.evictAll()
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
+
+    private fun acquireFrameVideoSource(file: File): SharedFrameVideoSource = synchronized(frameVideoSources) {
+        val source = frameVideoSources.getOrPut(file.absolutePath) { SharedFrameVideoSource(file) }
+        source.references++
+        source
+    }
+
+    private fun releaseFrameVideoSource(file: File, source: SharedFrameVideoSource) {
+        synchronized(frameVideoSources) {
+            source.references--
+            if (source.references == 0 && frameVideoSources[file.absolutePath] === source) {
+                frameVideoSources.remove(file.absolutePath)
+                source.close()
+            }
+        }
+    }
+
     // Alguns aparelhos esgotam os decodificadores de vídeo ao abrir várias
     // regiões simultâneas. Tenta exibir quadros do arquivo local nessa região.
     private fun playFallbackFrameVideo(zoneId: String, container: FrameLayout, item: JSONObject, items: List<JSONObject>, index: Int, generation: Int) {
         val cancelled = AtomicBoolean(false)
         fallbackVideos[zoneId] = cancelled
         submit(fallbackVideoExecutor) {
-            val retriever = MediaMetadataRetriever()
+            var localFile: File? = null
+            var sharedSource: SharedFrameVideoSource? = null
             try {
                 val local = offlineStore.file(cacheKey(item)) ?: run {
                     download(cacheKey(item), item.optString("url"))
                     offlineStore.file(cacheKey(item)) ?: throw IOException("Vídeo local indisponível")
                 }
-                retriever.setDataSource(local.absolutePath)
-                val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 10_000L
+                localFile = local
+                val source = acquireFrameVideoSource(local)
+                sharedSource = source
+                val durationMs = source.durationMs
                 val image = ImageView(this).apply { scaleType = imageScaleFor(zoneId) }
                 val started = SystemClock.uptimeMillis()
                 var first = true
@@ -2711,9 +2772,7 @@ class MainActivity : Activity() {
                     val elapsed = SystemClock.uptimeMillis() - started
                     if (elapsed >= durationMs) break
                     val timeUs = (elapsed / 100) * 100_000L
-                    val bitmap = if (Build.VERSION.SDK_INT >= 27) {
-                        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 720, 720)
-                    } else retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    val bitmap = source.frameAt(timeUs)
                     if (bitmap == null) throw IOException("Quadro de vídeo indisponível")
                     val initial = first
                     first = false
@@ -2747,7 +2806,9 @@ class MainActivity : Activity() {
                     }, 2_000)
                 }
             } finally {
-                try { retriever.release() } catch (_: Exception) { }
+                val file = localFile
+                val source = sharedSource
+                if (file != null && source != null) releaseFrameVideoSource(file, source)
             }
         }
     }
