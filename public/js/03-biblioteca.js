@@ -1516,7 +1516,22 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
       metadata.after(resolution);
     }
     row.dataset.playlistSchedule = JSON.stringify(item.schedule || {});
-    if (actions) actions.insertAdjacentHTML('afterbegin', `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${item.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="playlist-item-schedule" data-item-id="${escapeHtml(item.id || '')}">${icon('schedule')}</button>`);
+    if (actions) {
+      actions.insertAdjacentHTML('afterbegin', `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${item.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="playlist-item-schedule" data-item-id="${escapeHtml(item.id || '')}">${icon('schedule')}</button>`);
+      if (item.media_type === 'VIDEO') {
+        const muted = Number(item.muted) === 1;
+        const muteLabel = muted ? 'Remover mudo' : 'Aplicar mudo';
+        const muteButton = document.createElement('button');
+        muteButton.className = `btn btn-ghost icon-btn playlist-item-mute-trigger${muted ? ' is-muted' : ''}`;
+        muteButton.type = 'button';
+        muteButton.title = translateText(muteLabel);
+        muteButton.setAttribute('aria-label', translateText(muteLabel));
+        muteButton.setAttribute('aria-pressed', String(muted));
+        muteButton.dataset.action = 'playlist-item-mute-toggle';
+        muteButton.innerHTML = icon(muted ? 'volumeOff' : 'volumeOn');
+        actions.querySelector('[data-action="playlist-item-schedule"]')?.insertAdjacentElement('afterend', muteButton);
+      }
+    }
     const primary = document.createElement('div');
     primary.className = 'playlist-item-primary';
     [drag, order, preview, main].filter(Boolean).forEach((element) => primary.append(element));

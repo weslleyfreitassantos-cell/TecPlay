@@ -1990,6 +1990,8 @@ queueMicrotask(() => {
 });
 
 const ICONS = {
+  volumeOn: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  volumeOff: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6m0-6-5 6"/>',
   search: '<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/>',
   chart: '<path d="M4 20h16M6 17v-5m6 5V7m6 10V3"/>',
@@ -2070,11 +2072,15 @@ const ICONS = {
 };
 
 Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Aplicar mudo': 'Mute video',
+  'Remover mudo': 'Unmute video',
   'Retirar da pasta': 'Remove from folder',
   'Arquivos retirados da pasta.': 'Files moved out of the folder.',
   'Alguns arquivos não puderam ser retirados da pasta.': 'Some files could not be moved out of the folder.'
 });
 Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Aplicar mudo': 'Silenciar video',
+  'Remover mudo': 'Activar sonido del video',
   'Retirar da pasta': 'Sacar de la carpeta',
   'Arquivos retirados da pasta.': 'Archivos sacados de la carpeta.',
   'Alguns arquivos não puderam ser retirados da pasta.': 'No se pudieron sacar algunos archivos de la carpeta.'
