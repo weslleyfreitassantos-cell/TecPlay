@@ -7,7 +7,7 @@ const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
 async function renderWhiteLabelArtwork(source, kind, backgroundColor) {
   const dimensions = kind === 'splash'
     ? { width: 1080, height: 1920, logoWidth: 700, logoHeight: 700 }
-    : { width: 320, height: 180, logoWidth: 260, logoHeight: 140 };
+    : { width: 1280, height: 720, logoWidth: 1040, logoHeight: 560 };
   const { width, height, logoWidth, logoHeight } = dimensions;
   const logo = await sharp(source).rotate().ensureAlpha()
     .resize(logoWidth, logoHeight, { fit: 'contain', background: transparent })
