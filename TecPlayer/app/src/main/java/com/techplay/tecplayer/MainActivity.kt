@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var playerAuthorized = false
     private var activityResumed = false
     private val locationRequests = mutableListOf<CancellationSignal>()
+    private val activeLocationProviders = mutableSetOf<String>()
     private fun locationAge(location: Location): Long =
         (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
     private val locationListener = object : LocationListener {
@@ -80,8 +81,12 @@ class MainActivity : Activity() {
         }
         @Deprecated("Legacy callback")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-        override fun onProviderEnabled(provider: String) {}
-        override fun onProviderDisabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER || provider == LocationManager.NETWORK_PROVIDER) startDeviceLocation()
+        }
+        override fun onProviderDisabled(provider: String) {
+            activeLocationProviders.remove(provider)
+        }
     }
     private fun hasLocationPermission() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -89,7 +94,11 @@ class MainActivity : Activity() {
         if (!playerAuthorized || !activityResumed || !hasLocationPermission()) return
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
-                if (!locationManager.isProviderEnabled(provider)) continue
+                if (!locationManager.isProviderEnabled(provider)) {
+                    activeLocationProviders.remove(provider)
+                    continue
+                }
+                if (!activeLocationProviders.add(provider)) continue
                 locationManager.getLastKnownLocation(provider)?.let { locationListener.onLocationChanged(it) }
                 locationManager.requestLocationUpdates(provider, 60_000L, 0f, locationListener)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -100,7 +109,8 @@ class MainActivity : Activity() {
                         if (location != null && activityResumed) locationListener.onLocationChanged(location)
                     }
                 }
-            } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
+            } catch (_: SecurityException) { activeLocationProviders.remove(provider) }
+            catch (_: IllegalArgumentException) { activeLocationProviders.remove(provider) }
         }
     }
     private fun enableDeviceLocation() {
@@ -120,6 +130,7 @@ class MainActivity : Activity() {
         activityResumed = false
         locationRequests.forEach { it.cancel() }
         locationRequests.clear()
+        activeLocationProviders.clear()
         try { locationManager.removeUpdates(locationListener) } catch (_: SecurityException) {}
         super.onPause()
     }
@@ -130,10 +141,14 @@ class MainActivity : Activity() {
     private fun deviceLocationPayload(): JSONObject? {
         val location = lastDeviceLocation ?: return null
         val age = locationAge(location)
-        if (!hasLocationPermission() || age !in 0..300_000L) return null
+        if (!hasLocationPermission() || !isDeviceLocationEnabled() || age !in 0..300_000L) return null
         return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude)
             .put("capturedAt", System.currentTimeMillis() - age).put("ageMs", age)
     }
+    private fun isDeviceLocationEnabled(): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) locationManager.isLocationEnabled
+        else locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    } catch (_: Exception) { false }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
@@ -390,6 +405,8 @@ class MainActivity : Activity() {
     }
 
     private fun sendHeartbeat() {
+        // Recheck provider state so enabling Android location while the player is open starts collection.
+        startDeviceLocation()
         apiRequest("POST", "/api/player/heartbeat",
             telemetry()
                 .put("deviceUuid", deviceUuid)
@@ -461,8 +478,8 @@ class MainActivity : Activity() {
             val playlistId = manifest.optString("playlist_id")
             val playlistVersion = manifest.optString("playlist_version")
             prefs.edit().putString("playlist_name", manifest.optString("playlist_name")).apply()
-            val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (frame?.toString() ?: "")
-            val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + (currentFrame?.toString() ?: "")
+            val itemSignature = items.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + framePlaybackSignature(frame)
+            val currentSignature = currentItems.joinToString("|") { "${it.optString("playlist_item_id")}:${it.optString("zone_id", "main")}:${it.optString("sha256")}:${it.optString("schedule")}" } + "|" + framePlaybackSignature(currentFrame)
             val previousSignature = prefs.getString("playlist_signature", "") ?: ""
             if (playlistId != currentPlaylistId || playlistVersion != currentPlaylistVersion || itemSignature != currentSignature || previousSignature != itemSignature) {
                 currentItems = items
@@ -479,8 +496,51 @@ class MainActivity : Activity() {
                 currentPlaybackSlotItemOffset = 0
                 playbackSlotCursors.clear()
                 playCurrentItem()
+            } else if (frame?.toString() != currentFrame?.toString()) {
+                // Weather and currency values can change while playlist geometry stays the same.
+                // Refresh only the footer so the main video surface is never torn down for telemetry.
+                currentFrame = frame
+                refreshInteractiveFrameFooter(frame)
             }
         }
+    }
+
+    private fun framePlaybackSignature(frame: JSONObject?): String {
+        if (frame == null) return ""
+        return try {
+            val stable = JSONObject(frame.toString())
+            stable.optJSONObject("footer")?.let { footer ->
+                footer.remove("rates")
+                footer.remove("qr_data_url")
+                footer.optJSONObject("weather")?.let { weather ->
+                    weather.remove("forecast")
+                    weather.remove("unavailable")
+                }
+                (footer.optJSONArray("blocks") ?: JSONArray()).let { blocks ->
+                    for (index in 0 until blocks.length()) blocks.optJSONObject(index)?.remove("qr_data_url")
+                }
+                (footer.optJSONArray("canvasLayers") ?: JSONArray()).let { layers ->
+                    for (index in 0 until layers.length()) layers.optJSONObject(index)?.remove("qr_data_url")
+                }
+            }
+            stable.toString()
+        } catch (_: Exception) { frame.toString() }
+    }
+
+    private fun refreshInteractiveFrameFooter(frame: JSONObject?) {
+        val zones = frame?.optJSONArray("zones") ?: return
+        val geometrySignature = (0 until zones.length()).mapNotNull { zones.optJSONObject(it) }.joinToString("|") { zone ->
+            "${zone.optString("id", "main")}:${zone.optDouble("x", 0.0)}:${zone.optDouble("y", 0.0)}:${zone.optDouble("width", 100.0)}:${zone.optDouble("height", 100.0)}"
+        }
+        val footer = frame.optJSONObject("footer") ?: return
+        if (footer.optBoolean("enabled", false).not() || geometrySignature != currentFrameGeometrySignature) return
+        val container = currentZoneContainers["footer"] ?: return
+        val signature = footer.toString()
+        if (signature == currentFooterSignature) return
+        val generation = ++footerGeneration
+        container.removeAllViews()
+        showInteractiveFooter(container, footer, generation)
+        currentFooterSignature = signature
     }
 
     private fun restoreOfflinePlaylist() {
@@ -1869,8 +1929,12 @@ class MainActivity : Activity() {
                         }
                         row.addView(wedge, LinearLayout.LayoutParams(0, -1, 1.55f * ls))
                     } else {
-                        val logoHeight = (h * 0.86f * ls).coerceAtMost(h * 0.94f).toInt()
-                        row.addView(logo, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (h * 0.10f).toInt() })
+                        val logoHeight = (h * 0.94f * ls).coerceAtMost(h * 0.98f).toInt()
+                        val logoSlot = FrameLayout(this).apply {
+                            setPadding((h * 0.10f).toInt(), (h * 0.04f).toInt(), (h * 0.16f).toInt(), (h * 0.04f).toInt())
+                            addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                        }
+                        row.addView(logoSlot, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL })
                     }
                     if (logoUrl.isNotBlank()) {
                         submit(mediaExecutor) {
