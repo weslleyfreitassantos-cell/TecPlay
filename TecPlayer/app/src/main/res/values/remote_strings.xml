@@ -15,6 +15,9 @@
     <string name="player_activate_screen">Ativar tela</string>
     <string name="player_exit">Sair do aplicativo</string>
     <string name="player_already_active">Esta tela já está ativada.</string>
+    <string name="player_activation_loading">Gerando código de ativação…</string>
+    <string name="player_activation_code">Código de ativação\n\n%1$s\n\nInforme o código no TecPlay. A programação retorna após 30 segundos sem interação.</string>
+    <string name="player_activation_error">Não foi possível obter o código. Verifique a conexão e tente novamente.</string>
     <string name="player_guard_title">Proteção de saída</string>
     <string name="player_guard_description">Permita a acessibilidade do TecPlay para retornar ao player quando alguém sair da tela. A proteção pode ser desligada nas configurações de acessibilidade.</string>
     <string name="player_guard_enable">Abrir configurações</string>
