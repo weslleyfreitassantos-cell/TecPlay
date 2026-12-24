@@ -206,6 +206,8 @@ class MainActivity : Activity() {
     private val fallbackVideoExecutor = Executors.newFixedThreadPool(2)
     private val fallbackVideos = mutableMapOf<String, AtomicBoolean>()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private val videoPreparationExecutor = Executors.newFixedThreadPool(3)
+    private val downloadLocks = Array(64) { Any() }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
     private val syncInFlight = AtomicBoolean(false)
@@ -481,6 +483,7 @@ class MainActivity : Activity() {
         mediaExecutor.shutdownNow()
         fallbackVideoExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
+        videoPreparationExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -827,6 +830,15 @@ class MainActivity : Activity() {
     }
 
     private fun download(key: String, path: String) {
+        // A playlist may use the same video in several regions while the
+        // offline sync is downloading it. Serialize writes to its .part file.
+        synchronized(downloadLocks[(key.hashCode() and Int.MAX_VALUE) % downloadLocks.size]) {
+            if (offlineStore.file(key) != null) return
+            downloadMediaFile(key, path)
+        }
+    }
+
+    private fun downloadMediaFile(key: String, path: String) {
         val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
@@ -1835,7 +1847,8 @@ class MainActivity : Activity() {
         val barHeightPx = measuredH.coerceAtLeast(dp(56))
         val totalH = barHeightPx.toFloat()
         val ts = footer.optDouble("textScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
-        val ls = footer.optDouble("logoScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        val configuredLogoScale = footer.optDouble("logoScale", 1.0).toFloat()
+        val ls = (configuredLogoScale * 1.1f).coerceIn(0.85f, 1.3f)
         val canvasLayers = footer.optJSONArray("canvasLayers")
         if (layoutStyle == "canvas" && canvasLayers != null && canvasLayers.length() > 0) {
             showCanvasFooter(container, footer, canvasLayers, totalH, ts, generation)
@@ -2681,10 +2694,10 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 if (!cancelled.get()) {
                     Log.e("TecPlayer", "Fallback video failed in $zoneId", error)
-                    mainHandler.post {
+                    mainHandler.postDelayed({
                         if (!cancelled.get() && generation == playbackGeneration)
                             playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
-                    }
+                    }, 2_000)
                 }
             } finally {
                 try { retriever.release() } catch (_: Exception) { }
@@ -2737,6 +2750,27 @@ class MainActivity : Activity() {
             return
         }
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
+            val localVideo = offlineStore.file(cacheKey(item))
+            if (localVideo == null) {
+                // Remote Drive streams may stall before the first frame on
+                // Android tablets. Keep the previous frame while caching.
+                submit(videoPreparationExecutor) {
+                    val ready = runCatching { download(cacheKey(item), url) }.isSuccess
+                    mainHandler.post {
+                        if (generation != playbackGeneration) return@post
+                        if (ready) {
+                            playFrameZone(zoneId, container, items, index, generation)
+                        } else {
+                            Log.w("TecPlayer", "Frame video download unavailable in $zoneId")
+                            mainHandler.postDelayed({
+                                if (generation == playbackGeneration)
+                                    playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                            }, 2_000)
+                        }
+                    }
+                }
+                return
+            }
             var framePlayer: MediaPlayer? = null
             var frameSurface: Surface? = null
             val hasPreviousFrame = container.childCount > 0
@@ -2755,7 +2789,7 @@ class MainActivity : Activity() {
                         try {
                             frameSurface = Surface(surfaceTexture)
                             player.setSurface(frameSurface)
-                            mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
+                            player.setDataSource(localVideo.absolutePath)
                             player.setOnPreparedListener { prepared ->
                                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== prepared) return@setOnPreparedListener
                                 val volume = if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) 0f else item.optInt("volume_percent", 100).coerceIn(0, 100) / 100f
@@ -2784,6 +2818,14 @@ class MainActivity : Activity() {
                                 true
                             }
                             player.prepareAsync()
+                            mainHandler.postDelayed({
+                                if (generation == playbackGeneration && frameZonePlayers[zoneId] === player &&
+                                    this@apply.tag != "frame-zone-revealing" && this@apply.alpha < 1f) {
+                                    Log.w("TecPlayer", "Frame video first frame timed out in $zoneId")
+                                    stopFrameZone(zoneId)
+                                    playFallbackFrameVideo(zoneId, container, item, items, index, generation)
+                                }
+                            }, 12_000)
                         } catch (error: Exception) {
                             Log.e("TecPlayer", "Frame video setup failed", error)
                             frameZonePlayers.remove(zoneId, player)
@@ -2910,8 +2952,6 @@ class MainActivity : Activity() {
         footerLogoBitmapCache.get(logoUrl)?.let { show(it); return }
         view.post {
             if (generation != footerGeneration) return@post
-            val targetWidth = (view.width.coerceAtLeast(resources.displayMetrics.widthPixels / 6) * 2).coerceAtLeast(128)
-            val targetHeight = (view.height.coerceAtLeast(resources.displayMetrics.heightPixels / 10) * 2).coerceAtLeast(64)
             submit(mediaExecutor) {
                 try {
                     val cachedFile = offlineStore.file(OfflineStore.key("", logoUrl))
@@ -2919,14 +2959,10 @@ class MainActivity : Activity() {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Logo inválida")
+                    // Keep the original artwork at full resolution for the
+                    // renderer. Bound oversized uploads to protect memory.
                     var sample = 1
-                    while (sample <= (1 shl 28)) {
-                        val next = sample * 2
-                        val nextWidth = bounds.outWidth / next.toFloat()
-                        val nextHeight = bounds.outHeight / next.toFloat()
-                        if (minOf(nextWidth / targetWidth, nextHeight / targetHeight) < 1f) break
-                        sample = next
-                    }
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
                     val options = BitmapFactory.Options().apply {
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -2934,11 +2970,7 @@ class MainActivity : Activity() {
                     }
                     val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                         ?: throw IOException("Logo inválida")
-                    val fit = minOf(1f, targetWidth / decoded.width.toFloat(), targetHeight / decoded.height.toFloat())
-                    val width = (decoded.width * fit).roundToInt().coerceAtLeast(1)
-                    val height = (decoded.height * fit).roundToInt().coerceAtLeast(1)
-                    val bitmap = if (width == decoded.width && height == decoded.height) decoded
-                        else Bitmap.createScaledBitmap(decoded, width, height, true).also { if (it !== decoded) decoded.recycle() }
+                    val bitmap = decoded
                     mainHandler.post {
                         if (generation != footerGeneration) { bitmap.recycle(); return@post }
                         footerLogoBitmapCache.put(logoUrl, bitmap)

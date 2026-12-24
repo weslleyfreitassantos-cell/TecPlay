@@ -29,6 +29,11 @@ test('a prévia mostra o rodapé no idioma escolhido para a TV', () => {
   assert.match(footerTvBarMarkup({ widgets }), /Hoje/, 'português é o padrão');
 });
 
+test('a escala padrão da logo usa o mesmo destaque do player', () => {
+  assert.match(footerTvBarMarkup({ widgets: ['logo'] }), /--tvbar-ls:1\.1/);
+  assert.match(footerTvBarMarkup({ widgets: ['logo'], logoScale: 0.9 }), /--tvbar-ls:0\.99/);
+});
+
 test('a diagramação tem as abas Modelo e áreas e Rodapé interativo', () => {
   assert.match(app, /function syncFrameEditorTabs\(/);
   assert.match(app, /data-frame-tab="layout"/);
