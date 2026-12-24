@@ -17,16 +17,19 @@ function canvas() {
   return window;
 }
 
-test('prévia do rodapé mostra logo, cidade e somente as moedas selecionadas', () => {
+test('prévia do rodapé mostra logo, dia da previsão e somente as moedas selecionadas', () => {
   const api = canvas();
   const html = api.renderFooterCanvasPreview({
     logoThumbUrl: '/media/logo.png',
     weatherLabel: 'Salvador · Bahia',
+    weatherForecast: { currentTemp: 30, days: [{ date: '2026-12-24' }] },
     currencyPairs: ['USD/BRL', 'GBP/BRL'],
     canvasLayers: ['logo', 'weather', 'quotes'].map((type, i) => ({ id: type, type, x: i * 20, y: 0, width: 20, height: 80 }))
   });
   assert.match(html, /src="\/media\/logo.png"/);
-  assert.match(html, /Salvador · Bahia/);
+  assert.match(html, /30°/);
+  assert.match(html, /Quinta-feira/);
+  assert.doesNotMatch(html, /Salvador · Bahia/);
   assert.match(html, /USD\/BRL/);
   assert.match(html, /GBP\/BRL/);
   assert.doesNotMatch(html, /EUR\/BRL/);

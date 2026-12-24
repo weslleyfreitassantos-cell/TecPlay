@@ -684,7 +684,12 @@ function footerWeatherDisplay(state = {}, locale = 'pt-BR') {
     const d = forecast.days?.[i] || {};
     return { label: d.date ? dayLabel(d.date) : (i === 0 ? ({ 'pt-BR': 'Hoje', 'en-US': 'Today', 'es-ES': 'Hoy' }[locale] || 'Hoje') : '—'), icon: numeric(d.code) ? footerWeatherIcon(Number(d.code)) : '—', range: numeric(d.min) && numeric(d.max) ? Math.round(d.min) + '° ' + Math.round(d.max) + '°' : '—' };
   });
-  return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', days };
+  const today = forecast.days?.[0]?.date;
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(today || '');
+  const weekday = validDate
+    ? new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(today + 'T12:00:00Z'))
+    : new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: state.timezone || 'America/Sao_Paulo' }).format(new Date());
+  return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', weekday: weekday.replace(/^./, c => c.toUpperCase()), days };
 }
 function footerHasSplitBanner(layoutStyle, bannerMessages = []) {
   return ['split-banner', 'ticker-bar'].includes(layoutStyle) ||
@@ -740,7 +745,7 @@ function footerTvBarMarkup(state = {}) {
       else if (b.type === 'ticker') inner = `<span class="tvbar-marquee"><span>${escapeHtml(b.text || bannerLines.join('  •  ') || 'Notícias e avisos em destaque...')}</span></span>`;
       else if (b.type === 'clock') inner = `<span class="tvbar-col"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
       else if (b.type === 'date') inner = `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span>`;
-      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span>`;
+      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(weather.weekday || tempWord)}</small></span>`;
       else if (b.type === 'quotes') inner = `<span class="tvbar-col"><b>${pairs[0]?.[1] || '—'}</b><small>${escapeHtml(pairs[0]?.[0] || words.USD)}</small></span>`;
       else if (b.type === 'qrcode') inner = `<span class="tvbar-qr-wrap">${qrGlyph}${b.text ? `<small>${escapeHtml(b.text)}</small>` : ''}</span>`;
       else if (b.type === 'logo') inner = `<span class="tvbar-logo">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
@@ -755,7 +760,7 @@ function footerTvBarMarkup(state = {}) {
   const blocks = (state.widgets || []).map((key) => {
     if (isSplit) {
       if (key === 'clock') return `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span><span class="tvbar-col tvbar-col--slant"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
-      if (key === 'weather') return `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="tvbar-col"><i>${weather.days[0].icon}</i><small>${escapeHtml(weather.days[0].label)}</small></span><span class="tvbar-col"><i>${weather.days[1].icon}</i><small>${escapeHtml(weather.days[1].label)}</small></span>`;
+      if (key === 'weather') return `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(weather.weekday || tempWord)}</small></span><span class="tvbar-col"><i>${weather.days[0].icon}</i><small>${escapeHtml(weather.days[0].label)}</small></span><span class="tvbar-col"><i>${weather.days[1].icon}</i><small>${escapeHtml(weather.days[1].label)}</small></span>`;
       if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
       if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
       if (key === 'logo' && !hasDiagLogo) return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
@@ -763,7 +768,7 @@ function footerTvBarMarkup(state = {}) {
     }
     if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekdayCap)}</b><em>${date}</em></span></span>`;
     if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
-    if (key === 'weather') return `<span class="tvbar-weather">${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(state.weatherLabel || (day.charAt(0).toUpperCase() + day.slice(1)))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
+    if (key === 'weather') return `<span class="tvbar-weather">${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(day.charAt(0).toUpperCase() + day.slice(1))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
     if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
     if (key === 'logo') return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : logoShape === 'diagonal' ? ' is-diagonal' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
     return '';
@@ -2911,13 +2916,13 @@ document.getElementById('modalRoot')?.addEventListener('change', event => {
 function footerCityPickerMarkup(weatherOptions = '', emptyLabel = localizedText('Selecione uma cidade','Select a city','Selecciona una ciudad'), helperText = localizedText('Busque uma cidade ou selecione um estado para filtrar.','Search for a city or select a state to narrow the results.','Busca una ciudad o selecciona un estado para filtrar.')) {
   const states = ['Acre', 'Alagoas', 'Amapá', 'Amazonas', 'Bahia', 'Ceará', 'Distrito Federal', 'Espírito Santo', 'Goiás', 'Maranhão', 'Mato Grosso', 'Mato Grosso do Sul', 'Minas Gerais', 'Pará', 'Paraíba', 'Paraná', 'Pernambuco', 'Piauí', 'Rio de Janeiro', 'Rio Grande do Norte', 'Rio Grande do Sul', 'Rondônia', 'Roraima', 'Santa Catarina', 'São Paulo', 'Sergipe', 'Tocantins'];
   return `<div class="footer-city-picker" data-footer-city-picker>
-    <label class="footer-city-control footer-city-saved-control"><span>${localizedText('Cidade da previsão','Weather city','Ciudad del pronóstico')}</span><select name="footerWeather" aria-label="${localizedText('Previsão do tempo','Weather forecast','Previsión del tiempo')}"><option value="">${escapeHtml(emptyLabel)}</option>${weatherOptions}</select></label>
-    <details class="footer-city-disclosure" ${weatherOptions ? '' : 'open'}>
+    <div class="footer-city-control footer-city-saved-control"><span>${localizedText('Cidade da previsão','Weather city','Ciudad del pronóstico')}</span><select name="footerWeather" hidden aria-label="${localizedText('Previsão do tempo','Weather forecast','Previsión del tiempo')}"><option value="">${escapeHtml(emptyLabel)}</option>${weatherOptions}</select><button type="button" class="footer-city-choice" data-footer-city-choice aria-haspopup="listbox" aria-expanded="false"></button><span class="footer-city-choice-menu" data-footer-city-menu role="listbox" hidden></span></div>
+    <details class="footer-city-disclosure">
       <summary>${localizedText('Buscar outra cidade','Search for a city','Buscar otra ciudad')}</summary>
-      <label class="footer-city-control"><span>${localizedText('Buscar cidade','Search city','Buscar ciudad')}</span><span class="footer-city-search-field">${icon('search')}<input type="search" data-footer-city-search autocomplete="off" aria-label="${localizedText('Buscar cidade','Search city','Buscar ciudad')}" placeholder="${localizedText('Digite o nome da cidade','Enter a city name','Escribe el nombre de la ciudad')}"><button type="button" data-footer-city-submit aria-label="${localizedText('Pesquisar cidades no Brasil','Search Brazilian cities','Buscar ciudades de Brasil')}">${icon('search')}</button></span></label>
+      <div class="footer-city-popover"><label class="footer-city-control"><span>${localizedText('Buscar cidade','Search city','Buscar ciudad')}</span><span class="footer-city-search-field">${icon('search')}<input type="search" data-footer-city-search autocomplete="off" aria-label="${localizedText('Buscar cidade','Search city','Buscar ciudad')}" placeholder="${localizedText('Digite o nome da cidade','Enter a city name','Escribe el nombre de la ciudad')}"><button type="button" data-footer-city-submit aria-label="${localizedText('Pesquisar cidades no Brasil','Search Brazilian cities','Buscar ciudades de Brasil')}">${icon('search')}</button></span></label>
       <label class="footer-city-control"><span>${localizedText('Filtrar por estado (opcional)','Filter by state (optional)','Filtrar por estado (opcional)')}</span><select data-footer-city-state aria-label="${localizedText('Filtrar cidades por estado','Filter cities by state','Filtrar ciudades por estado')}"><option value="">${localizedText('Todos os estados','All states','Todos los estados')}</option>${states.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')}</select></label>
       <small class="footer-city-status" data-footer-city-status role="status" aria-live="polite"></small>
-      <div class="footer-city-results" data-footer-city-results role="listbox" aria-label="${localizedText('Resultados de cidades','City results','Resultados de ciudades')}" hidden></div>
+      <div class="footer-city-results" data-footer-city-results role="listbox" aria-label="${localizedText('Resultados de cidades','City results','Resultados de ciudades')}" hidden></div></div>
     </details>
   </div>`;
 }
@@ -2947,3 +2952,112 @@ document.addEventListener('click', (event) => {
   document.body.append(dialog);
   dialog.showModal();
 });
+
+// City controls use the same upward placement as the library picker.
+(() => {
+  const root = document.getElementById('modalRoot');
+  if (!root) return;
+  const pickerOf = el => el?.closest('[data-footer-city-picker]');
+  const sync = picker => {
+    const select = picker.querySelector('[name="footerWeather"]');
+    const button = picker.querySelector('[data-footer-city-choice]');
+    if (!select || !button) return;
+    button.textContent = select.selectedOptions[0]?.textContent || '';
+    button.disabled = select.disabled;
+  };
+  const place = (menu, anchor, widthAnchor = anchor) => {
+    const rect = anchor.getBoundingClientRect();
+    const horizontal = widthAnchor.getBoundingClientRect();
+    let top = 0;
+    for (let p = anchor.parentElement; p; p = p.parentElement) {
+      if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowY))
+        top = Math.max(top, p.getBoundingClientRect().top);
+    }
+    const space = Math.max(0, rect.top - top - 8);
+    menu.style.left = Math.max(8, horizontal.left) + 'px';
+    menu.style.width = Math.min(horizontal.width, window.innerWidth - Math.max(8, horizontal.left) - 8) + 'px';
+    menu.style.bottom = (window.innerHeight - rect.top + 6) + 'px';
+    menu.style.maxHeight = Math.min(340, space) + 'px';
+  };
+  const close = picker => {
+    const menu = picker.querySelector('[data-footer-city-menu]');
+    if (menu) menu.hidden = true;
+    picker.querySelector('[data-footer-city-choice]')?.setAttribute('aria-expanded', 'false');
+    const details = picker.querySelector('.footer-city-disclosure');
+    if (details) details.open = false;
+  };
+  const closeOthers = except => root.querySelectorAll('[data-footer-city-picker]').forEach(p => { if (p !== except) close(p); });
+  root.addEventListener('click', event => {
+    const picker = pickerOf(event.target);
+    if (!picker) { closeOthers(null); return; }
+    closeOthers(picker);
+    const button = event.target.closest('[data-footer-city-choice]');
+    const menu = picker.querySelector('[data-footer-city-menu]');
+    const select = picker.querySelector('[name="footerWeather"]');
+    if (button && menu && select) {
+      const opening = menu.hidden;
+      close(picker);
+      if (!opening) return;
+      menu.replaceChildren();
+      for (const option of select.options) {
+        if (option.hidden || option.value.startsWith('geo:')) continue;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'footer-city-choice-option';
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(option.selected));
+        item.textContent = option.textContent;
+        item.addEventListener('click', () => {
+          select.value = option.value;
+          close(picker);
+          sync(picker);
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          button.focus({ preventScroll: true });
+        });
+        menu.append(item);
+      }
+      place(menu, button);
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+    }
+    if (event.target.closest('.footer-city-disclosure > summary')) {
+      if (menu) menu.hidden = true;
+      button?.setAttribute('aria-expanded', 'false');
+      picker.querySelector('[data-footer-city-choice]')?.setAttribute('aria-expanded', 'false');
+    }
+  });
+  root.addEventListener('toggle', event => {
+    const details = event.target;
+    if (!details.matches?.('.footer-city-disclosure') || !details.open) return;
+    const menu = details.querySelector('.footer-city-popover');
+    const anchor = details.querySelector('summary');
+    if (menu && anchor) place(menu, anchor, details);
+  }, true);
+  root.addEventListener('change', event => {
+    const picker = pickerOf(event.target);
+    if (picker) sync(picker);
+  });
+  root.addEventListener('keydown', event => {
+    const picker = pickerOf(event.target);
+    if (picker && event.key === 'Escape') {
+      const wasOpen = picker.querySelector('.footer-city-disclosure')?.open || !picker.querySelector('[data-footer-city-menu]')?.hidden;
+      if (wasOpen) { event.stopPropagation(); close(picker); picker.querySelector('[data-footer-city-choice]')?.focus(); }
+    }
+  });
+  const reposition = () => root.querySelectorAll('[data-footer-city-picker]').forEach(picker => {
+    const menu = picker.querySelector('[data-footer-city-menu]');
+    if (menu && !menu.hidden) place(menu, picker.querySelector('[data-footer-city-choice]'));
+    const details = picker.querySelector('.footer-city-disclosure');
+    if (details?.open) place(details.querySelector('.footer-city-popover'), details.querySelector('summary'), details);
+  });
+  window.addEventListener('resize', reposition);
+  document.addEventListener('scroll', reposition, true);
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches('[data-footer-city-picker]')) sync(node);
+      node.querySelectorAll('[data-footer-city-picker]').forEach(sync);
+    }
+  }).observe(root, { childList: true, subtree: true });
+  root.querySelectorAll('[data-footer-city-picker]').forEach(sync);
+})();
