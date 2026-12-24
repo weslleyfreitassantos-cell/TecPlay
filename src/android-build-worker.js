@@ -117,8 +117,17 @@ async function copyAsset(snapshot, key, work, organizationId) {
     const foregroundDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
     fs.mkdirSync(adaptive, { recursive: true });
     fs.mkdirSync(foregroundDir, { recursive: true });
-    const foreground = await sharp(resolved)
-      .resize(320, 320, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    // Derived icons contain a flattened square background. Using that square
+    // as an adaptive foreground exposes its edges on some TV launchers.
+    // Prefer the original transparent logo for the foreground.
+    let foregroundSource = resolved;
+    if (snapshot.icon_source === 'DERIVED' && snapshot.logo_path) {
+      const logo = path.resolve(snapshot.logo_path);
+      if (logo.startsWith(`${allowed}${path.sep}`) && fs.existsSync(logo) &&
+          (await sharp(logo).metadata()).hasAlpha) foregroundSource = logo;
+    }
+    const foreground = await sharp(foregroundSource)
+      .resize(296, 296, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png().toBuffer();
     await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
       .composite([{ input: foreground, gravity: 'center' }])

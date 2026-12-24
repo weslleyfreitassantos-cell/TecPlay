@@ -166,6 +166,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        settingsOpened = false
+        enterManagedLock()
         startDeviceLocation()
     }
     override fun onPause() {
@@ -207,19 +209,55 @@ class MainActivity : Activity() {
     private var remoteEnabled = false
     private var remotePollInFlight = false
     private var remoteEndpointAvailable = true
+    private var leavingPlayer = false
+    private var settingsOpened = false
+    private var lastOkPress = 0L
+    private var activationCode: String? = null
     private val remoteMenu by lazy {
-        RemoteMenu(this, { remoteSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
-            { value ->
-                prefs.edit().putFloat("local_brightness", value).apply()
-                val attributes = window.attributes
-                attributes.screenBrightness = value
-                window.attributes = attributes
-            },
-            { prefs.getInt("local_orientation", -1) },
-            { value ->
-                prefs.edit().putInt("local_orientation", value).apply()
-                requestedOrientation = if (value == -1) prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) else value
-            })
+        RemoteMenu(this, { openSystemSettings() }, { showActivationDetails() }, {
+            leavingPlayer = true
+            releaseManagedLock()
+            finishAndRemoveTask()
+        })
+    }
+
+    private fun enterManagedLock() {
+        if (leavingPlayer || settingsOpened) return
+        try {
+            val policy = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            if (policy.isDeviceOwnerApp(packageName)) {
+                val admin = android.content.ComponentName(this, PlayerDeviceAdmin::class.java)
+                policy.setLockTaskPackages(admin, arrayOf(packageName))
+            }
+            // Calling startLockTask without authorization opens screen pinning.
+            if (policy.isLockTaskPermitted(packageName)) startLockTask()
+        } catch (error: Exception) { Log.w("TecPlayer", "Managed lock unavailable", error) }
+    }
+
+    private fun releaseManagedLock() {
+        try { stopLockTask() } catch (_: Exception) {}
+    }
+
+    private fun openSystemSettings() {
+        settingsOpened = true
+        releaseManagedLock()
+        try {
+            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+        } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            catch (error: Exception) {
+                settingsOpened = false
+                enterManagedLock()
+                Log.w("TecPlayer", "System settings unavailable", error)
+            }
+        }
+    }
+
+    private fun showActivationDetails() {
+        val message = activationCode?.let { it.chunked(3).joinToString(" ") }
+            ?: getString(R.string.player_already_active)
+        android.app.AlertDialog.Builder(this).setTitle(R.string.player_activate_screen)
+            .setMessage(message).setPositiveButton(android.R.string.ok, null).show()
     }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -236,10 +274,22 @@ class MainActivity : Activity() {
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) remoteMenu.show()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val now = SystemClock.elapsedRealtime()
+                if (lastOkPress != 0L && now - lastOkPress <= 450L) {
+                    lastOkPress = 0L
+                    remoteMenu.show()
+                } else lastOkPress = now
+            }
             return true
         }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!leavingPlayer) applyImmersiveMode() else super.onBackPressed()
     }
     private fun remoteSnapshot() = remoteDiagnostics.snapshot(isPlayingMedia || currentStage != null,
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
@@ -429,6 +479,7 @@ class MainActivity : Activity() {
     private fun handleDeviceState(state: JSONObject) {
         when (state.optString("status")) {
             "AUTHORIZED" -> {
+                activationCode = null
                 enableDeviceLocation()
                 if (!heartbeatStarted) sendHeartbeat()
                 refreshManifest()
@@ -438,6 +489,7 @@ class MainActivity : Activity() {
                 clearPlaybackEvents()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
+                activationCode = code
                 showStatus(if (code == null) "Aguardando ativação…" else
                     "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
             }

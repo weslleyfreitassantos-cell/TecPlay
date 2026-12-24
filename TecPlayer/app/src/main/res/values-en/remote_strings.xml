@@ -11,4 +11,8 @@
     <string name="remote_landscape">Landscape</string>
     <string name="remote_portrait">Portrait</string>
     <string name="remote_close">Close</string>
+    <string name="player_system_settings">System settings</string>
+    <string name="player_activate_screen">Activate screen</string>
+    <string name="player_exit">Exit application</string>
+    <string name="player_already_active">This screen is already activated.</string>
 </resources>
