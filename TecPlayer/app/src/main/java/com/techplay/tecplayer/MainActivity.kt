@@ -782,8 +782,7 @@ class MainActivity : Activity() {
                     maybeUploadScreenCapture()
                     pollRemoteTools()
                     flushPlaybackEvents()
-                    mainHandler.postDelayed({ sendHeartbeat() }, 10_000)
-                    refreshManifest()
+                    mainHandler.postDelayed({ sendHeartbeat() }, 5_000)
                 } else {
                     heartbeatStarted = false
                     handleDeviceState(state)
@@ -791,7 +790,7 @@ class MainActivity : Activity() {
             },
             onFailure = {
                 showOfflineNotice()
-                mainHandler.postDelayed({ sendHeartbeat() }, 5_000)
+                mainHandler.postDelayed({ sendHeartbeat() }, 3_000)
             })
     }
 
