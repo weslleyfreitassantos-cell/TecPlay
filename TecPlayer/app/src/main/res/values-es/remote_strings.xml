@@ -15,4 +15,7 @@
     <string name="player_activate_screen">Activar pantalla</string>
     <string name="player_exit">Salir de la aplicación</string>
     <string name="player_already_active">Esta pantalla ya está activada.</string>
+    <string name="player_guard_title">Protección de salida</string>
+    <string name="player_guard_description">Permite la accesibilidad de TecPlay para volver al reproductor al abrir otra pantalla. Puedes desactivarla en los ajustes de accesibilidad.</string>
+    <string name="player_guard_enable">Abrir ajustes</string>
 </resources>
