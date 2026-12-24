@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { commercialBuildConfiguration, publicBuildError, gradleInvocation } = require('../src/android-build-worker');
+const { commercialBuildConfiguration, publicBuildError, gradleInvocation, signingFingerprint } = require('../src/android-build-worker');
+
+test('assinatura padrão preserva a identidade oficial e rejeita arquivo ausente', () => {
+  assert.equal(signingFingerprint({}).length, 64);
+  assert.throws(() => signingFingerprint({ TECPLAY_SIGNING_FINGERPRINT_FILE: __filename + '.missing' }));
+  assert.match(publicBuildError(new Error('Existing application signing identity mismatch')), /assinatura original/);
+});
 
 test('build comercial exige URL HTTPS explícita sem credenciais', () => {
   for (const url of [undefined, 'http://example.invalid', 'https://user@example.invalid', 'https://example.invalid/?token=value']) {
