@@ -105,12 +105,28 @@ module.exports = function register(ctx) {
     if (fix && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id) {
       const capturedAt = new Date(fix.capturedAt).toISOString();
       // A newer manual correction stays in place until the player obtains a fresh fix.
-      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,
+      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,device_location_method='DEVICE',
         location_updated_at=?,device_location_at=?,updated_at=?
         WHERE id=? AND organization_id=? AND status='ACTIVE'
-        AND (location_updated_at IS NULL OR location_updated_at < ?)`,
+        AND (device_location_method='IP' OR location_updated_at IS NULL OR location_updated_at < ?)`,
         [fix.latitude, fix.longitude, capturedAt, capturedAt, ctx.nowIso(),
           device.terminal_id, device.organization_id, capturedAt]);
+    }
+    // If Android granted location but has no fix, show an explicitly approximate
+    // network location. Never replace an existing or manually entered position.
+    if (!fix && req.body.locationPermission === true && device.status === 'AUTHORIZED' &&
+        device.terminal_id && ctx.deviceAuth.hasDeviceCredential(req, device)) {
+      const ip = req.ip;
+      void (async () => {
+        const terminal = await ctx.get(ctx.db, 'SELECT latitude,longitude FROM terminals WHERE id=? AND organization_id=? AND status=\'ACTIVE\'', [device.terminal_id, device.organization_id]);
+        if (!terminal || terminal.latitude !== null || terminal.longitude !== null) return;
+        const location = await require('../shared/network-location').locateNetwork(ip);
+        if (!location) return;
+        await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,device_location_method='IP',
+          location_updated_at=?,updated_at=? WHERE id=? AND organization_id=? AND status='ACTIVE'
+          AND latitude IS NULL AND longitude IS NULL AND location_source IS NULL`,
+          [location.latitude, location.longitude, ctx.nowIso(), ctx.nowIso(), device.terminal_id, device.organization_id]);
+      })().catch(error => console.warn('Network location unavailable', error.message));
     }
     await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
