@@ -24,6 +24,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: bash gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
         working-directory: TecPlayer
