@@ -121,9 +121,18 @@ class MainActivity : Activity() {
             fusedLocationRequests.add(token)
             fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
                 .addOnSuccessListener { location ->
-                    fusedLocationRequests.remove(token)
-                    if (location != null && activityResumed) locationListener.onLocationChanged(location)
+                    if (location != null && activityResumed) {
+                        fusedLocationRequests.remove(token)
+                        locationListener.onLocationChanged(location)
+                    } else if (activityResumed) {
+                        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                            .addOnCompleteListener { result ->
+                                fusedLocationRequests.remove(token)
+                                if (result.isSuccessful && activityResumed) result.result?.let(locationListener::onLocationChanged)
+                            }
+                    } else fusedLocationRequests.remove(token)
                 }
+                .addOnFailureListener { fusedLocationRequests.remove(token) }
             if (fusedLocationCallback == null) {
                 fusedLocationCallback = object : LocationCallback() {
                     override fun onLocationResult(result: LocationResult) {
@@ -140,7 +149,7 @@ class MainActivity : Activity() {
                     }
             }
         } catch (_: Exception) {}
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
             try {
                 if (!locationManager.isProviderEnabled(provider)) {
                     activeLocationProviders.remove(provider)
@@ -772,6 +781,7 @@ class MainActivity : Activity() {
             telemetry()
                 .put("deviceUuid", deviceUuid)
                 .put("location", deviceLocationPayload())
+                .put("locationPermission", hasLocationPermission() && isDeviceLocationEnabled())
                 .put("manufacturer", android.os.Build.MANUFACTURER)
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),

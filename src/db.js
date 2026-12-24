@@ -698,6 +698,7 @@ async function migrateLegacy(db) {
   await addColumn('terminals', 'location_updated_at', 'TEXT');
   await addColumn('terminals', 'location_source', 'TEXT');
   await addColumn('terminals', 'device_location_at', 'TEXT');
+  await addColumn('terminals', 'device_location_method', 'TEXT');
   await addColumn('white_label_profiles', 'logo_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
   await addColumn('white_label_profiles', 'logo_original_path', 'TEXT');
   await addColumn('white_label_profiles', 'logo_transparent_path', 'TEXT');

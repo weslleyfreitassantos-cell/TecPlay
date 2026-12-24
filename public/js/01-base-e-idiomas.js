@@ -2101,6 +2101,10 @@ LANGUAGE_TRANSLATIONS.en['Ver tela ao vivo'] = 'View live screen';
 LANGUAGE_TRANSLATIONS.es['Ver tela ao vivo'] = 'Ver pantalla en vivo';
 LANGUAGE_TRANSLATIONS.en['Tela ao vivo'] = 'Live screen';
 LANGUAGE_TRANSLATIONS.es['Tela ao vivo'] = 'Pantalla en vivo';
+LANGUAGE_TRANSLATIONS.en['Localização aproximada pela rede'] = 'Approximate network location';
+LANGUAGE_TRANSLATIONS.es['Localização aproximada pela rede'] = 'Ubicación aproximada de la red';
+LANGUAGE_TRANSLATIONS.en['Localização do player'] = 'Player location';
+LANGUAGE_TRANSLATIONS.es['Localização do player'] = 'Ubicación del reproductor';
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
