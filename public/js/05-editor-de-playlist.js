@@ -339,11 +339,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const muted = row.dataset.mediaMuted !== '1';
       const label = translateText(muted ? 'Remover mudo' : 'Aplicar mudo');
       row.dataset.mediaMuted = muted ? '1' : '0';
-      const volume = row.querySelector('[data-playlist-volume]');
-      if (volume) {
-        if (!muted && Number(row.dataset.mediaVolume) === 0) row.dataset.mediaVolume = '100';
-        volume.value = muted ? '0' : row.dataset.mediaVolume;
-      }
+      if (!muted && Number(row.dataset.mediaVolume) === 0) row.dataset.mediaVolume = '100';
       target.classList.toggle('is-muted', muted);
       target.title = label;
       target.setAttribute('aria-label', label);
@@ -2020,23 +2016,3 @@ function tenantPlatformSubdomainPrefix(hostname) {
   if (!isTenantPlatformSubdomain(hostname)) return '';
   return String(hostname).slice(0, -(String(tenantDomainPlatform).length + 1));
 }
-
-document.getElementById('content').addEventListener('change', (event) => {
-  const select = event.target.closest('[data-playlist-volume]');
-  const row = select?.closest('[data-playlist-item]');
-  if (!row) return;
-  const level = Math.max(0, Math.min(100, Number(select.value)));
-  row.dataset.mediaVolume = String(level);
-  row.dataset.mediaMuted = level === 0 ? '1' : '0';
-  const button = row.querySelector('[data-action="playlist-item-mute-toggle"]');
-  if (button) {
-    const muted = level === 0;
-    const label = translateText(muted ? 'Remover mudo' : 'Aplicar mudo');
-    button.classList.toggle('is-muted', muted);
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.setAttribute('aria-pressed', String(muted));
-    button.innerHTML = icon(muted ? 'volumeOff' : 'volumeOn');
-  }
-  markPlaylistDraftChanged();
-});
