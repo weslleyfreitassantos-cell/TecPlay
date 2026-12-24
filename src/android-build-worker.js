@@ -44,9 +44,12 @@ function command(cmd, args, cwd, env) {
     child.stdout.on('data', data => { stdout.push(data); });
     child.stderr.on('data', data => { stderr.push(data); });
     child.on('error', reject);
-    child.on('close', code => code === 0
-      ? resolve(out + err)
-      : reject(new Error(`${cmd} terminou com cÃ³digo ${code}: ${(err || out).slice(-500)}`)));
+    child.on('close', code => {
+      const out = Buffer.concat(stdout).toString('utf8');
+      const err = Buffer.concat(stderr).toString('utf8');
+      if (code === 0) resolve(out + err);
+      else reject(new Error(`${cmd} terminou com código ${code}: ${(err || out).slice(-500)}`));
+    });
   });
 }
 
