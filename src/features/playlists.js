@@ -425,7 +425,7 @@ module.exports = function create(ctx) {
       const items = await assertPlaylistItems(orgId, req.body.items);
       await ctx.withTransaction(ctx.db, async () => {
         await ctx.run(ctx.db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, ctx.clean(req.body.description, 500) || null, playbackMode, req.session.user.id, stamp, stamp]);
-        for (const item of items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume, item.zoneId, stamp, stamp]);
+        for (const item of items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume ?? 100, item.zoneId, stamp, stamp]);
         await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CREATED', null, { organizationId: orgId, itemCount: items.length });
       });
       return ctx.ok(res, { playlist: await playlistDetail(orgId, playlistId) });
