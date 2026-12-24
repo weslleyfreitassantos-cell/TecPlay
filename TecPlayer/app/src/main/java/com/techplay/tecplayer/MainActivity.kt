@@ -28,6 +28,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.util.LruCache
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.KeyEvent
@@ -41,6 +42,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -60,11 +67,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
+    private val footerLogoBitmapCache = object : LruCache<String, Bitmap>(32 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+    private val fusedLocationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private var lastDeviceLocation: Location? = null
     private var playerAuthorized = false
     private var activityResumed = false
     private val locationRequests = mutableListOf<CancellationSignal>()
+    private val fusedLocationRequests = mutableListOf<CancellationTokenSource>()
     private val activeLocationProviders = mutableSetOf<String>()
+    private var fusedLocationCallback: LocationCallback? = null
     private fun locationAge(location: Location): Long =
         (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
     private val locationListener = object : LocationListener {
@@ -92,6 +105,32 @@ class MainActivity : Activity() {
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun startDeviceLocation() {
         if (!playerAuthorized || !activityResumed || !hasLocationPermission()) return
+        // Android TV devices often expose neither GPS_PROVIDER nor NETWORK_PROVIDER.
+        // Fused Location can still provide a coarse Wi-Fi/network position, enough
+        // to place the screen in its region on the fleet map.
+        try {
+            fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                if (location != null && activityResumed) locationListener.onLocationChanged(location)
+            }
+            val token = CancellationTokenSource()
+            fusedLocationRequests.add(token)
+            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                .addOnSuccessListener { location ->
+                    fusedLocationRequests.remove(token)
+                    if (location != null && activityResumed) locationListener.onLocationChanged(location)
+                }
+            if (fusedLocationCallback == null) {
+                fusedLocationCallback = object : LocationCallback() {
+                    override fun onLocationResult(result: LocationResult) {
+                        result.lastLocation?.let { if (activityResumed) locationListener.onLocationChanged(it) }
+                    }
+                }
+                val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L)
+                    .setMinUpdateIntervalMillis(60_000L)
+                    .build()
+                fusedLocationClient.requestLocationUpdates(request, fusedLocationCallback!!, mainLooper)
+            }
+        } catch (_: Exception) {}
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
                 if (!locationManager.isProviderEnabled(provider)) {
@@ -130,7 +169,13 @@ class MainActivity : Activity() {
         activityResumed = false
         locationRequests.forEach { it.cancel() }
         locationRequests.clear()
+        fusedLocationRequests.forEach { it.cancel() }
+        fusedLocationRequests.clear()
         activeLocationProviders.clear()
+        fusedLocationCallback?.let { callback ->
+            try { fusedLocationClient.removeLocationUpdates(callback) } catch (_: Exception) {}
+        }
+        fusedLocationCallback = null
         try { locationManager.removeUpdates(locationListener) } catch (_: SecurityException) {}
         super.onPause()
     }
@@ -420,7 +465,7 @@ class MainActivity : Activity() {
                     heartbeatStarted = true
                     pollRemoteTools()
                     flushPlaybackEvents()
-                    mainHandler.postDelayed({ sendHeartbeat() }, 15_000)
+                    mainHandler.postDelayed({ sendHeartbeat() }, 10_000)
                     refreshManifest()
                 } else {
                     heartbeatStarted = false
@@ -538,8 +583,17 @@ class MainActivity : Activity() {
         val signature = footer.toString()
         if (signature == currentFooterSignature) return
         val generation = ++footerGeneration
-        container.removeAllViews()
-        showInteractiveFooter(container, footer, generation)
+        val parent = container.parent as? android.view.ViewGroup
+        val childIndex = parent?.indexOfChild(container) ?: -1
+        val replacement = FrameLayout(this)
+        val layoutParams = container.layoutParams
+        replacement.layoutParams = layoutParams
+        showInteractiveFooter(replacement, footer, generation)
+        if (parent != null && childIndex >= 0) {
+            parent.removeViewAt(childIndex)
+            parent.addView(replacement, childIndex, layoutParams)
+            currentZoneContainers = currentZoneContainers + ("footer" to replacement)
+        } else showInteractiveFooter(container, footer, generation)
         currentFooterSignature = signature
     }
 
@@ -855,12 +909,11 @@ class MainActivity : Activity() {
                 if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
             currentMediaView = image
-            if (backdrop != null) {
-                val layer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-                layer.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-                layer.addView(image, FrameLayout.LayoutParams(-1, -1))
-                showMediaView(layer)
-            } else showMediaView(image)
+            val stage: View = if (backdrop != null) FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                addView(image, FrameLayout.LayoutParams(-1, -1))
+            } else image
             submit(mediaExecutor) {
                 try {
                     val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
@@ -872,6 +925,7 @@ class MainActivity : Activity() {
                         image.setImageBitmap(bitmap)
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         if (currentFrame?.optBoolean("sequence_mode", false) == true) positionFrameImage(image, bitmap, zoneId)
+                        showMediaView(stage)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
                         playbackTimer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); advanceToNextItem() } }
@@ -1230,12 +1284,7 @@ class MainActivity : Activity() {
                     "logo" -> ImageView(this).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
                         val logoUrl = footer.optString("logo_url")
-                        if (logoUrl.isNotBlank()) submit(mediaExecutor) {
-                            try {
-                                val bmp = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
-                                mainHandler.post { if (generation == footerGeneration) setImageBitmap(bmp) else bmp.recycle() }
-                            } catch (_: Exception) {}
-                        }
+                        if (logoUrl.isNotBlank()) loadFooterLogo(this, logoUrl, generation)
                     }
                     else -> View(this)
                 }
@@ -1398,12 +1447,7 @@ class MainActivity : Activity() {
                 "logo" -> ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
                     val logoUrl = footer.optString("logo_url")
-                    if (logoUrl.isNotBlank()) submit(mediaExecutor) {
-                        try {
-                            val bmp = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
-                            mainHandler.post { if (generation == footerGeneration) setImageBitmap(bmp) else bmp.recycle() }
-                        } catch (_: Exception) {}
-                    }
+                    if (logoUrl.isNotBlank()) loadFooterLogo(this, logoUrl, generation)
                 }
                 else -> null
             }
@@ -1937,12 +1981,7 @@ class MainActivity : Activity() {
                         row.addView(logoSlot, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL })
                     }
                     if (logoUrl.isNotBlank()) {
-                        submit(mediaExecutor) {
-                            try {
-                                val bitmap = downloadBitmap("$baseUrl$logoUrl", offlineStore.file(OfflineStore.key("", logoUrl)))
-                                mainHandler.post { if (generation == footerGeneration) logo.setImageBitmap(bitmap) else bitmap.recycle() }
-                            } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
-                        }
+                        loadFooterLogo(logo, logoUrl, generation)
                     }
                 }
             }
@@ -2209,6 +2248,41 @@ class MainActivity : Activity() {
         mainHandler.postDelayed(next, durationSec * 1000L)
     }
 
+    private fun frameZoneVideoSnapshot(container: FrameLayout): Bitmap? {
+        for (index in container.childCount - 1 downTo 0) {
+            val texture = container.getChildAt(index) as? TextureView ?: continue
+            if (!texture.isAvailable || texture.width <= 0 || texture.height <= 0) continue
+            return try { texture.getBitmap() } catch (_: Exception) { null }
+        }
+        return null
+    }
+
+    private fun retainFrameZoneSnapshot(container: FrameLayout, bitmap: Bitmap) {
+        container.removeAllViews()
+        container.addView(ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageBitmap(bitmap)
+        }, FrameLayout.LayoutParams(-1, -1))
+        container.tag = "frame-image"
+    }
+
+    private fun revealFrameZoneVideo(
+        zoneId: String,
+        container: FrameLayout,
+        texture: TextureView,
+        backdrop: ImageView?,
+        generation: Int,
+        player: MediaPlayer
+    ) {
+        if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.alpha >= 1f) return
+        texture.alpha = 1f
+        for (index in container.childCount - 1 downTo 0) {
+            val child = container.getChildAt(index)
+            if (child !== texture && child !== backdrop) container.removeViewAt(index)
+        }
+        container.tag = null
+    }
+
     private fun playFrameZone(zoneId: String, container: FrameLayout, items: List<JSONObject>, index: Int, generation: Int) {
         if (generation != playbackGeneration || items.isEmpty()) return
         val item = items[index.mod(items.size)]
@@ -2217,6 +2291,8 @@ class MainActivity : Activity() {
             playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
             return
         }
+        // Keep the last rendered frame under the next surface while it buffers.
+        val videoSnapshot = if (container.tag == "frame-image") null else frameZoneVideoSnapshot(container)
         frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
         frameZonePlayers.remove(zoneId)?.let { player ->
             try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
@@ -2225,9 +2301,16 @@ class MainActivity : Activity() {
         frameZoneWebViews.remove(zoneId)?.let { wv ->
             try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
         }
-        container.removeAllViews()
+        val ytShowcase = item.optJSONObject("youtube_showcase")
+        val keepPreviousImage = (ytShowcase == null || ytShowcase.optString("video_id").isBlank()) && container.tag == "frame-image"
+        if (!keepPreviousImage) {
+            container.removeAllViews()
+            if (videoSnapshot != null) retainFrameZoneSnapshot(container, videoSnapshot) else container.tag = null
+        }
         if (items.none(::isItemActive)) {
             // Área sem nada no horário: fica preta e confere de novo.
+            container.removeAllViews()
+            container.tag = null
             mainHandler.postDelayed({ playFrameZone(zoneId, container, items, index, generation) }, SCHEDULE_CHECK_MS)
             return
         }
@@ -2242,7 +2325,6 @@ class MainActivity : Activity() {
             frameZonePosition[zoneId] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
                 ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
         }
-        val ytShowcase = item.optJSONObject("youtube_showcase")
         if (ytShowcase != null && ytShowcase.optString("video_id").isNotBlank()) {
             showYouTubeShowcaseInZone(zoneId, container, ytShowcase, item, items, index, generation)
             return
@@ -2254,6 +2336,7 @@ class MainActivity : Activity() {
             backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val texture = TextureView(this).apply {
                 isOpaque = backdrop == null
+                alpha = 0f
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
                         if (generation != playbackGeneration) return
@@ -2270,6 +2353,12 @@ class MainActivity : Activity() {
                                 fitVideo(this@apply, prepared, zoneId)
                                 isPlayingMedia = true
                                 prepared.start()
+                            }
+                            player.setOnInfoListener { infoPlayer, what, _ ->
+                                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                                    revealFrameZoneVideo(zoneId, container, this@apply, backdrop, generation, infoPlayer)
+                                }
+                                false
                             }
                             player.setOnCompletionListener {
                                 if (generation == playbackGeneration) { recordPlayback(item, (player.duration / 1000).takeIf { it > 0 }); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
@@ -2293,7 +2382,9 @@ class MainActivity : Activity() {
                     }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        updateVideoBackdrop(this@apply, backdrop, framePlayer)
+                        val player = framePlayer
+                        updateVideoBackdrop(this@apply, backdrop, player)
+                        if (player != null) revealFrameZoneVideo(zoneId, container, this@apply, backdrop, generation, player)
                     }
 
                     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
@@ -2313,17 +2404,19 @@ class MainActivity : Activity() {
             container.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
             val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
-            backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val image = ImageView(this).apply {
                 scaleType = imageScaleFor(zoneId)
                 if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
-            container.addView(image, FrameLayout.LayoutParams(-1, -1))
             submit(mediaExecutor) {
                 try {
                     val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
+                        container.removeAllViews()
+                        container.tag = "frame-image"
+                        backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+                        container.addView(image, FrameLayout.LayoutParams(-1, -1))
                         image.setImageBitmap(bitmap)
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
@@ -2366,6 +2459,55 @@ class MainActivity : Activity() {
         while (bounds.outWidth / sample > screenWidth * 2 || bounds.outHeight / sample > screenHeight * 2) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Imagem inválida")
+    }
+
+    private fun loadFooterLogo(view: ImageView, logoUrl: String, generation: Int) {
+        fun show(bitmap: Bitmap) {
+            view.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bitmap).apply {
+                setFilterBitmap(true)
+                setDither(true)
+            })
+        }
+        footerLogoBitmapCache.get(logoUrl)?.let { show(it); return }
+        view.post {
+            if (generation != footerGeneration) return@post
+            val targetWidth = (view.width.coerceAtLeast(resources.displayMetrics.widthPixels / 6) * 2).coerceAtLeast(128)
+            val targetHeight = (view.height.coerceAtLeast(resources.displayMetrics.heightPixels / 10) * 2).coerceAtLeast(64)
+            submit(mediaExecutor) {
+                try {
+                    val cachedFile = offlineStore.file(OfflineStore.key("", logoUrl))
+                    val bytes = cachedFile?.takeIf { it.isFile }?.readBytes() ?: downloadBytes("$baseUrl$logoUrl")
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Logo inválida")
+                    var sample = 1
+                    while (sample <= (1 shl 28)) {
+                        val next = sample * 2
+                        val nextWidth = bounds.outWidth / next.toFloat()
+                        val nextHeight = bounds.outHeight / next.toFloat()
+                        if (minOf(nextWidth / targetWidth, nextHeight / targetHeight) < 1f) break
+                        sample = next
+                    }
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                        inScaled = false
+                    }
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        ?: throw IOException("Logo inválida")
+                    val fit = minOf(1f, targetWidth / decoded.width.toFloat(), targetHeight / decoded.height.toFloat())
+                    val width = (decoded.width * fit).roundToInt().coerceAtLeast(1)
+                    val height = (decoded.height * fit).roundToInt().coerceAtLeast(1)
+                    val bitmap = if (width == decoded.width && height == decoded.height) decoded
+                        else Bitmap.createScaledBitmap(decoded, width, height, true).also { if (it !== decoded) decoded.recycle() }
+                    mainHandler.post {
+                        if (generation != footerGeneration) { bitmap.recycle(); return@post }
+                        footerLogoBitmapCache.put(logoUrl, bitmap)
+                        show(bitmap)
+                    }
+                } catch (error: Exception) { Log.w("TecPlayer", "Footer logo unavailable", error) }
+            }
+        }
     }
 
     private fun advanceToNextItem() {

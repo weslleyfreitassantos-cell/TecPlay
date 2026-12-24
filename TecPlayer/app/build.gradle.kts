@@ -30,4 +30,7 @@ android { namespace = "com.techplay.tecplayer"; compileSdk = 35; buildToolsVersi
     buildTypes { release { signingConfig = signingConfigs.getByName("release"); manifestPlaceholders["usesCleartextTraffic"] = "false"; buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"") } }
 }
 
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    testImplementation("junit:junit:4.13.2")
+}
