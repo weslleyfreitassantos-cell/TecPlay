@@ -11,4 +11,8 @@
     <string name="remote_landscape">Horizontal</string>
     <string name="remote_portrait">Vertical</string>
     <string name="remote_close">Cerrar</string>
+    <string name="player_system_settings">Configuración del sistema</string>
+    <string name="player_activate_screen">Activar pantalla</string>
+    <string name="player_exit">Salir de la aplicación</string>
+    <string name="player_already_active">Esta pantalla ya está activada.</string>
 </resources>
