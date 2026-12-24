@@ -16,7 +16,34 @@ LANGUAGE_TRANSLATIONS.es[CLIENT_ERROR_MESSAGE] = 'No se pudo completar esta oper
 LANGUAGE_TRANSLATIONS.en['E-mail ou senha inválidos.'] = 'Invalid email or password.';
 LANGUAGE_TRANSLATIONS.es['E-mail ou senha inválidos.'] = 'Correo electrónico o contraseña no válidos.';
 const preloadedRequestCache = new Map();
-function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
+const playlistListViewSnapshots = new Map();
+function clearPreloadedRequestCache() { preloadedRequestCache.clear(); playlistListViewSnapshots.clear(); }
+function playlistListViewKey(path) { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', path || ''].join(':'); }
+function rememberPlaylistListView() {
+  const content = document.getElementById('content');
+  const view = content?.querySelector(':scope > [data-playlist-list-view]');
+  const key = view?.dataset.playlistListKey;
+  if (!key) return;
+  playlistListViewSnapshots.delete(key);
+  playlistListViewSnapshots.set(key, { nodes: [...content.childNodes].map((node) => node.cloneNode(true)), savedAt: Date.now() });
+  while (playlistListViewSnapshots.size > 5) playlistListViewSnapshots.delete(playlistListViewSnapshots.keys().next().value);
+}
+function restorePlaylistListView() {
+  if (state.view !== 'playlists' || state.playlistId || state.playlistSection !== 'playlists') return false;
+  const content = document.getElementById('content');
+  const current = content?.querySelector(':scope > [data-playlist-list-view]');
+  const key = current?.dataset.playlistListKey || playlistListViewKey(state.user?.role === 'SUPER_ADMIN' ? `/api/admin/playlists?organizationId=${encodeURIComponent(selectedOperationsCompany()?.id || '')}` : '/api/org/playlists');
+  const snapshot = playlistListViewSnapshots.get(key);
+  if (!content || !snapshot) return false;
+  content.replaceChildren(...snapshot.nodes.map((node) => node.cloneNode(true)));
+  content.querySelectorAll('[data-playlist-carousel]').forEach((carousel) => { delete carousel.dataset.carouselBound; });
+  content.querySelectorAll('[data-video-thumbnail]').forEach((video) => { delete video.dataset.thumbnailState; delete video.dataset.thumbnailCaptureAttempts; });
+  bindPlaylistCarousels?.(content);
+  bindVideoThumbnails?.(content);
+  applyPlaylistSearch?.();
+  finishViewTransition();
+  return true;
+}
 function requestCached(path) {
   const key = scopedNewsUrl(String(path || ''));
   if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
@@ -81,6 +108,7 @@ function prepareViewTransition(message = 'Carregando...') {
 }
 function activeViewDataScope() { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', state.organizationId || ''].join(':'); }
 function beginViewTransition(message = 'Carregando...') {
+  rememberPlaylistListView();
   const content = document.getElementById('content');
   if (!content) return;
   content.setAttribute('aria-busy', 'true');
@@ -469,8 +497,15 @@ function prepareMainNavView(view) {
 }
 function renderMainNavRoute(intent, message = 'Carregando... ', scrollSection = '') {
   if (intent !== mainNavRouteIntent) return Promise.resolve();
+  if (state.view === 'playlists' && state.user?.role === 'SUPER_ADMIN') {
+    const company = selectedOperationsCompany();
+    state.organizationId = company?.id || null;
+    state.organizationName = company?.name || '';
+    state.playlistOrganizationId = company?.id || null;
+  }
   setHeader();
   renderNav();
+  if (restorePlaylistListView()) return Promise.resolve();
   return renderViewQueued(message.trim()).then(() => {
     if (intent === mainNavRouteIntent && scrollSection && state.view === 'playlists') syncProgrammingScroll(scrollSection);
   }).catch((error) => {
