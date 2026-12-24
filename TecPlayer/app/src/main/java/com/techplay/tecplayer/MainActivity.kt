@@ -212,10 +212,10 @@ class MainActivity : Activity() {
     private var remoteEndpointAvailable = true
     private var leavingPlayer = false
     private var settingsOpened = false
-    private var lastOkPress = 0L
     private var activationCode: String? = null
+    private var activationDialog: InactivityDialog? = null
     private val remoteMenu by lazy {
-        RemoteMenu(this, { openSystemSettings() }, { showActivationDetails() }, {
+        RemoteMenu(this, { openSystemSettings() }, { showActivationEnrollment() }, {
             leavingPlayer = true
             prefs.edit().putBoolean("guard_armed", false).putBoolean("guard_suspended", false).apply()
             releaseManagedLock()
@@ -257,11 +257,79 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showActivationDetails() {
-        val message = activationCode?.let { it.chunked(3).joinToString(" ") }
-            ?: getString(R.string.player_already_active)
-        android.app.AlertDialog.Builder(this).setTitle(R.string.player_activate_screen)
-            .setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+    private fun showActivationEnrollment() {
+        if (activationDialog?.isShowing == true) return
+        val dialog = InactivityDialog(this)
+        dialog.setTitle(R.string.player_activate_screen)
+        dialog.setMessage(getString(R.string.player_activation_loading))
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEGATIVE, getString(android.R.string.cancel), null as android.content.DialogInterface.OnClickListener?)
+        activationDialog = dialog
+        dialog.setOnDismissListener { if (activationDialog === dialog) activationDialog = null }
+        dialog.show()
+        if (!heartbeatStarted && activationCode != null) {
+            dialog.setMessage(getString(R.string.player_activation_code, activationCode!!.chunked(3).joinToString(" ")))
+            return
+        }
+        registerEnrollment(dialog)
+    }
+
+    // A separate pending identity keeps the current programming intact until a new screen is authorized.
+    private fun registerEnrollment(dialog: InactivityDialog) {
+        val uuid = prefs.getString("enrollment_uuid", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("enrollment_uuid", it).apply()
+        }
+        val secret = prefs.getString("enrollment_secret", null)
+        val credentials = secret?.let { mapOf("Authorization" to "Device $it") } ?: emptyMap()
+        apiRequest("POST", "/api/player/register", telemetry()
+            .put("deviceUuid", uuid).put("manufacturer", Build.MANUFACTURER)
+            .put("model", Build.MODEL).put("androidVersion", Build.VERSION.RELEASE),
+            onSuccess = { response ->
+                response.optString("deviceSecret").takeIf { it.isNotBlank() }?.let {
+                    prefs.edit().putString("enrollment_secret", it).apply()
+                }
+                if (activationDialog === dialog && dialog.isShowing)
+                    handleEnrollmentState(dialog, uuid, response.optJSONObject("state") ?: JSONObject())
+            }, onFailure = { error ->
+                if (error is HttpStatusException && error.deviceAuthRequired)
+                    prefs.edit().remove("enrollment_uuid").remove("enrollment_secret").apply()
+                if (activationDialog === dialog && dialog.isShowing)
+                    dialog.setMessage(getString(R.string.player_activation_error))
+            }, credentials = credentials)
+    }
+
+    private fun handleEnrollmentState(dialog: InactivityDialog, uuid: String, state: JSONObject) {
+        if (state.optString("status") == "AUTHORIZED") {
+            val secret = prefs.getString("enrollment_secret", null) ?: return
+            dialog.dismiss()
+            leavingPlayer = true
+            heartbeatStarted = false
+            playbackGeneration++
+            mainHandler.removeCallbacksAndMessages(null)
+            clearPlaybackEvents()
+            forgetPlaylist()
+            prefs.edit().putString("device_uuid", uuid).putString("device_secret", secret)
+                .remove("enrollment_uuid").remove("enrollment_secret").apply()
+            recreate()
+            return
+        }
+        val code = state.optString("activationCode").takeIf { it.matches(Regex("\\d{6}")) }
+        dialog.setMessage(if (code != null) getString(R.string.player_activation_code, code.chunked(3).joinToString(" "))
+            else getString(R.string.player_activation_error))
+        val secret = prefs.getString("enrollment_secret", null) ?: return
+        mainHandler.postDelayed({
+            if (activationDialog === dialog && dialog.isShowing) {
+                apiRequest("GET", "/api/player/activation/$uuid", null,
+                    onSuccess = { response ->
+                        if (activationDialog === dialog && dialog.isShowing) {
+                            val next = response.optJSONObject("state") ?: JSONObject()
+                            if (next.optString("status") == "PENDING" && next.isNull("activationCode")) registerEnrollment(dialog)
+                            else handleEnrollmentState(dialog, uuid, next)
+                        }
+                    }, onFailure = {
+                        if (activationDialog === dialog && dialog.isShowing) registerEnrollment(dialog)
+                    }, credentials = mapOf("Authorization" to "Device $secret"))
+            }
+        }, 3_000L)
     }
     private fun offerAccessibilityGuard() {
         if (leavingPlayer || !hasWindowFocus() || prefs.getBoolean("guard_setup_asked", false)) return
@@ -300,11 +368,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val now = SystemClock.elapsedRealtime()
-                if (lastOkPress != 0L && now - lastOkPress <= 450L) {
-                    lastOkPress = 0L
-                    remoteMenu.show()
-                } else lastOkPress = now
+                remoteMenu.show()
             }
             return true
         }
@@ -407,6 +471,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activationDialog?.dismiss()
+        activationDialog = null
         remoteMenu.close()
         playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
@@ -2920,7 +2986,8 @@ class MainActivity : Activity() {
         path: String,
         body: JSONObject?,
         onSuccess: (JSONObject) -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
+        credentials: Map<String, String>? = null
     ) {
         submit(httpExecutor) {
             var connection: HttpURLConnection? = null
@@ -2930,7 +2997,7 @@ class MainActivity : Activity() {
                     connectTimeout = 8_000
                     readTimeout = 15_000
                     setRequestProperty("Content-Type", "application/json")
-                    authHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
+                    (credentials ?: authHeaders()).forEach { (name, value) -> setRequestProperty(name, value) }
                     if (body != null) {
                         doOutput = true
                         outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
