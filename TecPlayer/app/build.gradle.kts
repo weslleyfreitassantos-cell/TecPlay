@@ -31,6 +31,7 @@ android { namespace = "com.techplay.tecplayer"; compileSdk = 35; buildToolsVersi
 }
 
 dependencies {
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     testImplementation("junit:junit:4.13.2")
 }

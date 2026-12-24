@@ -15,6 +15,11 @@ import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
@@ -446,7 +451,7 @@ class MainActivity : Activity() {
     private var currentFrameGeometrySignature: String? = null
     private var currentFooterSignature: String? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
-    private val frameZonePlayers = mutableMapOf<String, MediaPlayer>()
+    private val frameZonePlayers = mutableMapOf<String, ExoPlayer>()
     private val frameZoneWebViews = mutableMapOf<String, android.webkit.WebView>()
     private val frameZoneFit = mutableMapOf<String, String>()
     private val frameZonePosition = mutableMapOf<String, Pair<Float, Float>>()
@@ -884,7 +889,7 @@ class MainActivity : Activity() {
         fallbackVideos.remove(zoneId)?.set(true)
         frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
         frameZonePlayers.remove(zoneId)?.let { player ->
-            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
+            try { player.stop() } catch (_: Exception) { }
             try { player.release() } catch (_: Exception) { }
         }
         frameZoneWebViews.remove(zoneId)?.let { wv ->
@@ -913,7 +918,7 @@ class MainActivity : Activity() {
         frameZoneTimers.values.forEach(mainHandler::removeCallbacks)
         frameZoneTimers.clear()
         frameZonePlayers.values.forEach { player ->
-            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
+            try { player.stop() } catch (_: Exception) { }
             try { player.release() } catch (_: Exception) { }
         }
         frameZonePlayers.clear()
@@ -1173,12 +1178,17 @@ class MainActivity : Activity() {
 
     private fun updateVideoBackdrop(texture: TextureView, backdrop: ImageView?, player: MediaPlayer?) {
         if (backdrop == null || player == null || !texture.isAvailable) return
+        try {
+            updateVideoBackdropSize(texture, backdrop, player.videoWidth, player.videoHeight)
+        } catch (_: IllegalStateException) { }
+    }
+
+    private fun updateVideoBackdropSize(texture: TextureView, backdrop: ImageView?, w: Int, h: Int) {
+        if (backdrop == null || !texture.isAvailable) return
         val now = android.os.SystemClock.elapsedRealtime()
         val last = (backdrop.tag as? Long) ?: 0L
         if (now - last < 1500) return
         try {
-            val w = player.videoWidth
-            val h = player.videoHeight
             if (w <= 0 || h <= 0) return
             val scale = 64f / maxOf(w, h)
             val bitmap = texture.getBitmap(maxOf(1, (w * scale).roundToInt()), maxOf(1, (h * scale).roundToInt())) ?: return
@@ -1209,9 +1219,12 @@ class MainActivity : Activity() {
     }
 
     private fun fitVideo(view: TextureView, player: MediaPlayer, zoneId: String) {
-        val (scaleX, scaleY) = try {
-            videoScale(frameZoneFit[zoneId] ?: "fill", view.width, view.height, player.videoWidth, player.videoHeight)
-        } catch (_: IllegalStateException) { return } // ainda preparando ou já liberado
+        try { fitVideoSize(view, player.videoWidth, player.videoHeight, zoneId) }
+        catch (_: IllegalStateException) { return }
+    }
+
+    private fun fitVideoSize(view: TextureView, videoWidth: Int, videoHeight: Int, zoneId: String) {
+        val (scaleX, scaleY) = videoScale(frameZoneFit[zoneId] ?: "fill", view.width, view.height, videoWidth, videoHeight)
         val (x, y) = frameZonePosition[zoneId] ?: (0.5f to 0.5f)
         view.setTransform(Matrix().apply {
             setScale(scaleX, scaleY, view.width / 2f, view.height / 2f)
@@ -2654,7 +2667,18 @@ class MainActivity : Activity() {
         for (index in container.childCount - 1 downTo 0) {
             val texture = container.getChildAt(index) as? TextureView ?: continue
             if (!texture.isAvailable || texture.alpha <= 0.01f || texture.width <= 0 || texture.height <= 0) continue
-            return try { texture.getBitmap() } catch (_: Exception) { null }
+            return try {
+                val video = texture.getBitmap() ?: return null
+                val snapshot = Bitmap.createBitmap(container.width.coerceAtLeast(1), container.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(snapshot)
+                if (index > 0) {
+                    val previous = container.getChildAt(index - 1)
+                    if (previous is ImageView) previous.draw(canvas)
+                }
+                canvas.drawBitmap(video, texture.getTransform(Matrix()), Paint(Paint.FILTER_BITMAP_FLAG))
+                video.recycle()
+                snapshot
+            } catch (_: Exception) { null }
         }
         return null
     }
@@ -2674,7 +2698,7 @@ class MainActivity : Activity() {
         texture: TextureView,
         backdrop: ImageView?,
         generation: Int,
-        player: MediaPlayer
+        player: ExoPlayer
     ) {
         if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.tag == "frame-zone-revealing" || texture.alpha >= 1f) return
         texture.tag = "frame-zone-revealing"
@@ -2710,6 +2734,7 @@ class MainActivity : Activity() {
                 retriever.setDataSource(local.absolutePath)
                 val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 10_000L
                 val image = ImageView(this).apply { scaleType = imageScaleFor(zoneId) }
+                val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
                 val started = SystemClock.uptimeMillis()
                 var first = true
                 while (!cancelled.get() && !Thread.currentThread().isInterrupted) {
@@ -2727,12 +2752,19 @@ class MainActivity : Activity() {
                         image.setImageBitmap(bitmap)
                         positionFrameImage(image, bitmap, zoneId)
                         if (initial) {
+                            backdrop?.let {
+                                updateFramingBackdrop(it, bitmap)
+                                container.addView(it, FrameLayout.LayoutParams(-1, -1))
+                            }
                             container.addView(image, FrameLayout.LayoutParams(-1, -1))
                             for (childIndex in container.childCount - 1 downTo 0) {
-                                if (container.getChildAt(childIndex) !== image) container.removeViewAt(childIndex)
+                                val child = container.getChildAt(childIndex)
+                                if (child !== image && child !== backdrop) container.removeViewAt(childIndex)
                             }
                             container.tag = "frame-image"
                             frameZoneReady(zoneId, generation)
+                        } else if (elapsed % 1500 < 100) {
+                            backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         }
                     }
                     Thread.sleep(100)
@@ -2840,100 +2872,82 @@ class MainActivity : Activity() {
                 }
                 return
             }
-            if (isRepeatedFrameVideo(zoneId, item)) {
-                playFallbackFrameVideo(zoneId, container, item, items, index, generation)
-                return
-            }
-            var framePlayer: MediaPlayer? = null
+            var framePlayer: ExoPlayer? = null
             var frameSurface: Surface? = null
             val hasPreviousFrame = container.childCount > 0
             val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
             backdrop?.alpha = if (hasPreviousFrame) 0f else 1f
             backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-            val texture = TextureView(this).apply {
-                isOpaque = backdrop == null
-                alpha = 0f
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                        if (generation != playbackGeneration) return
-                        val player = MediaPlayer()
+            val texture = TextureView(this).apply { isOpaque = backdrop == null; alpha = 0f }
+            texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                    if (generation != playbackGeneration) return
+                    try {
+                        val renderers = DefaultRenderersFactory(this@MainActivity).setEnableDecoderFallback(true)
+                        val player = ExoPlayer.Builder(this@MainActivity, renderers).build()
                         framePlayer = player
                         frameZonePlayers[zoneId] = player
-                        try {
-                            frameSurface = Surface(surfaceTexture)
-                            player.setSurface(frameSurface)
-                            player.setDataSource(localVideo.absolutePath)
-                            player.setOnPreparedListener { prepared ->
-                                if (generation != playbackGeneration || frameZonePlayers[zoneId] !== prepared) return@setOnPreparedListener
-                                val volume = if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) 0f else item.optInt("volume_percent", 100).coerceIn(0, 100) / 100f
-                            prepared.setVolume(volume, volume)
-                                fitVideo(this@apply, prepared, zoneId)
-                                isPlayingMedia = true
-                                prepared.start()
+                        frameSurface = Surface(surfaceTexture)
+                        player.setVideoSurface(frameSurface)
+                        val volume = if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) 0f else item.optInt("volume_percent", 100).coerceIn(0, 100) / 100f
+                        player.volume = volume
+                        player.addListener(object : Player.Listener {
+                            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                                if (generation == playbackGeneration && frameZonePlayers[zoneId] === player)
+                                    fitVideoSize(texture, size.width, size.height, zoneId)
                             }
-                            player.setOnInfoListener { infoPlayer, what, _ ->
-                                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                                    revealFrameZoneVideo(zoneId, container, this@apply, backdrop, generation, infoPlayer)
+                            override fun onRenderedFirstFrame() {
+                                texture.post {
+                                    if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player) return@post
+                                    updateVideoBackdropSize(texture, backdrop, player.videoSize.width, player.videoSize.height)
+                                    revealFrameZoneVideo(zoneId, container, texture, backdrop, generation, player)
                                 }
-                                false
                             }
-                            player.setOnCompletionListener {
-                                if (generation == playbackGeneration) { recordPlayback(item, (player.duration / 1000).takeIf { it > 0 }); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
+                            override fun onPlaybackStateChanged(state: Int) {
+                                if (state == Player.STATE_ENDED && generation == playbackGeneration && frameZonePlayers[zoneId] === player) {
+                                    recordPlayback(item, (player.duration / 1000).toInt().takeIf { it > 0 })
+                                    mainHandler.post { if (generation == playbackGeneration && frameZonePlayers[zoneId] === player)
+                                        playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }
+                                }
                             }
-                            player.setOnErrorListener { _, what, extra ->
-                                Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
+                            override fun onPlayerError(error: PlaybackException) {
+                                Log.w("TecPlayer", "Frame video decoder failed in $zoneId", error)
                                 mainHandler.post {
                                     if (generation == playbackGeneration && frameZonePlayers[zoneId] === player) {
                                         stopFrameZone(zoneId)
                                         playFallbackFrameVideo(zoneId, container, item, items, index, generation)
                                     }
                                 }
-                                true
                             }
-                            player.prepareAsync()
-                            mainHandler.postDelayed({
-                                if (generation == playbackGeneration && frameZonePlayers[zoneId] === player &&
-                                    this@apply.tag != "frame-zone-revealing" && this@apply.alpha < 1f) {
-                                    Log.w("TecPlayer", "Frame video first frame timed out in $zoneId")
-                                    stopFrameZone(zoneId)
-                                    playFallbackFrameVideo(zoneId, container, item, items, index, generation)
-                                }
-                            }, 12_000)
-                        } catch (error: Exception) {
-                            Log.e("TecPlayer", "Frame video setup failed", error)
-                            frameZonePlayers.remove(zoneId, player)
-                            try { player.release() } catch (_: Exception) { }
-                            mainHandler.post {
-                                if (generation == playbackGeneration) {
-                                    stopFrameZone(zoneId)
-                                    playFallbackFrameVideo(zoneId, container, item, items, index, generation)
-                                }
+                        })
+                        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(localVideo)))
+                        player.prepare()
+                        player.playWhenReady = true
+                    } catch (error: Exception) {
+                        Log.w("TecPlayer", "Frame video setup failed in $zoneId", error)
+                        mainHandler.post {
+                            if (generation == playbackGeneration) {
+                                stopFrameZone(zoneId)
+                                playFallbackFrameVideo(zoneId, container, item, items, index, generation)
                             }
                         }
                     }
-
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                        framePlayer?.let { fitVideo(this@apply, it, zoneId) }
+                }
+                override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                    framePlayer?.videoSize?.let { fitVideoSize(texture, it.width, it.height, zoneId) }
+                }
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                    val player = framePlayer
+                    if (player != null && frameZonePlayers[zoneId] === player) {
+                        frameZonePlayers.remove(zoneId)
+                        try { player.clearVideoSurface() } catch (_: Exception) {}
+                        try { player.release() } catch (_: Exception) {}
                     }
-
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        val player = framePlayer
-                        updateVideoBackdrop(this@apply, backdrop, player)
-                        if (player != null) revealFrameZoneVideo(zoneId, container, this@apply, backdrop, generation, player)
-                    }
-
-                    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                        val player = framePlayer
-                        if (player != null && frameZonePlayers[zoneId] === player) {
-                            frameZonePlayers.remove(zoneId)
-                            try { player.setSurface(null) } catch (_: Exception) { }
-                            try { player.release() } catch (_: Exception) { }
-                        }
-                        framePlayer = null
-                        frameSurface?.release()
-                        frameSurface = null
-                        return true
-                    }
+                    framePlayer = null
+                    frameSurface?.release()
+                    frameSurface = null
+                    return true
                 }
             }
             container.tag = "frame-video"
