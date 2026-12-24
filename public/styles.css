@@ -1209,7 +1209,9 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .wl-build-card .table-wrap th:last-child,
 .wl-build-card .table-wrap td:last-child,
 .wl-build-history-panel .table-wrap th,
-.wl-build-history-panel .table-wrap td { text-align: center; vertical-align: middle; }
+.wl-build-history-panel .table-wrap td,
+.wl-build-history-panel .table-wrap th:last-child,
+.wl-build-history-panel .table-wrap td:last-child { text-align: center; vertical-align: middle; }
 .wl-build-history-panel td.wl-build-actions { display: table-cell; }
 .wl-build-history-panel td .badge + .badge,
 .wl-build-history-panel td .btn + .btn { margin-inline-start: 6px; }
