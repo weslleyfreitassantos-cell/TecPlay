@@ -1,0 +1,21 @@
+FROM node:20-bookworm-slim
+ENV NODE_ENV=production TECPLAY_ROOT=/app ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk GRADLE_USER_HOME=/home/node/.gradle
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip openjdk-17-jdk-headless python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/android-sdk/cmdline-tools && \
+    curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/tools.zip && \
+    unzip -q /tmp/tools.zip -d /opt/android-sdk/cmdline-tools && \
+    mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest && rm /tmp/tools.zip && \
+    printf 'y\ny\ny\ny\ny\ny\ny\ny\ny\ny\n' | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null && \
+    /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY src ./src
+COPY TecPlayer ./TecPlayer
+COPY scripts ./scripts
+RUN mkdir -p /app/artifacts/android /home/node/.gradle && sed -i 's/\r$//' /app/TecPlayer/gradlew && chmod +x /app/TecPlayer/gradlew && \
+    printf 'org.gradle.jvmargs=-Xmx640m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\nkotlin.compiler.execution.strategy=in-process\norg.gradle.workers.max=2\n' >> /home/node/.gradle/gradle.properties && \
+    chown -R node:node /app /home/node/.gradle
+USER node
+CMD ["node", "scripts/android-build-worker.js"]

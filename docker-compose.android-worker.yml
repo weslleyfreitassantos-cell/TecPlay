@@ -1,0 +1,30 @@
+# Signing material is provisioned on the host, outside the repository.
+services:
+  techplay:
+    environment:
+      ANDROID_BUILD_WORKER_MODE: external
+  android-worker:
+    image: ${TECPLAY_ANDROID_WORKER_IMAGE:-grupotec/techplay-android-worker:production}
+    build:
+      context: .
+      dockerfile: Dockerfile.android-worker
+    restart: unless-stopped
+    init: true
+    mem_limit: 1536m
+    cpus: 2
+    environment:
+      DATABASE_PATH: /data/techplay.db
+      WHITE_LABEL_DATA_DIR: /data/white-label
+      TECPLAY_PUBLIC_URL: https://tecplayer.grupotec.dev.br
+      TECPLAY_SIGNING_PROPERTIES: /run/tecplay-signing/signing.properties
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2
+    volumes:
+      - /srv/grupotec/techplay/data:/data
+      - /srv/grupotec/techplay/artifacts:/app/artifacts
+      - /srv/grupotec/techplay/signing:/run/tecplay-signing:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
