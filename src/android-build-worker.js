@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const sharp = require('sharp');
 const { get, nowIso, run } = require('./db');
 
 const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
@@ -103,15 +104,27 @@ async function copyAsset(snapshot, key, work, organizationId) {
   const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawable, { recursive: true });
   if (key === 'icon') {
-    // The manifest points to mipmap/ic_launcher. The adaptive icon uses
-    // drawable/ic_launcher as its foreground, so replacing icon.png alone
-    // would leave the stock purple-bars launcher icon active.
+    // Keep a conventional square fallback and give adaptive launchers a
+    // transparent foreground with Android's safe area respected. Reusing the
+    // opaque square as the foreground lets vendor masks crop the logo edges.
     fs.rmSync(path.join(drawable, 'ic_launcher.xml'), { force: true });
     const mipmap = path.join(work, 'app', 'src', 'main', 'res', 'mipmap');
     fs.mkdirSync(mipmap, { recursive: true });
     fs.rmSync(path.join(mipmap, 'ic_launcher.xml'), { force: true });
     fs.copyFileSync(resolved, path.join(drawable, 'ic_launcher.png'));
     fs.copyFileSync(resolved, path.join(mipmap, 'ic_launcher.png'));
+    const adaptive = path.join(work, 'app', 'src', 'main', 'res', 'mipmap-anydpi-v26');
+    const foregroundDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
+    fs.mkdirSync(adaptive, { recursive: true });
+    fs.mkdirSync(foregroundDir, { recursive: true });
+    const foreground = await sharp(resolved)
+      .resize(320, 320, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png().toBuffer();
+    await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: foreground, gravity: 'center' }])
+      .png().toFile(path.join(foregroundDir, 'ic_launcher_foreground.png'));
+    await fs.promises.writeFile(path.join(adaptive, 'ic_launcher.xml'),
+      '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/background_color"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>\n');
     return;
   }
   // The core contains drawable/tv_banner.xml as the default fallback. A real

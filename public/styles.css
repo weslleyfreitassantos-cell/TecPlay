@@ -4604,7 +4604,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .terminal-preview-mini-zone { position: absolute; display: block; overflow: hidden; background: #0c192a; box-sizing: border-box; }
 .terminal-preview-mini-zone.is-empty { background: #102033; }
 .terminal-preview-mini-media { width: 100%; height: 100%; object-fit: cover; display: block; }
-.terminal-preview-mini-footer { border-top: 1px solid #2B6FD6; }
+.terminal-preview-mini-footer { min-height: 18px; border-top: 1px solid #2B6FD6; }
 .terminal-preview-mini-footer.is-split { display: flex; flex-direction: column; border-top: 0; }
 .terminal-preview-mini-footer-top { display: block; flex: 1 1 52%; width: 100%; }
 .terminal-preview-mini-footer-bottom { display: block; flex: 1 1 48%; width: 100%; border-top: 1px solid #2B6FD6; }
@@ -4873,6 +4873,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .tvbar-weather em { font-size: calc(21cqh * var(--tvbar-ts)); margin-bottom: 6cqh; }
 .tvbar-weather b { font-size: calc(24cqh * var(--tvbar-ts)); }
 .tvbar-logo { display: flex; flex: calc(1.2 * var(--tvbar-ls)) 1 0; align-items: center; justify-content: center; height: min(92cqh, calc(70cqh * var(--tvbar-ls))); margin-left: 10cqh; min-width: 0; }
+.tvbar--split .tvbar-logo { height: min(92cqh, calc(44cqh * var(--tvbar-ls))); }
 .tvbar-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .tvbar-logo.is-pill { padding: 6cqh 14cqh; border-radius: 999px; background: #fff; }
 .frame-footer-preview .tvbar-frame span, .frame-footer-canvas-strip span { justify-self: stretch; text-align: inherit; white-space: inherit; }
