@@ -847,41 +847,12 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const logoPill = Boolean(footer.logoPill || (() => { try { return localStorage.getItem(`tecplay-footer-pill:${resourceId || footer.logoAssetId || ''}`) === '1'; } catch { return false; } })());
   const logoShape = ['diagonal', 'pill', 'none'].includes(footer.logoAccentShape) ? footer.logoAccentShape : (logoPill ? 'pill' : 'none');
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
-  const libraryPresets = Array.isArray(window.FOOTER_LIBRARY_PRESETS) ? window.FOOTER_LIBRARY_PRESETS : [];
   const bannerEditorMarkup = `<div class="footer-banner-quick-editor">
     <label class="frame-footer-banner-field"><span>Texto da faixa de avisos</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Digite os avisos que serão exibidos na TV">${escapeHtml(bannerMessagesText)}</textarea></label>
     <label>Exibição<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua</option></select></label>
   </div>`;
-  const libraryPickerMarkup = standalone ? '' : `
-    <div class="footer-library-picker-box">
-      <div class="footer-library-picker-head">
-        <div class="footer-library-picker-field">
-          <span>Rodapé da Biblioteca</span>
-          <div class="footer-search-picker" data-footer-search-picker>
-            <button type="button" class="footer-search-picker-trigger" data-footer-picker-toggle aria-expanded="false" aria-haspopup="listbox">
-              <span data-footer-picker-label>Escolher rodapé da Biblioteca...</span>
-              <span class="footer-search-picker-chevron" aria-hidden="true">▾</span>
-            </button>
-            <div class="footer-search-picker-menu" data-footer-picker-menu hidden>
-              <div class="footer-search-picker-search">
-                ${icon('search')}
-                <input type="search" data-footer-picker-search placeholder="Pesquisar rodapé..." aria-label="Pesquisar rodapé" autocomplete="off">
-              </div>
-              <div class="footer-search-picker-list" data-footer-picker-list role="listbox">
-                ${footerResources.length ? `<div class="footer-search-picker-group" data-footer-picker-group="saved"><div class="footer-search-picker-group-label">Meus rodapés salvos</div>${footerResources.map((item) => {
-                  const styleKey = item.config?.layoutStyle || 'classic';
-                  const styleText = { classic: 'Clássico', 'split-banner': 'Duas faixas', 'ticker-bar': 'Ticker', 'cards-bar': 'Cartões', 'qr-promo-bar': 'QR Code', modular: 'Modular', canvas: 'Livre' }[styleKey] || styleKey;
-                  return `<button type="button" class="footer-search-picker-option" role="option" data-footer-picker-option="res:${escapeHtml(item.id)}" data-search-text="${escapeHtml(normalizeSearch(`${item.name || ''} ${styleText}`))}"><strong>${escapeHtml(item.name || 'Rodapé')}</strong><small>${escapeHtml(styleText)}</small></button>`;
-                }).join('')}</div>` : ''}
-                ${libraryPresets.length ? `<div class="footer-search-picker-group" data-footer-picker-group="presets"><div class="footer-search-picker-group-label">Modelos prontos</div>${libraryPresets.map((p) => `<button type="button" class="footer-search-picker-option" role="option" data-footer-picker-option="preset:${escapeHtml(p.key)}" data-search-text="${escapeHtml(normalizeSearch(`${p.name || ''} ${p.badge || ''}`))}"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.badge || '')}</small></button>`).join('')}</div>` : ''}
-                <div class="footer-search-picker-empty" data-footer-picker-empty hidden>Nenhum rodapé encontrado.</div>
-              </div>
-            </div>
-          </div>
-        </div>
-        ${bannerEditorMarkup}
-        <button type="button" class="btn btn-secondary btn-sm" data-action="open-footer-library">${icon('layout')}<span>Gerenciar na Biblioteca</span></button>
-      </div>
+  const footerTuningMarkup = standalone ? '' : `<div class="frame-footer-tuning">
+      ${bannerEditorMarkup}
       <div class="footer-quick-tune-grid">
         <div class="frame-footer-option-block" data-footer-option-for="logo">
           <span class="frame-footer-option-title">Logo da empresa</span>
@@ -903,6 +874,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
         </div>
       </div>
     </div>`;
+
   const standaloneBrandFields = standalone ? `
     <div class="frame-footer-options-grid"><div class="frame-footer-option-block" data-footer-option-for="logo"><span class="frame-footer-option-title">Logo da empresa</span><div class="frame-footer-logo-row"><select name="footerLogo" aria-label="Logo da empresa"><option value="">Sem logo</option>${logoOptions}</select><button type="button" class="btn btn-secondary btn-sm" data-action="footer-logo-upload">${icon('upload')}<span>Enviar logo</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-footer-logo-file hidden></div><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label><small>Escolha da Biblioteca ou envie um arquivo PNG/JPG/WEBP.</small></div><div data-footer-option-for="clock"><label class="frame-footer-field-label">Fuso horário<select name="footerTimezone">${timezoneOptions}</select></label><small>Define o horário exibido na TV (Brasil, EUA, Europa etc.).</small></div><div data-footer-option-for="weather">${footerCityPickerMarkup(weatherOptions, localizedText('Selecione uma previsão','Select a forecast','Selecciona un pronóstico'), weatherResources.length ? localizedText('Use uma previsão já configurada nesta empresa.','Use a forecast already configured for this company.','Usa una previsión ya configurada para esta empresa.') : localizedText('Busque uma cidade para cadastrá-la nesta empresa.','Search for a city to add it to this company.','Busca una ciudad para añadirla a esta empresa.'))}</div></div>` : `
     <div class="frame-footer-options-grid"><label class="frame-footer-logo-shape-field"><span>Destaque da logo</span><select name="footerLogoShape"><option value="none" ${logoShape === 'none' ? 'selected' : ''}>Sem destaque</option><option value="diagonal" ${logoShape === 'diagonal' ? 'selected' : ''}>Corte diagonal</option><option value="pill" ${logoShape === 'pill' ? 'selected' : ''}>Fundo claro (pílula)</option></select></label><label class="frame-footer-logo-pill-toggle" hidden><input type="checkbox" name="footerLogoPill" ${logoShape === 'pill' ? 'checked' : ''}><span>Fundo claro atrás da logo</span></label></div>`;
@@ -923,10 +895,10 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
         <fieldset class="frame-footer-colors"><legend>Identidade visual do rodapé</legend><div class="frame-footer-color-presets">${colorPresetsMarkup}</div><div class="frame-footer-color-inputs"><label>Fundo<span class="frame-footer-color-pick"><input name="footerBackground" type="color" value="${escapeHtml(bg)}"><code data-footer-color-hex="background">${escapeHtml(bg.toUpperCase())}</code></span></label><label>Texto<span class="frame-footer-color-pick"><input name="footerText" type="color" value="${escapeHtml(tx)}"><code data-footer-color-hex="text">${escapeHtml(tx.toUpperCase())}</code></span></label><label>Destaque<span class="frame-footer-color-pick"><input name="footerAccent" type="color" value="${escapeHtml(ac)}"><code data-footer-color-hex="accent">${escapeHtml(ac.toUpperCase())}</code></span></label></div><p class="frame-footer-contrast-warning" data-frame-footer-contrast-warning hidden></p></fieldset>
       </div></details>`;
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
-    <div class="frame-editor-section-heading" ${standalone ? 'hidden' : ''}><div><h4 id="frame-footer-heading">Rodapé da diagramação</h4><p>Escolha um rodapé pronto da Biblioteca e ajuste logo, fuso horário e previsão do tempo para esta tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${(standalone || footer.enabled) ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
+    <div class="frame-editor-section-heading" ${standalone ? 'hidden' : ''}><div><h4 id="frame-footer-heading">Rodapé da diagramação</h4><p>Ajuste os avisos, a logo, o fuso horário e a previsão para esta tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${(standalone || footer.enabled) ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
     <div class="frame-footer-fields" data-frame-footer-fields ${(standalone || footer.enabled) ? '' : 'hidden'}>
       <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small><button type="button" class="btn btn-secondary btn-sm footer-preview-expand" data-footer-preview-expand>${escapeHtml(translateText('Prévia ampliada'))}</button></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
-      ${libraryPickerMarkup}
+      ${footerTuningMarkup}
       ${standalone ? advancedGroupsHtml : `<details class="frame-footer-group frame-footer-advanced-wrap" data-footer-advanced-wrap hidden><summary><strong>Edição avançada do rodapé</strong><small>Cores, avisos, blocos ou layout completo (para reutilizar em várias telas, edite em Biblioteca → Rodapés)</small></summary><div class="frame-footer-group-body">${advancedGroupsHtml}</div></details>`}
     </div>
     <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
