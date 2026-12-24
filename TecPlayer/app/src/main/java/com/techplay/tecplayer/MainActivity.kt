@@ -245,15 +245,12 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("guard_suspended", true).apply()
         releaseManagedLock()
         try {
-            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-        } catch (_: Exception) {
-            try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-            catch (error: Exception) {
-                settingsOpened = false
-                prefs.edit().putBoolean("guard_suspended", false).apply()
-                enterManagedLock()
-                Log.w("TecPlayer", "System settings unavailable", error)
-            }
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        } catch (error: Exception) {
+            settingsOpened = false
+            prefs.edit().putBoolean("guard_suspended", false).apply()
+            enterManagedLock()
+            Log.w("TecPlayer", "System settings unavailable", error)
         }
     }
 
