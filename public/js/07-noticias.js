@@ -1337,12 +1337,11 @@ function openTvPreviewModalData(options = {}) {
     const media = slot.querySelector(':scope > img, :scope > video');
     if (!media) return;
     const draft = editor ? getZoneFramingDrafts(editor).get(id) : null;
-    // O player usa preenchimento quando a playlist ainda não traz um ajuste explícito.
-    // Aplicar o mesmo padrão desde a primeira pintura evita a faixa vazia enquanto
-    // a configuração da playlist é carregada em segundo plano.
-    const fit = draft?.fit || zoneFits[id] || 'fill';
+    // O manifesto do player usa contain quando a área não tem ajuste salvo.
+    // Assim a primeira pintura preserva a mídia inteira e segue o mesmo padrão.
+    const fit = draft?.fit || zoneFits[id] || 'contain';
     const position = draft?.position || zonePositions[id] || { x: 50, y: 50 };
-    media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'cover';
+    media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'contain';
     media.style.objectPosition = `${position.x}% ${position.y}%`;
     syncFramingBackdrop(media, fit);
   };
