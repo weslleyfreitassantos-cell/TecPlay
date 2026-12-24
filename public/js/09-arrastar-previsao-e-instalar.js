@@ -248,23 +248,25 @@ const baseRenderViewWithInstallApp = renderView;
 async function loadInstallAppView(platform = 'android') {
   const selected = platform === 'windows' ? 'windows' : 'android';
   let html = installAppViewMarkup(selected);
-  let builds = [];
   let loadError = null;
   const admin = state.user?.role === 'SUPER_ADMIN';
   if (admin && !state.organizationId) return companySelectionRequired();
+  let published = null;
   if (selected === 'android') {
-    try { builds = (await requestCached(admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/android-builds` : '/api/studio/android-builds')).builds || []; }
-    catch (error) { loadError = error; }
+    try {
+      const endpoint = admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android` : '/api/studio/install-app/android';
+      published = (await request(endpoint)).build;
+    } catch (error) { loadError = error; }
   }
-  const currentBuild = builds.find((job) => job.is_current && job.status === 'SUCCESS' && job.artifact_path);
-  const inProgress = builds.find((job) => job.is_current && ['QUEUED', 'BUILDING'].includes(job.status));
-  const latestFailure = builds.find((job) => job.is_current && job.status === 'FAILED');
+  const currentBuild = published;
+  const inProgress = null;
+  const latestFailure = null;
   let defaultApk = null;
-  if (selected === 'android' && !currentBuild) {
+  if (selected === 'android' && !currentBuild && !loadError) {
     try { const info = await requestCached(admin ? '/api/admin/default-apk' : '/api/studio/default-apk'); if (info.available) defaultApk = info; }
     catch (_) { defaultApk = null; }
   }
-  const apkPath = currentBuild ? `/api/${admin ? 'admin' : 'studio'}/android-builds/${encodeURIComponent(currentBuild.id)}/download` : defaultApk?.path || '';
+  const apkPath = currentBuild ? (admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android/download` : '/api/studio/install-app/android/download') : defaultApk?.path || '';
   const status = selected === 'windows'
     ? '<span class="badge badge-pending">Indisponível</span>'
     : currentBuild ? '<span class="badge badge-active">APK atual pronto</span>'
@@ -278,7 +280,7 @@ async function loadInstallAppView(platform = 'android') {
     : loadError
       ? `<div class="install-app-notice is-warning"><strong>Não foi possível consultar o APK desta empresa.</strong><span>${escapeHtml(loadError.detail || 'Verifique se a empresa tem acesso à configuração de aplicativo personalizado.')}</span></div>`
       : currentBuild
-        ? `<div class="install-app-notice is-ready"><strong>Versão ${escapeHtml(currentBuild.version_name || 'atual')} pronta para instalar.</strong><span>Baixe o APK desta empresa e instale na TV Box. Depois, abra o app para ativar a tela.</span></div>`
+        ? `<div class="install-app-notice is-ready"><strong>Versão ${escapeHtml(currentBuild.version_name || 'atual')} pronta para instalar.</strong><span>${currentBuild.inherited ? 'Versão disponibilizada pela empresa principal.' : 'Baixe o APK desta empresa e instale na TV Box.'} Depois, abra o app para ativar a tela.</span></div>`
         : inProgress
           ? `<div class="install-app-notice"><strong>O APK está sendo preparado.</strong><span>${escapeHtml(inProgress.progress_phase || 'Aguarde a conclusão da compilação e atualize esta página.')}</span><button class="btn btn-secondary" type="button" data-action="install-app-refresh">Atualizar status</button></div>`
           : `<div class="install-app-notice ${latestFailure ? 'is-warning' : ''}"><strong>${latestFailure ? 'A última compilação não foi concluída.' : 'Ainda não há um APK pronto para esta empresa.'}</strong><span>${latestFailure ? escapeHtml(latestFailure.error_summary || 'Revise o aplicativo personalizado e gere uma nova versão.') : 'Configure o Aplicativo Personalizado da empresa e gere uma versão Android para disponibilizar o download.'}</span></div>`;
