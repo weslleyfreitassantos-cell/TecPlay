@@ -96,6 +96,10 @@ function validateAndroidResourceNames(work) {
   return true;
 }
 
+async function renderDerivedTvBanner(source, backgroundColor) {
+  return renderWhiteLabelArtwork(source, 'banner', backgroundColor);
+}
+
 async function copyAsset(snapshot, key, work, organizationId) {
   const source = snapshot[`${key}_path`];
   if (!source) return;
