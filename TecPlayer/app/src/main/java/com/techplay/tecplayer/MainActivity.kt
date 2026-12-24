@@ -276,6 +276,7 @@ class MainActivity : Activity() {
     private var currentMediaView: View? = null
     private var transitionBitmap: Bitmap? = null
     private var transitionCover: ImageView? = null
+    private var pendingFrameZones: MutableSet<String>? = null
     private var currentAudioPlayer: MediaPlayer? = null
     private var playbackTimer: Runnable? = null
     private var playbackGeneration = 0
@@ -587,14 +588,22 @@ class MainActivity : Activity() {
         val parent = container.parent as? android.view.ViewGroup
         val childIndex = parent?.indexOfChild(container) ?: -1
         val replacement = FrameLayout(this)
+        replacement.alpha = 0f
         val layoutParams = container.layoutParams
         replacement.layoutParams = layoutParams
         showInteractiveFooter(replacement, footer, generation)
         if (parent != null && childIndex >= 0) {
-            parent.removeViewAt(childIndex)
-            parent.addView(replacement, childIndex, layoutParams)
+            parent.addView(replacement, (childIndex + 1).coerceAtMost(parent.childCount), layoutParams)
             currentZoneContainers = currentZoneContainers + ("footer" to replacement)
-        } else showInteractiveFooter(container, footer, generation)
+            replacement.animate().cancel()
+            replacement.animate().alpha(1f).setDuration(420L).withLayer().start()
+            container.animate().cancel()
+            container.animate().alpha(0f).setDuration(420L).withLayer().withEndAction {
+                if (container.parent === parent) parent.removeView(container)
+            }.start()
+        } else {
+            showInteractiveFooter(container, footer, generation)
+        }
         currentFooterSignature = signature
     }
 
@@ -705,23 +714,20 @@ class MainActivity : Activity() {
         if (requestedOrientation != effective) requestedOrientation = effective
     }
 
-    private fun stopPlayableFrameZones() {
-        frameZoneTimers.keys.filter { it != "footer-clock" }.forEach { key ->
-            frameZoneTimers.remove(key)?.let(mainHandler::removeCallbacks)
-        }
-        frameZonePlayers.values.forEach { player ->
+    private fun stopFrameZone(zoneId: String) {
+        frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
+        frameZonePlayers.remove(zoneId)?.let { player ->
             try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
             try { player.release() } catch (_: Exception) { }
         }
-        frameZonePlayers.clear()
-        frameZoneWebViews.values.forEach { wv ->
+        frameZoneWebViews.remove(zoneId)?.let { wv ->
             try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
         }
-        frameZoneWebViews.clear()
     }
 
     private fun stopCurrentMedia() {
         clearMediaTransition()
+        pendingFrameZones = null
         footerGeneration++
         currentStage = null
         currentZoneContainers = emptyMap()
@@ -1048,6 +1054,18 @@ class MainActivity : Activity() {
     private fun captureCurrentMediaFrame(): Bitmap? {
         val held = transitionBitmap
         if (held != null && !held.isRecycled) return runCatching { held.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        currentStage?.takeIf { it.width > 0 && it.height > 0 }?.let { stage ->
+            return try {
+                // Freeze video surfaces before drawing the complete layout into the transition frame.
+                currentZoneContainers.values.forEach { zone ->
+                    frameZoneVideoSnapshot(zone)?.let { retainFrameZoneSnapshot(zone, it) }
+                }
+                Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888).also { stage.draw(Canvas(it)) }
+            } catch (error: Exception) {
+                Log.w("TecPlayer", "Could not hold the current layout for a transition", error)
+                null
+            }
+        }
         val view = currentMediaView ?: return null
         if (view.width <= 0 || view.height <= 0) return null
         return try {
@@ -1132,6 +1150,26 @@ class MainActivity : Activity() {
         if (!waitForVideoFrame) finishMediaTransition()
     }
 
+    private fun visualFrameZones(zones: List<JSONObject>, footerEnabled: Boolean): MutableSet<String> = zones
+        .filter { zone ->
+            val id = zone.optString("id", "main")
+            val items = zone.optJSONArray("items") ?: JSONArray()
+            !(id == "footer" && footerEnabled) && (0 until items.length()).any { index ->
+                val item = items.optJSONObject(index)
+                item != null && item.optString("url").isNotBlank() && isItemActive(item)
+            }
+        }.map { it.optString("id", "main") }.toMutableSet()
+
+    private fun frameZoneReady(zoneId: String, generation: Int) {
+        if (generation != playbackGeneration) return
+        val pending = pendingFrameZones ?: return
+        pending.remove(zoneId)
+        if (pending.isEmpty()) {
+            pendingFrameZones = null
+            finishMediaTransition(currentStage)
+        }
+    }
+
     private fun playFrameZones(frame: JSONObject) {
         val zonesJson = frame.optJSONArray("zones") ?: JSONArray()
         if (zonesJson.length() == 0) return
@@ -1142,14 +1180,18 @@ class MainActivity : Activity() {
         val footer = frame.optJSONObject("footer")
         val footerEnabled = footer?.optBoolean("enabled", false) == true
         val footerSignature = if (footerEnabled) (footer?.toString() ?: "") else ""
-        val reuseStageAndFooter = currentStage != null && footerEnabled &&
+        val reuseStage = currentStage != null &&
             geometrySignature == currentFrameGeometrySignature &&
-            footerSignature == currentFooterSignature &&
-            currentZoneContainers.containsKey("footer")
+            (!footerEnabled || currentZoneContainers.containsKey("footer"))
 
-        if (reuseStageAndFooter) {
-            stopPlayableFrameZones()
+        if (reuseStage) {
             val generation = ++playbackGeneration
+            if (pendingFrameZones != null) {
+                pendingFrameZones = visualFrameZones(zones, footerEnabled)
+                if (pendingFrameZones?.isEmpty() == true) frameZoneReady("", generation)
+            }
+            if (footerEnabled && footerSignature != currentFooterSignature) refreshInteractiveFrameFooter(frame)
+            if (!footerEnabled) currentFooterSignature = ""
             zones.forEach { zone ->
                 val id = zone.optString("id", "main")
                 val container = currentZoneContainers[id] ?: return@forEach
@@ -1157,15 +1199,22 @@ class MainActivity : Activity() {
                 val position = zone.optJSONObject("position")
                 frameZonePosition[id] = ((position?.optDouble("x", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat() to
                     ((position?.optDouble("y", 50.0) ?: 50.0).coerceIn(0.0, 100.0) / 100).toFloat()
-                if (id == "footer") return@forEach
+                if (id == "footer" && footerEnabled) return@forEach
                 val itemsJson = zone.optJSONArray("items") ?: JSONArray()
                 val items = (0 until itemsJson.length()).mapNotNull { itemsJson.optJSONObject(it) }
-                if (items.isNotEmpty()) playFrameZone(id, container, items, 0, generation) else container.removeAllViews()
+                if (items.isNotEmpty()) {
+                    playFrameZone(id, container, items, 0, generation)
+                } else {
+                    stopFrameZone(id)
+                    container.removeAllViews()
+                }
             }
             return
         }
 
+        val lastFrame = captureCurrentMediaFrame()
         stopCurrentMedia()
+        lastFrame?.let(::showTransitionCover)
         val generation = ++playbackGeneration
         val fGeneration = ++footerGeneration
         val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -1198,8 +1247,12 @@ class MainActivity : Activity() {
         currentZoneContainers = containers
         currentFrameGeometrySignature = geometrySignature
         currentFooterSignature = footerSignature
-        setContentView(stage)
-        applyImmersiveMode()
+        pendingFrameZones = visualFrameZones(zones, footerEnabled)
+        showMediaView(stage, waitForVideoFrame = true)
+        if (pendingFrameZones?.isEmpty() == true) {
+            pendingFrameZones = null
+            finishMediaTransition(stage)
+        }
         zones.forEach { zone ->
             val id = zone.optString("id", "main")
             val itemsJson = zone.optJSONArray("items") ?: JSONArray()
@@ -2330,6 +2383,7 @@ class MainActivity : Activity() {
 
         container.addView(card, FrameLayout.LayoutParams(-1, -1))
         isPlayingMedia = true
+        frameZoneReady(zoneId, generation)
         val durationSec = item.optInt("duration", 30).coerceIn(8, 300)
         val next = Runnable {
             if (generation == playbackGeneration) {
@@ -2344,7 +2398,7 @@ class MainActivity : Activity() {
     private fun frameZoneVideoSnapshot(container: FrameLayout): Bitmap? {
         for (index in container.childCount - 1 downTo 0) {
             val texture = container.getChildAt(index) as? TextureView ?: continue
-            if (!texture.isAvailable || texture.width <= 0 || texture.height <= 0) continue
+            if (!texture.isAvailable || texture.alpha <= 0.01f || texture.width <= 0 || texture.height <= 0) continue
             return try { texture.getBitmap() } catch (_: Exception) { null }
         }
         return null
@@ -2369,6 +2423,7 @@ class MainActivity : Activity() {
     ) {
         if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.tag == "frame-zone-revealing" || texture.alpha >= 1f) return
         texture.tag = "frame-zone-revealing"
+        frameZoneReady(zoneId, generation)
         backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
         texture.animate()
             .alpha(1f)
@@ -2390,19 +2445,13 @@ class MainActivity : Activity() {
         val item = items[index.mod(items.size)]
         val url = item.optString("url")
         if (url.isBlank()) {
+            if (items.none { it.optString("url").isNotBlank() }) return
             playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
             return
         }
         // Keep the last rendered frame under the next surface while it buffers.
         val videoSnapshot = if (container.tag == "frame-image") null else frameZoneVideoSnapshot(container)
-        frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
-        frameZonePlayers.remove(zoneId)?.let { player ->
-            try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
-            try { player.release() } catch (_: Exception) { }
-        }
-        frameZoneWebViews.remove(zoneId)?.let { wv ->
-            try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
-        }
+        stopFrameZone(zoneId)
         val ytShowcase = item.optJSONObject("youtube_showcase")
         val keepPreviousImage = (ytShowcase == null || ytShowcase.optString("video_id").isBlank()) && container.tag == "frame-image"
         if (!keepPreviousImage) {
@@ -2531,6 +2580,7 @@ class MainActivity : Activity() {
                         image.setImageBitmap(bitmap)
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
+                        frameZoneReady(zoneId, generation)
                         if (hasPreviousFrame) {
                             backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
                             image.animate()
