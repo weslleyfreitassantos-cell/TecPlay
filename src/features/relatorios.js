@@ -72,7 +72,7 @@ module.exports = function create(ctx) {
       (SELECT COUNT(*) FROM playlists p ${orgId ? 'WHERE p.organization_id=?' : ''}) AS playlists,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere}) AS terminals,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.status='ACTIVE') AS active_terminals,
-      (SELECT COUNT(*) FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id ${terminalWhere} AND t.status='ACTIVE' AND d.last_seen_at > ${orgId ? '?' : "''"}) AS online_terminals,
+      (SELECT COUNT(DISTINCT t.id) FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED' ${terminalWhere} AND t.status='ACTIVE' AND d.last_seen_at > ${orgId ? '?' : "''"}) AS online_terminals,
       (SELECT COUNT(*) FROM terminals t ${terminalWhere} AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL) AS located_terminals,
       (SELECT COUNT(*) FROM licenses l ${licenseWhere}) AS licenses,
       (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='ACTIVE') AS used_licenses,
@@ -84,7 +84,7 @@ module.exports = function create(ctx) {
       COUNT(DISTINCT CASE WHEN l.allocated_organization_id=o.id THEN l.id END) AS licenses,
       COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,
       COUNT(DISTINCT CASE WHEN t.status='ACTIVE' THEN t.id END) AS active_terminals,
-      COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.last_seen_at > ? THEN t.id END) AS online_terminals
+      COUNT(DISTINCT CASE WHEN t.status='ACTIVE' AND d.status='AUTHORIZED' AND d.last_seen_at > ? THEN t.id END) AS online_terminals
       FROM organizations o LEFT JOIN licenses l ON l.allocated_organization_id=o.id
       LEFT JOIN terminals t ON t.organization_id=o.id LEFT JOIN devices d ON d.terminal_id=t.id
       WHERE o.type IN ('CUSTOMER','LINKED') AND o.id IN (SELECT id FROM scope) GROUP BY o.id ORDER BY o.name COLLATE NOCASE`, [orgId, orgId, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);

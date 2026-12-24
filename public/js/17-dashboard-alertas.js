@@ -40,7 +40,7 @@ function dashboardAlertsMarkup() {
   if (current.status === 'loading') return '<p class="dashboard-alert-message">' + t('Carregando alertas…') + '</p>';
   if (current.status === 'error') return '<p class="dashboard-alert-message">' + t('Não foi possível carregar os alertas.') + ' <button type="button" class="btn btn-ghost" data-dashboard-alert-retry>' + t('Tentar novamente') + '</button></p>';
   const { screens, licenses, permissions } = current.data;
-  const screenRows = screens.map(item => {
+  const screenRows = screens.filter(item => item.connection !== 'ONLINE').map(item => {
     const reason = item.reason === 'SUSPENDED' ? 'Tela suspensa' : item.reason === 'NEVER' ? 'Nunca conectou' : item.reason === 'UNAUTHORIZED' ? 'Sem aparelho autorizado' : 'Sem contato na janela de conexão';
     return '<li><button type="button" data-dashboard-alert-kind="screen" data-dashboard-alert-id="' + escapeHtml(item.id) + '" title="' + t('Abrir tela') + '"><span class="dashboard-alert-icon">' + icon('wifiOff') + '</span><span><strong>' + escapeHtml(item.name) + '</strong><small>' + t(item.status === 'SUSPENDED' ? 'Suspenso' : 'Ativo') + ' · ' + t(reason) + '</small><small>' + t('Último contato') + ': ' + dashboardAlertTime(item.lastSeenAt, true) + '</small>' + (state.user?.role === 'SUPER_ADMIN' ? '<small>' + escapeHtml(item.organizationName) + '</small>' : '') + '</span></button></li>';
   }).join('');
