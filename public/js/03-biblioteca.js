@@ -1527,6 +1527,7 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     const actions = row.querySelector('.playlist-item-actions');
     row.dataset.playlistItemId = item.id || '';
     row.dataset.mediaVolume = String(Math.max(0, Math.min(100, Number(item.volume_percent ?? 100))));
+    row.dataset.mediaMuted = (Number(item.muted) === 1 || Number(item.volume_percent ?? 100) === 0) ? '1' : '0';
     const dimensions = mediaDimensions(item.width, item.height);
     if (dimensions) { row.dataset.mediaWidth = String(dimensions.width); row.dataset.mediaHeight = String(dimensions.height); }
     const metadata = main?.querySelector('.playlist-item-meta');
@@ -1541,7 +1542,7 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     if (actions) {
       actions.insertAdjacentHTML('afterbegin', `<button class="btn btn-ghost icon-btn playlist-schedule-trigger${item.schedule?.enabled ? ' is-scheduled' : ''}" type="button" title="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" aria-label="${item.schedule?.enabled ? 'Editar agendamento' : 'Agendar conteúdo'}" data-action="playlist-item-schedule" data-item-id="${escapeHtml(item.id || '')}">${icon('schedule')}</button>`);
       if (item.media_type === 'VIDEO') {
-        const muted = Number(item.muted) === 1;
+        const muted = Number(item.muted) === 1 || Number(item.volume_percent ?? 100) === 0;
         const muteLabel = muted ? 'Remover mudo' : 'Aplicar mudo';
         const muteButton = document.createElement('button');
         muteButton.className = `btn btn-ghost icon-btn playlist-item-mute-trigger${muted ? ' is-muted' : ''}`;
@@ -1552,15 +1553,6 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
         muteButton.dataset.action = 'playlist-item-mute-toggle';
         muteButton.innerHTML = icon(muted ? 'volumeOff' : 'volumeOn');
         actions.querySelector('[data-action="playlist-item-schedule"]')?.insertAdjacentElement('afterend', muteButton);
-        const effective = muted ? 0 : Number(row.dataset.mediaVolume);
-        const select = document.createElement('select');
-        select.className = 'playlist-item-volume';
-        select.dataset.playlistVolume = '';
-        select.setAttribute('aria-label', translateText('Volume do vídeo'));
-        select.title = translateText('Volume do vídeo');
-        const levels = [...new Set([0, 25, 50, 75, 100, effective])].sort((a, b) => a - b);
-        levels.forEach((level) => select.add(new Option(level + '%', String(level), false, level === effective)));
-        muteButton.insertAdjacentElement('afterend', select);
       }
     }
     const primary = document.createElement('div');
