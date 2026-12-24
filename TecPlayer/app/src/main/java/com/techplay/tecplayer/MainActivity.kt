@@ -1840,7 +1840,8 @@ class MainActivity : Activity() {
         }
         // The scrolling notice is a narrow strip above the information row.
         val bannerFraction = if (isTickerBanner) 0.24f else 0.52f
-        val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * (1f - bannerFraction) else totalH
+        val tickerDividerFraction = if (isTickerBanner && orderedWidgets.isNotEmpty()) 0.03f else 0f
+        val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * (1f - bannerFraction - tickerDividerFraction) else totalH
         // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
         val slashSeparator = footer.optString("separatorStyle") == "slash"
         // Idioma dos textos do rodapé (escolhido no painel): pt, en ou es.
@@ -1941,7 +1942,13 @@ class MainActivity : Activity() {
                     addView(row, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.74f else 1f))
                     if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.26f))
                 }
-                wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 1f - bannerFraction))
+                if (tickerDividerFraction > 0f) {
+                    val divider = View(this).apply {
+                        setBackgroundColor(Color.rgb((Color.red(background) * 0.75f).toInt(), (Color.green(background) * 0.75f).toInt(), (Color.blue(background) * 0.75f).toInt()))
+                    }
+                    wrapper.addView(divider, LinearLayout.LayoutParams(-1, 0, tickerDividerFraction))
+                }
+                wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 1f - bannerFraction - tickerDividerFraction))
             }
             rootBox.addView(wrapper, FrameLayout.LayoutParams(-1, -1))
 
@@ -1978,7 +1985,7 @@ class MainActivity : Activity() {
                 }
                 val wedgeCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    val wedgeHeight = if (isTickerBanner) 1f - bannerFraction else 0.65f
+                    val wedgeHeight = if (isTickerBanner) 1f - bannerFraction - tickerDividerFraction else 0.65f
                     addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 1f - wedgeHeight))
                     addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, wedgeHeight))
                 }
