@@ -1568,15 +1568,7 @@ class MainActivity : Activity() {
                         dateViews.add(dVal to dLbl)
                         addView(dVal); addView(dLbl)
                     }
-                    "weather" -> LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                        val fObj = footer.optJSONObject("weather")?.optJSONObject("forecast")
-                        val cur = fObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
-                        val mx = fObj?.optJSONArray("days")?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
-                        val tStr = when { cur.isFinite() -> "${cur.roundToInt()}°"; mx.isFinite() -> "${mx.roundToInt()}°"; else -> "--°" }
-                        addView(fitFooterText(footerTextViewPx(tStr, fg, rowH * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, rowH * 0.42f * ts))
-                        addView(fitFooterText(footerTextViewPx(tempWord, fg, rowH * 0.17f * ts, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, rowH * 0.17f * ts))
-                    }
+                    "weather" -> footerWeatherGroup(footer, rowH, fg, footerLocale, tempWord, ts)
                     "quotes" -> LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                         val firstRate = footer.optJSONArray("rates")?.optJSONObject(0)
@@ -1731,15 +1723,7 @@ class MainActivity : Activity() {
                     val l = fitFooterText(footerTextViewPx("", fg, lh * 0.20f * fs, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, lh * 0.20f * fs)
                     dateViews.add(v to l); addView(v); addView(l)
                 }
-                "weather" -> LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                    val fObj = footer.optJSONObject("weather")?.optJSONObject("forecast")
-                    val cur = fObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
-                    val mx = fObj?.optJSONArray("days")?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
-                    val tStr = when { cur.isFinite() -> "${cur.roundToInt()}°"; mx.isFinite() -> "${mx.roundToInt()}°"; else -> "--°" }
-                    addView(fitFooterText(footerTextViewPx(tStr, fg, lh * 0.48f * fs, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, lh * 0.48f * fs))
-                    addView(fitFooterText(footerTextViewPx(tempWord, fg, lh * 0.20f * fs, false).apply { gravity = Gravity.CENTER; alpha = 0.88f }, lh * 0.20f * fs))
-                }
+                "weather" -> footerWeatherGroup(footer, lh, fg, footerLocale, tempWord, fs)
                 "quotes" -> LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                     val firstRate = footer.optJSONArray("rates")?.optJSONObject(0)
@@ -2214,10 +2198,8 @@ class MainActivity : Activity() {
                     if (splitBanner) {
                         val fullDayFormat = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }
                         val currentTemp = forecastObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
-                        val todayMax = days?.optJSONObject(0)?.optDouble("max", Double.NaN) ?: Double.NaN
                         val tempText = when {
                             currentTemp.isFinite() -> "${currentTemp.roundToInt()}°"
-                            todayMax.isFinite() -> "${todayMax.roundToInt()}°"
                             else -> "--°"
                         }
                         val tempValView = fitFooterText(footerTextViewPx(tempText, foreground, h * 0.375f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.375f * ts)
@@ -2230,7 +2212,7 @@ class MainActivity : Activity() {
                         val iconSize = (h * 0.375f * ts.coerceAtMost(1.15f)).toInt()
                         for (offset in 0..1) {
                             val dayObj = days?.optJSONObject(offset)
-                            val code = dayObj?.optInt("code", if (offset == 0) 0 else 3) ?: if (offset == 0) 0 else 3
+                            val code = dayObj?.optInt("code", -1) ?: -1
                             val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
                                 try { isoFormat.parse(it) } catch (_: Exception) { null }
                             } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
@@ -2239,7 +2221,7 @@ class MainActivity : Activity() {
                             val iconBox = FrameLayout(this).apply {
                                 addView(WeatherIconView(code), FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
                             }
-                            val dayLbl = fitFooterText(footerTextViewPx(dayName, foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                            val dayLbl = fitFooterText(footerTextViewPx(forecastCaption(dayName, dayObj), foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
                             weatherColumns.addView(stackedColumn(iconBox, dayLbl, false), LinearLayout.LayoutParams(0, -1, 1f).apply {
                                 if (offset > 0) marginStart = (totalH * 0.10f).toInt()
                             })
@@ -2251,16 +2233,23 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER
                         }
-                        val dayFormat = SimpleDateFormat("EEE", footerLocale).apply { timeZone = zone }
+                        val current = forecastObj?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
+                        val temperature = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                            addView(fitFooterText(footerTextViewPx(if (current.isFinite()) "${current.roundToInt()}°" else "--°", foreground, h * .30f * ts, true).apply { gravity = Gravity.CENTER }, h * .30f * ts))
+                            addView(fitFooterText(footerTextViewPx(footerWords.getValue("temp"), foreground, h * .16f * ts, false).apply { gravity = Gravity.CENTER }, h * .16f * ts))
+                        }
+                        weatherRow.addView(temperature, LinearLayout.LayoutParams(0, -2, 1f))
+                        val dayFormat = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }
                         val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
                         for (offset in 0..1) {
                             val dayObj = days?.optJSONObject(offset)
-                            val code = dayObj?.optInt("code", if (offset == 0) 3 else 0) ?: if (offset == 0) 3 else 0
+                            val code = dayObj?.optInt("code", -1) ?: -1
                             val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
                                 try { isoFormat.parse(it) } catch (_: Exception) { null }
                             } ?: Calendar.getInstance(zone).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
-                            val rawShort = dayFormat.format(dateObj).replace(".", "")
-                            val label = if (offset == 0) footerWords.getValue("today") else rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
+                            val rawShort = dayFormat.format(dateObj).replace("-feira", "", ignoreCase = true)
+                            val label = rawShort.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(footerLocale) else ch.toString() }
                             val max = dayObj?.optDouble("max", Double.NaN) ?: Double.NaN
                             val min = dayObj?.optDouble("min", Double.NaN) ?: Double.NaN
                             val temp = when {
@@ -2375,6 +2364,48 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun forecastCaption(day: String, forecast: JSONObject?): String {
+        val min = forecast?.optDouble("min", Double.NaN) ?: Double.NaN
+        val max = forecast?.optDouble("max", Double.NaN) ?: Double.NaN
+        return if (min.isFinite() && max.isFinite()) "$day · ${min.roundToInt()}° ${max.roundToInt()}°" else day
+    }
+
+    private fun footerWeatherGroup(footer: JSONObject, height: Float, color: Int, locale: Locale, tempWord: String, scale: Float): View {
+        val forecast = footer.optJSONObject("weather")?.optJSONObject("forecast")
+        val days = forecast?.optJSONArray("days")
+        val current = forecast?.optDouble("currentTemp", Double.NaN) ?: Double.NaN
+        val utc = TimeZone.getTimeZone("UTC")
+        val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = utc }
+        val dayFormat = SimpleDateFormat("EEEE", locale).apply { timeZone = utc }
+        fun label(text: String) = fitFooterText(
+            footerTextViewPx(text, color, height * 0.16f * scale, false).apply { gravity = Gravity.CENTER },
+            height * 0.16f * scale
+        )
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val temperature = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                val value = if (current.isFinite()) "${current.roundToInt()}°" else "--°"
+                addView(fitFooterText(footerTextViewPx(value, color, height * 0.38f * scale, true).apply { gravity = Gravity.CENTER }, height * 0.38f * scale))
+                addView(label(tempWord))
+            }
+            addView(temperature, LinearLayout.LayoutParams(0, -1, 1f))
+            for (index in 0..1) {
+                val day = days?.optJSONObject(index)
+                val date = runCatching { iso.parse(day?.optString("date").orEmpty()) }.getOrNull()
+                val name = date?.let { dayFormat.format(it).replace("-feira", "", ignoreCase = true).replaceFirstChar { ch -> ch.titlecase(locale) } } ?: "—"
+                val column = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    val size = (height * 0.36f * scale).toInt().coerceAtLeast(1)
+                    addView(WeatherIconView(day?.optInt("code", -1) ?: -1), LinearLayout.LayoutParams(size, size))
+                    addView(label(forecastCaption(name, day)))
+                }
+                addView(column, LinearLayout.LayoutParams(0, -1, 1f))
+            }
+        }
+    }
+
     private inner class WeatherIconView(private val weatherCode: Int) : View(this) {
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         override fun onDraw(canvas: Canvas) {
@@ -2383,7 +2414,8 @@ class MainActivity : Activity() {
             val h = height.toFloat()
             val cx = w * 0.5f
             val cy = h * 0.5f
-            if (weatherCode <= 1) {
+            if (weatherCode !in setOf(0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99)) return
+            if (weatherCode == 0) {
                 val r = minOf(w, h) * 0.36f
                 fillPaint.shader = RadialGradient(cx, cy, r * 1.25f, Color.rgb(255, 232, 95), Color.argb(40, 245, 166, 35), Shader.TileMode.CLAMP)
                 canvas.drawCircle(cx, cy, r * 1.25f, fillPaint)
@@ -2393,7 +2425,7 @@ class MainActivity : Activity() {
                 return
             }
             fillPaint.shader = null
-            if (weatherCode == 2) {
+            if (weatherCode == 1 || weatherCode == 2) {
                 fillPaint.color = Color.rgb(255, 206, 38)
                 canvas.drawCircle(w * 0.34f, h * 0.34f, minOf(w, h) * 0.18f, fillPaint)
             }
@@ -2402,7 +2434,22 @@ class MainActivity : Activity() {
             canvas.drawCircle(w * 0.62f, h * 0.48f, minOf(w, h) * 0.19f, fillPaint)
             canvas.drawCircle(w * 0.32f, h * 0.54f, minOf(w, h) * 0.16f, fillPaint)
             canvas.drawRoundRect(w * 0.24f, h * 0.48f, w * 0.78f, h * 0.69f, minOf(w, h) * 0.14f, minOf(w, h) * 0.14f, fillPaint)
-            if (weatherCode >= 51) {
+            if (weatherCode == 45 || weatherCode == 48) {
+                fillPaint.color = Color.rgb(190, 205, 218)
+                canvas.drawRoundRect(w * .24f, h * .76f, w * .78f, h * .80f, 2f, 2f, fillPaint)
+                canvas.drawRoundRect(w * .32f, h * .87f, w * .70f, h * .91f, 2f, 2f, fillPaint)
+            } else if (weatherCode >= 95) {
+                fillPaint.color = Color.rgb(255, 206, 38)
+                val bolt = android.graphics.Path().apply {
+                    moveTo(w * .53f, h * .60f); lineTo(w * .39f, h * .82f)
+                    lineTo(w * .51f, h * .82f); lineTo(w * .45f, h * .99f)
+                    lineTo(w * .66f, h * .73f); lineTo(w * .54f, h * .73f); close()
+                }
+                canvas.drawPath(bolt, fillPaint)
+            } else if (weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86) {
+                fillPaint.color = Color.rgb(190, 225, 255)
+                for (dx in listOf(.35f, .50f, .65f)) canvas.drawCircle(w * dx, h * .82f, minOf(w, h) * .045f, fillPaint)
+            } else if (weatherCode >= 51) {
                 fillPaint.color = Color.rgb(120, 205, 255)
                 for (dx in listOf(0.35f, 0.50f, 0.65f)) {
                     canvas.drawCircle(w * dx, h * 0.80f, minOf(w, h) * 0.055f, fillPaint)

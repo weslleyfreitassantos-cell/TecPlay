@@ -88,7 +88,7 @@
     }
     if (layer.type === 'weather') {
       const weather = footerWeatherDisplay(state, locale);
-      return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${weather.temp}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(weather.weekday || tempWord)}</small></span>${weather.days.map(d => `<span class="fc-layer-stack">${d.icon}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(d.label)}</small></span>`).join('')}</span>`;
+      return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${weather.temp}</b><small style="font-size:calc(8.5cqh * ${fs})">${tempWord}</small></span>${weather.days.map(d => `<span class="fc-layer-stack">${d.icon}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(footerForecastCaption(d))}</small></span>`).join('')}</span>`;
     }
     if (layer.type === 'quotes') {
       const values = { 'USD/BRL': 'R$ 5,74', 'EUR/BRL': 'R$ 6,20', 'GBP/BRL': 'R$ 7,30' };

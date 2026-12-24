@@ -662,6 +662,7 @@ function footerWeatherPreview(item, scope, refresh, organizationBase = "") {
   return entry.forecast;
 }
 function footerWeatherIcon(code) {
+  if (![0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99].includes(code)) return '—';
   const cloud = '<path d="M6 18h12a4 4 0 0 0 .4-8 6 6 0 0 0-11-1.5A4.8 4.8 0 0 0 6 18z"/>';
   const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>';
   let paths = cloud;
@@ -690,6 +691,9 @@ function footerWeatherDisplay(state = {}, locale = 'pt-BR') {
     ? new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(today + 'T12:00:00Z'))
     : new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: state.timezone || 'America/Sao_Paulo' }).format(new Date());
   return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', weekday: weekday.replace(/^./, c => c.toUpperCase()), days };
+}
+function footerForecastCaption(day) {
+  return day.range !== '—' ? `${day.label} · ${day.range}` : day.label;
 }
 function footerHasSplitBanner(layoutStyle, bannerMessages = []) {
   return ['split-banner', 'ticker-bar'].includes(layoutStyle) ||
@@ -747,7 +751,7 @@ function footerTvBarMarkup(state = {}) {
       else if (b.type === 'ticker') inner = `<span class="tvbar-marquee"><span>${escapeHtml(b.text || bannerLines.join('  •  ') || 'Notícias e avisos em destaque...')}</span></span>`;
       else if (b.type === 'clock') inner = `<span class="tvbar-col"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
       else if (b.type === 'date') inner = `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span>`;
-      else if (b.type === 'weather') inner = `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(weather.weekday || tempWord)}</small></span>`;
+      else if (b.type === 'weather') inner = `<span class="tvbar-weather-group"><span class="tvbar-col"><b>${weather.temp}</b><small>${tempWord}</small></span>${weather.days.map(d => `<span class="tvbar-col"><i>${d.icon}</i><small>${escapeHtml(footerForecastCaption(d))}</small></span>`).join('')}</span>`;
       else if (b.type === 'quotes') inner = `<span class="tvbar-col"><b>${pairs[0]?.[1] || '—'}</b><small>${escapeHtml(pairs[0]?.[0] || words.USD)}</small></span>`;
       else if (b.type === 'qrcode') inner = `<span class="tvbar-qr-wrap">${qrGlyph}${b.text ? `<small>${escapeHtml(b.text)}</small>` : ''}</span>`;
       else if (b.type === 'logo') inner = `<span class="tvbar-logo">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
@@ -762,7 +766,7 @@ function footerTvBarMarkup(state = {}) {
   const blocks = (state.widgets || []).map((key) => {
     if (isSplit) {
       if (key === 'clock') return `<span class="tvbar-col"><b>${fmtTz({ day: '2-digit' })}</b><small>${escapeHtml(monthName)}</small></span><span class="tvbar-col tvbar-col--slant"><b>${time}</b><small>${escapeHtml(weekdayCap)}</small></span>`;
-      if (key === 'weather') return `<span class="tvbar-col"><b>${weather.temp}</b><small>${escapeHtml(weather.weekday || tempWord)}</small></span><span class="tvbar-col"><i>${weather.days[0].icon}</i><small>${escapeHtml(weather.days[0].label)}</small></span><span class="tvbar-col"><i>${weather.days[1].icon}</i><small>${escapeHtml(weather.days[1].label)}</small></span>`;
+      if (key === 'weather') return `<span class="tvbar-col"><b>${weather.temp}</b><small>${tempWord}</small></span>${weather.days.map(d => `<span class="tvbar-col"><i>${d.icon}</i><small>${escapeHtml(footerForecastCaption(d))}</small></span>`).join('')}`;
       if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
       if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
       if (key === 'logo' && !hasDiagLogo) return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
@@ -770,7 +774,7 @@ function footerTvBarMarkup(state = {}) {
     }
     if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekdayCap)}</b><em>${date}</em></span></span>`;
     if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
-    if (key === 'weather') return `<span class="tvbar-weather">${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(day.charAt(0).toUpperCase() + day.slice(1))}</em><b>${temp}</b></span></span>`).join('')}</span>`;
+    if (key === 'weather') return `<span class="tvbar-weather"><span class="tvbar-col"><b>${weather.temp}</b><small>${tempWord}</small></span>${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(day)}</em><b>${temp}</b></span></span>`).join('')}</span>`;
     if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
     if (key === 'logo') return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : logoShape === 'diagonal' ? ' is-diagonal' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
     return '';
