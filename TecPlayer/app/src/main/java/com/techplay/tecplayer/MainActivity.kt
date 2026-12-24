@@ -14,6 +14,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
@@ -202,6 +203,8 @@ class MainActivity : Activity() {
     } catch (_: Exception) { false }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val fallbackVideoExecutor = Executors.newFixedThreadPool(2)
+    private val fallbackVideos = mutableMapOf<String, AtomicBoolean>()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
@@ -476,6 +479,7 @@ class MainActivity : Activity() {
         stopCurrentMedia()
         httpExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
+        fallbackVideoExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -862,6 +866,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopFrameZone(zoneId: String) {
+        fallbackVideos.remove(zoneId)?.set(true)
         frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
         frameZonePlayers.remove(zoneId)?.let { player ->
             try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
@@ -888,6 +893,8 @@ class MainActivity : Activity() {
             try { player.release() } catch (_: Exception) { }
         }
         currentAudioPlayer = null
+        fallbackVideos.values.forEach { it.set(true) }
+        fallbackVideos.clear()
         frameZoneTimers.values.forEach(mainHandler::removeCallbacks)
         frameZoneTimers.clear()
         frameZonePlayers.values.forEach { player ->
@@ -2623,6 +2630,68 @@ class MainActivity : Activity() {
             .start()
     }
 
+    // Alguns aparelhos esgotam os decodificadores de vídeo ao abrir várias
+    // regiões simultâneas. Tenta exibir quadros do arquivo local nessa região.
+    private fun playFallbackFrameVideo(zoneId: String, container: FrameLayout, item: JSONObject, items: List<JSONObject>, index: Int, generation: Int) {
+        val cancelled = AtomicBoolean(false)
+        fallbackVideos[zoneId] = cancelled
+        submit(fallbackVideoExecutor) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                val local = offlineStore.file(cacheKey(item)) ?: run {
+                    download(cacheKey(item), item.optString("url"))
+                    offlineStore.file(cacheKey(item)) ?: throw IOException("Vídeo local indisponível")
+                }
+                retriever.setDataSource(local.absolutePath)
+                val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 10_000L
+                val image = ImageView(this).apply { scaleType = imageScaleFor(zoneId) }
+                val started = SystemClock.uptimeMillis()
+                var first = true
+                while (!cancelled.get() && !Thread.currentThread().isInterrupted) {
+                    val elapsed = SystemClock.uptimeMillis() - started
+                    if (elapsed >= durationMs) break
+                    val timeUs = (elapsed / 100) * 100_000L
+                    val bitmap = if (Build.VERSION.SDK_INT >= 27) {
+                        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 480, 480)
+                    } else retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    if (bitmap == null) throw IOException("Quadro de vídeo indisponível")
+                    val initial = first
+                    first = false
+                    mainHandler.post {
+                        if (cancelled.get() || generation != playbackGeneration) return@post
+                        image.setImageBitmap(bitmap)
+                        positionFrameImage(image, bitmap, zoneId)
+                        if (initial) {
+                            container.addView(image, FrameLayout.LayoutParams(-1, -1))
+                            for (childIndex in container.childCount - 1 downTo 0) {
+                                if (container.getChildAt(childIndex) !== image) container.removeViewAt(childIndex)
+                            }
+                            container.tag = "frame-image"
+                            frameZoneReady(zoneId, generation)
+                        }
+                    }
+                    Thread.sleep(100)
+                }
+                mainHandler.post {
+                    if (!cancelled.get() && generation == playbackGeneration) {
+                        recordPlayback(item, (durationMs / 1000).toInt().coerceAtLeast(1))
+                        playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                    }
+                }
+            } catch (error: Exception) {
+                if (!cancelled.get()) {
+                    Log.e("TecPlayer", "Fallback video failed in $zoneId", error)
+                    mainHandler.post {
+                        if (!cancelled.get() && generation == playbackGeneration)
+                            playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                    }
+                }
+            } finally {
+                try { retriever.release() } catch (_: Exception) { }
+            }
+        }
+    }
+
     private fun playFrameZone(zoneId: String, container: FrameLayout, items: List<JSONObject>, index: Int, generation: Int) {
         if (generation != playbackGeneration || items.isEmpty()) return
         val item = items[index.mod(items.size)]
@@ -2706,7 +2775,12 @@ class MainActivity : Activity() {
                             }
                             player.setOnErrorListener { _, what, extra ->
                                 Log.e("TecPlayer", "Frame video playback failed: what=$what extra=$extra")
-                                mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
+                                mainHandler.post {
+                                    if (generation == playbackGeneration && frameZonePlayers[zoneId] === player) {
+                                        stopFrameZone(zoneId)
+                                        playFallbackFrameVideo(zoneId, container, item, items, index, generation)
+                                    }
+                                }
                                 true
                             }
                             player.prepareAsync()
@@ -2714,7 +2788,12 @@ class MainActivity : Activity() {
                             Log.e("TecPlayer", "Frame video setup failed", error)
                             frameZonePlayers.remove(zoneId, player)
                             try { player.release() } catch (_: Exception) { }
-                            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
+                            mainHandler.post {
+                                if (generation == playbackGeneration) {
+                                    stopFrameZone(zoneId)
+                                    playFallbackFrameVideo(zoneId, container, item, items, index, generation)
+                                }
+                            }
                         }
                     }
 
