@@ -40,9 +40,9 @@ function command(cmd, args, cwd, env) {
     const executable = windowsBatch ? 'cmd.exe' : cmd;
     const finalArgs = windowsBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
     const child = spawn(executable, finalArgs, { cwd, env, shell: false });
-    let out = '', err = '';
-    child.stdout.on('data', data => { out += data; });
-    child.stderr.on('data', data => { err += data; });
+    const stdout = [], stderr = [];
+    child.stdout.on('data', data => { stdout.push(data); });
+    child.stderr.on('data', data => { stderr.push(data); });
     child.on('error', reject);
     child.on('close', code => code === 0
       ? resolve(out + err)
@@ -253,7 +253,13 @@ function createBuildWorker(db) {
       const fingerprint = verify.match(/certificate SHA-256 digest:\s*([0-9a-f:]+)/i)?.[1]?.replace(/:/g, '').toLowerCase();
       if (fingerprint !== expectedFingerprint) throw new Error('Unexpected signing certificate');
       await updateProgress(job.id, 88, 'Validando os metadados');
-      const metadata = await command(aapt, ['dump', 'badging', apk], work, env);
+      let metadata = await command(aapt, ['dump', 'badging', apk], work, env);
+      // Algumas versões do aapt2 imprimem rótulos Unicode com bytes inválidos.
+      // O aapt clássico lê o mesmo manifesto e preserva o rótulo.
+      if (!metadata.includes(`application-label:'${snapshot.display_name}'`)) {
+        const legacyAapt = path.join(buildTools, process.platform === 'win32' ? 'aapt.exe' : 'aapt');
+        metadata = await command(legacyAapt, ['dump', 'badging', apk], work, env);
+      }
       log += metadata;
       if (!metadata.includes(`package: name='${snapshot.application_id}'`) || !metadata.includes(`application-label:'${snapshot.display_name}'`) || !metadata.includes(`versionCode='${snapshot.version_code}'`) || !metadata.includes(`versionName='${snapshot.version_name}'`) || !metadata.includes('leanback-launchable-activity')) throw new Error('APK metadata mismatch');
       // Keep every successful generation downloadable, even when the admin
