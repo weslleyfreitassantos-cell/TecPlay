@@ -258,6 +258,7 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     bannerMessages: Array.isArray(f.bannerMessages) && f.bannerMessages.length ? f.bannerMessages : (f.bannerText ? [f.bannerText] : []),
     bannerAlign: f.bannerAlign || 'left',
     bannerMode: f.bannerMode || (layoutStyle === 'ticker-bar' ? 'ticker' : 'static'),
+    bannerFont: f.bannerFont || 'system',
     bannerBackgroundColor: f.bannerBackgroundColor || '#12395B',
     bannerTextColor: f.bannerTextColor || '#FFFFFF',
     qrUrl: f.qrUrl || '',
@@ -610,6 +611,7 @@ function collectFooterConfigFromModal(formElement, resourceId = '') {
     bannerMessages,
     bannerAlign,
     bannerMode,
+    bannerFont: footerBannerFontKey(formElement.querySelector('[name="footerBannerFont"]')?.value),
     bannerBackgroundColor: formElement.querySelector('[name="footerBannerBackground"]')?.value || '#12395B',
     bannerTextColor: formElement.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF',
     bannerRotationSeconds: Number(formElement.querySelector('[name="footerBannerRotation"]')?.value || 12),
@@ -670,6 +672,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
         bannerMessages,
         bannerAlign: modal.querySelector('[name="footerBannerAlign"]')?.value || 'left',
         bannerMode: modal.querySelector('[name="footerBannerMode"]')?.value || 'static',
+        bannerFont: footerBannerFontKey(modal.querySelector('[name="footerBannerFont"]')?.value),
         bannerBackgroundColor: modal.querySelector('[name="footerBannerBackground"]')?.value || '#12395B',
         bannerTextColor: modal.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF',
         qrUrl: modal.querySelector('[name="footerQrUrl"]')?.value || '',
@@ -804,6 +807,7 @@ window.applyFooterConfigToFrameModal = function applyFooterConfigToFrameModal(mo
   setVal('[name="footerBannerText"]', cfg.bannerTextColor || '#FFFFFF');
   setVal('[name="footerBannerAlign"]', cfg.bannerAlign || 'left');
   setVal('[name="footerBannerMode"]', cfg.bannerMode || (layoutStyle === 'ticker-bar' ? 'ticker' : 'static'));
+  setVal('[name="footerBannerFont"]', footerBannerFontKey(cfg.bannerFont));
   setVal('[name="footerBannerRotation"]', cfg.bannerRotationSeconds || 12);
   const messages = Array.isArray(cfg.bannerMessages) && cfg.bannerMessages.length ? cfg.bannerMessages.join('\n') : (cfg.bannerText || '');
   setVal('[name="footerBannerMessages"]', messages);

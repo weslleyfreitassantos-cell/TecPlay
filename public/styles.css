@@ -9346,3 +9346,20 @@ select option { background: var(--surface); color: var(--text); }
 }
 
 body:has(.frame-editor-modal) { overflow-x: clip; }
+
+/* Ticker and compact footer settings */
+.tvbar.tvbar--split.is-ticker { grid-template-rows: 30% 0 70%; }
+.tvbar--split.is-ticker .tvbar-banner { font-size: calc(6.5cqh * var(--tvbar-ts)); }
+.tvbar-banner, .tvbar-mod-block .tvbar-marquee { font-family: var(--tvbar-banner-font, system-ui, sans-serif); }
+.frame-footer-tuning .footer-compact-library { display: grid; gap: 5px; max-width: 340px; min-width: 0; }
+.frame-editor-modal .frame-footer-tuning { gap: 10px; }
+.frame-editor-modal .footer-banner-quick-editor {
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 155px) minmax(100px, 135px);
+  align-items: end;
+  gap: 10px;
+}
+.frame-editor-modal .footer-banner-quick-editor textarea { min-height: 38px; height: 42px; }
+@media (max-width: 650px) {
+  .frame-editor-modal .footer-banner-quick-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .frame-editor-modal .footer-banner-quick-editor .frame-footer-banner-field { grid-column: 1 / -1; }
+}

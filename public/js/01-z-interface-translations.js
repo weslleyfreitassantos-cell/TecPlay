@@ -1687,3 +1687,17 @@ LANGUAGE_TRANSLATIONS.en["Texto da faixa de avisos"] = "Notice bar text";
 LANGUAGE_TRANSLATIONS.es["Texto da faixa de avisos"] = "Texto de la franja de avisos";
 
 localizedText('Ajuste os avisos, a logo, o fuso horário e a previsão para esta tela.', 'Adjust notices, logo, time zone, and forecast for this screen.', 'Ajusta los avisos, el logo, la zona horaria y el pronóstico para esta pantalla.');
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Escolher outro rodapé…': 'Choose another footer…',
+  'Sem serifa': 'Sans serif',
+  'Condensada': 'Condensed',
+  'Serifada': 'Serif',
+  'Monoespaçada': 'Monospace'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Escolher outro rodapé…': 'Elegir otro pie de página…',
+  'Sem serifa': 'Sin serifas',
+  'Condensada': 'Condensada',
+  'Serifada': 'Con serifas',
+  'Monoespaçada': 'Monoespaciada'
+});
