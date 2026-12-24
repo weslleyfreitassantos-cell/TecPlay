@@ -1846,8 +1846,8 @@ class MainActivity : Activity() {
             return
         }
         // The scrolling notice is a narrow strip above the information row.
-        val bannerFraction = if (isTickerBanner) 0.24f else 0.52f
-        val tickerDividerFraction = if (isTickerBanner && orderedWidgets.isNotEmpty()) 0.03f else 0f
+        val bannerFraction = if (isTickerBanner) 0.30f else 0.52f
+        val tickerDividerFraction = 0f
         val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * (1f - bannerFraction - tickerDividerFraction) else totalH
         // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
         val slashSeparator = footer.optString("separatorStyle") == "slash"
@@ -1890,7 +1890,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
             }
             val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) {
-                if (isTickerBanner) 0.08f else 0.096f
+                if (isTickerBanner) 0.065f else 0.096f
             } else 0.19f) * ts).coerceAtLeast(11f)
             val minBannerPx = (maxBannerPx * 0.68f).coerceAtLeast(11f)
             val bannerView = TextView(this).apply {
@@ -1898,7 +1898,13 @@ class MainActivity : Activity() {
                 text = if (isTickerBanner) "$combinedTicker   •   $combinedTicker" else bannerMessages.firstOrNull().orEmpty()
                 setTextColor(bannerFg)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, maxBannerPx)
-                typeface = android.graphics.Typeface.DEFAULT
+                typeface = when (footer.optString("bannerFont")) {
+                    "serif" -> android.graphics.Typeface.SERIF
+                    "mono" -> android.graphics.Typeface.MONOSPACE
+                    "sans" -> android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+                    "condensed" -> android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)
+                    else -> android.graphics.Typeface.DEFAULT
+                }
                 setLineSpacing(0f, 1.05f)
                 includeFontPadding = false
                 gravity = Gravity.CENTER_VERTICAL or (if (isTickerBanner) Gravity.START else bannerHGrav)
@@ -2367,11 +2373,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun forecastCaption(day: String, forecast: JSONObject?): String {
-        val min = forecast?.optDouble("min", Double.NaN) ?: Double.NaN
-        val max = forecast?.optDouble("max", Double.NaN) ?: Double.NaN
-        return if (min.isFinite() && max.isFinite()) "$day · ${min.roundToInt()}° ${max.roundToInt()}°" else day
-    }
+    private fun forecastCaption(day: String, @Suppress("UNUSED_PARAMETER") forecast: JSONObject?): String = day
 
     private fun footerWeatherGroup(footer: JSONObject, height: Float, color: Int, locale: Locale, tempWord: String, scale: Float): View {
         val forecast = footer.optJSONObject("weather")?.optJSONObject("forecast")

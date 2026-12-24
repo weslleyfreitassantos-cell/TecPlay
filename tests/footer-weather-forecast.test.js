@@ -14,7 +14,7 @@ test('previsão mantém temperatura atual e associa datas, códigos e faixas aos
   assert.equal(result.temp, '31°');
   assert.equal(result.days[0].label, 'Quinta');
   assert.equal(result.days[1].label, 'Sexta');
-  assert.equal(context.footerForecastCaption(result.days[1]), 'Sexta · 23° 30°');
+  assert.equal(context.footerForecastCaption(result.days[1]), 'Sexta');
   assert.notEqual(result.days[0].icon, result.days[1].icon);
 });
 test('ícones distinguem sol, nuvens, chuva, neve, neblina e dados ausentes', () => {

@@ -693,7 +693,17 @@ function footerWeatherDisplay(state = {}, locale = 'pt-BR') {
   return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', weekday: weekday.replace(/^./, c => c.toUpperCase()), days };
 }
 function footerForecastCaption(day) {
-  return day.range !== '—' ? `${day.label} · ${day.range}` : day.label;
+  return day.label;
+}
+const footerBannerFonts = {
+  system: ['Padrão', 'system-ui, sans-serif'],
+  sans: ['Sem serifa', 'Arial, sans-serif'],
+  condensed: ['Condensada', "'Roboto Condensed', 'Arial Narrow', sans-serif"],
+  serif: ['Serifada', 'Georgia, serif'],
+  mono: ['Monoespaçada', 'monospace']
+};
+function footerBannerFontKey(value) {
+  return Object.hasOwn(footerBannerFonts, value) ? value : 'system';
 }
 function footerHasSplitBanner(layoutStyle, bannerMessages = []) {
   return ['split-banner', 'ticker-bar'].includes(layoutStyle) ||
@@ -739,7 +749,7 @@ function footerTvBarMarkup(state = {}) {
   const qrGlyph = `<span class="tvbar-qr-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h3v4h-3v-4zm4 2h3v2h-3v-2z"/></svg></span>`;
   const configuredLogoScale = Number(state.logoScale) || 1;
   const logoScale = Number(Math.min(1.3, Math.max(0.85, configuredLogoScale * 1.1)).toFixed(3));
-  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${logoScale}`;
+  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-banner-font:${footerBannerFonts[footerBannerFontKey(state.bannerFont)][1]};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${logoScale}`;
   if (layoutStyle === 'canvas' && typeof window.renderFooterCanvasPreview === 'function') {
     return window.renderFooterCanvasPreview(state);
   }
@@ -774,7 +784,7 @@ function footerTvBarMarkup(state = {}) {
     }
     if (key === 'clock') return `<span class="tvbar-clock"><b>${time}</b><span class="tvbar-date"><b>${escapeHtml(weekdayCap)}</b><em>${date}</em></span></span>`;
     if (key === 'quotes') return `<span class="tvbar-quotes">${pairs.map(([name, value]) => `<span><em>${name}</em><b>${value}</b></span>`).join('')}</span>`;
-    if (key === 'weather') return `<span class="tvbar-weather"><span class="tvbar-col"><b>${weather.temp}</b><small>${tempWord}</small></span>${weather.days.map(d => [d.label, d.icon, d.range]).map(([day, sky, temp]) => `<span><i>${sky}</i><span><em>${escapeHtml(day)}</em><b>${temp}</b></span></span>`).join('')}</span>`;
+    if (key === 'weather') return `<span class="tvbar-weather"><span class="tvbar-col"><b>${weather.temp}</b><small>${tempWord}</small></span>${weather.days.map(d => `<span><i>${d.icon}</i><span><em>${escapeHtml(footerForecastCaption(d))}</em></span></span>`).join('')}</span>`;
     if (key === 'qrcode') return `<span class="tvbar-qr-wrap">${qrGlyph}${state.qrLabel ? `<small>${escapeHtml(state.qrLabel)}</small>` : ''}</span>`;
     if (key === 'logo') return `<span class="tvbar-logo${logoShape === 'pill' ? ' is-pill' : logoShape === 'diagonal' ? ' is-diagonal' : ''}">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>`;
     return '';
@@ -850,8 +860,11 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const bannerEditorMarkup = `<div class="footer-banner-quick-editor">
     <label class="frame-footer-banner-field"><span>Texto da faixa de avisos</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Digite os avisos que serão exibidos na TV">${escapeHtml(bannerMessagesText)}</textarea></label>
     <label>Exibição<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua</option></select></label>
+    <label>Fonte<select name="footerBannerFont">${Object.entries(footerBannerFonts).map(([key, [label]]) => `<option value="${key}" ${footerBannerFontKey(footer.bannerFont) === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
   </div>`;
+  const libraryPicker = standalone ? '' : `<label class="footer-compact-library">Rodapé da Biblioteca<select data-frame-footer-library-pick><option value="">Escolher outro rodapé…</option><optgroup label="Modelos prontos">${(window.FOOTER_LIBRARY_PRESETS || []).map(p => `<option value="preset:${escapeHtml(p.key)}">${escapeHtml(p.name)}</option>`).join('')}</optgroup>${footerResources.length ? `<optgroup label="Meus rodapés">${footerResources.map(r => `<option value="res:${escapeHtml(r.id)}">${escapeHtml(r.name)}</option>`).join('')}</optgroup>` : ''}</select></label>`;
   const footerTuningMarkup = standalone ? '' : `<div class="frame-footer-tuning">
+      ${libraryPicker}
       ${bannerEditorMarkup}
       <div class="footer-quick-tune-grid">
         <div class="frame-footer-option-block" data-footer-option-for="logo">
@@ -1083,6 +1096,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
             bannerMessages,
             bannerAlign,
             bannerMode,
+            bannerFont: footerBannerFontKey(formElement.querySelector('[name="footerBannerFont"]')?.value),
             bannerBackgroundColor: formElement.querySelector('[name="footerBannerBackground"]')?.value || '#12395B',
             bannerTextColor: formElement.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF',
             bannerRotationSeconds: Number(formElement.querySelector('[name="footerBannerRotation"]')?.value || 12),
@@ -1305,6 +1319,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         bannerMessages,
         bannerAlign,
         bannerMode,
+        bannerFont: footerBannerFontKey(modal?.querySelector('[name="footerBannerFont"]')?.value),
         bannerBackgroundColor: (modal?.querySelector('[name="footerBannerBackground"]')?.value || '#12395B').toUpperCase(),
         bannerTextColor: (modal?.querySelector('[name="footerBannerText"]')?.value || '#FFFFFF').toUpperCase(),
         qrUrl,
@@ -1939,7 +1954,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       updateFramePreview();
     });
     modal?.addEventListener('input', (event) => {
-      if (event.target.matches('[name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerBannerMessages"], [name="footerQrUrl"], [name="footerQrLabel"], [data-fb-text], [data-fb-qr], [data-fb-bg], [data-fb-tx], [data-fb-width]')) {
+      if (event.target.matches('[name="footerBackground"], [name="footerText"], [name="footerAccent"], [name="footerBannerBackground"], [name="footerBannerText"], [name="footerBannerMessages"], [name="footerBannerFont"], [name="footerQrUrl"], [name="footerQrLabel"], [data-fb-text], [data-fb-qr], [data-fb-bg], [data-fb-tx], [data-fb-width]')) {
         if (event.target.matches('[name="footerBannerBackground"], [name="footerBannerText"]')) {
           const code = event.target.parentElement?.querySelector('code');
           if (code) code.textContent = String(event.target.value || '').toUpperCase();
