@@ -221,6 +221,7 @@ class MainActivity : Activity() {
     private val fallbackVideos = mutableMapOf<String, AtomicBoolean>()
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val videoPreparationExecutor = Executors.newFixedThreadPool(3)
+    private val videoBackdropCache = LruCache<String, Bitmap>(256)
     private val downloadLocks = Array(64) { Any() }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val offlineStore by lazy { OfflineStore(File(filesDir, "offline")) }
@@ -1175,6 +1176,7 @@ class MainActivity : Activity() {
         } else if (mediaType == "VIDEO") {
             val hasCustomFit = currentFrame?.optBoolean("sequence_mode", false) == true && frameZoneFit.containsKey(zoneId)
             val backdrop = if (hasCustomFit && frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            backdrop?.let { prepareVideoBackdrop(it, item, generation) }
             val texture = TextureView(this).apply { isOpaque = backdrop == null }
             var videoStage: View? = null
             var player: MediaPlayer? = null
@@ -1315,12 +1317,72 @@ class MainActivity : Activity() {
     // backdrop for letterboxed media, including on older Android devices.
     private fun framingBackdrop(): ImageView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        alpha = 0.72f
+        // Keep the backdrop opaque even before a decoder produces its first frame.
+        setBackgroundColor(Color.rgb(45, 49, 57))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    private fun prepareVideoBackdrop(view: ImageView, item: JSONObject, generation: Int) {
+        val key = cacheKey(item)
+        videoBackdropCache.get(key)?.let {
+            view.setImageBitmap(it)
+            view.tag = "poster"
+            return
+        }
+        val file = offlineStore.file(key) ?: return
+        view.tag = "poster-pending"
+        submit(videoPreparationExecutor) {
+            val retriever = MediaMetadataRetriever()
+            var poster: Bitmap? = null
+            try {
+                retriever.setDataSource(file.absolutePath)
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 48
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 48
+                val ratio = 48f / maxOf(width, height, 1)
+                var frame: Bitmap? = null
+                for (time in longArrayOf(1_000_000L, 0L, 3_000_000L)) {
+                    val candidate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1)
+                        retriever.getScaledFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            maxOf(1, (width * ratio).roundToInt()), maxOf(1, (height * ratio).roundToInt()))
+                    else retriever.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    if (candidate != null && hasBackdropPixels(candidate)) { frame = candidate; break }
+                    candidate?.recycle()
+                }
+                if (frame != null) {
+                    val scale = 24f / maxOf(frame.width, frame.height)
+                    poster = Bitmap.createScaledBitmap(frame, maxOf(1, (frame.width * scale).roundToInt()),
+                        maxOf(1, (frame.height * scale).roundToInt()), true)
+                    if (poster !== frame) frame.recycle()
+                }
+            } catch (error: Exception) {
+                Log.w("TecPlayer", "Video backdrop unavailable", error)
+            } finally {
+                try { retriever.release() } catch (_: Exception) {}
+            }
+            val result = poster
+            if (result != null) videoBackdropCache.put(key, result)
+            mainHandler.post {
+                if (generation != playbackGeneration || isDestroyed) return@post
+                if (result != null) {
+                    view.setImageBitmap(result)
+                    view.tag = "poster"
+                } else view.tag = null
+            }
+        }
+    }
+
+    private fun hasBackdropPixels(bitmap: Bitmap): Boolean {
+        val stepX = maxOf(1, bitmap.width / 8)
+        val stepY = maxOf(1, bitmap.height / 8)
+        for (y in 0 until bitmap.height step stepY) for (x in 0 until bitmap.width step stepX) {
+            val color = bitmap.getPixel(x, y)
+            if (Color.red(color) + Color.green(color) + Color.blue(color) > 30) return true
+        }
+        return false
+    }
+
     private fun updateFramingBackdrop(view: ImageView, source: Bitmap) {
-        if (source.width <= 0 || source.height <= 0) return
+        if (source.width <= 0 || source.height <= 0 || !hasBackdropPixels(source)) return
         val scale = 24f / maxOf(source.width, source.height)
         val small = Bitmap.createScaledBitmap(source,
             maxOf(1, (source.width * scale).roundToInt()),
@@ -1337,6 +1399,7 @@ class MainActivity : Activity() {
 
     private fun updateVideoBackdropSize(texture: TextureView, backdrop: ImageView?, w: Int, h: Int) {
         if (backdrop == null || !texture.isAvailable) return
+        if (backdrop.tag == "poster" || backdrop.tag == "poster-pending") return
         val now = android.os.SystemClock.elapsedRealtime()
         val last = (backdrop.tag as? Long) ?: 0L
         if (now - last < 1500) return
@@ -2887,6 +2950,7 @@ class MainActivity : Activity() {
                 val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 10_000L
                 val image = ImageView(this).apply { scaleType = imageScaleFor(zoneId) }
                 val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+                backdrop?.let { prepareVideoBackdrop(it, item, generation) }
                 val started = SystemClock.uptimeMillis()
                 var first = true
                 while (!cancelled.get() && !Thread.currentThread().isInterrupted) {
@@ -3028,6 +3092,7 @@ class MainActivity : Activity() {
             var frameSurface: Surface? = null
             val hasPreviousFrame = container.childCount > 0
             val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            backdrop?.let { prepareVideoBackdrop(it, item, generation) }
             backdrop?.alpha = if (hasPreviousFrame) 0f else 1f
             backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val texture = TextureView(this).apply { isOpaque = backdrop == null; alpha = 0f }
