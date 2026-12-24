@@ -754,6 +754,8 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
   .terminal-panel-add-screen { grid-column: 1; grid-row: 3; justify-self: stretch; width: 100%; }
 }
 .terminal-preview > small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.terminal-table .terminal-preview > small,
+.terminal-table .terminal-preview > .terminal-preview-caption { display: none !important; }
 .terminal-ip { color: var(--text); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
 .terminal-connection-state { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: calc(11px * var(--font-scale)); font-weight: 800; }
 .terminal-connection-state .icon { width: 14px; height: 14px; }
