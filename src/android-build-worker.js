@@ -237,6 +237,9 @@ function createBuildWorker(db) {
       await updateProgress(job.id, 22, 'Preparando os recursos da marca');
       const env = {
         ...process.env,
+        // Java recebe os argumentos no charset nativo do processo.
+        // O locale POSIX do contêiner corrompe nomes acentuados.
+        ...(process.platform === 'linux' ? { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } : {}),
         ANDROID_HOME: process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk')),
         ANDROID_SDK_ROOT: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'))
       };
