@@ -246,27 +246,36 @@ function terminalPreviewMiniLayout(t, base) {
   }).join('');
   return `<span class="terminal-preview-mini-stage${layout.orientation === 'portrait' ? ' is-portrait' : ''}" aria-hidden="true">${zonesHtml}</span>`;
 }
+function terminalCaptureUrl(id, at) {
+  const base = state.user?.role === 'SUPER_ADMIN' ? '/api/admin' : '/api/studio';
+  return tabUrl(base + '/terminals/' + encodeURIComponent(id) + '/capture') + '&capture=' + encodeURIComponent(at || '');
+}
 function terminalPreview(t) {
-  const hasContent = Boolean(t.preview_asset_id && ['IMAGE', 'VIDEO'].includes(t.preview_media_type));
-  const hasPlaylist = Boolean(t.playlist_id);
-  const base = state.user?.role === 'SUPER_ADMIN'
-    ? '/api/organizations/' + encodeURIComponent(t.organization_id || state.user.organizationId || '') : '/api/org';
-  const url = hasContent ? tabUrl(base + '/media/' + encodeURIComponent(t.preview_asset_id) + '/file') : '';
-  const layout = terminalPreviewMiniLayout(t, base);
-  const media = layout || (hasContent && t.preview_media_type === 'IMAGE'
-    ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" loading="lazy">'
-    : hasContent
-      ? '<video class="terminal-preview-media" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" src="' + escapeHtml(url) + '"></video>'
-      : '<div class="terminal-preview-empty">' + icon('terminals') + '<span>' + (hasPlaylist ? 'Prévia da tela' : 'Sem conteúdo') + '</span></div>');
-  const screen = hasContent || hasPlaylist
-    ? '<button type="button" class="terminal-preview-screen' + (hasContent || layout ? ' has-content' : '') + ' is-clickable' + (layout ? ' is-layout-preview' : '') +
-      '" data-action="terminal-preview" data-url="' + escapeHtml(url) + '" data-media-type="' + escapeHtml(t.preview_media_type || '') +
-      '" data-name="' + escapeHtml(t.preview_media_name || 'Conteúdo atual') + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') +
-      '" data-playlist-name="' + escapeHtml(t.playlist_name || '') + '" data-playlist-id="' + escapeHtml(t.playlist_id || '') +
-      '" data-org-id="' + escapeHtml(t.organization_id || '') + '" title="Ver prévia da tela" aria-label="Ver prévia da tela">' +
-      media + '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button>'
-    : '<div class="terminal-preview-screen">' + media + '</div>';
-  return '<div class="terminal-preview">' + screen + '</div>';
+  const url = t.capture_at ? terminalCaptureUrl(t.id, t.capture_at) : '';
+  const media = url ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="Captura do equipamento" loading="lazy">' :
+    '<div class="terminal-preview-empty">' + icon('terminals') + '<span>Aguardando captura</span></div>';
+  return '<div class="terminal-preview"><button type="button" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
+    '" data-action="terminal-capture" data-terminal-id="' + escapeHtml(t.id) + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') +
+    '" data-capture-at="' + escapeHtml(t.capture_at || '') + '" title="Ver captura do equipamento">' + media +
+    '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button></div>';
+}
+function refreshTerminalCapture(row, terminal) {
+  const button = row.querySelector('[data-action="terminal-capture"]');
+  if (!button || !terminal.capture_at || button.dataset.captureAt === terminal.capture_at || button.dataset.loadingCapture) return;
+  const url = terminalCaptureUrl(terminal.id, terminal.capture_at);
+  button.dataset.loadingCapture = terminal.capture_at;
+  const image = new Image();
+  image.onload = () => {
+    if (!button.isConnected) return;
+    image.className = 'terminal-preview-media';
+    image.alt = 'Captura do equipamento';
+    button.querySelector('.terminal-preview-media, .terminal-preview-empty')?.replaceWith(image);
+    button.classList.add('has-content');
+    button.dataset.captureAt = terminal.capture_at;
+    delete button.dataset.loadingCapture;
+  };
+  image.onerror = () => { delete button.dataset.loadingCapture; };
+  image.src = url;
 }
 function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
@@ -291,6 +300,7 @@ async function refreshTerminalConnectivity() {
       const terminal = byId.get(row.dataset.terminalRow);
       const status = row.querySelector('.terminal-connection-status');
       if (!terminal || !status) continue;
+      refreshTerminalCapture(row, terminal);
       const isOnline = terminal.connection_status === 'ONLINE';
       if (isOnline) online++;
       if ((status.querySelector('.is-online') !== null) !== isOnline) status.innerHTML = terminalConnectionState(terminal);

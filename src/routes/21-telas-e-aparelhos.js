@@ -37,6 +37,33 @@ module.exports = function register(ctx) {
     if (!state) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
     return ctx.ok(res, { state });
   });
+  ctx.app.post('/api/player/capture/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
+    if (!device || !ctx.deviceAuth.hasDeviceCredential(req, device) || device.status !== 'AUTHORIZED' || !device.terminal_id)
+      return ctx.fail(res, 403, 'CAPTURE_FORBIDDEN', 'Aparelho não autorizado.');
+    const image = req.body;
+    if (!Buffer.isBuffer(image) || image.length < 4 || image.length > 1048576 ||
+        image[0] !== 0xff || image[1] !== 0xd8 || image[image.length-2] !== 0xff || image[image.length-1] !== 0xd9)
+      return ctx.fail(res, 400, 'INVALID_CAPTURE', 'Captura JPEG inválida.');
+    await ctx.run(ctx.db, `INSERT INTO device_screen_captures(device_id,jpeg,captured_at) VALUES(?,?,?)
+      ON CONFLICT(device_id) DO UPDATE SET jpeg=excluded.jpeg,captured_at=excluded.captured_at`, [device.id,image,ctx.nowIso()]);
+    return ctx.ok(res, {});
+  });
+  async function sendCapture(req, res, orgId) {
+    const capture = await ctx.get(ctx.db, `SELECT c.jpeg,c.captured_at FROM device_screen_captures c
+      JOIN devices d ON d.id=c.device_id JOIN terminals t ON t.id=d.terminal_id
+      WHERE t.id=? AND t.organization_id=? AND d.status='AUTHORIZED'`, [req.params.id,orgId]);
+    if (!capture) return ctx.fail(res, 404, 'CAPTURE_NOT_FOUND', 'Captura indisponível.');
+    res.set('Cache-Control','private, no-store');
+    res.type('image/jpeg');
+    return res.send(capture.jpeg);
+  }
+  ctx.app.get('/api/studio/terminals/:id/capture', ctx.requireTenant, (req,res) => sendCapture(req,res,ctx.organizationId(req)));
+  ctx.app.get('/api/admin/terminals/:id/capture', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const t = await ctx.get(ctx.db, 'SELECT organization_id FROM terminals WHERE id=?', [req.params.id]);
+    if (!t) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+    return sendCapture(req,res,t.organization_id);
+  });
   ctx.app.post('/api/player/heartbeat', ctx.deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);

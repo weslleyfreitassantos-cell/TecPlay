@@ -16,6 +16,11 @@ function terminalPreviewFields() {
 
 async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig = (config) => config) {
   if (!Array.isArray(terminals) || !terminals.length) return terminals;
+  const ids = terminals.map(t => t.id);
+  const captures = await all(db, `SELECT d.terminal_id, c.captured_at FROM device_screen_captures c
+    JOIN devices d ON d.id=c.device_id WHERE d.status='AUTHORIZED' AND d.terminal_id IN (${ids.map(() => '?').join(',')})`, ids);
+  const captureTimes = new Map(captures.map(c => [c.terminal_id, c.captured_at]));
+  for (const terminal of terminals) terminal.capture_at = captureTimes.get(terminal.id) || null;
   const playlistIds = [...new Set(terminals.map((t) => t.playlist_id).filter(Boolean))];
   if (!playlistIds.length) return terminals;
   const placeholders = playlistIds.map(() => '?').join(',');

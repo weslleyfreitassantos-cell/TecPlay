@@ -208,6 +208,9 @@ class MainActivity : Activity() {
     } catch (_: Exception) { false }
     private val httpExecutor = Executors.newSingleThreadExecutor()
     // Heartbeats must not wait behind manifest downloads or playback reports.
+    private val captureExecutor = Executors.newSingleThreadExecutor()
+    private var captureInFlight = false
+    private var lastCaptureAttempt = 0L
     private val heartbeatExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val fallbackVideoExecutor = Executors.newFixedThreadPool(2)
@@ -488,6 +491,7 @@ class MainActivity : Activity() {
         stopCurrentMedia()
         httpExecutor.shutdownNow()
         heartbeatExecutor.shutdownNow()
+        captureExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
         fallbackVideoExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
@@ -613,6 +617,64 @@ class MainActivity : Activity() {
         }
     }
 
+    // PixelCopy reads the composed window, including TextureView video surfaces.
+    private fun maybeUploadScreenCapture() {
+        val now = SystemClock.elapsedRealtime()
+        if (!playerAuthorized || !activityResumed || captureInFlight ||
+            (lastCaptureAttempt != 0L && now - lastCaptureAttempt < 30_000L) ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            prefs.getString("device_secret", null) == null) return
+        val decor = window.decorView
+        if (decor.width <= 0 || decor.height <= 0) return
+        val scale = minOf(1.0, 960.0 / maxOf(decor.width, decor.height))
+        val bitmap = Bitmap.createBitmap(maxOf(1, (decor.width * scale).toInt()),
+            maxOf(1, (decor.height * scale).toInt()), Bitmap.Config.ARGB_8888)
+        captureInFlight = true
+        lastCaptureAttempt = now
+        try {
+            android.view.PixelCopy.request(window, bitmap, { result ->
+                if (result != android.view.PixelCopy.SUCCESS || isDestroyed || !activityResumed) {
+                    bitmap.recycle()
+                    captureInFlight = false
+                } else {
+                    val uuid = deviceUuid
+                    val headers = authHeaders()
+                    submit(captureExecutor) {
+                        var connection: HttpURLConnection? = null
+                        try {
+                            val bytes = java.io.ByteArrayOutputStream().use { output ->
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                                output.toByteArray()
+                            }
+                            bitmap.recycle()
+                            connection = (URL("$baseUrl/api/player/capture/$uuid").openConnection() as HttpURLConnection).apply {
+                                requestMethod = "POST"
+                                connectTimeout = 8_000
+                                readTimeout = 15_000
+                                doOutput = true
+                                setRequestProperty("Content-Type", "image/jpeg")
+                                headers.forEach { (name, value) -> setRequestProperty(name, value) }
+                                setFixedLengthStreamingMode(bytes.size)
+                                outputStream.use { it.write(bytes) }
+                            }
+                            if (connection.responseCode !in 200..299) Log.w("TecPlayer", "Screen capture upload HTTP ${connection.responseCode}")
+                        } catch (error: Exception) {
+                            if (!bitmap.isRecycled) bitmap.recycle()
+                            Log.w("TecPlayer", "Screen capture upload failed", error)
+                        } finally {
+                            connection?.disconnect()
+                            mainHandler.post { captureInFlight = false }
+                        }
+                    }
+                }
+            }, mainHandler)
+        } catch (error: Exception) {
+            bitmap.recycle()
+            captureInFlight = false
+            Log.w("TecPlayer", "Screen capture unavailable", error)
+        }
+    }
+
     private fun sendHeartbeat() {
         // Recheck provider state so enabling Android location while the player is open starts collection.
         startDeviceLocation()
@@ -627,6 +689,7 @@ class MainActivity : Activity() {
                 val state = response.optJSONObject("state") ?: JSONObject()
                 if (state.optString("status") == "AUTHORIZED") {
                     heartbeatStarted = true
+                    maybeUploadScreenCapture()
                     pollRemoteTools()
                     flushPlaybackEvents()
                     mainHandler.postDelayed({ sendHeartbeat() }, 10_000)
