@@ -340,7 +340,7 @@ async function refreshTerminalConnectivity() {
   if (!org) return;
   terminalConnectivityPending = true;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
     const endpoint = admin ? '/api/admin/terminals/connectivity?organizationId=' + encodeURIComponent(org) : '/api/studio/terminals/connectivity';
     const data = await request(endpoint, { cache: 'no-store', signal: controller.signal });
@@ -376,7 +376,7 @@ async function refreshTerminalConnectivity() {
   } catch (_) { /* The next poll retries without interrupting the screen. */ }
   finally { window.clearTimeout(timeout); terminalConnectivityPending = false; }
 }
-window.setInterval(() => void refreshTerminalConnectivity(), 5000);
+window.setInterval(() => void refreshTerminalConnectivity(), 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshTerminalConnectivity(); });
 window.addEventListener('focus', () => void refreshTerminalConnectivity());
 function applyTerminalFilter(filter) {
