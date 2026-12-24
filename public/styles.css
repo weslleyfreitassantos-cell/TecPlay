@@ -2318,6 +2318,7 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-item-actions .icon-btn { width: 32px; min-width: 32px; min-height: 32px; padding: 6px; }
 .playlist-item-actions .icon { width: 15px; height: 15px; }
 .playlist-item-mute-trigger.is-muted { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 58%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.playlist-item-actions .playlist-item-volume { width: 70px; min-width: 70px; min-height: 32px; padding: 4px 6px; font-size: var(--ui-control-font-size); }
 .playlist-folder-item { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: grab; }
 .playlist-folder-item.is-dragging { opacity: .38; border-color: var(--line); box-shadow: none; transition: none; }
 .playlist-folder-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border: 1px solid color-mix(in srgb, #2f80e7 42%, var(--line)); border-radius: 12px; color: #2f80e7; background: color-mix(in srgb, #2f80e7 12%, var(--surface)); }

@@ -34,10 +34,11 @@ test('a playlist item mute setting persists through the standard playlist save',
     const created = await call('/api/org/playlists', { method: 'POST', cookie, body: { name: 'Vídeo sem áudio', items: [{ mediaAssetId: asset.id }] } });
     const playlist = created.body.playlist;
     const item = playlist.items[0];
-    const saved = await call(`/api/org/playlists/${playlist.id}`, { method: 'PUT', cookie, body: { name: playlist.name, items: [{ playlistItemId: item.id, mediaAssetId: asset.id, durationSeconds: 10, muted: 1 }] } });
+    const saved = await call(`/api/org/playlists/${playlist.id}`, { method: 'PUT', cookie, body: { name: playlist.name, items: [{ playlistItemId: item.id, mediaAssetId: asset.id, durationSeconds: 10, muted: 1, volumePercent: 50 }] } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const detail = await call(`/api/org/playlists/${playlist.id}`, { cookie });
     assert.equal(detail.body.playlist.items[0].muted, 1);
+    assert.equal(detail.body.playlist.items[0].volume_percent, 50);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await runtime.close();

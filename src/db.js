@@ -849,6 +849,7 @@ async function migrateLegacy(db) {
   )`);
   await addColumn('playlist_items', 'drive_folder_instance_id', 'TEXT');
   await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_items', 'volume_percent', 'INTEGER NOT NULL DEFAULT 100');
   await addColumn('playlist_items', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");
   await addColumn('playlist_items', 'schedule_json', 'TEXT');
   await addColumn('playlist_google_drive_instances', 'schedule_json', 'TEXT');

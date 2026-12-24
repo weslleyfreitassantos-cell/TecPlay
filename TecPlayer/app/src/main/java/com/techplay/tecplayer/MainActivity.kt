@@ -866,7 +866,8 @@ class MainActivity : Activity() {
                         mediaSource(item).let { (uri, headers) -> nextPlayer.setDataSource(this@MainActivity, uri, headers) }
                         nextPlayer.setOnPreparedListener { prepared ->
                             if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
-                            if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
+                            val volume = if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) 0f else item.optInt("volume_percent", 100).coerceIn(0, 100) / 100f
+                                prepared.setVolume(volume, volume)
                             if (hasCustomFit) fitVideo(texture, prepared, zoneId)
                             isPlayingMedia = true
                             prepared.start()
@@ -2507,7 +2508,8 @@ class MainActivity : Activity() {
                             mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
                             player.setOnPreparedListener { prepared ->
                                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== prepared) return@setOnPreparedListener
-                                if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
+                                val volume = if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) 0f else item.optInt("volume_percent", 100).coerceIn(0, 100) / 100f
+                            prepared.setVolume(volume, volume)
                                 fitVideo(this@apply, prepared, zoneId)
                                 isPlayingMedia = true
                                 prepared.start()
