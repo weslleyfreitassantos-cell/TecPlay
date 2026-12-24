@@ -1,7 +1,7 @@
 // Rotas: aplicativo android (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
-  const { latestPublishedApk } = require('../features/installed-app');
+  const { latestPublishedApk } = require('../shared/installed-app');
   const artifactRoot = ctx.path.join(ctx.__dirname, '..', 'artifacts', 'android');
   async function installApp(req, res, download, admin) {
     const org = admin ? await ctx.whiteLabelOrganization(req, res) : req.whiteLabelOrganization;
