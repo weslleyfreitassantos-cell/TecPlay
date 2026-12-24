@@ -260,6 +260,7 @@ function terminalLiveImage(id) {
 }
 // Open streams only for visible previews. Removing src closes the connection.
 (() => {
+  if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
   const selector = '[data-terminal-live-url]';
   const stop = (img) => {
     img.classList.remove('is-ready');
