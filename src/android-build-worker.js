@@ -95,6 +95,13 @@ function validateAndroidResourceNames(work) {
   return true;
 }
 
+async function renderDerivedTvBanner(source, backgroundColor) {
+  const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
+  const logo = await sharp(source).resize(260, 140, { fit: 'contain', background: transparent }).png().toBuffer();
+  return sharp({ create: { width: 320, height: 180, channels: 4, background: backgroundColor || '#101114' } })
+    .composite([{ input: logo, gravity: 'center' }]).png().toBuffer();
+}
+
 async function copyAsset(snapshot, key, work, organizationId) {
   const source = snapshot[`${key}_path`];
   if (!source) return;
@@ -139,6 +146,12 @@ async function copyAsset(snapshot, key, work, organizationId) {
   // The core contains drawable/tv_banner.xml as the default fallback. A real
   // banner replaces that resource; it must never coexist with tv_banner.png.
   if (key === 'tv_banner') fs.rmSync(path.join(drawable, 'tv_banner.xml'), { force: true });
+  if (key === 'tv_banner' && snapshot.tv_banner_source === 'DERIVED' && snapshot.logo_path) {
+    const logo = path.resolve(snapshot.logo_path);
+    if (!logo.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(logo)) throw new Error('Invalid snapshot logo');
+    await fs.promises.writeFile(path.join(drawable, 'tv_banner.png'), await renderDerivedTvBanner(logo, snapshot.background_color));
+    return;
+  }
   fs.copyFileSync(resolved, path.join(drawable, `${key}.png`));
 }
 
@@ -287,4 +300,4 @@ function createBuildWorker(db) {
   return { start, pump };
 }
 
-module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint };
+module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint, renderDerivedTvBanner };
