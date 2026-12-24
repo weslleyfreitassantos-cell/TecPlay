@@ -733,7 +733,9 @@ function footerTvBarMarkup(state = {}) {
   const weather = footerWeatherDisplay(state, locale);
   const tempWord = { pt: 'Temperatura', en: 'Temperature', es: 'Temperatura' }[lang];
   const qrGlyph = `<span class="tvbar-qr-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h3v4h-3v-4zm4 2h3v2h-3v-2z"/></svg></span>`;
-  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${Number(state.logoScale) || 1}`;
+  const configuredLogoScale = Number(state.logoScale) || 1;
+  const logoScale = Number(Math.min(1.3, Math.max(0.85, configuredLogoScale * 1.1)).toFixed(3));
+  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${logoScale}`;
   if (layoutStyle === 'canvas' && typeof window.renderFooterCanvasPreview === 'function') {
     return window.renderFooterCanvasPreview(state);
   }
