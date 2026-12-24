@@ -1,6 +1,39 @@
 // Rotas: telas e aparelhos (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const { livePreview } = require('../shared/device-live-preview');
+  async function liveDevice(req) {
+    const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
+    return device && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id ? device : null;
+  }
+  ctx.app.get('/api/player/live-status/:deviceUuid', ctx.deviceAuth.requireDevice, async (req,res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'LIVE_FORBIDDEN', 'Aparelho não autorizado.');
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { requested: livePreview.requested(device.id) });
+  });
+  ctx.app.post('/api/player/live-frame/:deviceUuid', ctx.deviceAuth.requireDevice, async (req,res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'LIVE_FORBIDDEN', 'Aparelho não autorizado.');
+    const image = req.body;
+    if (!Buffer.isBuffer(image) || image.length < 4 || image.length > 1048576 ||
+        image[0] !== 0xff || image[1] !== 0xd8 || image[image.length-2] !== 0xff || image[image.length-1] !== 0xd9)
+      return ctx.fail(res, 400, 'INVALID_CAPTURE', 'Captura JPEG inválida.');
+    livePreview.publish(device.id, image);
+    return ctx.ok(res, {});
+  });
+  async function subscribeLive(req,res,orgId) {
+    const device = await ctx.get(ctx.db, `SELECT d.id FROM devices d JOIN terminals t ON t.id=d.terminal_id
+      WHERE t.id=? AND t.organization_id=? AND d.status='AUTHORIZED' LIMIT 1`, [req.params.id,orgId]);
+    if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    return livePreview.subscribe(device.id,req,res);
+  }
+  ctx.app.get('/api/studio/terminals/:id/live', ctx.requireTenant, (req,res) => subscribeLive(req,res,ctx.organizationId(req)));
+  ctx.app.get('/api/admin/terminals/:id/live', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const t = await ctx.get(ctx.db, 'SELECT organization_id FROM terminals WHERE id=?', [req.params.id]);
+    if (!t) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+    return subscribeLive(req,res,t.organization_id);
+  });
   ctx.app.post('/api/studio/terminals/:id/replace-device', ctx.requireTenant, ctx.activationLimit, ctx.replaceDeviceHandler);
   ctx.app.post('/api/admin/terminals/:id/replace-device', ctx.requireRole('SUPER_ADMIN'), ctx.replaceDeviceHandler);
 

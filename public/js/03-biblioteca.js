@@ -250,13 +250,66 @@ function terminalCaptureUrl(id, at) {
   const base = state.user?.role === 'SUPER_ADMIN' ? '/api/admin' : '/api/studio';
   return tabUrl(base + '/terminals/' + encodeURIComponent(id) + '/capture') + '&capture=' + encodeURIComponent(at || '');
 }
+function terminalLiveUrl(id) {
+  const base = state.user?.role === 'SUPER_ADMIN' ? '/api/admin' : '/api/studio';
+  return tabUrl(base + '/terminals/' + encodeURIComponent(id) + '/live');
+}
+function terminalLiveImage(id) {
+  return '<img class="terminal-live-image" data-terminal-live-url="' + escapeHtml(terminalLiveUrl(id)) +
+    '" alt="' + escapeHtml(translateText('Tela do equipamento ao vivo')) + '">';
+}
+// Open streams only for visible previews. Removing src closes the connection.
+(() => {
+  if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
+  const selector = '[data-terminal-live-url]';
+  const stop = (img) => {
+    img.classList.remove('is-ready');
+    img.removeAttribute('src');
+  };
+  const start = (img) => {
+    if (!img.isConnected || document.hidden || img.hasAttribute('src')) return;
+    img.onload = () => { if (img.hasAttribute('src')) img.classList.add('is-ready'); };
+    img.onerror = () => {
+      stop(img);
+      window.setTimeout(() => {
+        if (img.isConnected && img.dataset.liveVisible === '1') start(img);
+      }, 8000);
+    };
+    img.src = img.dataset.terminalLiveUrl;
+  };
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+    entries.forEach(({ target: img, isIntersecting }) => {
+      img.dataset.liveVisible = isIntersecting ? '1' : '0';
+      if (isIntersecting) start(img); else stop(img);
+    });
+  }) : null;
+  const visit = (node, adding) => {
+    if (node.nodeType !== 1) return;
+    const images = [...(node.matches(selector) ? [node] : []), ...node.querySelectorAll(selector)];
+    images.forEach((img) => {
+      if (adding) {
+        if (observer) observer.observe(img);
+        else { img.dataset.liveVisible = '1'; start(img); }
+      } else { observer?.unobserve(img); stop(img); }
+    });
+  };
+  new MutationObserver((records) => records.forEach((record) => {
+    record.removedNodes.forEach((node) => visit(node, false));
+    record.addedNodes.forEach((node) => visit(node, true));
+  })).observe(document.documentElement, { childList: true, subtree: true });
+  document.querySelectorAll(selector).forEach((img) => observer ? observer.observe(img) : start(img));
+  document.addEventListener('visibilitychange', () => document.querySelectorAll(selector).forEach((img) => {
+    if (document.hidden) stop(img);
+    else if (img.dataset.liveVisible === '1') start(img);
+  }));
+})();
 function terminalPreview(t) {
   const url = t.capture_at ? terminalCaptureUrl(t.id, t.capture_at) : '';
   const media = url ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="Captura do equipamento" loading="lazy">' :
-    '<div class="terminal-preview-empty">' + icon('terminals') + '<span>Aguardando captura</span></div>';
+    '<div class="terminal-preview-empty">' + icon('terminals') + '</div>';
   return '<div class="terminal-preview"><button type="button" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
     '" data-action="terminal-capture" data-terminal-id="' + escapeHtml(t.id) + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') +
-    '" data-capture-at="' + escapeHtml(t.capture_at || '') + '" title="Ver captura do equipamento">' + media +
+    '" data-capture-at="' + escapeHtml(t.capture_at || '') + '" title="' + escapeHtml(translateText('Ver tela ao vivo')) + '">' + media + terminalLiveImage(t.id) +
     '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button></div>';
 }
 function refreshTerminalCapture(row, terminal) {

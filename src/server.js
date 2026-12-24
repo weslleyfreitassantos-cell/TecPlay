@@ -459,6 +459,7 @@ async function createApp(options = {}) {
       next();
     }, express.json({ limit: '9mb', inflate: false }));
   app.use('/api/player/capture', express.raw({ type: 'image/jpeg', limit: '1mb', inflate: false }));
+  app.use('/api/player/live-frame', express.raw({ type: 'image/jpeg', limit: '1mb', inflate: false }));
   app.use(express.json({ limit: '100kb', inflate: false }));
   app.use(session({
     secret,
