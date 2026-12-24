@@ -1434,7 +1434,7 @@ savePlaylistEditor = async function savePlaylistEditorWithFolderState(options = 
       sourceOffsets.set(offsetKey, offset + 1);
       sortOrder = (Number.isFinite(folderPosition) ? folderPosition : index) * 1000 + offset;
     } else sortOrder = (Number.isFinite(sortOrder) ? sortOrder : index) * 1000;
-    return { playlistItemId: row.dataset.playlistItemId || row.dataset.itemId || undefined, mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0 };
+    return { playlistItemId: row.dataset.playlistItemId || row.dataset.itemId || undefined, mediaAssetId: row.dataset.mediaId, folderInstanceId: row.dataset.playlistFolderInstanceId || null, zoneId: row.dataset.zoneId || 'main', sortOrder, durationSeconds: input?.value === '' || input?.value === undefined ? fallback : Number(input.value), muted: row.dataset.mediaMuted === '1' ? 1 : 0, volumePercent: Number(row.dataset.mediaVolume ?? 100) };
   });
   const folderInstances = [...editor.querySelectorAll('[data-playlist-folder-item]')].map((row) => ({ id: row.dataset.instanceId || row.dataset.sourceId, sourceName: row.dataset.playlistSourceName || row.querySelector('.playlist-item-main strong')?.textContent?.trim() || 'Pasta do Google Drive', playbackMode: row.dataset.playlistPlaybackMode || 'ALL', itemsPerTurn: Number(row.dataset.playlistItemsPerTurn || 0), muted: row.dataset.playlistMuted === '1', durationSeconds: Number(row.dataset.playlistFolderDuration || 0), sortOrder: (currentFolderPositions.get(row.dataset.instanceId || row.dataset.sourceId) ?? 0) * 1000 }));
   const moduleResources = collectPlaylistModuleOrder(editor, rowPositions);
@@ -1505,6 +1505,7 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
     const duration = row.querySelector('.playlist-duration');
     const actions = row.querySelector('.playlist-item-actions');
     row.dataset.playlistItemId = item.id || '';
+    row.dataset.mediaVolume = String(Math.max(0, Math.min(100, Number(item.volume_percent ?? 100))));
     const dimensions = mediaDimensions(item.width, item.height);
     if (dimensions) { row.dataset.mediaWidth = String(dimensions.width); row.dataset.mediaHeight = String(dimensions.height); }
     const metadata = main?.querySelector('.playlist-item-meta');
@@ -1530,6 +1531,15 @@ playlistItemMarkup = function playlistItemMarkupWithSearchData(item, index, tota
         muteButton.dataset.action = 'playlist-item-mute-toggle';
         muteButton.innerHTML = icon(muted ? 'volumeOff' : 'volumeOn');
         actions.querySelector('[data-action="playlist-item-schedule"]')?.insertAdjacentElement('afterend', muteButton);
+        const effective = muted ? 0 : Number(row.dataset.mediaVolume);
+        const select = document.createElement('select');
+        select.className = 'playlist-item-volume';
+        select.dataset.playlistVolume = '';
+        select.setAttribute('aria-label', translateText('Volume do vídeo'));
+        select.title = translateText('Volume do vídeo');
+        const levels = [...new Set([0, 25, 50, 75, 100, effective])].sort((a, b) => a - b);
+        levels.forEach((level) => select.add(new Option(level + '%', String(level), false, level === effective)));
+        muteButton.insertAdjacentElement('afterend', select);
       }
     }
     const primary = document.createElement('div');

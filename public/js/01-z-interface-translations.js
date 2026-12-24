@@ -1,4 +1,5 @@
 // Static interface translations for Portuguese, English and Spanish.
+localizedText('Volume do vídeo','Video volume','Volumen del video');
 localizedText('utilizados','used','utilizados');
 localizedText('Nome da tela','Screen name','Nombre de la pantalla');
 localizedText('Mídia indisponível','Media unavailable','Medio no disponible');
