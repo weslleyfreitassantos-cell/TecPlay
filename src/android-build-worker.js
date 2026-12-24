@@ -3,6 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const sharp = require('sharp');
+const { renderWhiteLabelArtwork } = require('./shared/white-label-images');
 const { get, nowIso, run } = require('./db');
 
 const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
@@ -96,10 +97,7 @@ function validateAndroidResourceNames(work) {
 }
 
 async function renderDerivedTvBanner(source, backgroundColor) {
-  const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
-  const logo = await sharp(source).resize(260, 140, { fit: 'contain', background: transparent }).png().toBuffer();
-  return sharp({ create: { width: 320, height: 180, channels: 4, background: backgroundColor || '#101114' } })
-    .composite([{ input: logo, gravity: 'center' }]).png().toBuffer();
+  return renderWhiteLabelArtwork(source, 'banner', backgroundColor);
 }
 
 async function copyAsset(snapshot, key, work, organizationId) {
@@ -146,10 +144,13 @@ async function copyAsset(snapshot, key, work, organizationId) {
   // The core contains drawable/tv_banner.xml as the default fallback. A real
   // banner replaces that resource; it must never coexist with tv_banner.png.
   if (key === 'tv_banner') fs.rmSync(path.join(drawable, 'tv_banner.xml'), { force: true });
-  if (key === 'tv_banner' && snapshot.tv_banner_source === 'DERIVED' && snapshot.logo_path) {
+  // Rebuild derived artwork from the original logo, including profiles whose
+  // previously stored derived files contain opaque padding.
+  if ((key === 'tv_banner' || key === 'splash') && snapshot[`${key}_source`] === 'DERIVED' && snapshot.logo_path) {
     const logo = path.resolve(snapshot.logo_path);
     if (!logo.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(logo)) throw new Error('Invalid snapshot logo');
-    await fs.promises.writeFile(path.join(drawable, 'tv_banner.png'), await renderDerivedTvBanner(logo, snapshot.background_color));
+    const artwork = await renderWhiteLabelArtwork(logo, key === 'splash' ? 'splash' : 'banner', snapshot.background_color);
+    await fs.promises.writeFile(path.join(drawable, `${key}.png`), artwork);
     return;
   }
   fs.copyFileSync(resolved, path.join(drawable, `${key}.png`));
