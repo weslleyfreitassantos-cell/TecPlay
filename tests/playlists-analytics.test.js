@@ -441,7 +441,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /terminal-status-summary/);
   assert.match(styles, /\.terminal-status-summary \{ display: flex; align-items: center; justify-content: center;/);
   assert.match(app, /terminal-connection-state/);
-  assert.match(app, /preview_asset_id/);
+  assert.match(app, /capture_at/);
   assert.match(app, /terminal-preview-media/);
   assert.match(server, /function terminalPreviewFields/);
   assert.match(styles, /\.terminal-preview-screen\.has-content/);

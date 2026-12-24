@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS devices (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS device_screen_captures (
+  device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  jpeg BLOB NOT NULL,
+  captured_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS remote_device_settings (
   terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
   enabled INTEGER NOT NULL DEFAULT 0,

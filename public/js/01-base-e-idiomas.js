@@ -2088,6 +2088,13 @@ Object.assign(LANGUAGE_TRANSLATIONS.es, {
 LANGUAGE_TRANSLATIONS.en['O aplicativo é gerenciado pela empresa principal.'] = 'The app is managed by the parent company.';
 LANGUAGE_TRANSLATIONS.es['O aplicativo é gerenciado pela empresa principal.'] = 'La aplicación la administra la empresa principal.';
 
+LANGUAGE_TRANSLATIONS.en["Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário."] = "Waiting for the first device capture. Update the player app if needed.";
+LANGUAGE_TRANSLATIONS.es["Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário."] = "Esperando la primera captura del equipo. Actualice la aplicación del reproductor si es necesario.";
+LANGUAGE_TRANSLATIONS.en["Aguardando captura"] = "Waiting for capture";
+LANGUAGE_TRANSLATIONS.es["Aguardando captura"] = "Esperando captura";
+LANGUAGE_TRANSLATIONS.en["Ver captura do equipamento"] = "View device capture";
+LANGUAGE_TRANSLATIONS.es["Ver captura do equipamento"] = "Ver captura del equipo";
+
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');

@@ -18,28 +18,21 @@ test('Telas vazias não repetem o botão do cabeçalho', () => {
   assert.match(header, /terminal-panel-add-screen[\s\S]*?data-action="activate-screen"/);
 });
 
-test('miniatura da tela mostra a diagramação e não repete o nome da playlist', () => {
+test('miniatura da tela usa apenas captura real e não repete o nome da playlist', () => {
   const app = readAppSource();
-  const source = app.slice(app.indexOf('function terminalPreviewMiniLayout('), app.indexOf('function terminalConnectionState('));
+  const source = app.slice(app.indexOf('function terminalCaptureUrl('), app.indexOf('function terminalConnectionState('));
   const render = vm.runInNewContext(source + '; terminalPreview', {
     state: { user: { role: 'ADMIN', organizationId: 'org-1' } },
     escapeHtml: (value) => String(value ?? ''),
     tabUrl: (value) => value,
-    icon: (name) => `<i>${name}</i>`,
-    footerTvBarMarkup: () => '<span>Barra completa</span>'
+    icon: (name) => `<i>${name}</i>`
   });
-  const layout = {
-    zones: [
-      { id: 'main', x: 0, y: 0, width: 100, height: 88 },
-      { id: 'footer', x: 0, y: 88, width: 100, height: 12 }
-    ],
-    footer: { enabled: true, layoutStyle: 'modular', logoAssetId: 'logo-1' },
-    zone_media: { main: { asset_id: 'media-1', media_type: 'IMAGE' } }
-  };
-  const html = render({ playlist_id: 'playlist-1', playlist_name: 'Playlist MCP', preview_layout: layout });
-  assert.match(html, /terminal-preview-mini-stage/);
-  assert.match(html, /Barra completa/);
-  assert.doesNotMatch(html, /<small[^>]*>Playlist MCP<\/small>/);
+  const terminal = { id: 'terminal-1', playlist_name: 'Playlist MCP', preview_layout: { zones: [] } };
+  assert.match(render(terminal), /Aguardando captura/);
+  const html = render({ ...terminal, capture_at: '2026-12-24T12:00:00Z' });
+  assert.ok(html.includes('/api/studio/terminals/terminal-1/capture'));
+  assert.match(html, /terminal-preview-media/);
+  assert.doesNotMatch(html, /Playlist MCP|terminal-preview-mini-stage/);
 });
 
 test('telas recebem preview de layouts prontos normalizados com barra', async () => {

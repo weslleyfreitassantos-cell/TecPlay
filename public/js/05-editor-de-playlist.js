@@ -580,6 +580,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
         markPlaylistDraftChanged();
       }
     } else if (action === 'playlist-remove-item') { target.closest('[data-playlist-item]')?.remove(); renumberPlaylistItems(); markPlaylistDraftChanged(); if (!document.querySelector('[data-playlist-item]')) document.querySelector('[data-playlist-items]')?.insertAdjacentHTML('beforeend', '<div class="empty playlist-items-empty">Adicione imagens ou vídeos à playlist.</div>');
+    } else if (action === 'terminal-capture') {
+      const at = target.dataset.captureAt || '';
+      const name = target.dataset.terminalName || 'Tela';
+      const stamp = at ? new Date(at).toLocaleString() : '';
+      const content = at ? '<div class="media-preview-dialog"><img class="media-preview-image" alt="Captura do equipamento" src="' +
+        escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '"></div><p class="muted-copy">Última captura · ' + escapeHtml(stamp) + '</p>' :
+        '<div class="empty">Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário.</div>';
+      infoModal(name + ' · Captura do equipamento', content);
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url || '';
       const mediaType = target.dataset.mediaType || 'IMAGE';
