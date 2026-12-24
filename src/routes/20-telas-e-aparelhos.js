@@ -29,14 +29,14 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { license, audit: auditLogs });
   });
   ctx.app.get('/api/studio/terminals/connectivity', ctx.requireTenant, async (req, res) => {
-    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at FROM terminals t
+    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at,d.app_version FROM terminals t
       LEFT JOIN devices d ON d.terminal_id=t.id WHERE t.customer_id=? AND t.organization_id=?`, [ctx.tenantId(req), ctx.organizationId(req)]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { terminals: ctx.addConnectionStatus(rows) });
   });
   ctx.app.get('/api/studio/terminals', ctx.requireTenant, async (req, res) => {
     const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, l.license_number,
-    d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
     LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1

@@ -58,3 +58,9 @@ test('exibe a última comunicação antes do aparelho e informa ausência de reg
   assert.ok(html.indexOf('Última comunicação') < html.indexOf('Lenovo'));
   assert.match(context.terminalTable([{ id: 's2', name: 'Sala' }], false), /Sem comunicação registrada/);
 });
+
+test('exibe a versão informada pelo aparelho sem inventar versões ausentes', () => {
+  const html = context.terminalTable([{ id: 's1', name: 'Sala', app_version: '1.0.14' }], false);
+  assert.match(html, /terminal-app-version[^>]*>App v1\.0\.14/);
+  assert.doesNotMatch(context.terminalTable([{ id: 's2', name: 'Sala' }], false), /terminal-app-version/);
+});

@@ -202,6 +202,8 @@ class MainActivity : Activity() {
         else locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     } catch (_: Exception) { false }
     private val httpExecutor = Executors.newSingleThreadExecutor()
+    // Heartbeats must not wait behind manifest downloads or playback reports.
+    private val heartbeatExecutor = Executors.newSingleThreadExecutor()
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val fallbackVideoExecutor = Executors.newFixedThreadPool(2)
     private val fallbackVideos = mutableMapOf<String, AtomicBoolean>()
@@ -480,6 +482,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacksAndMessages(null)
         stopCurrentMedia()
         httpExecutor.shutdownNow()
+        heartbeatExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
         fallbackVideoExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
@@ -3180,7 +3183,7 @@ class MainActivity : Activity() {
         onFailure: (Exception) -> Unit,
         credentials: Map<String, String>? = null
     ) {
-        submit(httpExecutor) {
+        submit(if (path == "/api/player/heartbeat") heartbeatExecutor else httpExecutor) {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {

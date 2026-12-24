@@ -277,9 +277,11 @@ async function refreshTerminalConnectivity() {
   const org = admin ? selectedOperationsCompany()?.id : state.user.organizationId;
   if (!org) return;
   terminalConnectivityPending = true;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
   try {
     const endpoint = admin ? '/api/admin/terminals/connectivity?organizationId=' + encodeURIComponent(org) : '/api/studio/terminals/connectivity';
-    const data = await request(endpoint, { cache: 'no-store' });
+    const data = await request(endpoint, { cache: 'no-store', signal: controller.signal });
     const currentOrg = admin ? selectedOperationsCompany()?.id : state.user?.organizationId;
     if (state.view !== 'terminals' || currentOrg !== org) return;
     const byId = new Map((data.terminals || []).map(item => [item.id, item]));
@@ -296,6 +298,10 @@ async function refreshTerminalConnectivity() {
       if (communication && communication.querySelector('time')?.dateTime !== (terminal.last_seen_at || undefined)) {
         communication.innerHTML = terminalLastCommunication(terminal.last_seen_at);
       }
+      const version = row.querySelector('.terminal-app-version');
+      if (version && terminal.app_version && version.textContent !== 'App ' + (terminal.app_version.startsWith('v') ? terminal.app_version : 'v' + terminal.app_version)) {
+        version.outerHTML = terminalAppVersion(terminal.app_version);
+      }
     }
     for (const [filter, count] of [['ALL', rows.length], ['ONLINE', online], ['OFFLINE', rows.length - online]]) {
       const counter = document.querySelector(`[data-terminal-filter="${filter}"] strong`);
@@ -303,7 +309,7 @@ async function refreshTerminalConnectivity() {
     }
     applyTerminalFilter(document.querySelector('[data-terminal-filter].is-selected')?.dataset.terminalFilter || 'ALL');
   } catch (_) { /* The next poll retries without interrupting the screen. */ }
-  finally { terminalConnectivityPending = false; }
+  finally { window.clearTimeout(timeout); terminalConnectivityPending = false; }
 }
 window.setInterval(() => void refreshTerminalConnectivity(), 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshTerminalConnectivity(); });
@@ -438,6 +444,8 @@ async function loadTerminals() {
     data = await requestCached(endpoint);
   }
   const terminals = (data.terminals || []).filter(item => !scopedOrg || item.organization_id === scopedOrg);
+  // Refresh immediately once the table is mounted, then continue polling.
+  window.setTimeout(() => void refreshTerminalConnectivity(), 0);
   // Secondary requests never delay the screen list. Enrich its controls once ready.
   void Promise.all([activations, playlists]).then(([activationResult, playlistsResult]) => window.setTimeout(() => {
     const target = document.querySelector(`[data-terminal-extras="${generation}"]`);
