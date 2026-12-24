@@ -52,10 +52,11 @@ test('Playlist editor exposes reusable diagramação and per-media region select
   assert.match(styles, /\.playlist-frame-preview-zone/);
   assert.match(styles, /\.frame-layout-canvas--large\.is-portrait/);
   assert.match(styles, /\.playlist-item-controls/);
-  assert.match(androidPlayer, /private val frameZonePlayers = mutableMapOf<String, MediaPlayer>\(\)/);
+  assert.match(androidPlayer, /private val frameZonePlayers = mutableMapOf<String, ExoPlayer>\(\)/);
   const frameVideoRenderer = androidPlayer.match(/private fun playFrameZone\([\s\S]*?\n    private fun downloadBitmap/)[0];
   assert.match(frameVideoRenderer, /TextureView\(this\)/);
-  assert.match(frameVideoRenderer, /player\.prepareAsync\(\)/);
+  assert.match(frameVideoRenderer, /player\.prepare\(\)/);
+  assert.match(frameVideoRenderer, /onRenderedFirstFrame/);
   assert.doesNotMatch(frameVideoRenderer, /texture\.setBackgroundColor/);
   assert.doesNotMatch(frameVideoRenderer, /VideoView\(this\)/);
 });
