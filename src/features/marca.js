@@ -753,17 +753,29 @@ module.exports = function create(ctx) {
       .png().toBuffer();
   }
 
-  async function writeDerivedFromLogo(base, dir, current, stamp) { const paths={}; if(current.icon_kind!=='CUSTOM'){paths.icon=ctx.path.join(dir,`${stamp}-icon.png`);await ctx.fs.promises.writeFile(paths.icon,await composeDerivedIcon(base,current.background_color));} if(current.tv_banner_kind!=='CUSTOM'){paths.banner=ctx.path.join(dir,`${stamp}-banner.png`);await ctx.sharp({create:{width:320,height:180,channels:4,background:current.background_color||'#101114'}}).composite([{input:await ctx.sharp(base).resize(260,140,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.banner);} if(current.splash_kind!=='CUSTOM'){paths.splash=ctx.path.join(dir,`${stamp}-splash.png`);await ctx.sharp({create:{width:1080,height:1920,channels:4,background:current.background_color||'#101114'}}).composite([{input:await ctx.sharp(base).resize(700,700,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.splash);} return paths; }
+  async function writeDerivedFromLogo(base, dir, current, stamp) {
+    const { renderWhiteLabelArtwork } = require('../shared/white-label-images');
+    const paths = {};
+    if (current.icon_kind !== 'CUSTOM') {
+      paths.icon = ctx.path.join(dir, `${stamp}-icon.png`);
+      await ctx.fs.promises.writeFile(paths.icon, await composeDerivedIcon(base, current.background_color));
+    }
+    for (const [key, kind, suffix] of [['banner', 'tv_banner_kind', 'banner'], ['splash', 'splash_kind', 'splash']]) {
+      if (current[kind] === 'CUSTOM') continue;
+      paths[key] = ctx.path.join(dir, `${stamp}-${suffix}.png`);
+      await ctx.fs.promises.writeFile(paths[key], await renderWhiteLabelArtwork(base, key, current.background_color));
+    }
+    return paths;
+  }
 
   async function regenerateColorDependentDerived(profile, organizationId, backgroundColor) {
+    const { renderWhiteLabelArtwork } = require('../shared/white-label-images');
     const base = ctx.whiteLabelAssetPath(profile?.logo_path, organizationId);
     if (!base || !ctx.fs.existsSync(base)) return {};
     const dir = ctx.path.dirname(base), stamp = `${Date.now()}-${ctx.crypto.randomUUID()}`, updates = {};
     if (profile.tv_banner_kind !== 'CUSTOM') {
       const output = ctx.path.join(dir, `${stamp}-banner.png`);
-      await ctx.sharp({ create: { width: 320, height: 180, channels: 4, background: backgroundColor || '#101114' } })
-        .composite([{ input: await ctx.sharp(base).resize(260, 140, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
-        .png().toFile(output);
+      await ctx.fs.promises.writeFile(output, await renderWhiteLabelArtwork(base, 'banner', backgroundColor));
       updates.tv_banner_path = output;
     }
     if (profile.icon_kind !== 'CUSTOM') {
@@ -773,9 +785,7 @@ module.exports = function create(ctx) {
     }
     if (profile.splash_kind !== 'CUSTOM') {
       const output = ctx.path.join(dir, `${stamp}-splash.png`);
-      await ctx.sharp({ create: { width: 1080, height: 1920, channels: 4, background: backgroundColor || '#101114' } })
-        .composite([{ input: await ctx.sharp(base).resize(700, 700, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
-        .png().toFile(output);
+      await ctx.fs.promises.writeFile(output, await renderWhiteLabelArtwork(base, 'splash', backgroundColor));
       updates.splash_path = output;
     }
     return updates;
