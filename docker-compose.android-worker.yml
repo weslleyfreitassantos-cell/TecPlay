@@ -17,6 +17,7 @@ services:
       WHITE_LABEL_DATA_DIR: /data/white-label
       TECPLAY_PUBLIC_URL: https://tecplayer.grupotec.dev.br
       TECPLAY_SIGNING_PROPERTIES: /run/tecplay-signing/signing.properties
+      TECPLAY_SIGNING_FINGERPRINT_FILE: /run/tecplay-signing/certificate.sha256
       JAVA_TOOL_OPTIONS: -Xmx768m
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2
     volumes:

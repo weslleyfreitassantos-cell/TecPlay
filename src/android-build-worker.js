@@ -5,6 +5,16 @@ const { spawn } = require('node:child_process');
 const { get, nowIso, run } = require('./db');
 
 const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
+const officialFingerprint = '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c';
+
+function signingFingerprint(env = process.env) {
+  const value = env.TECPLAY_SIGNING_FINGERPRINT_FILE
+    ? fs.readFileSync(env.TECPLAY_SIGNING_FINGERPRINT_FILE, 'utf8')
+    : officialFingerprint;
+  const normalized = value.trim().replace(/:/g, '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(normalized)) throw new Error('Commercial signing configuration unavailable');
+  return normalized;
+}
 
 function safeArtifactPart(value, fallback = 'build') {
   const normalized = String(value ?? '')
@@ -119,6 +129,7 @@ function publicBuildError(error) {
   const message = String(error?.message || error || '');
   if (/HTTPS public URL required/i.test(message)) return 'Configure a URL pública HTTPS para gerar o APK comercial.';
   if (/Commercial signing configuration unavailable/i.test(message)) return 'Configure a assinatura comercial oficial para gerar o APK.';
+  if (/Existing application signing identity mismatch/i.test(message)) return 'Esta aplicação exige a chave de assinatura original para atualizar instalações existentes.';
   if (/duplicate resources?|duplicate android resource/i.test(message)) return 'Falha ao gerar o APK por conflito em um recurso Android.';
   if (/unexpected signing certificate|signing/i.test(message)) return 'Falha ao assinar o APK com a identidade oficial.';
   if (/metadata mismatch/i.test(message)) return 'Falha ao validar os metadados do APK gerado.';
@@ -173,6 +184,14 @@ function createBuildWorker(db) {
       const configuration = commercialBuildConfiguration();
       const snapshot = JSON.parse(job.snapshot_json || '{}');
       if (!snapshot.application_id || !snapshot.display_name) throw new Error('Invalid build snapshot');
+      const expectedFingerprint = signingFingerprint();
+      const previous = await get(db, "SELECT snapshot_json FROM android_build_jobs WHERE application_id=? AND status='SUCCESS' ORDER BY created_at DESC LIMIT 1", [snapshot.application_id]);
+      if (previous) {
+        let previousSnapshot = {};
+        try { previousSnapshot = JSON.parse(previous.snapshot_json || '{}'); } catch (_) {}
+        if ((previousSnapshot.signing_certificate_sha256 || officialFingerprint) !== expectedFingerprint)
+          throw new Error('Existing application signing identity mismatch');
+      }
       fs.cpSync(core, work, { recursive: true, filter: source => !['build', '.gradle', '.idea', 'artifacts'].includes(path.basename(source)) });
       await run(db, "UPDATE android_build_jobs SET status='BUILDING',started_at=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), 10, 'Preparando o projeto', job.id]);
       await prepareWorkspaceResources(work, snapshot, job.organization_id);
@@ -196,7 +215,7 @@ function createBuildWorker(db) {
       const verify = await command(javaExecutable(env, process.platform), ['-jar', signer, 'verify', '--verbose', '--print-certs', apk], work, env);
       log += verify;
       const fingerprint = verify.match(/certificate SHA-256 digest:\s*([0-9a-f:]+)/i)?.[1]?.replace(/:/g, '').toLowerCase();
-      if (fingerprint !== '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c') throw new Error('Unexpected signing certificate');
+      if (fingerprint !== expectedFingerprint) throw new Error('Unexpected signing certificate');
       await updateProgress(job.id, 88, 'Validando os metadados');
       const metadata = await command(aapt, ['dump', 'badging', apk], work, env);
       log += metadata;
@@ -213,7 +232,8 @@ function createBuildWorker(db) {
       await updateProgress(job.id, 97, 'Finalizando a versão');
       fs.writeFileSync(logPath, sanitizedLog(log));
       await run(db, "UPDATE white_label_profiles SET application_id_locked_at=COALESCE(application_id_locked_at,?),updated_at=? WHERE id=?", [nowIso(), nowIso(), snapshot.white_label_profile_id]);
-      await run(db, "UPDATE android_build_jobs SET status='SUCCESS',finished_at=?,artifact_path=?,artifact_filename=?,artifact_size=?,artifact_sha256=?,build_log_path=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), output, filename, fs.statSync(output).size, hash, logPath, 100, 'Versão criada', job.id]);
+      snapshot.signing_certificate_sha256 = expectedFingerprint;
+      await run(db, "UPDATE android_build_jobs SET status='SUCCESS',finished_at=?,artifact_path=?,artifact_filename=?,artifact_size=?,artifact_sha256=?,build_log_path=?,progress_percent=?,progress_phase=?,snapshot_json=? WHERE id=?", [nowIso(), output, filename, fs.statSync(output).size, hash, logPath, 100, 'Versão criada', JSON.stringify(snapshot), job.id]);
     } catch (error) {
       log += `\n${error?.stack || error?.message || error}`;
       fs.writeFileSync(logPath, sanitizedLog(log));
@@ -245,4 +265,4 @@ function createBuildWorker(db) {
   return { start, pump };
 }
 
-module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation };
+module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint };
