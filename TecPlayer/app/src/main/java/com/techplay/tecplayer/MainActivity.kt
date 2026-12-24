@@ -164,6 +164,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         startDeviceLocation()
+        mainHandler.postDelayed({ enterKioskMode() }, 350)
     }
     override fun onPause() {
         activityResumed = false
@@ -204,20 +205,9 @@ class MainActivity : Activity() {
     private var remoteEnabled = false
     private var remotePollInFlight = false
     private var remoteEndpointAvailable = true
-    private val remoteMenu by lazy {
-        RemoteMenu(this, { remoteSnapshot() }, { prefs.getFloat("local_brightness", -1f) },
-            { value ->
-                prefs.edit().putFloat("local_brightness", value).apply()
-                val attributes = window.attributes
-                attributes.screenBrightness = value
-                window.attributes = attributes
-            },
-            { prefs.getInt("local_orientation", -1) },
-            { value ->
-                prefs.edit().putInt("local_orientation", value).apply()
-                requestedOrientation = if (value == -1) prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) else value
-            })
-    }
+    private var lastCenterPressAt = 0L
+    private var kioskPinRequested = false
+    private val remoteMenu by lazy { RemoteMenu(this, ::openWifiSettings, ::exitPlayer) }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent) = true
@@ -232,11 +222,50 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(event)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) remoteMenu.show()
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && remoteMenu.isShowing) remoteMenu.close()
+            return true
+        }
+        if (event.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER) && !remoteMenu.isShowing) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val now = event.eventTime
+                if (lastCenterPressAt > 0L && now - lastCenterPressAt in 0..550) {
+                    lastCenterPressAt = 0L
+                    remoteMenu.show()
+                } else lastCenterPressAt = now
+            }
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+    private fun exitPlayer() {
+        leaveKioskMode()
+        finishAndRemoveTask()
+    }
+    private fun openWifiSettings() {
+        leaveKioskMode()
+        try {
+            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+    private fun enterKioskMode() {
+        if (kioskPinRequested || isFinishing || isDestroyed || remoteMenu.isShowing) return
+        kioskPinRequested = true
+        try {
+            // Non-managed devices use Android screen pinning; device-owner deployments
+            // can allowlist this package for a fully locked kiosk without a prompt.
+            startLockTask()
+        } catch (error: Exception) {
+            kioskPinRequested = false
+            Log.w("TecPlayer", "Could not start Android screen pinning", error)
+        }
+    }
+    private fun leaveKioskMode() {
+        if (!kioskPinRequested) return
+        try { stopLockTask() } catch (error: Exception) { Log.w("TecPlayer", "Could not leave Android screen pinning", error) }
+        kioskPinRequested = false
     }
     private fun remoteSnapshot() = remoteDiagnostics.snapshot(isPlayingMedia || currentStage != null,
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)

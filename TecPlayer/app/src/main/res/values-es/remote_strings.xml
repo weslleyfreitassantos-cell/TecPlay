@@ -1,14 +1,5 @@
 <resources>
     <string name="remote_menu_title">Menú del reproductor</string>
-    <string name="remote_version">Versión: %1$s</string>
-    <string name="remote_network">Red: %1$s</string>
-    <string name="remote_memory">Memoria disponible: %1$s</string>
-    <string name="remote_storage">Espacio disponible: %1$s</string>
-    <string name="remote_brightness">Brillo del reproductor</string>
-    <string name="remote_auto_brightness">Brillo automático</string>
-    <string name="remote_orientation">Orientación local</string>
-    <string name="remote_auto">Seguir programación</string>
-    <string name="remote_landscape">Horizontal</string>
-    <string name="remote_portrait">Vertical</string>
-    <string name="remote_close">Cerrar</string>
+    <string name="remote_wifi_settings">Configuración de Wi-Fi</string>
+    <string name="remote_exit_app">Salir de la aplicación</string>
 </resources>
