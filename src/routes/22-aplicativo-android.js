@@ -1,6 +1,26 @@
 // Rotas: aplicativo android (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const { latestPublishedApk } = require('../shared/installed-app');
+  const artifactRoot = ctx.path.join(ctx.__dirname, '..', 'artifacts', 'android');
+  async function installApp(req, res, download, admin) {
+    const org = admin ? await ctx.whiteLabelOrganization(req, res) : req.whiteLabelOrganization;
+    if (!org || res.headersSent) return;
+    const result = await latestPublishedApk(ctx.db, ctx.get, org, artifactRoot);
+    if (download) {
+      if (!result) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', result.job.organization_id, 'ANDROID_APK_DOWNLOADED', null, { jobId: result.job.id, requestedOrganizationId: org.id });
+      res.set('Cache-Control', 'private, no-store');
+      return res.download(result.artifact, result.job.artifact_filename, { dotfiles: 'allow' });
+    }
+    return ctx.ok(res, { build: result ? { version_name: result.job.version_name, version_code: result.job.version_code, inherited: result.inherited } : null });
+  }
+  for (const download of [false, true]) {
+    const suffix = download ? '/download' : '';
+    ctx.app.get('/api/studio/install-app/android' + suffix, ctx.requireTenantOrganizationAdmin, (req, res) => installApp(req, res, download, false));
+    ctx.app.get('/api/admin/organizations/:orgId/install-app/android' + suffix, ctx.requireRole('SUPER_ADMIN'), (req, res) => installApp(req, res, download, true));
+  }
+
   ctx.app.get('/api/studio/android-builds', ctx.requireTenantOrganizationAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization, profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     const builds = await ctx.all(ctx.db, 'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC', [org.id]);
