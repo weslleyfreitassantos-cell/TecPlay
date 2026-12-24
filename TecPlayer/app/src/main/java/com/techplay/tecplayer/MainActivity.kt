@@ -113,7 +113,7 @@ class MainActivity : Activity() {
             }
             val token = CancellationTokenSource()
             fusedLocationRequests.add(token)
-            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
                 .addOnSuccessListener { location ->
                     fusedLocationRequests.remove(token)
                     if (location != null && activityResumed) locationListener.onLocationChanged(location)
@@ -124,10 +124,14 @@ class MainActivity : Activity() {
                         result.lastLocation?.let { if (activityResumed) locationListener.onLocationChanged(it) }
                     }
                 }
-                val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L)
+                val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 60_000L)
                     .setMinUpdateIntervalMillis(60_000L)
                     .build()
-                fusedLocationClient.requestLocationUpdates(request, fusedLocationCallback!!, mainLooper)
+                val callback = fusedLocationCallback!!
+                fusedLocationClient.requestLocationUpdates(request, callback, mainLooper)
+                    .addOnFailureListener {
+                        if (fusedLocationCallback === callback) fusedLocationCallback = null
+                    }
             }
         } catch (_: Exception) {}
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
