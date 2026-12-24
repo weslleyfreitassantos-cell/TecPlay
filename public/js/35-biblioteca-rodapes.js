@@ -546,7 +546,6 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   modal.addEventListener('change', (event) => {
     const target = event.target;
     syncFooterBannerStyle(target, modal);
-    syncFooterBannerStyle(target, modal);
     if (target.matches('[data-footer-logo-file]')) {
       const file = target.files?.[0];
       if (!file) return;
@@ -751,7 +750,6 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
 
   modal.addEventListener('change', (event) => {
     const target = event.target;
-    syncFooterBannerStyle(target, modal);
     syncFooterBannerStyle(target, modal);
     if (target.matches('[data-footer-logo-file]')) {
       const file = target.files?.[0];
