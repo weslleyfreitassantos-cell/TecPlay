@@ -6473,6 +6473,12 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .terminal-table .terminal-communication { vertical-align: middle; }
 .terminal-table .terminal-communication time { white-space: nowrap; }
+.terminal-table th.terminal-col-screen,
+#content .terminal-table td[data-label="Tela"] { text-align: center; vertical-align: middle; }
+#content .terminal-table td[data-label="Tela"] .terminal-app-version,
+#content .terminal-table td[data-label="Tela"] .terminal-location-copy { display: block; }
+#content .terminal-table td[data-label="Tela"] .terminal-location-copy { margin-top: 3px; }
+#content .terminal-table td[data-label="Tela"] .terminal-name-trigger { text-align: center; }
 
 /* TecPlay Filas V3 */
 .filas-current-box {
