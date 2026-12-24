@@ -1208,8 +1208,11 @@ tbody tr:hover { background: rgba(88,185,255,.035); }
 .wl-history-progress { display: block; margin-top: 6px; color: var(--brand-primary); font-size: calc(11px * var(--font-scale)); font-weight: 700; }
 .wl-build-card .table-wrap th:last-child,
 .wl-build-card .table-wrap td:last-child,
-.wl-build-history-panel .table-wrap th:last-child,
-.wl-build-history-panel .table-wrap td:last-child { text-align: center; }
+.wl-build-history-panel .table-wrap th,
+.wl-build-history-panel .table-wrap td { text-align: center; vertical-align: middle; }
+.wl-build-history-panel td.wl-build-actions { display: table-cell; }
+.wl-build-history-panel td .badge + .badge,
+.wl-build-history-panel td .btn + .btn { margin-inline-start: 6px; }
 .wl-build-card .table-wrap td:last-child,
 .wl-build-history-panel .table-wrap td:last-child { white-space: nowrap; }
 .btn-icon-danger { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; padding: 7px; color: var(--red); border: 1px solid rgba(227,27,35,.35); border-radius: 8px; background: transparent; }
