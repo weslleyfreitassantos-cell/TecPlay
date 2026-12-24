@@ -2093,3 +2093,10 @@ function companyDisplayInitial(value) {
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
   return (display.match(/[\p{L}\p{N}]/u)?.[0] || name.match(/[\p{L}\p{N}]/u)?.[0] || '').toLocaleUpperCase();
 }
+
+LANGUAGE_TRANSLATIONS.en["Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário."] = "Waiting for the first device capture. Update the player app if needed.";
+LANGUAGE_TRANSLATIONS.es["Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário."] = "Esperando la primera captura del equipo. Actualice la aplicación del reproductor si es necesario.";
+LANGUAGE_TRANSLATIONS.en["Aguardando captura"] = "Waiting for capture";
+LANGUAGE_TRANSLATIONS.es["Aguardando captura"] = "Esperando captura";
+LANGUAGE_TRANSLATIONS.en["Ver captura do equipamento"] = "View device capture";
+LANGUAGE_TRANSLATIONS.es["Ver captura do equipamento"] = "Ver captura del equipo";
