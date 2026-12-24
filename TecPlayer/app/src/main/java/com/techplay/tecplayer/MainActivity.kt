@@ -41,7 +41,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.VideoView
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -275,6 +274,8 @@ class MainActivity : Activity() {
         prefs.getString("device_secret", null)?.let { mapOf("Authorization" to "Device $it") } ?: emptyMap()
 
     private var currentMediaView: View? = null
+    private var transitionBitmap: Bitmap? = null
+    private var transitionCover: ImageView? = null
     private var currentAudioPlayer: MediaPlayer? = null
     private var playbackTimer: Runnable? = null
     private var playbackGeneration = 0
@@ -720,6 +721,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopCurrentMedia() {
+        clearMediaTransition()
         footerGeneration++
         currentStage = null
         currentZoneContainers = emptyMap()
@@ -727,7 +729,6 @@ class MainActivity : Activity() {
         currentFooterSignature = null
         playbackTimer?.let(mainHandler::removeCallbacks)
         playbackTimer = null
-        (currentMediaView as? VideoView)?.stopPlayback()
         currentMediaView = null
         currentAudioPlayer?.let { player ->
             try { if (player.isPlaying) player.stop() } catch (_: Exception) { }
@@ -777,7 +778,9 @@ class MainActivity : Activity() {
             waitForSchedule()
             return
         }
+        val lastFrame = captureCurrentMediaFrame()
         stopCurrentMedia()
+        lastFrame?.let(::showTransitionCover)
         val generation = ++playbackGeneration
         val item = activePlaybackItem() ?: return
         if (!isItemActive(item)) {
@@ -817,6 +820,7 @@ class MainActivity : Activity() {
                 setPadding(48, 28, 48, 28)
             }
             audioStage.addView(audioLabel, FrameLayout.LayoutParams(-1, -1))
+            currentMediaView = audioStage
             showMediaView(audioStage)
             try {
                 mediaSource(item).let { (uri, headers) -> audioPlayer.setDataSource(this, uri, headers) }
@@ -836,84 +840,85 @@ class MainActivity : Activity() {
                 Log.e("TecPlayer", "Audio playback setup failed", error)
                 skipFailedItem(generation)
             }
-        } else if (mediaType == "VIDEO" && currentFrame?.optBoolean("sequence_mode", false) == true) {
-            val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+        } else if (mediaType == "VIDEO") {
+            val hasCustomFit = currentFrame?.optBoolean("sequence_mode", false) == true && frameZoneFit.containsKey(zoneId)
+            val backdrop = if (hasCustomFit && frameZoneFit[zoneId] == "contain") framingBackdrop() else null
             val texture = TextureView(this).apply { isOpaque = backdrop == null }
+            var videoStage: View? = null
+            var player: MediaPlayer? = null
             var surface: Surface? = null
+            var firstFrameShown = false
             texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
                     if (generation != playbackGeneration) return
-                    val player = MediaPlayer()
-                    currentAudioPlayer = player
+                    val nextPlayer = MediaPlayer()
+                    player = nextPlayer
+                    currentAudioPlayer = nextPlayer
                     try {
-                        surface = Surface(st)
-                        player.setSurface(surface)
-                        mediaSource(item).let { (uri, headers) -> player.setDataSource(this@MainActivity, uri, headers) }
-                        player.setOnPreparedListener { prepared ->
+                        surface = Surface(surfaceTexture)
+                        nextPlayer.setSurface(surface)
+                        mediaSource(item).let { (uri, headers) -> nextPlayer.setDataSource(this@MainActivity, uri, headers) }
+                        nextPlayer.setOnPreparedListener { prepared ->
                             if (generation != playbackGeneration || currentAudioPlayer !== prepared) return@setOnPreparedListener
                             if (item.optInt("muted", item.optInt("item_muted", 0)) == 1) prepared.setVolume(0f, 0f)
-                            fitVideo(texture, prepared, zoneId)
+                            if (hasCustomFit) fitVideo(texture, prepared, zoneId)
                             isPlayingMedia = true
                             prepared.start()
                         }
-                        player.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (player.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
-                        player.setOnErrorListener { _, _, _ -> if (generation == playbackGeneration) skipFailedItem(generation); true }
-                        player.prepareAsync()
+                        nextPlayer.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (nextPlayer.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
+                        nextPlayer.setOnErrorListener { _, what, extra ->
+                            Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
+                            if (generation == playbackGeneration) skipFailedItem(generation)
+                            true
+                        }
+                        nextPlayer.prepareAsync()
                     } catch (error: Exception) {
-                        Log.e("TecPlayer", "Sequence video setup failed", error)
+                        Log.e("TecPlayer", "Video playback setup failed", error)
                         if (generation == playbackGeneration) skipFailedItem(generation)
                     }
                 }
-                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                    currentAudioPlayer?.let { fitVideo(texture, it, zoneId) }
+                override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                    if (hasCustomFit) player?.let { fitVideo(texture, it, zoneId) }
                 }
-                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                    updateVideoBackdrop(texture, backdrop, currentAudioPlayer)
+                override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
+                    updateVideoBackdrop(texture, backdrop, player)
+                    if (!firstFrameShown && generation == playbackGeneration && player != null) {
+                        firstFrameShown = true
+                        finishMediaTransition(videoStage)
+                    }
                 }
-                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                    player?.let { active ->
+                        if (currentAudioPlayer === active) currentAudioPlayer = null
+                        try { active.setSurface(null) } catch (_: Exception) { }
+                        try { active.release() } catch (_: Exception) { }
+                    }
+                    player = null
                     surface?.release()
                     surface = null
                     return true
                 }
             }
+            val stage = if (backdrop != null) FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                addView(texture, FrameLayout.LayoutParams(-1, -1))
+            } else texture
+            videoStage = stage
             currentMediaView = texture
-            if (backdrop != null) {
-                val layer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-                layer.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-                layer.addView(texture, FrameLayout.LayoutParams(-1, -1))
-                showMediaView(layer)
-            } else showMediaView(texture)
-        } else if (mediaType == "VIDEO") {
-            val video = VideoView(this)
-            currentMediaView = video
-            showMediaView(video)
-            video.setOnPreparedListener { player ->
-                if (generation != playbackGeneration) return@setOnPreparedListener
-                val muted = item.optInt("muted", item.optInt("item_muted", 0)) == 1
-                if (muted) player.setVolume(0f, 0f)
-                isPlayingMedia = true
-                video.start()
-            }
-            video.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (video.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
-            video.setOnErrorListener { _, what, extra ->
-                Log.e("TecPlayer", "Video playback failed: what=$what extra=$extra")
-                skipFailedItem(generation)
-                true
-            }
-            mediaSource(item).let { (uri, headers) -> video.setVideoURI(uri, headers) }
-            video.requestFocus()
+            showMediaView(stage, waitForVideoFrame = true)
         } else {
             val backdrop = if (currentFrame?.optBoolean("sequence_mode", false) == true && frameZoneFit[zoneId] == "contain") framingBackdrop() else null
             val image = ImageView(this).apply {
                 scaleType = if (currentFrame?.optBoolean("sequence_mode", false) == true) imageScaleFor(zoneId) else ImageView.ScaleType.CENTER_CROP
                 if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
-            currentMediaView = image
             val stage: View = if (backdrop != null) FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(backdrop, FrameLayout.LayoutParams(-1, -1))
                 addView(image, FrameLayout.LayoutParams(-1, -1))
             } else image
+            currentMediaView = stage
             submit(mediaExecutor) {
                 try {
                     val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
@@ -1040,11 +1045,91 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun showMediaView(view: View) {
-        val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        stage.addView(view, FrameLayout.LayoutParams(-1, -1))
+    private fun captureCurrentMediaFrame(): Bitmap? {
+        val held = transitionBitmap
+        if (held != null && !held.isRecycled) return runCatching { held.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        val view = currentMediaView ?: return null
+        if (view.width <= 0 || view.height <= 0) return null
+        return try {
+            if (view is TextureView && view.isAvailable) {
+                view.getBitmap(view.width, view.height)
+            } else {
+                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                    view.draw(Canvas(bitmap))
+                }
+            }
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Could not hold the current frame for a transition", error)
+            null
+        }
+    }
+
+    private fun showTransitionCover(bitmap: Bitmap) {
+        clearMediaTransition()
+        transitionBitmap = bitmap
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageBitmap(bitmap)
+            contentDescription = null
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val stage = FrameLayout(this).apply {
+            setBackgroundColor(try { getColor(R.color.background_color) } catch (_: Exception) { Color.rgb(8, 11, 16) })
+            addView(cover, FrameLayout.LayoutParams(-1, -1))
+        }
+        transitionCover = cover
         setContentView(stage)
         applyImmersiveMode()
+    }
+
+    private fun clearMediaTransition() {
+        transitionCover?.animate()?.cancel()
+        transitionCover?.let { cover -> (cover.parent as? android.view.ViewGroup)?.removeView(cover) }
+        transitionCover = null
+        transitionBitmap?.let { if (!it.isRecycled) it.recycle() }
+        transitionBitmap = null
+    }
+
+    private fun finishMediaTransition(revealView: View? = null) {
+        val cover = transitionCover
+        if (cover == null) {
+            (revealView ?: currentMediaView)?.animate()?.alpha(1f)?.setDuration(420L)?.start()
+            return
+        }
+        cover.animate().cancel()
+        cover.animate()
+            .alpha(0f)
+            .setDuration(420L)
+            .withEndAction {
+                if (transitionCover !== cover) return@withEndAction
+                (cover.parent as? android.view.ViewGroup)?.removeView(cover)
+                transitionCover = null
+                transitionBitmap?.let { if (!it.isRecycled) it.recycle() }
+                transitionBitmap = null
+            }
+            .start()
+    }
+
+    private fun showMediaView(view: View, waitForVideoFrame: Boolean = false) {
+        val heldFrame = transitionBitmap
+        val stage = FrameLayout(this).apply {
+            setBackgroundColor(try { getColor(R.color.background_color) } catch (_: Exception) { Color.rgb(8, 11, 16) })
+        }
+        if (waitForVideoFrame && heldFrame == null) view.alpha = 0f
+        stage.addView(view, FrameLayout.LayoutParams(-1, -1))
+        if (heldFrame != null && !heldFrame.isRecycled) {
+            val cover = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_XY
+                setImageBitmap(heldFrame)
+                contentDescription = null
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            stage.addView(cover, FrameLayout.LayoutParams(-1, -1))
+            transitionCover = cover
+        }
+        setContentView(stage)
+        applyImmersiveMode()
+        if (!waitForVideoFrame) finishMediaTransition()
     }
 
     private fun playFrameZones(frame: JSONObject) {
@@ -2284,10 +2369,10 @@ class MainActivity : Activity() {
     ) {
         if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.tag == "frame-zone-revealing" || texture.alpha >= 1f) return
         texture.tag = "frame-zone-revealing"
-        backdrop?.animate()?.alpha(1f)?.setDuration(120)?.start()
+        backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
         texture.animate()
             .alpha(1f)
-            .setDuration(120)
+            .setDuration(420)
             .withLayer()
             .withEndAction {
                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player) return@withEndAction
@@ -2447,10 +2532,10 @@ class MainActivity : Activity() {
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
                         if (hasPreviousFrame) {
-                            backdrop?.animate()?.alpha(1f)?.setDuration(120)?.start()
+                            backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
                             image.animate()
                                 .alpha(1f)
-                                .setDuration(120)
+                                .setDuration(420)
                                 .withLayer()
                                 .withEndAction {
                                     if (generation != playbackGeneration || container.indexOfChild(image) < 0) return@withEndAction
