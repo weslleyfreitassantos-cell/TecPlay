@@ -167,6 +167,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         settingsOpened = false
+        prefs.edit().putBoolean("guard_armed", true).putBoolean("guard_suspended", false).apply()
         enterManagedLock()
         startDeviceLocation()
     }
@@ -216,6 +217,7 @@ class MainActivity : Activity() {
     private val remoteMenu by lazy {
         RemoteMenu(this, { openSystemSettings() }, { showActivationDetails() }, {
             leavingPlayer = true
+            prefs.edit().putBoolean("guard_armed", false).putBoolean("guard_suspended", false).apply()
             releaseManagedLock()
             finishAndRemoveTask()
         })
@@ -240,6 +242,7 @@ class MainActivity : Activity() {
 
     private fun openSystemSettings() {
         settingsOpened = true
+        prefs.edit().putBoolean("guard_suspended", true).apply()
         releaseManagedLock()
         try {
             startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
@@ -247,6 +250,7 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             catch (error: Exception) {
                 settingsOpened = false
+                prefs.edit().putBoolean("guard_suspended", false).apply()
                 enterManagedLock()
                 Log.w("TecPlayer", "System settings unavailable", error)
             }
@@ -258,6 +262,27 @@ class MainActivity : Activity() {
             ?: getString(R.string.player_already_active)
         android.app.AlertDialog.Builder(this).setTitle(R.string.player_activate_screen)
             .setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+    }
+    private fun offerAccessibilityGuard() {
+        if (leavingPlayer || !hasWindowFocus() || prefs.getBoolean("guard_setup_asked", false)) return
+        val policy = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        if (policy.isDeviceOwnerApp(packageName)) return
+        val accessibility = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val enabled = accessibility.getEnabledAccessibilityServiceList(
+            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+        ).any { it.resolveInfo.serviceInfo.packageName == packageName &&
+            it.resolveInfo.serviceInfo.name == PlayerAccessibilityGuard::class.java.name }
+        if (enabled) return
+        prefs.edit().putBoolean("guard_setup_asked", true).apply()
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.player_guard_title)
+            .setMessage(R.string.player_guard_description)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.player_guard_enable) { _, _ ->
+                prefs.edit().putBoolean("guard_suspended", true).apply()
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                catch (_: Exception) { prefs.edit().putBoolean("guard_suspended", false).apply() }
+            }.show()
     }
     private val menuGesture by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -375,7 +400,10 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyImmersiveMode()
+        if (hasFocus) {
+            applyImmersiveMode()
+            mainHandler.postDelayed({ if (!isFinishing && !isDestroyed) offerAccessibilityGuard() }, 800L)
+        }
     }
 
     override fun onDestroy() {

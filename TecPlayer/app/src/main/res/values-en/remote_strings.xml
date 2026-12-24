@@ -15,4 +15,7 @@
     <string name="player_activate_screen">Activate screen</string>
     <string name="player_exit">Exit application</string>
     <string name="player_already_active">This screen is already activated.</string>
+    <string name="player_guard_title">Exit protection</string>
+    <string name="player_guard_description">Enable TecPlay accessibility to return to the player when another screen opens. You can disable protection in accessibility settings.</string>
+    <string name="player_guard_enable">Open settings</string>
 </resources>
