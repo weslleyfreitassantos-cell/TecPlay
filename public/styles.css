@@ -9136,3 +9136,72 @@ select option { background: var(--surface); color: var(--text); }
   max-height: 100%;
   object-fit: contain !important;
 }
+
+/* A edição da diagramação rola apenas na vertical. */
+.frame-editor-modal,
+.frame-editor-modal .modal-body {
+  min-width: 0;
+  max-width: 100%;
+}
+.frame-editor-modal .modal-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+.frame-editor-modal .modal-body :is(
+  .frame-editor-top-row, .frame-editor-section, .frame-custom-editor,
+  .frame-custom-workspace, .frame-custom-zone-list, .frame-custom-zone,
+  .frame-custom-stage-wrap, .frame-footer-editor, .footer-library-picker-box,
+  .footer-library-picker-head, .footer-banner-quick-editor, .footer-quick-tune-grid,
+  .footer-city-picker-grid, .frame-custom-zone-fields
+) {
+  min-width: 0;
+  max-width: 100%;
+}
+.frame-editor-modal .frame-custom-zone-list {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.frame-editor-modal .frame-custom-zone-fields > *,
+.frame-editor-modal .footer-library-picker-head > *,
+.frame-editor-modal .footer-banner-quick-editor > *,
+.frame-editor-modal .footer-city-picker-grid > * {
+  min-width: 0;
+}
+.frame-editor-modal .frame-layout-card,
+.frame-editor-modal .frame-custom-zone,
+.frame-editor-modal .frame-footer-editor {
+  overflow-wrap: anywhere;
+}
+.frame-editor-modal .frame-layout-filters,
+.frame-editor-modal .frame-editor-tabs {
+  flex-wrap: wrap;
+}
+@container (max-width: 850px) {
+  .frame-editor-modal .frame-custom-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frame-editor-modal .frame-layout-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frame-editor-modal .footer-library-picker-head,
+  .frame-editor-modal .footer-quick-tune-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .frame-editor-modal .footer-banner-quick-editor {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+@container (max-width: 520px) {
+  .frame-editor-modal .frame-editor-top-row,
+  .frame-editor-modal .footer-library-picker-head,
+  .frame-editor-modal .footer-banner-quick-editor,
+  .frame-editor-modal .footer-quick-tune-grid,
+  .frame-editor-modal .footer-city-picker-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frame-editor-modal .frame-custom-zone-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
