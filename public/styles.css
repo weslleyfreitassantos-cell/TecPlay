@@ -4912,7 +4912,27 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .tvbar-logo-rising img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .tvbar-logo-rising b { font-size: calc(16cqh * var(--tvbar-ls)); color: var(--tvbar-text); opacity: .85; }
 .tvbar-marquee { display: flex; align-items: center; width: 100%; overflow: hidden; white-space: nowrap; }
-.tvbar-marquee > span { display: inline-block; width: max-content; white-space: nowrap; animation: tvbar-marquee-scroll 18s linear infinite; }
+.tvbar-banner > .tvbar-marquee {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tvbar-banner > .tvbar-marquee > span,
+.tvbar-marquee > span {
+  display: block;
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  white-space: pre;
+  text-align: left;
+  line-height: 1;
+  -webkit-line-clamp: unset;
+  animation: tvbar-marquee-scroll 18s linear infinite;
+}
 @keyframes tvbar-marquee-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
 .tvbar--cards { display: flex; align-items: stretch; gap: 10cqh; padding: 10cqh 14cqh; background: color-mix(in srgb, var(--tvbar-bg, #0F172A) 80%, #000000); }
 .tvbar-card { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; padding: 6cqh 12cqh; border-radius: 14cqh; background: var(--tvbar-bg, #0F172A); border: 1px solid rgba(255, 255, 255, 0.14); }
