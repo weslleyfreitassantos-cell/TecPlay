@@ -150,7 +150,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/admin/terminals/connectivity', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = ctx.clean(req.query.organizationId, 100);
     if (org && !(await ctx.organizationExists(org))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id
+    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at,d.app_version FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id
       WHERE (?='' OR COALESCE(t.organization_id,'customer-' || t.customer_id)=?)`, [org, org]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { terminals: ctx.addConnectionStatus(rows) });
@@ -159,7 +159,7 @@ module.exports = function register(ctx) {
     const organizationId = ctx.clean(req.query.organizationId, 100);
     if (organizationId && !(await ctx.organizationExists(organizationId))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, COALESCE(t.organization_id, 'customer-' || t.customer_id) AS organization_id, c.name AS customer_name, l.license_number,
-    d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN customers c ON c.id = t.customer_id JOIN licenses l ON l.id = t.license_id
     LEFT JOIN devices d ON d.terminal_id = t.id
