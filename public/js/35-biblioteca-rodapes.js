@@ -277,7 +277,8 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     timezone: f.timezone || 'America/Sao_Paulo'
   });
   const hasTopBlocks = layoutStyle === 'modular' && Array.isArray(f.blocks) && f.blocks.some((b) => b.row === 'top');
-  const isTall = ['split-banner', 'ticker-bar', 'canvas'].includes(layoutStyle) || hasTopBlocks;
+  const messages = Array.isArray(f.bannerMessages) && f.bannerMessages.length ? f.bannerMessages : (f.bannerText ? [f.bannerText] : []);
+  const isTall = footerHasSplitBanner(layoutStyle, messages) || layoutStyle === 'canvas' || hasTopBlocks;
   return `<div class="tvbar-frame footer-lib-tvbar${isTall ? ' is-split-banner' : ''}">${barHtml}</div>`;
 }
 
@@ -544,6 +545,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   });
   modal.addEventListener('change', (event) => {
     const target = event.target;
+    syncFooterBannerStyle(target, modal);
     if (target.matches('[data-footer-logo-file]')) {
       const file = target.files?.[0];
       if (!file) return;
@@ -657,7 +659,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
     const canvasLayers = typeof window.readFooterCanvasLayersFromModal === 'function' ? window.readFooterCanvasLayersFromModal(modal) : [];
     const tvBar = modal.querySelector('[data-footer-tv-bar]');
     if (tvBar) {
-      tvBar.classList.toggle('is-split-banner', ['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle));
+      tvBar.classList.toggle('is-split-banner', footerHasSplitBanner(layoutStyle, bannerMessages) || ['modular', 'canvas'].includes(layoutStyle));
       tvBar.innerHTML = footerTvBarMarkup({
         widgets,
         currencyPairs: [...modal.querySelectorAll('[name="currencyPair"]:checked')].map((i) => i.value),
@@ -748,6 +750,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
 
   modal.addEventListener('change', (event) => {
     const target = event.target;
+    syncFooterBannerStyle(target, modal);
     if (target.matches('[data-footer-logo-file]')) {
       const file = target.files?.[0];
       if (!file) return;

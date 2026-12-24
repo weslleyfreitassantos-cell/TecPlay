@@ -1675,3 +1675,13 @@ localizedText('Painel estilo aeroporto com partidas, portões e selos de status.
 localizedText('Relógio mundial com fusos internacionais e agenda de eventos do dia.', 'World clock with international timezones and daily event schedule.', 'Reloj mundial con zonas horarias internacionales y agenda de eventos del día.');
 localizedText('Editar e personalizar modelo', 'Edit and customize model', 'Editar y personalizar modelo');
 localizedText('Personalizar e usar', 'Customize & use', 'Personalizar y usar');
+
+// Footer notice editor
+LANGUAGE_TRANSLATIONS.en["Digite os avisos que serão exibidos na TV"] = "Enter the notices to display on the TV";
+LANGUAGE_TRANSLATIONS.es["Digite os avisos que serão exibidos na TV"] = "Escriba los avisos que se mostrarán en la TV";
+LANGUAGE_TRANSLATIONS.en["Exibição"] = "Display";
+LANGUAGE_TRANSLATIONS.es["Exibição"] = "Visualización";
+LANGUAGE_TRANSLATIONS.en["Rolagem contínua"] = "Continuous scrolling";
+LANGUAGE_TRANSLATIONS.es["Rolagem contínua"] = "Desplazamiento continuo";
+LANGUAGE_TRANSLATIONS.en["Texto da faixa de avisos"] = "Notice bar text";
+LANGUAGE_TRANSLATIONS.es["Texto da faixa de avisos"] = "Texto de la franja de avisos";
