@@ -2665,7 +2665,7 @@ class MainActivity : Activity() {
                     if (elapsed >= durationMs) break
                     val timeUs = (elapsed / 100) * 100_000L
                     val bitmap = if (Build.VERSION.SDK_INT >= 27) {
-                        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 480, 480)
+                        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 720, 720)
                     } else retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
                     if (bitmap == null) throw IOException("Quadro de vídeo indisponível")
                     val initial = first
@@ -2703,6 +2703,23 @@ class MainActivity : Activity() {
                 try { retriever.release() } catch (_: Exception) { }
             }
         }
+    }
+
+    // Alguns tablets não mantêm dois decodificadores de hardware para o mesmo
+    // vídeo. A segunda região usa quadros locais para evitar uma área preta.
+    private fun isRepeatedFrameVideo(zoneId: String, item: JSONObject): Boolean {
+        val asset = item.optString("media_id")
+        if (asset.isBlank()) return false
+        val zones = currentFrame?.optJSONArray("zones") ?: return false
+        for (i in 0 until zones.length()) {
+            val zone = zones.optJSONObject(i) ?: continue
+            if (zone.optString("id") == zoneId) return false
+            val entries = zone.optJSONArray("items") ?: continue
+            for (j in 0 until entries.length()) {
+                if (entries.optJSONObject(j)?.optString("media_id") == asset) return true
+            }
+        }
+        return false
     }
 
     private fun playFrameZone(zoneId: String, container: FrameLayout, items: List<JSONObject>, index: Int, generation: Int) {
@@ -2769,6 +2786,10 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                return
+            }
+            if (isRepeatedFrameVideo(zoneId, item)) {
+                playFallbackFrameVideo(zoneId, container, item, items, index, generation)
                 return
             }
             var framePlayer: MediaPlayer? = null
