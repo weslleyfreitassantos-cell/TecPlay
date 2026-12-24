@@ -1620,6 +1620,25 @@ class MainActivity : Activity() {
     }
 
     private fun showInteractiveFooter(container: FrameLayout, footer: JSONObject, generation: Int) {
+        // Zone sizes are assigned during the stage's layout pass. The first
+        // render can see the provisional full-screen size, especially on
+        // tablets. Rebuild once the actual footer bounds are available.
+        if (container.tag != "footer-size-observed") {
+            container.tag = "footer-size-observed"
+            container.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val width = right - left
+                val height = bottom - top
+                if (width > 0 && height > 0 &&
+                    (width != oldRight - oldLeft || height != oldBottom - oldTop)) {
+                    container.post {
+                        if (!isDestroyed && generation == footerGeneration &&
+                            currentZoneContainers["footer"] === container) {
+                            showInteractiveFooter(container, footer, generation)
+                        }
+                    }
+                }
+            }
+        }
         val widgets = footer.optJSONArray("widgets") ?: JSONArray()
         val rawBannerMessages = footer.optJSONArray("bannerMessages")
         val bannerMessages = buildList {
