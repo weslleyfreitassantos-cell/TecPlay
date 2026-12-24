@@ -9048,3 +9048,67 @@ select option { background: var(--surface); color: var(--text); }
 
 .tvbar-divider { display: block; background: color-mix(in srgb, var(--tvbar-bg, #0F172A) 75%, black); }
 .tvbar--split.is-ticker.has-rising-logo .tvbar-logo-rising { height: 73%; }
+
+/* Organização dos controles do rodapé na diagramação */
+.frame-editor-modal {
+  width: min(1920px, calc(100vw - 32px));
+}
+.frame-editor-modal .footer-library-picker-head {
+  display: grid;
+  grid-template-columns: minmax(210px, 300px) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+}
+.frame-editor-modal .footer-library-picker-field {
+  min-width: 0;
+}
+.frame-editor-modal .footer-banner-quick-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 165px);
+  align-items: end;
+  gap: 10px;
+}
+.frame-editor-modal .footer-banner-quick-editor textarea {
+  min-height: 48px;
+}
+.frame-editor-modal .footer-quick-tune-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.1fr) minmax(180px, 1fr) minmax(210px, 1.2fr) minmax(190px, auto);
+  align-items: start;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.frame-editor-modal .footer-quick-tune-grid > * {
+  min-width: 0;
+}
+.frame-editor-modal .frame-footer-height-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.frame-editor-modal .footer-library-picker-box {
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .frame-editor-modal .footer-library-picker-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .frame-editor-modal .footer-banner-quick-editor {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .frame-editor-modal .footer-quick-tune-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .frame-editor-modal { width: calc(100vw - 16px); }
+  .frame-editor-modal .footer-library-picker-head,
+  .frame-editor-modal .footer-banner-quick-editor,
+  .frame-editor-modal .footer-quick-tune-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frame-editor-modal .footer-banner-quick-editor { grid-row: auto; }
+  .frame-editor-modal .footer-library-picker-head > .btn { justify-self: start; }
+}
