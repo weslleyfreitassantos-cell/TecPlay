@@ -2095,6 +2095,12 @@ LANGUAGE_TRANSLATIONS.es["Aguardando captura"] = "Esperando captura";
 LANGUAGE_TRANSLATIONS.en["Ver captura do equipamento"] = "View device capture";
 LANGUAGE_TRANSLATIONS.es["Ver captura do equipamento"] = "Ver captura del equipo";
 
+LANGUAGE_TRANSLATIONS.en['Tela do equipamento ao vivo'] = 'Live device screen';
+LANGUAGE_TRANSLATIONS.es['Tela do equipamento ao vivo'] = 'Pantalla del equipo en vivo';
+LANGUAGE_TRANSLATIONS.en['Ver tela ao vivo'] = 'View live screen';
+LANGUAGE_TRANSLATIONS.es['Ver tela ao vivo'] = 'Ver pantalla en vivo';
+LANGUAGE_TRANSLATIONS.en['Tela ao vivo'] = 'Live screen';
+LANGUAGE_TRANSLATIONS.es['Tela ao vivo'] = 'Pantalla en vivo';
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');

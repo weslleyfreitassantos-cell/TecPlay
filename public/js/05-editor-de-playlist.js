@@ -583,11 +583,10 @@ document.getElementById('content').addEventListener('click', async (event) => {
     } else if (action === 'terminal-capture') {
       const at = target.dataset.captureAt || '';
       const name = target.dataset.terminalName || 'Tela';
-      const stamp = at ? new Date(at).toLocaleString() : '';
-      const content = at ? '<div class="media-preview-dialog"><img class="media-preview-image" alt="Captura do equipamento" src="' +
-        escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '"></div><p class="muted-copy">Última captura · ' + escapeHtml(stamp) + '</p>' :
-        '<div class="empty">Aguardando a primeira captura do equipamento. Atualize o aplicativo do player se necessário.</div>';
-      infoModal(name + ' · Captura do equipamento', content);
+      const fallback = at ? '<img class="terminal-live-fallback" alt="" src="' +
+        escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '">' : '';
+      const content = '<div class="terminal-live-dialog">' + fallback + terminalLiveImage(target.dataset.terminalId) + '</div>';
+      infoModal(name + ' · ' + translateText('Tela ao vivo'), content);
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url || '';
       const mediaType = target.dataset.mediaType || 'IMAGE';

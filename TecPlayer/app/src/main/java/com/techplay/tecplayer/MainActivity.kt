@@ -209,6 +209,10 @@ class MainActivity : Activity() {
     private val httpExecutor = Executors.newSingleThreadExecutor()
     // Heartbeats must not wait behind manifest downloads or playback reports.
     private val captureExecutor = Executors.newSingleThreadExecutor()
+    private val liveExecutor = Executors.newSingleThreadExecutor()
+    private var livePolling = false
+    private var liveRequested = false
+    private var liveFrameInFlight = false
     private var captureInFlight = false
     private var lastCaptureAttempt = 0L
     private val heartbeatExecutor = Executors.newSingleThreadExecutor()
@@ -492,6 +496,7 @@ class MainActivity : Activity() {
         httpExecutor.shutdownNow()
         heartbeatExecutor.shutdownNow()
         captureExecutor.shutdownNow()
+        liveExecutor.shutdownNow()
         mediaExecutor.shutdownNow()
         fallbackVideoExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
@@ -617,6 +622,90 @@ class MainActivity : Activity() {
         }
     }
 
+    // Capture only while an authorized browser is watching. Never queue frames.
+    private fun startLivePreviewPolling() {
+        if (livePolling || !activityResumed || !playerAuthorized ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            prefs.getString("device_secret", null) == null) return
+        livePolling = true
+        pollLivePreview()
+    }
+
+    private fun pollLivePreview() {
+        if (isDestroyed || !activityResumed || !playerAuthorized) {
+            livePolling = false
+            liveRequested = false
+            return
+        }
+        apiRequest("GET", "/api/player/live-status/$deviceUuid", null,
+            onSuccess = { response ->
+                liveRequested = response.optBoolean("requested", false)
+                if (liveRequested) uploadLiveFrame()
+                mainHandler.postDelayed({ pollLivePreview() }, if (liveRequested) 3000L else 5000L)
+            },
+            onFailure = {
+                liveRequested = false
+                mainHandler.postDelayed({ pollLivePreview() }, 8000L)
+            })
+    }
+
+    private fun uploadLiveFrame() {
+        if (isDestroyed || !activityResumed || !playerAuthorized || !liveRequested ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val decor = window.decorView
+        if (!liveFrameInFlight && decor.width > 0 && decor.height > 0) {
+            val scale = minOf(1.0, 800.0 / maxOf(decor.width, decor.height))
+            val bitmap = Bitmap.createBitmap(maxOf(1, (decor.width * scale).toInt()),
+                maxOf(1, (decor.height * scale).toInt()), Bitmap.Config.ARGB_8888)
+            liveFrameInFlight = true
+            try {
+                android.view.PixelCopy.request(window, bitmap, { result ->
+                    if (result != android.view.PixelCopy.SUCCESS || isDestroyed || !activityResumed) {
+                        bitmap.recycle()
+                        liveFrameInFlight = false
+                        if (liveRequested) mainHandler.postDelayed({ uploadLiveFrame() }, 250L)
+                    } else {
+                        val uuid = deviceUuid
+                        val headers = authHeaders()
+                        submit(liveExecutor) {
+                            var connection: HttpURLConnection? = null
+                            try {
+                                val bytes = java.io.ByteArrayOutputStream().use { output ->
+                                    bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)
+                                    output.toByteArray()
+                                }
+                                bitmap.recycle()
+                                connection = (URL("$baseUrl/api/player/live-frame/$uuid").openConnection() as HttpURLConnection).apply {
+                                    requestMethod = "POST"
+                                    connectTimeout = 3000
+                                    readTimeout = 3000
+                                    doOutput = true
+                                    setRequestProperty("Content-Type", "image/jpeg")
+                                    headers.forEach { (name, value) -> setRequestProperty(name, value) }
+                                    setFixedLengthStreamingMode(bytes.size)
+                                    outputStream.use { it.write(bytes) }
+                                }
+                                connection.responseCode
+                            } catch (_: Exception) {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            } finally {
+                                connection?.disconnect()
+                                mainHandler.post {
+                                    liveFrameInFlight = false
+                                    if (liveRequested) mainHandler.postDelayed({ uploadLiveFrame() }, 140L)
+                                }
+                            }
+                        }
+                    }
+                }, mainHandler)
+            } catch (_: Exception) {
+                bitmap.recycle()
+                liveFrameInFlight = false
+                mainHandler.postDelayed({ uploadLiveFrame() }, 500L)
+            }
+        }
+    }
+
     // PixelCopy reads the composed window, including TextureView video surfaces.
     private fun maybeUploadScreenCapture() {
         val now = SystemClock.elapsedRealtime()
@@ -689,6 +778,7 @@ class MainActivity : Activity() {
                 val state = response.optJSONObject("state") ?: JSONObject()
                 if (state.optString("status") == "AUTHORIZED") {
                     heartbeatStarted = true
+                    startLivePreviewPolling()
                     maybeUploadScreenCapture()
                     pollRemoteTools()
                     flushPlaybackEvents()
