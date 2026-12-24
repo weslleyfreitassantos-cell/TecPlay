@@ -333,6 +333,18 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (!scheduleButton?.dataset.itemId) throw new Error('Salve a playlist antes de configurar o agendamento.');
       }
       await openPlaylistItemSchedule(scheduleButton);
+    } else if (action === 'playlist-item-mute-toggle') {
+      const row = target.closest('[data-playlist-item]');
+      if (!row || row.dataset.mediaType !== 'VIDEO') return;
+      const muted = row.dataset.mediaMuted !== '1';
+      const label = translateText(muted ? 'Remover mudo' : 'Aplicar mudo');
+      row.dataset.mediaMuted = muted ? '1' : '0';
+      target.classList.toggle('is-muted', muted);
+      target.title = label;
+      target.setAttribute('aria-label', label);
+      target.setAttribute('aria-pressed', String(muted));
+      target.innerHTML = icon(muted ? 'volumeOff' : 'volumeOn');
+      markPlaylistDraftChanged();
     } else if (action === 'playlist-files') { state.view = 'contents'; state.contentSection = 'files'; state.playlistSection = 'files'; state.playlistLibrarySource = 'files'; state.programmingExpanded = false; state.contentsExpanded = true; state.playlistId = null; state.mediaFolderId = ''; await renderView();
     } else if (action === 'playlist-list') { state.playlistSection = 'playlists'; state.playlistId = null; await renderView();
     } else if (action === 'media-folder-select') { state.mediaFolderId = target.dataset.folderId || ''; await renderView();
