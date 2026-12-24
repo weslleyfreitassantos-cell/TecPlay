@@ -471,7 +471,7 @@ function frameLayoutCanvasMarkup(layout, variant = 'mini', footerPreview = null)
     const isFooter = variant === 'large' && zone.id === 'footer' && footerPreview?.enabled;
     const baseStyle = `left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 0}%;height:${Number(zone.height) || 0}%`;
     const style = isFooter
-      ? `${baseStyle};background:${escapeHtml(footerPreview.backgroundColor)};color:${escapeHtml(footerPreview.textColor)};border-top:2px solid ${escapeHtml(footerPreview.accentColor)}`
+      ? `${baseStyle};background:${escapeHtml(footerPreview.backgroundColor)};color:${escapeHtml(footerPreview.textColor)}`
       : baseStyle;
     const inner = variant !== 'large'
       ? ''
@@ -686,6 +686,24 @@ function footerWeatherDisplay(state = {}, locale = 'pt-BR') {
   });
   return { temp: numeric(forecast.currentTemp) ? Math.round(forecast.currentTemp) + '°' : '—', days };
 }
+function footerHasSplitBanner(layoutStyle, bannerMessages = []) {
+  return ['split-banner', 'ticker-bar'].includes(layoutStyle) ||
+    (layoutStyle === 'classic' && bannerMessages.length > 0);
+}
+
+function syncFooterBannerStyle(target, scope) {
+  const style = scope?.querySelector('[name="footerLayoutStyle"]');
+  const mode = scope?.querySelector('[name="footerBannerMode"]');
+  if (!style || !mode) return;
+  if (target === mode && ['classic', 'split-banner', 'ticker-bar'].includes(style.value)) {
+    if (mode.value === 'ticker') style.value = 'ticker-bar';
+    else if (style.value === 'ticker-bar') style.value = 'split-banner';
+  } else if (target === style) {
+    if (style.value === 'ticker-bar') mode.value = 'ticker';
+    else if (style.value === 'split-banner') mode.value = 'static';
+  }
+}
+
 function footerTvBarMarkup(state = {}) {
   const lang = ['en', 'es'].includes(state.language) ? state.language : 'pt';
   const locale = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' }[lang];
@@ -703,7 +721,7 @@ function footerTvBarMarkup(state = {}) {
   const layoutStyle = state.layoutStyle || (bannerLines.length > 0 ? 'split-banner' : 'classic');
   const bannerAlign = ['left', 'center', 'right'].includes(state.bannerAlign) ? state.bannerAlign : 'left';
   const isTicker = layoutStyle === 'ticker-bar' || state.bannerMode === 'ticker';
-  const isSplit = layoutStyle === 'split-banner' || layoutStyle === 'ticker-bar' || (layoutStyle === 'classic' && bannerLines.length > 0);
+  const isSplit = footerHasSplitBanner(layoutStyle, bannerLines);
   const monthName = fmtTz({ month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   const weekdayCap = weekday.charAt(0).toUpperCase() + weekday.slice(1);
   const tomorrowCap = new Date(Date.now() + 86400000).toLocaleDateString(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
@@ -763,10 +781,10 @@ function footerTvBarMarkup(state = {}) {
     return `<span class="tvbar tvbar--qr-promo" style="${styleVars}"><span class="tvbar-qr-promo-hero"><span class="tvbar-qr-box">${qrGlyph.replace('<span class="tvbar-qr-box" aria-hidden="true">', '').replace(/<\/span>$/, '')}</span><span class="tvbar-qr-promo-copy" style="text-align:${bannerAlign}"><span class="tvbar-qr-promo-kicker">${escapeHtml(kicker)}</span><strong class="tvbar-qr-promo-title">${escapeHtml(promo)}</strong></span></span>${sideBlocks ? `<span class="tvbar-qr-promo-side">${sideBlocks}</span>` : ''}</span>`;
   }
   if (isSplit) {
-    const noticeCopy = isTicker ? (bannerLines.join('   •   ') || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.')) : (bannerLines[0] || translateText('Seu aviso ou recado aparece aqui na faixa superior do rodapé.'));
+    const noticeCopy = isTicker ? bannerLines.join('   •   ') : (bannerLines[0] || '');
     const diagOverlay = hasDiagLogo ? `<span class="tvbar-logo-rising">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>` : '';
-    const bannerInner = isTicker ? `<span class="tvbar-marquee"><span>${escapeHtml(noticeCopy)}</span></span>` : `<span style="text-align:${bannerAlign}">${escapeHtml(noticeCopy)}</span>`;
-    return `<span class="tvbar tvbar--split${hasDiagLogo ? ' has-rising-logo' : ''}${isTicker ? ' is-ticker' : ''}" style="${styleVars}"><span class="tvbar-banner">${bannerInner}</span><span class="tvbar-lower">${html || '<em>Rodapé</em>'}</span>${diagOverlay}</span>`;
+    const bannerInner = isTicker ? `<span class="tvbar-marquee"><span>${escapeHtml(noticeCopy ? `${noticeCopy}   •   `.repeat(2) : '')}</span></span>` : `<span style="text-align:${bannerAlign}">${escapeHtml(noticeCopy)}</span>`;
+    return `<span class="tvbar tvbar--split${hasDiagLogo ? ' has-rising-logo' : ''}${isTicker ? ' is-ticker' : ''}${html ? '' : ' is-banner-only'}" style="${styleVars}"><span class="tvbar-banner">${bannerInner}</span>${html ? `<span class="tvbar-lower">${html}</span>` : ''}${diagOverlay}</span>`;
   }
   return `<span class="tvbar" style="${styleVars}">${html || '<em>Rodapé</em>'}</span>`;
 }
@@ -819,6 +837,10 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const logoShape = ['diagonal', 'pill', 'none'].includes(footer.logoAccentShape) ? footer.logoAccentShape : (logoPill ? 'pill' : 'none');
   const colorPresetsMarkup = frameFooterColorPresets.map((preset) => `<button type="button" class="frame-footer-color-preset" data-footer-color-preset="${preset.key}" data-bg="${preset.backgroundColor}" data-text="${preset.textColor}" data-accent="${preset.accentColor}"><span class="frame-footer-preset-swatches"><i style="background:${preset.backgroundColor}"></i><i style="background:${preset.accentColor}"></i><i style="background:${preset.textColor}"></i></span>${escapeHtml(preset.label)}</button>`).join('');
   const libraryPresets = Array.isArray(window.FOOTER_LIBRARY_PRESETS) ? window.FOOTER_LIBRARY_PRESETS : [];
+  const bannerEditorMarkup = `<div class="footer-banner-quick-editor">
+    <label class="frame-footer-banner-field"><span>Texto da faixa de avisos</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Digite os avisos que serão exibidos na TV">${escapeHtml(bannerMessagesText)}</textarea></label>
+    <label>Exibição<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua</option></select></label>
+  </div>`;
   const libraryPickerMarkup = standalone ? '' : `
     <div class="footer-library-picker-box">
       <div class="footer-library-picker-head">
@@ -846,6 +868,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
             </div>
           </div>
         </div>
+        ${bannerEditorMarkup}
         <button type="button" class="btn btn-secondary btn-sm" data-action="open-footer-library">${icon('layout')}<span>Gerenciar na Biblioteca</span></button>
       </div>
       <div class="footer-quick-tune-grid">
@@ -875,7 +898,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const advancedGroupsHtml = `
       <details class="frame-footer-group" ${standalone ? 'open' : ''} data-footer-group="content"><summary><strong>1. Conteúdo e ordem</strong><small>Modelo pronto, estilo e elementos</small></summary><div class="frame-footer-group-body">
         <div class="frame-footer-preset-row"><label>Modelo pronto<select name="footerTemplate">${[['notice-bar', 'Faixa com aviso + clima + logo'], ['ticker-bar', 'Ticker de notícias rolando'], ['cards-bar', 'Cartões arredondados'], ['qr-promo-bar', 'Promoção com QR Code'], ['modular', 'Construtor livre por blocos'], ['canvas', 'Editor avançado livre (Canva)'], ['broadcast-bar', 'Barra TV completa'], ['company-info', 'Empresa completa'], ['brand-clock', 'Marca e hora'], ['weather-clock', 'Previsão e hora'], ['market-ticker', 'Cotações e hora'], ['custom', 'Montar meu rodapé']].map(([key, label]) => `<option value="${key}" ${(footer.templateKey || 'company-info') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Estilo do rodapé<select name="footerLayoutStyle"><option value="classic" ${layoutStyle === 'classic' ? 'selected' : ''}>Faixa única clássica</option><option value="split-banner" ${layoutStyle === 'split-banner' ? 'selected' : ''}>Duas faixas (aviso + barra)</option><option value="ticker-bar" ${layoutStyle === 'ticker-bar' ? 'selected' : ''}>Ticker de notícias rolando</option><option value="cards-bar" ${layoutStyle === 'cards-bar' ? 'selected' : ''}>Cartões arredondados</option><option value="qr-promo-bar" ${layoutStyle === 'qr-promo-bar' ? 'selected' : ''}>Promoção com QR Code</option><option value="modular" ${layoutStyle === 'modular' ? 'selected' : ''}>Construtor livre por blocos</option><option value="canvas" ${layoutStyle === 'canvas' ? 'selected' : ''}>Editor avançado livre (Canva)</option></select></label></div>
-        <div class="frame-footer-banner-box"><label class="frame-footer-banner-field"><span>Faixa de aviso / recados (opcional — uma mensagem por linha para alternar)</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Ex.: No nosso app você tem acesso aos treinos e ao agendamento das aulas coletivas. Baixe agora mesmo!">${escapeHtml(bannerMessagesText)}</textarea></label><div class="frame-footer-banner-meta"><label>Modo<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua (ticker)</option></select></label><label>Alinhamento<select name="footerBannerAlign"><option value="left" ${bannerAlign === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${bannerAlign === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${bannerAlign === 'right' ? 'selected' : ''}>Direita</option></select></label><label>Troca (s)<input type="number" name="footerBannerRotation" min="4" max="120" value="${bannerRotation}"></label><label>Fundo do aviso<span class="frame-footer-color-pick"><input name="footerBannerBackground" type="color" value="${escapeHtml(bannerBg)}"><code>${escapeHtml(bannerBg.toUpperCase())}</code></span></label><label>Texto do aviso<span class="frame-footer-color-pick"><input name="footerBannerText" type="color" value="${escapeHtml(bannerTx)}"><code>${escapeHtml(bannerTx.toUpperCase())}</code></span></label></div><div class="frame-footer-qr-meta"><label>URL do QR Code (opcional)<input type="url" name="footerQrUrl" maxlength="500" placeholder="https://suaempresa.com.br/app" value="${escapeHtml(footer.qrUrl || '')}"></label><label>Legenda do QR Code<input type="text" name="footerQrLabel" maxlength="80" placeholder="Ex.: Aponte a câmera" value="${escapeHtml(footer.qrLabel || '')}"></label></div></div>
+        <div class="frame-footer-banner-box">${standalone ? bannerEditorMarkup : ''}<div class="frame-footer-banner-meta"><label>Alinhamento<select name="footerBannerAlign"><option value="left" ${bannerAlign === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${bannerAlign === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${bannerAlign === 'right' ? 'selected' : ''}>Direita</option></select></label><label>Troca (s)<input type="number" name="footerBannerRotation" min="4" max="120" value="${bannerRotation}"></label><label>Fundo do aviso<span class="frame-footer-color-pick"><input name="footerBannerBackground" type="color" value="${escapeHtml(bannerBg)}"><code>${escapeHtml(bannerBg.toUpperCase())}</code></span></label><label>Texto do aviso<span class="frame-footer-color-pick"><input name="footerBannerText" type="color" value="${escapeHtml(bannerTx)}"><code>${escapeHtml(bannerTx.toUpperCase())}</code></span></label></div><div class="frame-footer-qr-meta"><label>URL do QR Code (opcional)<input type="url" name="footerQrUrl" maxlength="500" placeholder="https://suaempresa.com.br/app" value="${escapeHtml(footer.qrUrl || '')}"></label><label>Legenda do QR Code<input type="text" name="footerQrLabel" maxlength="80" placeholder="Ex.: Aponte a câmera" value="${escapeHtml(footer.qrLabel || '')}"></label></div></div>
         <div class="frame-footer-modular-box" data-footer-modular-box ${layoutStyle === 'modular' ? '' : 'hidden'}><div class="frame-footer-modular-head"><div><strong>Construtor livre por blocos</strong><small>Defina largura, cor, forma (reto, arredondado, diagonal, pílula) e conteúdo de cada bloco.</small></div><div class="frame-footer-modular-actions"><button type="button" class="btn btn-ghost btn-sm" data-footer-block-preset="layered-3">Carregar exemplo 3 cores</button><button type="button" class="btn btn-secondary btn-sm" data-footer-block-add>+ Adicionar bloco</button></div></div><div class="frame-footer-block-list" data-footer-block-list>${savedBlocks.map((b, i) => footerBlockCardMarkup(b, i)).join('')}</div></div>
         ${typeof window.footerCanvasEditorMarkup === 'function' ? window.footerCanvasEditorMarkup(savedCanvasLayers, layoutStyle === 'canvas') : ''}
         <div class="frame-footer-size-row">${[['footerTextScale', 'Tamanho dos textos', footer.textScale], ['footerLogoScale', 'Tamanho da logo', footer.logoScale]].map(([name, label, current]) => `<label>${label}<select name="${name}">${FOOTER_SIZE_OPTIONS.map(([value, text]) => `<option value="${value}" ${Number(current || 1) === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`).join('')}<label>Idioma do rodapé na TV<select name="footerLanguage">${[['pt', 'Português'], ['en', 'English'], ['es', 'Español']].map(([value, text]) => `<option value="${value}" ${(footer.language || 'pt') === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label><label>Separador<select name="footerSeparatorStyle"><option value="chevron" ${footer.separatorStyle === 'slash' ? '' : 'selected'}>Seta</option><option value="slash" ${footer.separatorStyle === 'slash' ? 'selected' : ''}>Barra diagonal</option></select></label><label>Cor do separador<span class="frame-footer-separator-color"><input type="color" name="footerSeparatorColor" value="${escapeHtml(footer.separatorColor || footer.accentColor || '#2B6FD6')}" ${footer.separatorColor ? '' : 'disabled'}><span><input type="checkbox" name="footerSeparatorSameAccent" ${footer.separatorColor ? '' : 'checked'}> Mesma cor do destaque</span></span></label></div>
@@ -1288,7 +1311,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         canvasStudio.hidden = layoutStyle !== 'canvas';
         if (layoutStyle === 'canvas' && typeof window.syncFooterCanvasStudio === 'function') window.syncFooterCanvasStudio(modal);
       }
-      if (tvFrame) tvFrame.classList.toggle('is-split-banner', ['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle));
+      if (tvFrame) tvFrame.classList.toggle('is-split-banner', footerHasSplitBanner(layoutStyle, bannerMessages) || ['modular', 'canvas'].includes(layoutStyle));
       return {
         enabled: footerEnabled,
         layoutStyle,
@@ -1334,7 +1357,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       const isFooter = zone.id === 'footer' && footerState.enabled;
       const tone = zone.id === 'footer' ? 'footer' : (index % 4);
       const baseStyle = `left:${zone.x}%;top:${zone.y}%;width:${zone.width}%;height:${zone.height}%`;
-      const style = isFooter ? `${baseStyle};background:${escapeHtml(footerState.backgroundColor)};color:${escapeHtml(footerState.textColor)};border-top:2px solid ${escapeHtml(footerState.accentColor)}` : baseStyle;
+      const style = isFooter ? `${baseStyle};background:${escapeHtml(footerState.backgroundColor)};color:${escapeHtml(footerState.textColor)}` : baseStyle;
       return `<div class="frame-layout-canvas-zone${isFooter ? ' is-footer-preview' : ''}" data-frame-zone-index="${index}" data-zone-tone="${tone}" tabindex="0" role="group" aria-label="${escapeHtml(zone.label)}" style="${style}">${stageZoneInnerMarkup(zone, footerState)}</div>`;
     };
     const ensureSnapGuides = (stage) => {
@@ -1669,8 +1692,24 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           menu.hidden = !opening;
           pickerToggle.setAttribute('aria-expanded', String(opening));
           if (opening) {
+            const anchor = pickerToggle.getBoundingClientRect();
+            let top = 0;
+            let bottom = window.innerHeight;
+            for (let parent = picker?.parentElement; parent; parent = parent.parentElement) {
+              const overflow = getComputedStyle(parent).overflowY;
+              if (/(auto|scroll|hidden|clip)/.test(overflow)) {
+                const bounds = parent.getBoundingClientRect();
+                top = Math.max(top, bounds.top);
+                bottom = Math.min(bottom, bounds.bottom);
+              }
+            }
+            const above = Math.max(0, anchor.top - top - 8);
+            const below = Math.max(0, bottom - anchor.bottom - 8);
+            const openUp = above > below;
+            menu.classList.toggle('is-opening-up', openUp);
+            menu.style.setProperty('--footer-picker-space', `${Math.max(90, Math.min(340, openUp ? above : below))}px`);
             const search = menu.querySelector('[data-footer-picker-search]');
-            if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus(); }
+            if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus({ preventScroll: true }); }
           }
         }
         return;
@@ -1774,6 +1813,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
     });
     modal?.addEventListener('change', (event) => {
       const target = event.target;
+      syncFooterBannerStyle(target, modal);
       if (target.matches('[name="frameLayout"]')) {
         const key = target.value;
         if (key === 'custom') {

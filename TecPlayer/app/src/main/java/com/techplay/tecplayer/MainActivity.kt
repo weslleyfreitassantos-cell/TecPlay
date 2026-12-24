@@ -1838,7 +1838,9 @@ class MainActivity : Activity() {
             showModularFooter(container, footer, modularBlocks, totalH, ts, ls, generation)
             return
         }
-        val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * 0.48f else totalH
+        // The scrolling notice is a narrow strip above the information row.
+        val bannerFraction = if (isTickerBanner) 0.24f else 0.52f
+        val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * (1f - bannerFraction) else totalH
         // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
         val slashSeparator = footer.optString("separatorStyle") == "slash"
         // Idioma dos textos do rodapé (escolhido no painel): pt, en ou es.
@@ -1869,7 +1871,7 @@ class MainActivity : Activity() {
                 private val botPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = background }
                 override fun onDraw(canvas: android.graphics.Canvas) {
                     val w = width.toFloat(); val ch = height.toFloat()
-                    val splitY = if (orderedWidgets.isNotEmpty()) ch * 0.52f else ch
+                    val splitY = if (orderedWidgets.isNotEmpty()) ch * bannerFraction else ch
                     canvas.drawRect(0f, 0f, w, splitY, topPaint)
                     if (orderedWidgets.isNotEmpty()) canvas.drawRect(0f, splitY, w, ch, botPaint)
                 }
@@ -1879,7 +1881,9 @@ class MainActivity : Activity() {
             val wrapper = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
             }
-            val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) 0.096f else 0.19f) * ts).coerceAtLeast(13f)
+            val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) {
+                if (isTickerBanner) 0.08f else 0.096f
+            } else 0.19f) * ts).coerceAtLeast(11f)
             val minBannerPx = (maxBannerPx * 0.68f).coerceAtLeast(11f)
             val bannerView = TextView(this).apply {
                 val combinedTicker = bannerMessages.joinToString("   •   ")
@@ -1899,7 +1903,8 @@ class MainActivity : Activity() {
                     maxLines = 3
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
-                setPadding((totalH * 0.10f).toInt(), (totalH * 0.04f).toInt(), (totalH * 0.06f).toInt(), (totalH * 0.04f).toInt())
+                val verticalPadding = if (isTickerBanner) 0.01f else 0.04f
+                setPadding((totalH * 0.10f).toInt(), (totalH * verticalPadding).toInt(), (totalH * 0.06f).toInt(), (totalH * verticalPadding).toInt())
             }
             val fitBannerText = {
                 bannerView.post {
@@ -1928,7 +1933,7 @@ class MainActivity : Activity() {
                 addView(bannerView, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.74f else 1f))
                 if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.26f))
             }
-            wrapper.addView(topBand, LinearLayout.LayoutParams(-1, 0, if (orderedWidgets.isNotEmpty()) 0.52f else 1f))
+            wrapper.addView(topBand, LinearLayout.LayoutParams(-1, 0, if (orderedWidgets.isNotEmpty()) bannerFraction else 1f))
             fitBannerText()
             if (orderedWidgets.isNotEmpty()) {
                 val bottomBand = LinearLayout(this).apply {
@@ -1936,7 +1941,7 @@ class MainActivity : Activity() {
                     addView(row, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.74f else 1f))
                     if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.26f))
                 }
-                wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 0.48f))
+                wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 1f - bannerFraction))
             }
             rootBox.addView(wrapper, FrameLayout.LayoutParams(-1, -1))
 
@@ -1973,8 +1978,9 @@ class MainActivity : Activity() {
                 }
                 val wedgeCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 0.35f))
-                    addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, 0.65f))
+                    val wedgeHeight = if (isTickerBanner) 1f - bannerFraction else 0.65f
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 1f - wedgeHeight))
+                    addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, wedgeHeight))
                 }
                 val overlayRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -2284,7 +2290,9 @@ class MainActivity : Activity() {
                         }
                         row.addView(wedge, LinearLayout.LayoutParams(0, -1, 1.55f * ls))
                     } else {
-                        val logoHeight = (totalH * (if (splitBanner) 0.44f else 0.70f) * ls)
+                        val logoHeight = (totalH * (if (splitBanner) {
+                            if (isTickerBanner) 0.70f else 0.44f
+                        } else 0.70f) * ls)
                             .coerceAtMost(totalH * 0.92f).toInt()
                         val logoSlot = FrameLayout(this).apply {
                             addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
