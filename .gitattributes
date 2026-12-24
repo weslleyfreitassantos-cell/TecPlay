@@ -1,0 +1,2 @@
+*.sh text eol=lf
+TecPlayer/gradlew text eol=lf
