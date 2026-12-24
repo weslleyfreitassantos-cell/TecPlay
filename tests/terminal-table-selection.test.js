@@ -61,6 +61,8 @@ test('exibe a última comunicação antes do aparelho e informa ausência de reg
 
 test('exibe a versão informada pelo aparelho sem inventar versões ausentes', () => {
   const html = context.terminalTable([{ id: 's1', name: 'Sala', app_version: '1.0.14' }], false);
-  assert.match(html, /terminal-app-version[^>]*>App v1\.0\.14/);
+  assert.match(html, /terminal-app-version[^>]*>Versão: 1\.0\.14/);
+  assert.ok(html.indexOf('data-label="Tela"') < html.indexOf('terminal-app-version'));
+  assert.ok(html.indexOf('terminal-app-version') < html.indexOf('data-label="Aparelho"'));
   assert.doesNotMatch(context.terminalTable([{ id: 's2', name: 'Sala' }], false), /terminal-app-version/);
 });
