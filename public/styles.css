@@ -4893,6 +4893,11 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .tvbar-col b { font-size: calc(20cqh * var(--tvbar-ts)); line-height: 1; color: var(--tvbar-text); }
 .tvbar-col i { font-style: normal; font-size: calc(20cqh * var(--tvbar-ts)); line-height: 1; }
 .tvbar-col small { display: block; font-size: calc(7.8cqh * var(--tvbar-ts)); color: var(--tvbar-text); opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Split footer proportions match the Android player. */
+.tvbar--split .tvbar-col b, .tvbar--split .tvbar-col i { font-size: calc(18cqh * var(--tvbar-ts)); font-weight: 700; }
+.tvbar--split .tvbar-col small { font-weight: 400; }
+.tvbar--split .tvbar-banner { font-weight: 400; }
+
 .tvbar-logo-rising { position: absolute; right: 0; bottom: 0; width: 26%; height: 65%; display: flex; align-items: center; justify-content: center; padding: 6cqh 8cqh 6cqh 20cqh; box-sizing: border-box; isolation: isolate; }
 .tvbar-logo-rising::before { content: ''; position: absolute; inset: 0 -22cqh 0 8cqh; z-index: -1; background: color-mix(in srgb, var(--tvbar-bg, #09223B) 58%, #000000); transform: skewX(-18deg); transform-origin: bottom left; border-top-left-radius: 22cqh; }
 .tvbar-logo-rising img { max-width: 100%; max-height: 100%; object-fit: contain; }

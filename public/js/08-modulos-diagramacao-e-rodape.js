@@ -696,7 +696,7 @@ function footerTvBarMarkup(state = {}) {
   const fmtTz = (opts) => { try { return new Intl.DateTimeFormat(locale, { ...opts, timeZone: tz }).format(now); } catch (_) { return new Intl.DateTimeFormat(locale, opts).format(now); } };
   const weekday = fmtTz({ weekday: 'long' }).replace('-feira', '');
   const date = fmtTz({ day: '2-digit', month: '2-digit' });
-  const time = (() => { try { return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(now); } catch (_) { return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } })();
+  const time = (() => { try { return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(now); } catch (_) { return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } })();
   const pairs = (Array.isArray(state.currencyPairs) ? state.currencyPairs : ['USD/BRL', 'EUR/BRL']).map((pair) => ({ 'USD/BRL': [words.USD, money(5.74)], 'EUR/BRL': [words.EUR, money(6.2)], 'GBP/BRL': [words.GBP, money(7.3)] })[pair]).filter(Boolean);
   const logoShape = ['diagonal', 'pill', 'none'].includes(state.logoAccentShape) ? state.logoAccentShape : (state.logoPill ? 'pill' : 'none');
   const bannerLines = Array.isArray(state.bannerMessages) && state.bannerMessages.length ? state.bannerMessages : (state.bannerText ? [state.bannerText] : []);
