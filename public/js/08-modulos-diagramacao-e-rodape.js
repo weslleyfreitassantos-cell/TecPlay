@@ -805,7 +805,7 @@ function footerTvBarMarkup(state = {}) {
     const noticeCopy = isTicker ? bannerLines.join('   •   ') : (bannerLines[0] || '');
     const diagOverlay = hasDiagLogo ? `<span class="tvbar-logo-rising">${state.logoThumbUrl ? `<img src="${escapeHtml(state.logoThumbUrl)}" alt="">` : `<b>${words.logo}</b>`}</span>` : '';
     const bannerInner = isTicker ? `<span class="tvbar-marquee"><span>${escapeHtml(noticeCopy ? `${noticeCopy}   •   `.repeat(2) : '')}</span></span>` : `<span style="text-align:${bannerAlign}">${escapeHtml(noticeCopy)}</span>`;
-    return `<span class="tvbar tvbar--split${hasDiagLogo ? ' has-rising-logo' : ''}${isTicker ? ' is-ticker' : ''}${html ? '' : ' is-banner-only'}" style="${styleVars}"><span class="tvbar-banner">${bannerInner}</span>${html ? `${isTicker ? '<span class="tvbar-divider" aria-hidden="true"></span>' : ''}<span class="tvbar-lower">${html}</span>` : ''}${diagOverlay}</span>`;
+    return `<span class="tvbar tvbar--split${hasDiagLogo ? ' has-rising-logo' : ''}${isTicker ? ' is-ticker' : ''}${html ? '' : ' is-banner-only'}" style="${styleVars}"><span class="tvbar-banner">${bannerInner}</span>${html ? `<span class="tvbar-lower">${html}</span>` : ''}${diagOverlay}</span>`;
   }
   return `<span class="tvbar" style="${styleVars}">${html || '<em>Rodapé</em>'}</span>`;
 }

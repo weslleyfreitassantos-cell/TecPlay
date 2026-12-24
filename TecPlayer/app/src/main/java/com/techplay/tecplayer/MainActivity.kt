@@ -1922,7 +1922,9 @@ class MainActivity : Activity() {
             return
         }
         // The scrolling notice is a narrow strip above the information row.
-        val bannerFraction = if (isTickerBanner) 0.30f else 0.52f
+        val bannerFraction = if (isTickerBanner) 0.33f else 0.52f
+        val tickerValueScale = if (isTickerBanner) 0.30f else 0.375f
+        val tickerLabelScale = if (isTickerBanner) 0.135f else 0.16f
         val tickerDividerFraction = 0f
         val h = if (splitBanner && orderedWidgets.isNotEmpty()) totalH * (1f - bannerFraction - tickerDividerFraction) else totalH
         // Separador: seta (padrão) ou barra diagonal na altura inteira da faixa; cor própria ou a de destaque.
@@ -1966,7 +1968,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
             }
             val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) {
-                if (isTickerBanner) 0.065f else 0.096f
+                if (isTickerBanner) 0.15f else 0.096f
             } else 0.19f) * ts).coerceAtLeast(11f)
             val minBannerPx = (maxBannerPx * 0.68f).coerceAtLeast(11f)
             val bannerView = TextView(this).apply {
@@ -2179,10 +2181,10 @@ class MainActivity : Activity() {
                 "clock" -> {
                     val ptBr = footerLocale
                     if (splitBanner) {
-                        val dayNumView = fitFooterText(footerTextViewPx("--", foreground, h * 0.375f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.375f * ts)
-                        val monthView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
-                        val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.375f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.375f * ts)
-                        val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                        val dayNumView = fitFooterText(footerTextViewPx("--", foreground, h * tickerValueScale * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerValueScale * ts)
+                        val monthView = fitFooterText(footerTextViewPx("", foreground, h * tickerLabelScale * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerLabelScale * ts)
+                        val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * tickerValueScale * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerValueScale * ts)
+                        val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * tickerLabelScale * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerLabelScale * ts)
                         makeStackedCol(dayNumView, monthView, 1f)
                         // The diagonal highlight belongs to the time and weekday column.
                         row.addView(stackedColumn(clockView, weekdayView, true), LinearLayout.LayoutParams(0, -1, 1.3f))
@@ -2287,14 +2289,14 @@ class MainActivity : Activity() {
                             currentTemp.isFinite() -> "${currentTemp.roundToInt()}°"
                             else -> "--°"
                         }
-                        val tempValView = fitFooterText(footerTextViewPx(tempText, foreground, h * 0.375f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.375f * ts)
-                        val tempLblView = fitFooterText(footerTextViewPx(footerWords.getValue("temp"), foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                        val tempValView = fitFooterText(footerTextViewPx(tempText, foreground, h * tickerValueScale * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerValueScale * ts)
+                        val tempLblView = fitFooterText(footerTextViewPx(footerWords.getValue("temp"), foreground, h * tickerLabelScale * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerLabelScale * ts)
                         val weatherColumns = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             addView(stackedColumn(tempValView, tempLblView, false), LinearLayout.LayoutParams(0, -1, 1f))
                         }
-                        val iconSize = (h * 0.375f * ts.coerceAtMost(1.15f)).toInt()
+                        val iconSize = (h * tickerValueScale * ts.coerceAtMost(1.15f)).toInt()
                         for (offset in 0..1) {
                             val dayObj = days?.optJSONObject(offset)
                             val code = dayObj?.optInt("code", -1) ?: -1
@@ -2306,7 +2308,7 @@ class MainActivity : Activity() {
                             val iconBox = FrameLayout(this).apply {
                                 addView(WeatherIconView(code), FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
                             }
-                            val dayLbl = fitFooterText(footerTextViewPx(forecastCaption(dayName, dayObj), foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
+                            val dayLbl = fitFooterText(footerTextViewPx(forecastCaption(dayName, dayObj), foreground, h * tickerLabelScale * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * tickerLabelScale * ts)
                             weatherColumns.addView(stackedColumn(iconBox, dayLbl, false), LinearLayout.LayoutParams(0, -1, 1f).apply {
                                 if (offset > 0) marginStart = (totalH * 0.10f).toInt()
                             })
@@ -2391,9 +2393,7 @@ class MainActivity : Activity() {
                         }
                         row.addView(wedge, LinearLayout.LayoutParams(0, -1, 1.55f * ls))
                     } else {
-                        val logoHeight = (totalH * (if (splitBanner) {
-                            if (isTickerBanner) 0.70f else 0.44f
-                        } else 0.70f) * ls)
+                        val logoHeight = (totalH * (if (splitBanner) 0.44f else 0.70f) * ls)
                             .coerceAtMost(totalH * 0.92f).toInt()
                         val logoSlot = FrameLayout(this).apply {
                             addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
