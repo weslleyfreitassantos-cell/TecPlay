@@ -42,7 +42,7 @@ module.exports = function register(ctx) {
     LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
     LEFT JOIN playlists p ON p.id=tpa.playlist_id
     WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [ctx.tenantId(req), ctx.organizationId(req)]));
-    await ctx.attachTerminalFramePreviews(ctx.db, terminals);
+    await ctx.attachTerminalFramePreviews(ctx.db, terminals, ctx.normalizeFrameConfig);
     return ctx.ok(res, { terminals });
   });
   ctx.app.get('/api/studio/terminals/:id', ctx.requireTenant, async (req, res) => {

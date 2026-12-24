@@ -1549,8 +1549,8 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val leftPad = if (splitBanner) (h * 0.10f).toInt() else (h * 0.20f).toInt()
-            val rightPad = if (hasDiagonalLogo) 0 else if (splitBanner) (h * 0.10f).toInt() else (h * 0.16f).toInt()
+            val leftPad = if (splitBanner) (totalH * 0.06f).toInt() else (h * 0.20f).toInt()
+            val rightPad = if (splitBanner) 0 else (h * 0.16f).toInt()
             val vPad = if (slashSeparator || splitBanner) 0 else (h * 0.06f).toInt()
             setPadding(leftPad, vPad, rightPad, vPad)
             if (!splitBanner) setBackgroundColor(background)
@@ -1559,37 +1559,14 @@ class MainActivity : Activity() {
         var diagonalLogoHolder: FrameLayout? = null
         if (splitBanner) {
             val rootBox = FrameLayout(this)
-            val lighterBandColor = Color.rgb(
-                ((Color.red(background) * 0.88f) + (Color.red(bannerBg) * 0.12f) + 12f).toInt().coerceAtMost(255),
-                ((Color.green(background) * 0.88f) + (Color.green(bannerBg) * 0.12f) + 16f).toInt().coerceAtMost(255),
-                ((Color.blue(background) * 0.88f) + (Color.blue(bannerBg) * 0.12f) + 22f).toInt().coerceAtMost(255)
-            )
-            val hasClock = orderedWidgets.contains("clock")
             val bgCanvas = object : View(this) {
                 private val topPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = bannerBg }
                 private val botPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = background }
-                private val slantPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = lighterBandColor }
-                private val path = android.graphics.Path()
                 override fun onDraw(canvas: android.graphics.Canvas) {
                     val w = width.toFloat(); val ch = height.toFloat()
                     val splitY = if (orderedWidgets.isNotEmpty()) ch * 0.52f else ch
                     canvas.drawRect(0f, 0f, w, splitY, topPaint)
-                    if (orderedWidgets.isNotEmpty()) {
-                        canvas.drawRect(0f, splitY, w, ch, botPaint)
-                        if (hasClock) {
-                            val contentW = if (hasDiagonalLogo) w * 0.77f else w
-                            val slantDx = (ch - splitY) * 0.30f
-                            val xStart = contentW * 0.17f
-                            val xEnd = contentW * 0.43f
-                            path.reset()
-                            path.moveTo(xStart + slantDx, splitY)
-                            path.lineTo(xEnd + slantDx, splitY)
-                            path.lineTo(xEnd, ch)
-                            path.lineTo(xStart, ch)
-                            path.close()
-                            canvas.drawPath(path, slantPaint)
-                        }
-                    }
+                    if (orderedWidgets.isNotEmpty()) canvas.drawRect(0f, splitY, w, ch, botPaint)
                 }
             }
             rootBox.addView(bgCanvas, FrameLayout.LayoutParams(-1, -1))
@@ -1643,16 +1620,16 @@ class MainActivity : Activity() {
             }
             val topBand = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(bannerView, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.80f else 1f))
-                if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.20f))
+                addView(bannerView, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.74f else 1f))
+                if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.26f))
             }
             wrapper.addView(topBand, LinearLayout.LayoutParams(-1, 0, if (orderedWidgets.isNotEmpty()) 0.52f else 1f))
             fitBannerText()
             if (orderedWidgets.isNotEmpty()) {
                 val bottomBand = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(row, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.77f else 1f))
-                    if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.23f))
+                    addView(row, LinearLayout.LayoutParams(0, -1, if (hasDiagonalLogo) 0.74f else 1f))
+                    if (hasDiagonalLogo) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, -1, 0.26f))
                 }
                 wrapper.addView(bottomBand, LinearLayout.LayoutParams(-1, 0, 0.48f))
             }
@@ -1662,7 +1639,7 @@ class MainActivity : Activity() {
                 val wedgeColor = Color.rgb(
                     (Color.red(background) * 0.58f).toInt(),
                     (Color.green(background) * 0.58f).toInt(),
-                    (Color.blue(background) * 0.68f).toInt()
+                    (Color.blue(background) * 0.58f).toInt()
                 )
                 val wedgeContainer = object : FrameLayout(this) {
                     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1673,12 +1650,13 @@ class MainActivity : Activity() {
                     override fun onDraw(canvas: android.graphics.Canvas) {
                         super.onDraw(canvas)
                         val w = width.toFloat(); val ch = height.toFloat()
-                        val slant = ch * 0.30f
-                        val r = ch * 0.14f
+                        val leftInset = totalH * 0.08f
+                        val slant = totalH * 0.21f
+                        val radius = totalH * 0.22f
                         path.reset()
-                        path.moveTo(0f, ch)
-                        path.lineTo(slant - r * 0.35f, r * 0.95f)
-                        path.quadTo(slant, 0f, slant + r, 0f)
+                        path.moveTo(leftInset, ch)
+                        path.lineTo(leftInset + slant - radius * 0.35f, radius * 0.95f)
+                        path.quadTo(leftInset + slant, 0f, leftInset + slant + radius, 0f)
                         path.lineTo(w, 0f)
                         path.lineTo(w, ch)
                         path.close()
@@ -1686,12 +1664,12 @@ class MainActivity : Activity() {
                     }
                 }.apply {
                     setWillNotDraw(false)
-                    setPadding((totalH * 0.24f).toInt(), (totalH * 0.08f).toInt(), (totalH * 0.08f).toInt(), (totalH * 0.08f).toInt())
+                    setPadding((totalH * 0.20f).toInt(), (totalH * 0.06f).toInt(), (totalH * 0.08f).toInt(), (totalH * 0.06f).toInt())
                 }
                 val wedgeCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 0.34f))
-                    addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, 0.66f))
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 0.35f))
+                    addView(wedgeContainer, LinearLayout.LayoutParams(-1, 0, 0.65f))
                 }
                 val overlayRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1733,9 +1711,26 @@ class MainActivity : Activity() {
                 })
             }
         }
-        val makeStackedCol = { topView: View, bottomLabel: TextView, weight: Float ->
+        val stackedColumn = { topView: View, bottomLabel: TextView, slanted: Boolean ->
             val hPad = (h * 0.07f).toInt().coerceAtLeast(dp(4))
-            val col = LinearLayout(this).apply {
+            val col = object : LinearLayout(this) {
+                private val slantPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(20, 255, 255, 255)
+                }
+                private val slantPath = android.graphics.Path()
+                override fun onDraw(canvas: android.graphics.Canvas) {
+                    super.onDraw(canvas)
+                    if (!slanted) return
+                    slantPath.reset()
+                    slantPath.moveTo(width * 0.10f, 0f)
+                    slantPath.lineTo(width.toFloat(), 0f)
+                    slantPath.lineTo(width * 0.90f, height.toFloat())
+                    slantPath.lineTo(0f, height.toFloat())
+                    slantPath.close()
+                    canvas.drawPath(slantPath, slantPaint)
+                }
+            }.apply {
+                setWillNotDraw(false)
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(hPad, (h * 0.06f).toInt(), hPad, (h * 0.08f).toInt())
@@ -1748,7 +1743,10 @@ class MainActivity : Activity() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(-1, (h * 0.24f).toInt()).apply { topMargin = (h * 0.03f).toInt() })
             }
-            row.addView(col, LinearLayout.LayoutParams(0, -1, weight))
+            col
+        }
+        val makeStackedCol = { topView: View, bottomLabel: TextView, weight: Float ->
+            row.addView(stackedColumn(topView, bottomLabel, false), LinearLayout.LayoutParams(0, -1, weight))
         }
         if (isQrPromoBar && bannerMessages.isNotEmpty()) {
             val promoView = TextView(this).apply {
@@ -1769,7 +1767,7 @@ class MainActivity : Activity() {
                     val qrDataUrl = footer.optString("qr_data_url")
                     val qrLabel = footer.optString("qrLabel")
                     val qrView = buildQrWidgetView(qrDataUrl, qrLabel, foreground, h, ts)
-                    row.addView(qrView, LinearLayout.LayoutParams(0, -1, 0.9f))
+                    row.addView(qrView, LinearLayout.LayoutParams(-2, -1))
                 }
                 "clock" -> {
                     val ptBr = footerLocale
@@ -1778,8 +1776,8 @@ class MainActivity : Activity() {
                         val monthView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
                         val clockView = fitFooterText(footerTextViewPx("--:--", foreground, h * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.42f * ts)
                         val weekdayView = fitFooterText(footerTextViewPx("", foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
-                        makeStackedCol(dayNumView, monthView, 0.90f)
-                        makeStackedCol(clockView, weekdayView, 1.35f)
+                        makeStackedCol(dayNumView, monthView, 1f)
+                        row.addView(stackedColumn(clockView, weekdayView, true), LinearLayout.LayoutParams(0, -1, 1.3f))
                         val updateClock = object : Runnable {
                             override fun run() {
                                 if (generation != footerGeneration) return
@@ -1885,7 +1883,11 @@ class MainActivity : Activity() {
                         }
                         val tempValView = fitFooterText(footerTextViewPx(tempText, foreground, h * 0.42f * ts, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.42f * ts)
                         val tempLblView = fitFooterText(footerTextViewPx(footerWords.getValue("temp"), foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
-                        makeStackedCol(tempValView, tempLblView, 1.08f)
+                        val weatherColumns = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(stackedColumn(tempValView, tempLblView, false), LinearLayout.LayoutParams(0, -1, 1f))
+                        }
                         val iconSize = (h * 0.44f * ts.coerceAtMost(1.15f)).toInt()
                         for (offset in 0..1) {
                             val dayObj = days?.optJSONObject(offset)
@@ -1899,8 +1901,11 @@ class MainActivity : Activity() {
                                 addView(WeatherIconView(code), FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
                             }
                             val dayLbl = fitFooterText(footerTextViewPx(dayName, foreground, h * 0.16f * ts, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }, h * 0.16f * ts)
-                            makeStackedCol(iconBox, dayLbl, 0.84f)
+                            weatherColumns.addView(stackedColumn(iconBox, dayLbl, false), LinearLayout.LayoutParams(0, -1, 1f).apply {
+                                if (offset > 0) marginStart = (totalH * 0.10f).toInt()
+                            })
                         }
+                        row.addView(weatherColumns, LinearLayout.LayoutParams(0, -1, 1.4f))
                     } else {
                         // Cada dia: ícone à esquerda; nome do dia em cima e temperaturas embaixo, sem encostar na borda.
                         val weatherRow = LinearLayout(this).apply {
@@ -1945,7 +1950,7 @@ class MainActivity : Activity() {
                 }
                 "logo" -> {
                     val logoUrl = footer.optString("logo_url")
-                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
+                    val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
                     if (diagonalLogoHolder != null) {
                         diagonalLogoHolder!!.addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
                     } else if (logoShape == "diagonal") {
@@ -1973,12 +1978,15 @@ class MainActivity : Activity() {
                         }
                         row.addView(wedge, LinearLayout.LayoutParams(0, -1, 1.55f * ls))
                     } else {
-                        val logoHeight = (h * 0.94f * ls).coerceAtMost(h * 0.98f).toInt()
+                        val logoHeight = (totalH * (if (splitBanner) 0.44f else 0.70f) * ls)
+                            .coerceAtMost(totalH * 0.92f).toInt()
                         val logoSlot = FrameLayout(this).apply {
-                            setPadding((h * 0.10f).toInt(), (h * 0.04f).toInt(), (h * 0.16f).toInt(), (h * 0.04f).toInt())
                             addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
                         }
-                        row.addView(logoSlot, LinearLayout.LayoutParams(0, logoHeight, 1.6f * ls).apply { gravity = Gravity.CENTER_VERTICAL })
+                        row.addView(logoSlot, LinearLayout.LayoutParams(0, logoHeight, 1.2f * ls).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            marginStart = (totalH * 0.10f).toInt()
+                        })
                     }
                     if (logoUrl.isNotBlank()) {
                         loadFooterLogo(logo, logoUrl, generation)
@@ -2274,13 +2282,22 @@ class MainActivity : Activity() {
         generation: Int,
         player: MediaPlayer
     ) {
-        if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.alpha >= 1f) return
-        texture.alpha = 1f
-        for (index in container.childCount - 1 downTo 0) {
-            val child = container.getChildAt(index)
-            if (child !== texture && child !== backdrop) container.removeViewAt(index)
-        }
-        container.tag = null
+        if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.tag == "frame-zone-revealing" || texture.alpha >= 1f) return
+        texture.tag = "frame-zone-revealing"
+        backdrop?.animate()?.alpha(1f)?.setDuration(120)?.start()
+        texture.animate()
+            .alpha(1f)
+            .setDuration(120)
+            .withLayer()
+            .withEndAction {
+                if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player) return@withEndAction
+                for (index in container.childCount - 1 downTo 0) {
+                    val child = container.getChildAt(index)
+                    if (child !== texture && child !== backdrop) container.removeViewAt(index)
+                }
+                container.tag = null
+            }
+            .start()
     }
 
     private fun playFrameZone(zoneId: String, container: FrameLayout, items: List<JSONObject>, index: Int, generation: Int) {
@@ -2304,8 +2321,12 @@ class MainActivity : Activity() {
         val ytShowcase = item.optJSONObject("youtube_showcase")
         val keepPreviousImage = (ytShowcase == null || ytShowcase.optString("video_id").isBlank()) && container.tag == "frame-image"
         if (!keepPreviousImage) {
-            container.removeAllViews()
-            if (videoSnapshot != null) retainFrameZoneSnapshot(container, videoSnapshot) else container.tag = null
+            if (videoSnapshot != null) {
+                retainFrameZoneSnapshot(container, videoSnapshot)
+            } else if (container.tag != "frame-image" && container.tag != "frame-video") {
+                container.removeAllViews()
+                container.tag = null
+            }
         }
         if (items.none(::isItemActive)) {
             // Área sem nada no horário: fica preta e confere de novo.
@@ -2332,7 +2353,9 @@ class MainActivity : Activity() {
         if (item.optString("type").equals("VIDEO", ignoreCase = true)) {
             var framePlayer: MediaPlayer? = null
             var frameSurface: Surface? = null
+            val hasPreviousFrame = container.childCount > 0
             val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
+            backdrop?.alpha = if (hasPreviousFrame) 0f else 1f
             backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             val texture = TextureView(this).apply {
                 isOpaque = backdrop == null
@@ -2401,6 +2424,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            container.tag = "frame-video"
             container.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
             val backdrop = if (frameZoneFit[zoneId] == "contain") framingBackdrop() else null
@@ -2413,13 +2437,30 @@ class MainActivity : Activity() {
                     val bitmap = downloadBitmap("$baseUrl$url", offlineStore.file(cacheKey(item)))
                     mainHandler.post {
                         if (generation != playbackGeneration) { bitmap.recycle(); return@post }
-                        container.removeAllViews()
+                        val hasPreviousFrame = container.childCount > 0
+                        backdrop?.alpha = if (hasPreviousFrame) 0f else 1f
+                        image.alpha = if (hasPreviousFrame) 0f else 1f
                         container.tag = "frame-image"
                         backdrop?.let { container.addView(it, FrameLayout.LayoutParams(-1, -1)) }
                         container.addView(image, FrameLayout.LayoutParams(-1, -1))
                         image.setImageBitmap(bitmap)
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
+                        if (hasPreviousFrame) {
+                            backdrop?.animate()?.alpha(1f)?.setDuration(120)?.start()
+                            image.animate()
+                                .alpha(1f)
+                                .setDuration(120)
+                                .withLayer()
+                                .withEndAction {
+                                    if (generation != playbackGeneration || container.indexOfChild(image) < 0) return@withEndAction
+                                    for (viewIndex in container.childCount - 1 downTo 0) {
+                                        val child = container.getChildAt(viewIndex)
+                                        if (child !== image && child !== backdrop) container.removeViewAt(viewIndex)
+                                    }
+                                }
+                                .start()
+                        }
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
                         val timer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) } }

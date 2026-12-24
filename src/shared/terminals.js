@@ -14,7 +14,7 @@ function terminalPreviewFields() {
     + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name';
 }
 
-async function attachTerminalFramePreviews(db, terminals) {
+async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig = (config) => config) {
   if (!Array.isArray(terminals) || !terminals.length) return terminals;
   const playlistIds = [...new Set(terminals.map((t) => t.playlist_id).filter(Boolean))];
   if (!playlistIds.length) return terminals;
@@ -28,7 +28,8 @@ async function attachTerminalFramePreviews(db, terminals) {
   for (const row of frames) {
     if (frameByPlaylist.has(row.playlist_id)) continue;
     try {
-      const cfg = JSON.parse(row.config_json || '{}');
+      const raw = JSON.parse(row.config_json || '{}');
+      const cfg = normalizeFrameConfig(raw) || raw;
       const zones = Array.isArray(cfg.zones) ? cfg.zones : [];
       const hasMulti = zones.length > 1 || Boolean(cfg.footer?.enabled);
       if (hasMulti && zones.length) frameByPlaylist.set(row.playlist_id, cfg);

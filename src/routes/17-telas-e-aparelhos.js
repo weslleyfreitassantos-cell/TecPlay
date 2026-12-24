@@ -167,7 +167,7 @@ module.exports = function register(ctx) {
     LEFT JOIN playlists p ON p.id=tpa.playlist_id
     WHERE (? = '' OR COALESCE(t.organization_id, 'customer-' || t.customer_id) = ?)
     ORDER BY c.name COLLATE NOCASE, t.name COLLATE NOCASE`, [organizationId, organizationId]));
-    await ctx.attachTerminalFramePreviews(ctx.db, terminals);
+    await ctx.attachTerminalFramePreviews(ctx.db, terminals, ctx.normalizeFrameConfig);
     return ctx.ok(res, { terminals });
   });
   ctx.app.get('/api/admin/terminals/:id', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
