@@ -528,7 +528,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /addEventListener\('seeked'/);
   assert.match(server, /MEDIA_SCOPE_FORBIDDEN/);
   assert.match(server, /importMediaAssetToOrganization/);
-  assert.match(app, /terminal-clusters/);
+  assert.match(app, /renderDashboardTerminalMarkers/);
   assert.match(app, /dashboard-stack/);
   assert.match(app, /function dashboardMapPanel\(/);
   assert.match(app, /class="panel dashboard-chart-card"/);
@@ -616,7 +616,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /dashboardMapRoot/);
   assert.match(app, /root\.replaceWith\(dashboardMapRoot\)/);
   assert.match(app, /dashboardMapInstance\?\.resize/);
-  assert.match(app, /if \(!savedView && points\.length > 1\) map\.fitBounds/);
+  assert.match(app, /map\.fitBounds\(bounds, \{ padding: 64, maxZoom: 14/);
   assert.match(app, /function invalidateDashboardMap\(\)/);
   assert.match(app, /invalidateDashboardMap\(\); toast\('Player ativado com sucesso\.'/);
   assert.match(app, /terminals\/.+\/playlist.*invalidateDashboardMap\(\)/);

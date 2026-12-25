@@ -1376,7 +1376,39 @@ function preloadLoginMap() {
     .then(([, , map]) => preloadDashboardMap(map?.terminals || []))
     .catch(() => false);
 }
-function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
+let dashboardTerminalMarkers = [];
+function clearDashboardTerminalMarkers() {
+  dashboardTerminalMarkers.forEach(marker => marker.remove());
+  dashboardTerminalMarkers = [];
+}
+function renderDashboardTerminalMarkers(map, points) {
+  clearDashboardTerminalMarkers();
+  const groups = new Map();
+  points.forEach(point => {
+    const key = Number(point.latitude).toFixed(5) + ':' + Number(point.longitude).toFixed(5);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(point);
+  });
+  groups.forEach(group => group.forEach((point, index) => {
+    const online = point.connection_status === 'ONLINE';
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'dashboard-terminal-marker' + (online ? ' is-online' : ' is-offline') + (point.location_precision === 'REFERENCE' ? ' is-reference' : '');
+    element.title = point.name;
+    element.setAttribute('aria-label', point.name);
+    const label = point.location_precision === 'REFERENCE' && point.device_location_method === 'IP' ? translateText('Localização aproximada pela rede') : point.location_label || (point.device_location_method === 'IP'
+      ? translateText('Localização aproximada pela rede') : translateText('Localização do player'));
+    const status = translateText(online ? 'Online' : 'Offline');
+    const popup = new window.maplibregl.Popup({ offset: 14 }).setHTML(
+      '<strong>' + escapeHtml(point.name) + '</strong><br>' + escapeHtml(point.organization_name || '') +
+      '<br>' + escapeHtml(label) + '<br>' + escapeHtml(status)
+    );
+    const offset = [(index - (group.length - 1) / 2) * 22, 0];
+    dashboardTerminalMarkers.push(new window.maplibregl.Marker({ element, offset })
+      .setLngLat([Number(point.longitude), Number(point.latitude)]).setPopup(popup).addTo(map));
+  }));
+}
+function disposeDashboardMap() { clearDashboardTerminalMarkers(); try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
 function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
 function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?.dragPan?.enable?.(); map?.doubleClickZoom?.enable?.(); map?.touchZoomRotate?.enable?.(); }
@@ -1401,12 +1433,25 @@ window.setInterval(async () => {
     const fresh = await request(endpoint, { cache: 'no-store' });
     if (state.view !== 'overview' || state.organizationId !== scope || !dashboardWidgetData.map ||
         JSON.stringify(fresh) === JSON.stringify(dashboardWidgetData.map)) return;
+    const positions = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.latitude, p.longitude]));
+    const samePositions = positions(fresh) === positions(dashboardWidgetData.map);
+    const markerData = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.name, p.organization_name, p.location_label, p.location_precision, p.device_location_method, p.connection_status]));
+    const sameMarkers = markerData(fresh) === markerData(dashboardWidgetData.map);
     dashboardWidgetData.map = fresh;
+    if (samePositions && dashboardMapInstance && window.maplibregl) {
+      if (!sameMarkers) renderDashboardTerminalMarkers(dashboardMapInstance, fresh.terminals || []);
+      return;
+    }
     disposeDashboardMap();
-    dashboardMapShouldFit = !dashboardMapViewState.center;
+    dashboardMapShouldFit = true;
+    const panel = document.getElementById('terminalMap')?.closest('.dashboard-map-card');
+    if (panel) {
+      const total = Number(dashboardWidgetData.analytics?.summary?.terminals ?? dashboardWidgetData.analytics?.summary?.total_terminals ?? fresh.terminals.length);
+      panel.outerHTML = dashboardMapPanel(fresh, total);
+    }
     initDashboardWidgets();
   } catch (_) {} finally { dashboardMapPollInFlight = false; }
-}, 30000);
+}, 10000);
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
@@ -1568,9 +1613,13 @@ function initDashboardWidgets() {
     }
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
-    const bounds = new window.maplibregl.LngLatBounds();
-    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || (point.device_location_method === 'IP' ? translateText('Localização aproximada pela rede') : translateText('Localização do player')), connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#ef5350'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
-    if (map.isStyleLoaded?.()) addTerminalLayers(); else map.once('load', addTerminalLayers);
+    renderDashboardTerminalMarkers(map, points);
+    if (!savedView && points.length > 1) {
+      const bounds = new window.maplibregl.LngLatBounds();
+      points.forEach(point => bounds.extend([Number(point.longitude), Number(point.latitude)]));
+      const fit = () => { if (dashboardMapInstance === map) map.fitBounds(bounds, { padding: 64, maxZoom: 14, duration: 0 }); };
+      if (map.isStyleLoaded()) fit(); else map.once('load', fit);
+    }
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }
 }
