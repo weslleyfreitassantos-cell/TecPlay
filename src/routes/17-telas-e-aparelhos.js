@@ -150,7 +150,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/admin/terminals/connectivity', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = ctx.clean(req.query.organizationId, 100);
     if (org && !(await ctx.organizationExists(org))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-    const rows = await ctx.all(ctx.db, `SELECT t.id,t.location_label,t.latitude,t.longitude,t.device_location_method,d.last_seen_at,d.app_version,c.captured_at AS capture_at FROM terminals t
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.location_label,t.latitude,t.longitude,t.device_location_method,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
       LEFT JOIN device_screen_captures c ON c.device_id=(SELECT dx.id FROM devices dx WHERE dx.terminal_id=t.id AND dx.status='AUTHORIZED' LIMIT 1) LEFT JOIN devices d ON d.terminal_id=t.id
       WHERE (?='' OR COALESCE(t.organization_id,'customer-' || t.customer_id)=?)`, [org, org]);
     res.set('Cache-Control', 'no-store');
@@ -160,7 +160,7 @@ module.exports = function register(ctx) {
     const organizationId = ctx.clean(req.query.organizationId, 100);
     if (organizationId && !(await ctx.organizationExists(organizationId))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, COALESCE(t.organization_id, 'customer-' || t.customer_id) AS organization_id, c.name AS customer_name, l.license_number,
-    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.screen_power_state, d.screen_power_at, d.status AS device_status, d.last_seen_at, d.last_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN customers c ON c.id = t.customer_id JOIN licenses l ON l.id = t.license_id
     LEFT JOIN devices d ON d.terminal_id = t.id

@@ -2105,6 +2105,9 @@ LANGUAGE_TRANSLATIONS.en['Localização aproximada pela rede'] = 'Approximate ne
 LANGUAGE_TRANSLATIONS.es['Localização aproximada pela rede'] = 'Ubicación aproximada de la red';
 LANGUAGE_TRANSLATIONS.en['Localização do player'] = 'Player location';
 LANGUAGE_TRANSLATIONS.es['Localização do player'] = 'Ubicación del reproductor';
+LANGUAGE_TRANSLATIONS.en['Tela desligada'] = 'Screen off';
+LANGUAGE_TRANSLATIONS.es['Tela desligada'] = 'Pantalla apagada';
+
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');

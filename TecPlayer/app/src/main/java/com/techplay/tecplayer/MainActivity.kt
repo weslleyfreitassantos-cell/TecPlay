@@ -2,6 +2,12 @@ package com.techplay.tecplayer
 
 import android.app.Activity
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.PowerManager
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -71,6 +77,25 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
+    private fun screenPowerState(): String {
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        val displays = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        val state = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state
+        return if (!power.isInteractive || state == Display.STATE_OFF || state == Display.STATE_DOZE ||
+            state == Display.STATE_DOZE_SUSPEND) "OFF" else "ON"
+    }
+    private val displayReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val state = when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> "OFF"
+                Intent.ACTION_SCREEN_ON -> "ON"
+                else -> return
+            }
+            if (!playerAuthorized || prefs.getString("device_secret", null) == null) return
+            apiRequest("POST", "/api/player/display-status/$deviceUuid",
+                JSONObject().put("screenPowerState", state), onSuccess = {}, onFailure = {})
+        }
+    }
     private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
     private val footerLogoBitmapCache = object : LruCache<String, Bitmap>(32 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = (value.byteCount / 1024).coerceAtLeast(1)
@@ -483,6 +508,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val displayFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(displayReceiver, displayFilter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(displayReceiver, displayFilter)
         requestedOrientation = prefs.getInt("local_orientation", -1).takeIf { it != -1 }
             ?: prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("local_brightness", -1f) }
@@ -503,6 +534,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(displayReceiver)
         activationDialog?.dismiss()
         activationDialog = null
         remoteMenu.close()
@@ -788,6 +820,7 @@ class MainActivity : Activity() {
                 .put("deviceUuid", deviceUuid)
                 .put("location", deviceLocationPayload())
                 .put("locationPermission", hasLocationPermission() && isDeviceLocationEnabled())
+                .put("screenPowerState", screenPowerState())
                 .put("manufacturer", android.os.Build.MANUFACTURER)
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
@@ -3432,7 +3465,7 @@ class MainActivity : Activity() {
         onFailure: (Exception) -> Unit,
         credentials: Map<String, String>? = null
     ) {
-        submit(if (path == "/api/player/heartbeat") heartbeatExecutor else httpExecutor) {
+        submit(if (path == "/api/player/heartbeat" || path.startsWith("/api/player/display-status/")) heartbeatExecutor else httpExecutor) {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {

@@ -585,7 +585,9 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const name = target.dataset.terminalName || 'Tela';
       const fallback = at ? '<img class="terminal-live-fallback" alt="" src="' +
         escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '">' : '';
-      const content = '<div class="terminal-live-dialog">' + fallback + terminalLiveImage(target.dataset.terminalId) + '</div>';
+      const off = target.dataset.screenOff === '1';
+      const content = '<div class="terminal-live-dialog" data-screen-off="' + (off ? '1' : '0') + '">' + fallback + terminalLiveImage(target.dataset.terminalId) +
+        '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span></div>';
       infoModal(name + ' · ' + translateText('Tela ao vivo'), content);
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url || '';
