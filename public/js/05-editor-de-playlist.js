@@ -1074,11 +1074,17 @@ const playlistContextualSourceMeta = {
     emptyTitle: 'Nenhum template criado',
     emptyCopy: 'Crie um template na Biblioteca para adicioná-lo à playlist.'
   },
+  shared: {
+    title: 'Compartilhados',
+    description: 'Conteúdos, templates, campanhas e playlists compartilhados pela plataforma (somente leitura)',
+    emptyTitle: 'Nenhum conteúdo compartilhado disponível',
+    emptyCopy: 'Conteúdos liberados pelo administrador da plataforma aparecerão aqui para uso na playlist.'
+  },
   grouping: {
     title: 'Agrupamento',
-    description: 'Pastas de imagens e vídeos disponíveis para esta empresa',
+    description: 'Pastas com qualquer conteúdo disponível para esta empresa',
     emptyTitle: 'Nenhum agrupamento criado',
-    emptyCopy: 'Crie uma pasta e adicione nela as mídias que deseja usar nas playlists.'
+    emptyCopy: 'Crie uma pasta e adicione nela qualquer conteúdo que deseja usar nas playlists.'
   },
   rss: {
     title: 'RSS',
@@ -1183,6 +1189,7 @@ async function loadContentGroupings() {
   const base = playlistBase(selected);
   const [groups, media] = await Promise.all([requestCached(`${base}/playlist-groupings`), requestCached(`${base}/media?includeFolders=1`)]);
   state.playlistGroupings = groups.groupings || [];
+  state.playlistGroupingResources = groups.available_resources || [];
   state.playlistGroupingAssets = (media.assets || []).map((asset) => ({ ...asset, url: asset.url || `${base}/media/${encodeURIComponent(asset.id)}/file` }));
   const selector = !state.organizationId && organizations.length > 1 ? `<div class="field"><label>${escapeHtml(translateText('Empresa'))}<select data-grouping-organization>${organizations.map((org) => `<option value="${escapeHtml(org.id)}" ${org.id === selected ? 'selected' : ''}>${escapeHtml(org.name)}</option>`).join('')}</select></label></div>` : '';
   return `${header}<section class="panel">${selector}${playlistGroupingLibraryMarkup(state.playlistGroupings)}</section>`;
@@ -1240,6 +1247,8 @@ function playlistContextualSourceMarkup(source) {
   const meta = playlistContextualSourceMeta[source];
   if (!meta) return '';
   if (source === 'grouping') return playlistGroupingLibraryMarkup(state.playlistGroupings || []);
+  if (source === 'templates') return `<div class="playlist-context-source" data-playlist-context-source="templates" data-playlist-templates-source><div class="playlist-source-heading"><div><h3>Templates</h3><small>${escapeHtml(translateText('Templates prontos da empresa para adicionar à playlist.'))}</small></div><button class="btn btn-secondary" type="button" data-action="playlist-open-templates-library">${icon('plus')}<span>${escapeHtml(translateText('Novo template'))}</span></button></div><div data-playlist-templates-body><div class="empty">${escapeHtml(translateText('Carregando...'))}</div></div></div>`;
+  if (source === 'shared') return `<div class="playlist-context-source" data-playlist-context-source="shared" data-playlist-shared-source><div class="playlist-source-heading"><div><h3>${escapeHtml(translateText('Compartilhados'))}</h3><small>${escapeHtml(translateText('Conteúdos liberados pela plataforma (somente leitura).'))}</small></div>${state.user?.role === 'SUPER_ADMIN' ? `<button class="btn btn-secondary" type="button" data-action="platform-share-new">${icon('plus')}<span>${escapeHtml(translateText('Compartilhar'))}</span></button>` : '<span class="playlist-source-status">Plataforma</span>'}</div><div data-playlist-shared-body><div class="empty">${escapeHtml(translateText('Carregando...'))}</div></div></div>`;
   if (source === 'powerbi') return `<div class="playlist-context-source" data-playlist-context-source="powerbi"><div class="playlist-source-heading"><div><h3>Power BI</h3><small>${escapeHtml(translateText('Campanhas de Power BI disponíveis para vincular a esta playlist.'))}</small></div><button class="btn btn-secondary" type="button" data-pbi-add>${icon('plus')}<span>${escapeHtml(translateText('Adicionar campanha'))}</span></button></div><div data-powerbi-playlist-source><div class="empty">${escapeHtml(translateText('Carregando...'))}</div></div></div>`;
   if (source === 'rss') return `<div class="playlist-context-source playlist-rss-context-source" data-playlist-context-source="rss"><div class="playlist-source-heading"><div><h3>RSS</h3><small>Gerencie as fontes desta empresa; fontes existentes ficam listadas aqui.</small></div><button class="btn btn-secondary" type="button" data-action="external-source-new">${icon('rss')}<span>Adicionar fonte RSS</span></button></div><div data-external-content-view data-playlist-rss-sources class="playlist-rss-source-list"><div class="empty">Carregando fontes RSS…</div></div></div>`;
   const sourceIcons = { frame: 'layout', grouping: 'folderTree', rss: 'rss', news: 'news', weather: 'weather', youtube: 'youtube', instagram: 'instagram', drive: 'drive', music: 'music', tiktok: 'tiktok', powerbi: 'chart', flights: 'flights', championships: 'trophy', clock: 'clock' };

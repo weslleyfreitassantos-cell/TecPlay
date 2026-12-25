@@ -29,6 +29,7 @@ localizedText("Aplicar identidade da empresa (logo e cor)", "Apply company ident
 localizedText("Imagem da biblioteca (opcional)", "Library image (optional)", "Imagen de la biblioteca (opcional)");
 localizedText("Sem imagem", "No image", "Sin imagen");
 localizedText("Prévia em tempo real", "Live preview", "Vista previa en tiempo real");
+localizedText("Dados 100% automáticos via API ao vivo — personalize cores, tipografia, orientação e duração.", "100% automatic data via live API — customize colors, typography, orientation, and duration.", "Datos 100% automáticos vía API en vivo — personalice colores, tipografía, orientación y duración.");
 localizedText("Template salvo na biblioteca e pronto para o Player.", "Template saved to library and ready for the Player.", "Plantilla guardada en la biblioteca y lista para el Player.");
 localizedText("Template atualizado e playlists sincronizadas.", "Template updated and playlists synced.", "Plantilla actualizada y playlists sincronizadas.");
 localizedText("Template duplicado.", "Template duplicated.", "Plantilla duplicada.");
@@ -220,12 +221,16 @@ function renderContentTemplatesBody(root) {
   const visibleModels = filtered || contentTemplatesState.showAllModels ? readyModels : readyModels.slice(0, 8);
   const thumbBase = contentTemplatesBasePath();
   const modelCards = visibleModels.map((spec) => {
+    const defaultOri = spec.defaultOrientation === '9:16' ? '9:16' : '16:9';
+    const isPortrait = defaultOri === '9:16';
     const typeTag = spec.dynamic
       ? `<span class="tpl-badge is-dynamic">${t('Dinâmico')}</span>`
-      : spec.manualSocial ? `<span class="tpl-badge is-manual">${t('Manual')}</span>` : '';
-    const thumb = thumbBase ? tabUrl(`${thumbBase}/catalog/${encodeURIComponent(spec.key)}/thumbnail`) : '';
+      : spec.manualSocial
+        ? `<span class="tpl-badge is-manual">${t('Manual')}</span>`
+        : isPortrait ? '<span class="tpl-badge">9:16</span>' : '';
+    const thumb = thumbBase ? tabUrl(`${thumbBase}/catalog/${encodeURIComponent(spec.key)}/thumbnail?orientation=${encodeURIComponent(defaultOri)}`) : '';
     return `<article class="tpl-model-card">
-      <div class="tpl-created-thumb">${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(translateText(spec.name))}" loading="lazy">` : ''}</div>
+      <div class="tpl-created-thumb ${isPortrait ? 'is-portrait' : ''}">${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(translateText(spec.name))}" loading="lazy">` : ''}</div>
       <div class="tpl-created-body">
         <div class="tpl-created-head"><strong>${t(spec.name)}</strong>${typeTag}</div>
         <small>${escapeHtml(spec.description || '')}</small>
@@ -358,11 +363,13 @@ async function openContentTemplateEditorModal(templateKey, existingItem = null) 
   }
 
   const values = { ...(spec.defaults || {}), ...(existingItem?.fields || {}) };
-  const orientation = existingItem?.orientation === '9:16' ? '9:16' : '16:9';
+  const orientation = existingItem
+    ? (existingItem.orientation === '9:16' ? '9:16' : '16:9')
+    : (spec.defaultOrientation === '9:16' ? '9:16' : '16:9');
   const duration = Number(existingItem?.duration_seconds || spec.defaultDuration || 15);
-  const accentColor = existingItem?.accent_color || '#2B6FD6';
-  const backgroundColor = existingItem?.background_color || '#0B1324';
-  const useBranding = existingItem ? existingItem.use_branding !== false : true;
+  const accentColor = existingItem?.accent_color || spec.defaultAccent || '#2B6FD6';
+  const backgroundColor = existingItem?.background_color || spec.defaultBackground || '#0B1324';
+  const useBranding = existingItem ? Boolean(existingItem.use_branding) : false;
   const editing = Boolean(existingItem?.id);
   const defaultCanvasLayers = [
     { type: 'rectangle', x: 0, y: 0, w: 100, h: 20, color: accentColor, opacity: 100 },
@@ -404,6 +411,7 @@ async function openContentTemplateEditorModal(templateKey, existingItem = null) 
   const body = `<div class="tpl-editor-layout">
     <div class="tpl-editor-form">
       ${spec.manualNotice ? `<div class="wl-sync-alert is-info">${escapeHtml(spec.manualNotice)}</div>` : ''}
+      ${spec.dynamic ? `<div class="wl-sync-alert is-info">${t('Dados 100% automáticos via API ao vivo — personalize cores, tipografia, orientação e duração.')}</div>` : ''}
       <div class="field"><label>${t('Nome da peça')}</label><input name="name" required maxlength="120" value="${escapeHtml(nameVal)}"></div>
       <div class="tpl-editor-row">
         <div class="field"><label>${t('Orientação')}</label><select name="orientation"><option value="16:9" ${orientation === '16:9' ? 'selected' : ''}>${t('Horizontal 16:9 (1280×720)')}</option><option value="9:16" ${orientation === '9:16' ? 'selected' : ''}>${t('Vertical 9:16 (720×1280)')}</option></select></div>
@@ -417,7 +425,7 @@ async function openContentTemplateEditorModal(templateKey, existingItem = null) 
         <div class="field"><label>${t('Tipografia')}</label><select name="fontStyle"><option value="sans">${t('Moderna (Sans)')}</option><option value="editorial">${t('Editorial (Serif)')}</option><option value="rounded">${t('Arredondada')}</option><option value="mono">${t('Técnica (Mono)')}</option></select></div>
         <div class="field"><label>${t('Alinhamento do título')}</label><select name="headerAlign"><option value="left">${t('Esquerda')}</option><option value="center">${t('Centralizado')}</option></select></div>
       </div>
-      <label class="tpl-brand-check"><input type="checkbox" name="useBranding" ${useBranding ? 'checked' : ''}> ${t('Aplicar identidade da empresa (logo e cor)')}</label>
+      ${spec.defaultAccent ? '' : `<label class="tpl-brand-check"><input type="checkbox" name="useBranding" ${useBranding ? 'checked' : ''}> ${t('Aplicar identidade da empresa (logo e cor)')}</label>`}
       ${!editing && companyPlaylists.length ? `<div class="field"><label>${t('Adicionar à playlist ao salvar (opcional)')}</label><select name="targetPlaylistId"><option value="">${t('Somente salvar na biblioteca')}</option>${companyPlaylists.map((pl) => `<option value="${escapeHtml(pl.id)}">${escapeHtml(pl.name)}</option>`).join('')}</select></div>` : ''}
       ${spec.key === 'editable-canvas' ? '<div data-canvas-editor></div>' : imagePickerHtml}
       ${fieldsHtml}

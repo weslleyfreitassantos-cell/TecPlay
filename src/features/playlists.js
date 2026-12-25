@@ -229,16 +229,43 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { schedule, asset: ctx.mediaPublic(await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=?', [assetId])) });
   }
 
+  const GROUPING_EXCLUDED_MODULES = new Set(['frame', 'footer_preset', 'template_preset']);
+
+  async function listPlayableGroupingResources(orgId) {
+    const rows = await ctx.all(ctx.db, `SELECT id,module_key,resource_type,name,url,config_json,updated_at
+      FROM techplay_module_resources
+      WHERE organization_id=? AND status='ACTIVE'
+      ORDER BY updated_at DESC, name COLLATE NOCASE`, [orgId]);
+    return rows.filter((row) => !GROUPING_EXCLUDED_MODULES.has(String(row.module_key || '').toLowerCase())).map((row) => {
+      const cfg = ctx.parseModuleConfig ? ctx.parseModuleConfig(row.config_json) : {};
+      return {
+        id: row.id,
+        module_key: row.module_key,
+        resource_type: row.resource_type,
+        name: row.name,
+        url: row.url || '',
+        rendered_asset_id: cfg?.renderedAssetId || '',
+        updated_at: row.updated_at
+      };
+    });
+  }
+
   async function playlistGroupingRows(orgId) {
     const groups = await ctx.all(ctx.db, `SELECT g.*, COUNT(gi.media_asset_id) AS asset_count
       FROM playlist_groupings g LEFT JOIN playlist_grouping_items gi ON gi.grouping_id=g.id
       WHERE g.organization_id=? GROUP BY g.id ORDER BY g.name COLLATE NOCASE`, [orgId]);
-    for (const group of groups) group.items = await ctx.all(ctx.db, `SELECT gi.media_asset_id,gi.sort_order,gi.duration_seconds,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height,ma.duration AS natural_duration
-      FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id WHERE gi.grouping_id=? ORDER BY gi.sort_order`, [group.id]);
+    for (const group of groups) {
+      group.items = await ctx.all(ctx.db, `SELECT gi.media_asset_id,gi.sort_order,gi.duration_seconds,ma.media_type,ma.original_filename,ma.mime_type,ma.size_bytes,ma.width,ma.height,ma.duration AS natural_duration
+        FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id WHERE gi.grouping_id=? ORDER BY gi.sort_order`, [group.id]);
+      group.resources = await ctx.all(ctx.db, `SELECT gr.resource_id,gr.sort_order,gr.duration_seconds,r.module_key,r.resource_type,r.name,r.url
+        FROM playlist_grouping_resources gr JOIN techplay_module_resources r ON r.id=gr.resource_id
+        WHERE gr.grouping_id=? AND r.status='ACTIVE' ORDER BY gr.sort_order`, [group.id]);
+      group.asset_count = group.items.length + group.resources.length;
+    }
     return groups;
   }
 
-  async function syncPlaylistGroupingInstances(orgId, groupingId, groupName, defaultDurationSeconds, items) {
+  async function syncPlaylistGroupingInstances(orgId, groupingId, groupName, defaultDurationSeconds, items, resources = []) {
     const sourceId = `LOCAL_GROUPING:${groupingId}`;
     const instances = await ctx.all(ctx.db, 'SELECT * FROM playlist_google_drive_instances WHERE organization_id=? AND source_id=?', [orgId, sourceId]);
     for (const instance of instances) {
@@ -252,6 +279,10 @@ module.exports = function create(ctx) {
           const duration = Number(instance.duration_seconds || defaultDurationSeconds || item.duration_seconds || (item.media_type === 'IMAGE' ? 10 : -1));
           await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), instance.playlist_id, item.media_asset_id, instance.id, Number(instance.sort_order || 0) * 1000 + offset++, duration, 0, 'main', stamp, stamp]);
         }
+        for (const resItem of resources) {
+          const duration = Number(instance.duration_seconds || defaultDurationSeconds || resItem.duration_seconds || 15);
+          await ctx.run(ctx.db, `INSERT OR IGNORE INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, [ctx.id(), instance.playlist_id, orgId, resItem.resource_id, Number(instance.sort_order || 0) * 1000 + offset++, duration, 'main', stamp, stamp]);
+        }
         await ctx.run(ctx.db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, instance.playlist_id, orgId]);
       });
     }
@@ -262,16 +293,27 @@ module.exports = function create(ctx) {
     if (!name) return ctx.fail(res, 400, 'INVALID_PLAYLIST_GROUPING', 'Informe o nome do agrupamento.');
     const defaultDurationSeconds = Math.max(0, Math.min(86400, Number(req.body.defaultDurationSeconds ?? req.body.default_duration_seconds) || 0));
     const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
+    const requestedResources = Array.isArray(req.body.resources) ? req.body.resources : [];
     const assetIds = requestedItems.map((item) => ctx.clean(typeof item === 'string' ? item : item.mediaAssetId || item.media_asset_id, 100)).filter(Boolean);
+    const resourceIds = requestedResources.map((item) => ctx.clean(typeof item === 'string' ? item : item.resourceId || item.resource_id, 100)).filter(Boolean);
     if (new Set(assetIds).size !== assetIds.length) return ctx.fail(res, 400, 'DUPLICATE_GROUPING_ASSET', 'Um arquivo não pode aparecer duas vezes no mesmo agrupamento.');
+    if (new Set(resourceIds).size !== resourceIds.length) return ctx.fail(res, 400, 'DUPLICATE_GROUPING_RESOURCE', 'Um conteúdo não pode aparecer duas vezes no mesmo agrupamento.');
     const assets = assetIds.length ? await ctx.all(ctx.db, `SELECT id,media_type,duration FROM media_assets WHERE organization_id=? AND id IN (${assetIds.map(() => '?').join(',')})`, [orgId, ...assetIds]) : [];
     if (assets.length !== assetIds.length) return ctx.fail(res, 403, 'MEDIA_SCOPE_FORBIDDEN', 'Um arquivo selecionado pertence a outra empresa ou não está mais disponível.');
-    if (assets.some((asset) => !['IMAGE', 'VIDEO'].includes(asset.media_type))) return ctx.fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'Agrupamentos aceitam imagens e vídeos reproduzíveis.');
+    if (assets.some((asset) => !['IMAGE', 'VIDEO', 'AUDIO'].includes(asset.media_type))) return ctx.fail(res, 400, 'MEDIA_TYPE_NOT_PLAYABLE', 'Agrupamentos aceitam imagens, vídeos, áudios e conteúdos reproduzíveis.');
+    const resRows = resourceIds.length ? await ctx.all(ctx.db, `SELECT id,module_key FROM techplay_module_resources WHERE organization_id=? AND status='ACTIVE' AND id IN (${resourceIds.map(() => '?').join(',')})`, [orgId, ...resourceIds]) : [];
+    if (resRows.length !== resourceIds.length) return ctx.fail(res, 403, 'RESOURCE_SCOPE_FORBIDDEN', 'Um conteúdo selecionado pertence a outra empresa ou não está mais disponível.');
+    if (resRows.some((row) => GROUPING_EXCLUDED_MODULES.has(String(row.module_key || '').toLowerCase()))) return ctx.fail(res, 400, 'RESOURCE_NOT_PLAYABLE', 'Este tipo de recurso não pode ser adicionado ao agrupamento.');
     const assetById = new Map(assets.map((asset) => [asset.id, asset]));
     const items = assetIds.map((assetId, index) => {
       const requested = requestedItems[index];
       const duration = typeof requested === 'object' ? Number(requested.durationSeconds ?? requested.duration_seconds) || 0 : 0;
       return { media_asset_id: assetId, media_type: assetById.get(assetId).media_type, duration_seconds: duration };
+    });
+    const resources = resourceIds.map((resourceId, index) => {
+      const requested = requestedResources[index];
+      const duration = typeof requested === 'object' ? Number(requested.durationSeconds ?? requested.duration_seconds) || 0 : 0;
+      return { resource_id: resourceId, duration_seconds: duration };
     });
     const stamp = ctx.nowIso();
     const idValue = groupingId || ctx.id();
@@ -283,11 +325,13 @@ module.exports = function create(ctx) {
         else await ctx.run(ctx.db, 'INSERT INTO playlist_groupings(id,organization_id,name,default_duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?)', [idValue, orgId, name, defaultDurationSeconds, stamp, stamp]);
         await ctx.run(ctx.db, 'DELETE FROM playlist_grouping_items WHERE grouping_id=?', [idValue]);
         for (const [index, item] of items.entries()) await ctx.run(ctx.db, 'INSERT INTO playlist_grouping_items(grouping_id,media_asset_id,sort_order,duration_seconds) VALUES(?,?,?,?)', [idValue, item.media_asset_id, index, item.duration_seconds]);
+        await ctx.run(ctx.db, 'DELETE FROM playlist_grouping_resources WHERE grouping_id=?', [idValue]);
+        for (const [index, resItem] of resources.entries()) await ctx.run(ctx.db, 'INSERT INTO playlist_grouping_resources(grouping_id,resource_id,sort_order,duration_seconds) VALUES(?,?,?,?)', [idValue, resItem.resource_id, index, resItem.duration_seconds]);
       });
     } catch (error) { if (String(error.message || '').includes('UNIQUE')) return ctx.fail(res, 409, 'PLAYLIST_GROUPING_EXISTS', 'Já existe um agrupamento com esse nome.'); throw error; }
-    await syncPlaylistGroupingInstances(orgId, idValue, name, defaultDurationSeconds, items);
-    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', idValue, existing ? 'PLAYLIST_GROUPING_UPDATED' : 'PLAYLIST_GROUPING_CREATED', existing?.name || null, { organizationId: orgId, name, assetCount: items.length });
-    return ctx.ok(res, { grouping: { id: idValue, organization_id: orgId, name, default_duration_seconds: defaultDurationSeconds, asset_count: items.length, created_at: existing?.created_at || stamp, updated_at: stamp } });
+    await syncPlaylistGroupingInstances(orgId, idValue, name, defaultDurationSeconds, items, resources);
+    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', idValue, existing ? 'PLAYLIST_GROUPING_UPDATED' : 'PLAYLIST_GROUPING_CREATED', existing?.name || null, { organizationId: orgId, name, assetCount: items.length + resources.length });
+    return ctx.ok(res, { grouping: { id: idValue, organization_id: orgId, name, default_duration_seconds: defaultDurationSeconds, asset_count: items.length + resources.length, created_at: existing?.created_at || stamp, updated_at: stamp } });
   }
 
   async function duplicatePlaylistGrouping(req, res, orgId, groupingId) {
@@ -303,10 +347,13 @@ module.exports = function create(ctx) {
       await ctx.withTransaction(ctx.db, async () => {
         await ctx.run(ctx.db, 'INSERT INTO playlist_groupings(id,organization_id,name,default_duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?)', [copyId, orgId, copyName, grouping.default_duration_seconds, stamp, stamp]);
         await ctx.run(ctx.db, 'INSERT INTO playlist_grouping_items(grouping_id,media_asset_id,sort_order,duration_seconds) SELECT ?,media_asset_id,sort_order,duration_seconds FROM playlist_grouping_items WHERE grouping_id=?', [copyId, groupingId]);
+        await ctx.run(ctx.db, 'INSERT INTO playlist_grouping_resources(grouping_id,resource_id,sort_order,duration_seconds) SELECT ?,resource_id,sort_order,duration_seconds FROM playlist_grouping_resources WHERE grouping_id=?', [copyId, groupingId]);
       });
     } catch (error) { if (String(error.message || '').includes('UNIQUE')) return ctx.fail(res, 409, 'PLAYLIST_GROUPING_EXISTS', 'Já existe um agrupamento com esse nome.'); throw error; }
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST_GROUPING', copyId, 'PLAYLIST_GROUPING_DUPLICATED', null, { organizationId: orgId, sourceGroupingId: groupingId, name: copyName });
-    return ctx.ok(res, { grouping: { id: copyId, organization_id: orgId, name: copyName, default_duration_seconds: grouping.default_duration_seconds, asset_count: Number((await ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM playlist_grouping_items WHERE grouping_id=?', [copyId]))?.count || 0), created_at: stamp, updated_at: stamp } });
+    const itemCount = Number((await ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM playlist_grouping_items WHERE grouping_id=?', [copyId]))?.count || 0)
+      + Number((await ctx.get(ctx.db, 'SELECT COUNT(*) AS count FROM playlist_grouping_resources WHERE grouping_id=?', [copyId]))?.count || 0);
+    return ctx.ok(res, { grouping: { id: copyId, organization_id: orgId, name: copyName, default_duration_seconds: grouping.default_duration_seconds, asset_count: itemCount, created_at: stamp, updated_at: stamp } });
   }
 
   async function deletePlaylistGrouping(req, res, orgId, groupingId) {
@@ -337,7 +384,10 @@ module.exports = function create(ctx) {
     const items = await ctx.all(ctx.db, `SELECT gi.media_asset_id,gi.duration_seconds,ma.media_type,ma.duration
       FROM playlist_grouping_items gi JOIN media_assets ma ON ma.id=gi.media_asset_id
       WHERE gi.grouping_id=? ORDER BY gi.sort_order,ma.created_at`, [groupingId]);
-    if (!items.length) return ctx.fail(res, 400, 'EMPTY_PLAYLIST_GROUPING', 'Adicione imagens ou vídeos ao agrupamento antes de colocá-lo na playlist.');
+    const resources = await ctx.all(ctx.db, `SELECT gr.resource_id,gr.duration_seconds
+      FROM playlist_grouping_resources gr JOIN techplay_module_resources r ON r.id=gr.resource_id
+      WHERE gr.grouping_id=? AND r.status='ACTIVE' ORDER BY gr.sort_order`, [groupingId]);
+    if (!items.length && !resources.length) return ctx.fail(res, 400, 'EMPTY_PLAYLIST_GROUPING', 'Adicione pelo menos um conteúdo ao agrupamento antes de colocá-lo na playlist.');
     const zoneId = await ctx.playlistTargetZoneId(orgId, playlistId, req.body.zoneId || req.body.zone_id);
     const sourceId = `LOCAL_GROUPING:${groupingId}`, instanceId = ctx.id(), stamp = ctx.nowIso();
     const sortOrder = Number((await ctx.get(ctx.db, 'SELECT COALESCE(MAX(sort_order),-1000) AS value FROM playlist_items WHERE playlist_id=?', [playlistId]))?.value ?? -1000) + 1000;
@@ -349,9 +399,13 @@ module.exports = function create(ctx) {
         const duration = defaultDuration || Number(item.duration_seconds || (item.media_type === 'IMAGE' ? 10 : -1));
         await ctx.run(ctx.db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [ctx.id(), playlistId, item.media_asset_id, instanceId, sortOrder + index, duration, 0, zoneId, stamp, stamp]);
       }
+      for (const [index, resItem] of resources.entries()) {
+        const duration = defaultDuration || Number(resItem.duration_seconds || 15);
+        await ctx.run(ctx.db, 'INSERT OR IGNORE INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)', [ctx.id(), playlistId, orgId, resItem.resource_id, sortOrder + items.length + index, duration, zoneId, stamp, stamp]);
+      }
       await ctx.run(ctx.db, 'UPDATE playlists SET version=version+1,updated_at=? WHERE id=? AND organization_id=?', [stamp, playlistId, orgId]);
     });
-    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_GROUPING_ATTACHED', null, { organizationId: orgId, groupingId, instanceId, itemCount: items.length });
+    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_GROUPING_ATTACHED', null, { organizationId: orgId, groupingId, instanceId, itemCount: items.length + resources.length });
     return ctx.ok(res, { instanceId, playlistId, groupingId });
   }
 
@@ -832,5 +886,5 @@ module.exports = function create(ctx) {
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminal.id, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
   }
 
-  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist };
+  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist };
 };

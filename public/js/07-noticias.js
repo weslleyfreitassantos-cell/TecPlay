@@ -1398,10 +1398,24 @@ function openTvPreviewModalData(options = {}) {
         slot.innerHTML = `<img src="${escapeHtml(item.url || item.thumb)}" alt="${escapeHtml(item.name)}"><span class="tv-preview-caption">${escapeHtml(item.name)} (${idx + 1}/${queue.length})</span>`;
       }
       applyFraming(slot, zone.id);
-      const clock = createTvPreviewClock(item.duration > 0 ? item.duration : item.mediaType === 'VIDEO' ? -1 : 10, () => advanceZone(zone));
+      const durSec = item.duration > 0 ? item.duration : (item.mediaType === 'VIDEO' ? -1 : 10);
+      const progressBar = document.createElement('div');
+      progressBar.className = 'tv-zone-progress';
+      progressBar.setAttribute('aria-hidden', 'true');
+      const progressFill = document.createElement('i');
+      if (durSec > 0) progressFill.style.animationDuration = `${durSec}s`;
+      progressBar.append(progressFill);
+      slot.append(progressBar);
+      const clock = createTvPreviewClock(durSec, () => advanceZone(zone));
       clocks.set(zone.id, clock);
       const video = slot.querySelector(':scope > video');
       const img = slot.querySelector(':scope > img');
+      if (video && durSec <= 0) {
+        progressFill.style.animation = 'none';
+        video.addEventListener('timeupdate', () => {
+          if (video.duration > 0) progressFill.style.width = `${Math.min(100, (video.currentTime / video.duration) * 100).toFixed(1)}%`;
+        });
+      }
       const handleMediaError = (el) => {
         if (!slot.contains(el)) return;
         const failed = failedInZone.get(zone.id);
@@ -1479,6 +1493,7 @@ function openTvPreviewModalData(options = {}) {
     const toggleBtn = event.target.closest('[data-tv-preview-toggle]');
     if (toggleBtn) {
       paused = !paused;
+      modal.querySelector('[data-tv-preview-stage]')?.classList.toggle('is-paused', paused);
       toggleBtn.innerHTML = paused ? `${icon('play')}<span>Retomar</span>` : `${icon('pause')}<span>Pausar</span>`;
       playableZones.forEach((zone) => {
         const slot = modal.querySelector(`[data-tv-zone-media="${CSS.escape(zone.id)}"]`);

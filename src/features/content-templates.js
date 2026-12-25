@@ -3,6 +3,7 @@
 // Segue estritamente o contrato de src/features/*.js: não lê propriedades de ctx na criação e exporta apenas funções.
 const QRCode = require('qrcode');
 const { normalizeLayers, renderCanvas } = require('../shared/template-canvas');
+const { EDITORIAL_TEMPLATE_SEGMENTS, EDITORIAL_TEMPLATE_CATALOG, renderEditorialTemplateSvg } = require('../shared/editorial-templates');
 
 module.exports = function create(ctx) {
   const CATEGORY_LABELS = {
@@ -52,7 +53,8 @@ module.exports = function create(ctx) {
     'powerbi-kpi-wall': ['corporativo', 'varejo'],
     'news-breaking-modern': ['corporativo', 'varejo', 'saude', 'educacao', 'eventos'],
     'weather-3day-modern': ['varejo', 'restaurantes', 'saude', 'educacao', 'corporativo', 'eventos'],
-    'drive-gallery-showcase': ['varejo', 'restaurantes', 'eventos', 'corporativo']
+    'drive-gallery-showcase': ['varejo', 'restaurantes', 'eventos', 'corporativo'],
+    ...EDITORIAL_TEMPLATE_SEGMENTS
   };
 
   const TEMPLATE_CATALOG = [
@@ -783,7 +785,8 @@ module.exports = function create(ctx) {
         subtitle: 'Selecione uma imagem da biblioteca para compor esta vitrine em tela cheia.',
         qrUrl: ''
       }
-    }
+    },
+    ...EDITORIAL_TEMPLATE_CATALOG
   ];
 
   function xmlEscape(value) {
@@ -993,17 +996,8 @@ module.exports = function create(ctx) {
       photoBuffer = await ctx.fs.promises.readFile(imageAssetPath);
     }
 
-    let logoBuffer = null;
-    if (useBranding && brand?.logoPath && ctx.fs.existsSync(brand.logoPath)) {
-      try {
-        logoBuffer = await ctx.sharp(brand.logoPath)
-          .rotate()
-          .ensureAlpha()
-          .resize({ width: 140, height: 52, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-          .png()
-          .toBuffer();
-      } catch (_) { logoBuffer = null; }
-    }
+    // Não sobrepõe automaticamente logo da empresa nos templates prontos (evita cobrir relógio/cabeçalho/design).
+    const logoBuffer = null;
 
     let svg = '';
     const overlays = [];
@@ -1519,6 +1513,10 @@ module.exports = function create(ctx) {
         ${rowsSvg}
         ${qrBox ? `<rect x="${qrBox.x}" y="${qrBox.y}" width="${qrBox.size}" height="${qrBox.size}" rx="12" fill="#FFFFFF"/>` : ''}
       </svg>`;
+    } else if (EDITORIAL_TEMPLATE_SEGMENTS[spec.key]) {
+      svg = await renderEditorialTemplateSvg({
+        spec, fields, W, H, portrait, font, bg, accent, photoBuffer, qrBuffer, composites, overlays, ctx, xmlEscape, wrapLines, renderTextLines
+      });
     } else if (spec.key === 'music-now-playing') {
       const qrBox = qrBuffer ? (portrait ? { x: W - 196, y: H - 208, size: 148 } : { x: W - 216, y: H - 216, size: 156 }) : null;
       if (qrBox) overlays.push({ input: await ctx.sharp(qrBuffer).resize(qrBox.size - 16, qrBox.size - 16).png().toBuffer(), left: qrBox.x + 8, top: qrBox.y + 8 });
@@ -1839,9 +1837,9 @@ module.exports = function create(ctx) {
     const body = req.body || {};
     const spec = findTemplateSpec(ctx.clean(body.templateKey || body.template_key, 60));
     if (!spec) return ctx.fail(res, 400, 'TEMPLATE_INVALID', 'Tipo de template inválido.');
-    const orientation = body.orientation === '9:16' ? '9:16' : '16:9';
+    const orientation = body.orientation === '9:16' ? '9:16' : (body.orientation === '16:9' ? '16:9' : (spec.defaultOrientation === '9:16' ? '9:16' : '16:9'));
     const fields = sanitizeTemplateFields(spec, body.fields || {});
-    const useBranding = body.useBranding !== false;
+    const useBranding = Boolean(body.useBranding);
     const brand = (useBranding || spec.key === 'editable-canvas') ? await resolveTemplateBranding(orgId) : null;
     const accentColor = body.accentColor ? safeHex(body.accentColor, brand?.primaryColor || '#2B6FD6') : (brand?.primaryColor || '#2B6FD6');
     const backgroundColor = safeHex(body.backgroundColor, '#0B1324');
@@ -1871,15 +1869,15 @@ module.exports = function create(ctx) {
   async function catalogTemplateThumbnail(req, res, orgId, templateKey) {
     const spec = findTemplateSpec(ctx.clean(templateKey, 60));
     if (!spec || spec.key === 'editable-canvas') return ctx.fail(res, 404, 'TEMPLATE_INVALID', 'Modelo não encontrado.');
-    const orientation = req.query.orientation === '9:16' ? '9:16' : '16:9';
+    const orientation = req.query.orientation === '9:16' ? '9:16' : (req.query.orientation === '16:9' ? '16:9' : (spec.defaultOrientation === '9:16' ? '9:16' : '16:9'));
     const brand = await resolveTemplateBranding(orgId);
     const accent = safeHex(brand?.primaryColor, '#2B6FD6');
-    const cacheKey = [orgId, spec.key, orientation, accent].join('|');
+    const cacheKey = ['v2', orgId, spec.key, orientation, accent].join('|');
     let png = thumbnailCache.get(cacheKey);
     if (!png) {
       const fields = sanitizeTemplateFields(spec, {});
       const full = await renderContentTemplatePng({
-        spec, orientation, fields, accentColor: accent, backgroundColor: '#0B1324', useBranding: true, brand,
+        spec, orientation, fields, accentColor: accent, backgroundColor: '#0B1324', useBranding: false, brand: null,
         imageAssetPath: null, liveWeather: null, layers: [], orgId, platformPreview: false, fontStyle: 'sans', headerAlign: 'left'
       });
       png = await ctx.sharp(full).resize({ width: orientation === '9:16' ? 270 : 480 }).png({ compressionLevel: 9 }).toBuffer();

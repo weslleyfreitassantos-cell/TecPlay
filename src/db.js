@@ -900,6 +900,44 @@ async function migrateLegacy(db) {
     duration_seconds REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (grouping_id, media_asset_id)
   )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS playlist_grouping_resources (
+    grouping_id TEXT NOT NULL REFERENCES playlist_groupings(id) ON DELETE CASCADE,
+    resource_id TEXT NOT NULL REFERENCES techplay_module_resources(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    duration_seconds REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (grouping_id, resource_id)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS platform_shared_contents (
+    id TEXT PRIMARY KEY,
+    source_organization_id TEXT NOT NULL,
+    content_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    module_key TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    target_scope TEXT NOT NULL DEFAULT 'ALL',
+    target_organization_id TEXT,
+    require_validation INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS platform_shared_content_usages (
+    id TEXT PRIMARY KEY,
+    shared_content_id TEXT NOT NULL REFERENCES platform_shared_contents(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    zone_id TEXT NOT NULL DEFAULT 'main',
+    status TEXT NOT NULL DEFAULT 'APPROVED',
+    requested_by TEXT,
+    validated_by TEXT,
+    validated_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await addColumn('media_assets', 'shared_origin_id', 'TEXT');
+  await addColumn('techplay_module_resources', 'shared_origin_id', 'TEXT');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_groupings_org_name ON playlist_groupings(organization_id, name COLLATE NOCASE)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_grouping_items_media ON playlist_grouping_items(media_asset_id)');
   await run(db, `INSERT OR IGNORE INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,created_at,updated_at)

@@ -303,6 +303,7 @@ module.exports = function create(ctx) {
   async function updateMediaAsset(req, res, orgId, assetId) {
     const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
     if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (asset.shared_origin_id && req.session?.user?.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdo compartilhado pela plataforma não pode ser alterado, copiado ou modificado.');
     const name = ctx.clean(req.body?.name, 240);
     if (!name) return ctx.fail(res, 400, 'INVALID_MEDIA_NAME', 'Informe um nome para o arquivo.');
     const stamp = ctx.nowIso();
@@ -314,6 +315,7 @@ module.exports = function create(ctx) {
   async function replaceMediaAssetFile(req, res, orgId, assetId) {
     const asset = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
     if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (asset.shared_origin_id && req.session?.user?.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdo compartilhado pela plataforma não pode ser alterado, copiado ou modificado.');
     if (ctx.isRemoteMediaAsset(asset)) return ctx.fail(res, 409, 'REMOTE_MEDIA_READ_ONLY', 'Arquivos do Google Drive são atualizados pela sincronização da pasta.');
     const file = req.file;
     if (!file) return ctx.fail(res, 400, 'MEDIA_REQUIRED', 'Selecione um arquivo para substituir.');
@@ -386,6 +388,7 @@ module.exports = function create(ctx) {
   async function duplicateMediaAsset(req, res, orgId, assetId) {
     const source = await ctx.get(ctx.db, 'SELECT * FROM media_assets WHERE id=? AND organization_id=?', [assetId, orgId]);
     if (!source) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (source.shared_origin_id && req.session?.user?.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdo compartilhado pela plataforma não pode ser alterado, copiado ou modificado.');
     const duplicateId = ctx.id();
     const parsedName = ctx.path.parse(source.original_filename || 'arquivo');
     const duplicateName = `${parsedName.name} (cópia)${parsedName.ext}`.slice(0, 240);

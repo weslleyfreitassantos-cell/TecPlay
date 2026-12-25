@@ -5,7 +5,7 @@ module.exports = function register(ctx) {
   registerChunkUploads(ctx, `${ctx.currentPlaylistPrefix}/media/uploads`, [ctx.playlistManager], (req) => ctx.organizationId(req));
   registerChunkUploads(ctx, '/api/organizations/:orgId/media/uploads', [ctx.organizationPathMiddleware()], (req) => req.params.orgId);
   ctx.app.get(`${ctx.currentPlaylistPrefix}/playlists`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { playlists: await ctx.playlistRows(ctx.organizationId(req)) }));
-  ctx.app.get(`${ctx.currentPlaylistPrefix}/playlist-groupings`, ctx.playlistViewer, async (req, res) => ctx.ok(res, { groupings: await ctx.playlistGroupingRows(ctx.organizationId(req)) }));
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/playlist-groupings`, ctx.playlistViewer, async (req, res) => { const orgId = ctx.organizationId(req); return ctx.ok(res, { groupings: await ctx.playlistGroupingRows(orgId), available_resources: await ctx.listPlayableGroupingResources(orgId) }); });
   ctx.app.post(`${ctx.currentPlaylistPrefix}/playlist-groupings`, ctx.playlistManager, async (req, res) => ctx.savePlaylistGrouping(req, res, ctx.organizationId(req)));
   ctx.app.patch(`${ctx.currentPlaylistPrefix}/playlist-groupings/:groupingId`, ctx.playlistManager, async (req, res) => ctx.savePlaylistGrouping(req, res, ctx.organizationId(req), req.params.groupingId));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/playlist-groupings/:groupingId/duplicate`, ctx.playlistManager, async (req, res) => ctx.duplicatePlaylistGrouping(req, res, ctx.organizationId(req), req.params.groupingId));
@@ -61,7 +61,7 @@ module.exports = function register(ctx) {
     const sources = await ctx.all(ctx.db, 'SELECT s.id,s.organization_id,s.name,s.url,s.status,s.updated_at,f.name AS folder_name FROM external_content_sources s LEFT JOIN external_content_folders f ON f.id=s.folder_id WHERE s.organization_id=? ORDER BY COALESCE(f.name, \'\'),s.name COLLATE NOCASE', [req.params.orgId]);
     return ctx.ok(res, { sources });
   });
-  ctx.app.get('/api/organizations/:orgId/playlist-groupings', ctx.organizationPathMiddleware(), async (req, res) => ctx.ok(res, { groupings: await ctx.playlistGroupingRows(req.params.orgId) }));
+  ctx.app.get('/api/organizations/:orgId/playlist-groupings', ctx.organizationPathMiddleware(), async (req, res) => ctx.ok(res, { groupings: await ctx.playlistGroupingRows(req.params.orgId), available_resources: await ctx.listPlayableGroupingResources(req.params.orgId) }));
   ctx.app.post('/api/organizations/:orgId/playlist-groupings', ctx.organizationPathMiddleware(), async (req, res) => ctx.savePlaylistGrouping(req, res, req.params.orgId));
   ctx.app.patch('/api/organizations/:orgId/playlist-groupings/:groupingId', ctx.organizationPathMiddleware(), async (req, res) => ctx.savePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));
   ctx.app.post('/api/organizations/:orgId/playlist-groupings/:groupingId/duplicate', ctx.organizationPathMiddleware(), async (req, res) => ctx.duplicatePlaylistGrouping(req, res, req.params.orgId, req.params.groupingId));

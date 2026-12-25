@@ -60,7 +60,7 @@ test('biblioteca de templates: 20 modelos em 16:9 e 9:16, coleções por segment
     const catRes = await fetch(`${base}/api/org/content-templates/catalog`, { headers: { Cookie: cookie } });
     assert.equal(catRes.status, 200);
     const catalog = await catRes.json();
-    assert.equal(catalog.templates.length, 30);
+    assert.equal(catalog.templates.length, 47);
     assert.equal(Object.keys(catalog.categories).length, 4);
     assert.equal(Object.keys(catalog.segments).length, 8);
     assert.ok(catalog.templates.every((t) => Array.isArray(t.segments) && t.segments.length >= 1), 'every template must belong to at least one segment collection');

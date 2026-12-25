@@ -211,6 +211,22 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
   }
 
   if (name === 'list_footers') {
+    const orphanFrames = await all(db, `SELECT r.id, r.name, r.config_json,
+      (SELECT p.name FROM playlist_techplay_module_resources pmr JOIN playlists p ON p.id=pmr.playlist_id WHERE pmr.resource_id=r.id LIMIT 1) AS playlist_name
+      FROM techplay_module_resources r WHERE r.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE'`, [orgId]);
+    for (const fr of orphanFrames) {
+      let fc = {};
+      try { fc = JSON.parse(fr.config_json || '{}'); } catch (_) { continue; }
+      if (!fc?.footer?.enabled) continue;
+      const existingId = String(fc.footer.footerResourceId || '').trim();
+      const hasLinked = existingId && await get(db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'", [existingId, orgId]);
+      if (hasLinked) continue;
+      const newFid = crypto.randomUUID(), st = nowIso();
+      const fName = `Rodapé · ${(fr.playlist_name || fr.name || 'Playlist').slice(0, 120)}`;
+      const syncedFooter = { ...fc.footer, enabled: true, footerResourceId: newFid };
+      await run(db, `INSERT INTO techplay_module_resources (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at) VALUES(?,?,'footer','footer',?,NULL,NULL,?,'ACTIVE',?,?)`, [newFid, orgId, fName, JSON.stringify(syncedFooter), st, st]);
+      await run(db, "UPDATE techplay_module_resources SET config_json=?, updated_at=? WHERE id=? AND organization_id=?", [JSON.stringify({ ...fc, footer: syncedFooter }), st, fr.id, orgId]);
+    }
     const saved = await all(db, `SELECT id, name, config_json, created_at, updated_at FROM techplay_module_resources
       WHERE organization_id=? AND module_key='footer' AND status='ACTIVE' ORDER BY updated_at DESC`, [orgId]);
     return {
@@ -306,10 +322,12 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
     if (!playlist) fail('CAMPAIGN_NOT_FOUND');
 
     let footerCfg = null;
+    let linkedFooterId = '';
     if (args.footer_id) {
       const fId = safeId(args.footer_id) || fail('INVALID_ID');
       const fRow = await get(db, `SELECT config_json FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'`, [fId, orgId]);
       if (!fRow) fail('FOOTER_NOT_FOUND');
+      linkedFooterId = fId;
       try { footerCfg = JSON.parse(fRow.config_json || '{}'); } catch (_) { footerCfg = {}; }
     } else if (args.preset_key) {
       const preset = BUILTIN_FOOTER_PRESETS.find((p) => p.key === args.preset_key);
@@ -326,6 +344,16 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
       ...(args.weather_resource_id ? { weatherResourceId: args.weather_resource_id } : {}),
       ...(args.logo_asset_id ? { logoAssetId: args.logo_asset_id } : {})
     };
+    const stampNow = nowIso();
+    if (!linkedFooterId) {
+      linkedFooterId = crypto.randomUUID();
+      mergedFooter.footerResourceId = linkedFooterId;
+      const libName = `Rodapé · ${String(playlist.name || 'Playlist').slice(0, 120)}`;
+      await run(db, `INSERT INTO techplay_module_resources (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at) VALUES(?,?,'footer','footer',?,NULL,NULL,?,'ACTIVE',?,?)`, [linkedFooterId, orgId, libName, JSON.stringify(mergedFooter), stampNow, stampNow]);
+    } else {
+      mergedFooter.footerResourceId = linkedFooterId;
+      await run(db, `UPDATE techplay_module_resources SET config_json=?, updated_at=? WHERE id=? AND organization_id=? AND module_key='footer'`, [JSON.stringify(mergedFooter), stampNow, linkedFooterId, orgId]);
+    }
     const style = mergedFooter.layoutStyle || 'classic';
     const idealHeight = Number(args.height_percent)
       ? Math.max(10, Math.min(35, Number(args.height_percent)))

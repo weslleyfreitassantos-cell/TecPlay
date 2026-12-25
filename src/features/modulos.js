@@ -56,9 +56,58 @@ module.exports = function create(ctx) {
     return module.resourceTypes.find((type) => type.key === candidate) || null;
   }
 
+  async function syncFrameFooterToLibrary(orgId, frameId, frameName, frameConfig) {
+    const footer = frameConfig?.footer;
+    if (!footer || !footer.enabled) return frameConfig;
+    const stamp = ctx.nowIso();
+    let footerId = ctx.clean(footer.footerResourceId, 100);
+    if (footerId) {
+      const existing = await ctx.get(ctx.db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'", [footerId, orgId]);
+      if (existing) {
+        const cleanFooter = { ...footer, enabled: true };
+        await ctx.run(ctx.db, "UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key='footer'", [JSON.stringify(cleanFooter), stamp, footerId, orgId]);
+        return frameConfig;
+      }
+      footerId = '';
+    }
+    const newFooterId = ctx.id();
+    const baseLabel = ctx.clean(frameName, 120) || 'Playlist';
+    const footerName = baseLabel.toLowerCase().startsWith('rodap') ? baseLabel : `Rodapé · ${baseLabel}`;
+    const storedFooter = { ...footer, enabled: true, footerResourceId: newFooterId };
+    await ctx.run(ctx.db, `INSERT INTO techplay_module_resources
+      (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [newFooterId, orgId, 'footer', 'footer', footerName.slice(0, 160), null, null, JSON.stringify(storedFooter), 'ACTIVE', stamp, stamp]);
+    const updatedFrameConfig = { ...frameConfig, footer: storedFooter };
+    if (frameId) {
+      await ctx.run(ctx.db, "UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key='frame'", [JSON.stringify(updatedFrameConfig), stamp, frameId, orgId]);
+    }
+    return updatedFrameConfig;
+  }
+
+  async function backfillOrphanFrameFooters(orgId) {
+    const frames = await ctx.all(ctx.db, `SELECT r.id, r.name, r.config_json,
+      (SELECT p.name FROM playlist_techplay_module_resources pmr JOIN playlists p ON p.id=pmr.playlist_id WHERE pmr.resource_id=r.id LIMIT 1) AS playlist_name
+      FROM techplay_module_resources r
+      WHERE r.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE'`, [orgId]);
+    for (const frame of frames) {
+      let cfg = {};
+      try { cfg = JSON.parse(frame.config_json || '{}'); } catch (_) { continue; }
+      if (!cfg?.footer?.enabled) continue;
+      const linkedId = ctx.clean(cfg.footer.footerResourceId, 100);
+      if (linkedId) {
+        const exists = await ctx.get(ctx.db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'", [linkedId, orgId]);
+        if (exists) continue;
+      }
+      await syncFrameFooterToLibrary(orgId, frame.id, frame.playlist_name || frame.name || 'Playlist', cfg);
+    }
+  }
+
   async function moduleResourceRows(orgId, moduleKey, playlistId = '') {
     const module = ctx.techPlayModule(moduleKey);
     if (!module) return [];
+    if (module.key === 'footer') {
+      try { await backfillOrphanFrameFooters(orgId); } catch (_) {}
+    }
     let resources = await ctx.all(ctx.db, `SELECT r.*,
       EXISTS (SELECT 1 FROM playlist_techplay_module_resources pmr WHERE pmr.resource_id=r.id AND pmr.playlist_id=?) AS attached,
       (SELECT COUNT(*) FROM playlist_techplay_module_resources pmr2 WHERE pmr2.resource_id=r.id) AS playlist_count
@@ -247,6 +296,9 @@ module.exports = function create(ctx) {
       await ctx.run(ctx.db, `INSERT INTO techplay_module_resources
         (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [resourceId, orgId, module.key, type.key, name, resourceUrl, identifier, JSON.stringify(normalizedConfig), 'ACTIVE', stamp, stamp]);
+      if (module.key === 'frame' && normalizedConfig?.footer?.enabled) {
+        await syncFrameFooterToLibrary(orgId, resourceId, name, normalizedConfig);
+      }
       await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_CREATED', null, { organizationId: orgId, moduleKey: module.key, resourceType: type.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
       return ctx.ok(res, { resource: moduleResourcePublic(resource) });
@@ -257,6 +309,7 @@ module.exports = function create(ctx) {
       const orgId = moduleRouteOrganizationId(req), resourceId = ctx.clean(req.params.resourceId, 100);
       const current = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
       if (!current) return ctx.fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      if (current.shared_origin_id && req.session?.user?.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdo compartilhado pela plataforma não pode ser alterado, copiado ou modificado.');
       const name = ctx.clean(req.body.name ?? current.name, 160);
       const type = moduleResourceType(module, req.body.resourceType || req.body.resource_type, current.resource_type);
       let resourceUrl = req.body.url === undefined ? current.url : (req.body.url ? ctx.validExternalUrl(req.body.url) : null);
@@ -273,6 +326,9 @@ module.exports = function create(ctx) {
       if (!name || !type || (req.body.url && !resourceUrl) || (module.key === 'frame' && req.body.config !== undefined && !normalizedConfig.layoutKey)) return ctx.fail(res, 400, 'INVALID_TECHPLAY_MODULE_RESOURCE', 'Confira o modelo, as regiões e as opções do rodapé.');
       const config = req.body.config === undefined ? current.config_json : JSON.stringify(normalizedConfig);
       await ctx.run(ctx.db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, ctx.nowIso(), resourceId, orgId, module.key]);
+      if (module.key === 'frame' && normalizedConfig?.footer?.enabled) {
+        await syncFrameFooterToLibrary(orgId, resourceId, name, normalizedConfig);
+      }
       await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_UPDATED', null, { organizationId: orgId, moduleKey: module.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));
       return ctx.ok(res, { resource: moduleResourcePublic(resource) });
@@ -283,6 +339,7 @@ module.exports = function create(ctx) {
       const orgId = moduleRouteOrganizationId(req), resourceId = ctx.clean(req.params.resourceId, 100);
       const resource = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=?', [resourceId, orgId, module.key]);
       if (!resource) return ctx.fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_FOUND', 'Recurso não encontrado.');
+      if (resource.shared_origin_id && req.session?.user?.role !== 'SUPER_ADMIN') return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdo compartilhado pela plataforma não pode ser alterado, copiado ou modificado.');
       const musicLinks = module.key === 'music' && resource.resource_type === 'playlist' ? await ctx.all(ctx.db, 'SELECT DISTINCT playlist_id FROM playlist_music_resource_items WHERE resource_id=?', [resourceId]) : [];
       for (const link of musicLinks) {
         await ctx.withTransaction(ctx.db, async () => {

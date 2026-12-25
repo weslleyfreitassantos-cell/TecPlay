@@ -5,14 +5,14 @@
     news: {
       mainTab: 'Minhas notícias',
       title: 'Modelos prontos para Notícias',
-      subtitle: 'Crie manchetes modernas, boletins, curiosidades e datas comemorativas em segundos.',
-      keys: ['news-breaking-modern', 'quick-news-bulletin', 'curiosity-fact', 'commemorative-date']
+      subtitle: 'Crie manchetes editoriais, primeira página, canal 360, agenda cultural, cinema, novelas, horóscopo e boletins.',
+      keys: ['news-frontpage-light', 'news-featured-full', 'channel-360-dashboard', 'editorial-cultural-agenda', 'notice-alert-light', 'cinema-now-showing', 'championship-standings', 'lottery-super-sete', 'lottery-dupla-sena', 'lottery-federal', 'soap-opera-magazine-h', 'soap-opera-aurora-v', 'horoscope-editorial-v', 'horoscope-aurora-v', 'news-breaking-modern', 'quick-news-bulletin', 'curiosity-fact', 'commemorative-date']
     },
     weather: {
       mainTab: 'Minhas cidades',
       title: 'Modelos prontos para Previsão do tempo',
-      subtitle: 'Peças visuais modernas de clima com previsão de 3 dias ou atualização automática.',
-      keys: ['weather-3day-modern', 'weather-forecast']
+      subtitle: 'Peças visuais modernas de clima (Horizonte Claro, 3 dias ou atualização automática).',
+      keys: ['weather-horizon-light', 'weather-3day-modern', 'weather-forecast']
     },
     drive: {
       mainTab: 'Minhas pastas',
@@ -23,8 +23,8 @@
     powerbi: {
       mainTab: 'Meus painéis',
       title: 'Modelos prontos para Indicadores (BI)',
-      subtitle: 'Painéis executivos de KPIs e metas corporativas prontos para TV.',
-      keys: ['powerbi-kpi-wall', 'corporate-kpi']
+      subtitle: 'Painéis executivos de KPIs, Pregão Financeiro e Terminal de Commodities para TV.',
+      keys: ['commodities-terminal', 'financial-market-day', 'powerbi-kpi-wall', 'corporate-kpi']
     },
     youtube: {
       mainTab: 'Meus conteúdos',
@@ -166,9 +166,11 @@
         : tpl.manualSocial
           ? `<span class="tpl-badge is-manual">${t('Manual')}</span>`
           : `<span class="tpl-badge">${t('Estático')}</span>`;
-      const thumb = thumbBase ? tabUrl(`${thumbBase}/catalog/${encodeURIComponent(tpl.key)}/thumbnail`) : '';
+      const defaultOri = tpl.defaultOrientation === '9:16' ? '9:16' : '16:9';
+      const isPortrait = defaultOri === '9:16';
+      const thumb = thumbBase ? tabUrl(`${thumbBase}/catalog/${encodeURIComponent(tpl.key)}/thumbnail?orientation=${encodeURIComponent(defaultOri)}`) : '';
       return `<article class="tpl-model-card lib-cat-tpl-model-card">
-        <div class="tpl-created-thumb" data-lib-use-cat-template="${escapeHtml(tpl.key)}" role="button" tabindex="0" title="${escapeHtml(translateText('Editar e personalizar modelo'))}">
+        <div class="tpl-created-thumb ${isPortrait ? 'is-portrait' : ''}" data-lib-use-cat-template="${escapeHtml(tpl.key)}" role="button" tabindex="0" title="${escapeHtml(translateText('Editar e personalizar modelo'))}">
           ${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(translateText(tpl.name))}" loading="lazy">` : ''}
         </div>
         <div class="tpl-created-body">

@@ -43,7 +43,7 @@ test('filtros da biblioteca normalizam o tipo e escondem cards filtrados', () =>
 test('programação separa Imagens e vídeos da Biblioteca geral e carrega todas as mídias da empresa', () => {
   assert.match(app, /section === 'files' \? 'Imagens e vídeos' : sourceLabel/);
   assert.match(app, /requestCached\(`\$\{base\}\/media\?includeFolders=1`\)/);
-  assert.match(app, /<h2>Biblioteca<\/h2>/);
+  assert.match(app, /\['files', 'Biblioteca', 'folder'\]/);
 });
 
 test('busca, filtros e ordenação da biblioteca de playlist reaplicam os resultados', () => {
