@@ -121,7 +121,7 @@ module.exports = function create(ctx) {
       { key: 'team', label: 'Cadastrar equipe e usuários', done: Number(usersRow?.cnt || 0) >= 1, view: 'organization-settings' },
       { key: 'licenses', label: 'Alocar licenças de telas', done: Number(licRow?.cnt || 0) >= 1, view: 'licenses' },
       { key: 'screens', label: 'Vincular primeira tela', done: Number(termRow?.cnt || 0) >= 1, view: 'terminals' },
-      { key: 'connected', label: 'Conecte a tela ao TecPlay', done: Boolean(connectedAt), view: 'terminals' },
+      { key: 'connected', label: 'Conecte a tela ao aplicativo', done: Boolean(connectedAt), view: 'terminals' },
       { key: 'content', label: 'Enviar mídia ou criar template', done: Number(mediaRow?.cnt || 0) >= 1, view: 'library' },
       { key: 'playlist', label: 'Crie sua primeira playlist', done: Number(playlistRow?.cnt || 0) >= 1, view: 'playlists' },
       { key: 'published', label: 'Publicar playlist em uma tela', done: Number(assignRow?.cnt || 0) >= 1, view: 'playlists' }
