@@ -122,6 +122,18 @@ async function copyAsset(snapshot, key, work, organizationId) {
   if (!resolved.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(resolved)) throw new Error(`Invalid snapshot asset: ${key}`);
   const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawable, { recursive: true });
+  if (key === 'logo') {
+    // Use the original brand artwork on the launch screen, with its aspect
+    // ratio intact. nodpi prevents Android from resampling it by density.
+    const launchDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
+    fs.mkdirSync(launchDir, { recursive: true });
+    fs.rmSync(path.join(drawable, 'player_splash_logo.xml'), { force: true });
+    await sharp(resolved).rotate().ensureAlpha()
+      .resize({ width: 1200, height: 720, fit: 'inside', withoutEnlargement: true })
+      .png().toFile(path.join(launchDir, 'player_splash_logo.png'));
+    fs.copyFileSync(resolved, path.join(drawable, 'logo.png'));
+    return;
+  }
   if (key === 'icon') {
     // Keep a conventional square fallback and give adaptive launchers a
     // transparent foreground with Android's safe area respected. Reusing the

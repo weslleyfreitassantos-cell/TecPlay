@@ -1161,6 +1161,31 @@ class MainActivity : Activity() {
         stopCurrentMedia()
         val background = try { getColor(R.color.background_color) } catch (_: Exception) { Color.rgb(8, 11, 16) }
         val root = FrameLayout(this).apply { setBackgroundColor(background) }
+        if (message.startsWith("Conectando")) {
+            val density = resources.displayMetrics.density
+            fun dp(value: Int) = (value * density + .5f).toInt()
+            val width = minOf((resources.displayMetrics.widthPixels * .65f).toInt(), dp(520))
+            val brand = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            val logo = ImageView(this).apply {
+                setImageResource(R.drawable.player_splash_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = getString(R.string.app_name)
+            }
+            brand.addView(logo, LinearLayout.LayoutParams(width, dp(150)))
+            val loading = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                isIndeterminate = true
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.primary_color))
+                contentDescription = "Carregando"
+            }
+            brand.addView(loading, LinearLayout.LayoutParams(minOf(width, dp(190)), dp(4)).apply { topMargin = dp(14) })
+            root.addView(brand, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            setContentView(root)
+            applyImmersiveMode()
+            return
+        }
         val label = TextView(this).apply {
             text = message
             setTextColor(Color.WHITE)
