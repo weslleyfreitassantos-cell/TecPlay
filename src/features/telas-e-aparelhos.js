@@ -85,14 +85,18 @@ module.exports = function create(ctx) {
 
   async function terminalMapForOrganization(orgId = null) {
     const condition = orgId ? 'AND t.organization_id=?' : ''; const params = orgId ? [orgId] : [];
-    const rows = await ctx.all(ctx.db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,t.device_location_at,t.device_location_method,d.last_seen_at,l.license_number,
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,t.device_location_at,t.device_location_method,t.device_location_accuracy_m,t.location_source,d.last_seen_at,l.license_number,
       o.id AS organization_id,o.name AS organization_name,p.name AS playlist_name
       FROM terminals t JOIN licenses l ON l.id=t.license_id JOIN organizations o ON o.id=t.organization_id
       LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED'
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id
-      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) AND (t.location_source='MANUAL' OR (t.device_location_method='GPS' AND t.device_location_accuracy_m > 0 AND t.device_location_accuracy_m <= 50)) ${condition} ORDER BY t.name COLLATE NOCASE`, params);
-    return require('../shared/http').addConnectionStatus(rows);
+      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) AND t.latitude BETWEEN -90 AND 90 AND t.longitude BETWEEN -180 AND 180 ${condition} ORDER BY t.name COLLATE NOCASE`, params);
+    return require('../shared/http').addConnectionStatus(rows).map(row => ({
+      ...row,
+      location_precision: row.location_source === 'MANUAL' ? 'MANUAL'
+        : row.device_location_method === 'GPS' && row.device_location_accuracy_m > 0 && row.device_location_accuracy_m <= 50 ? 'GPS' : 'REFERENCE'
+    }));
   }
 
   // Contratação: as licenças de teste deixam de vencer e a TV já ligada segue exibindo.

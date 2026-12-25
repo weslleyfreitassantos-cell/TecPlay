@@ -9382,3 +9382,11 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .terminal-live-dialog { --terminal-capture-ratio: 1.777778; position: relative; width: min(100%, 1100px, calc(75vh * var(--terminal-capture-ratio))); aspect-ratio: var(--terminal-capture-ratio); margin-inline: auto; background: #091322; overflow: hidden; border-radius: 8px; }
 
 .tvbar.tvbar--split.is-ticker.is-banner-only { grid-template-rows: 100%; }
+
+.dashboard-terminal-marker {
+  width: 18px; height: 18px; padding: 0; border: 2px solid #07111e;
+  border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px #fff9;
+  background: #ef5350;
+}
+.dashboard-terminal-marker.is-online { background: #2bd576; }
+.dashboard-terminal-marker.is-reference { border-style: dashed; }
