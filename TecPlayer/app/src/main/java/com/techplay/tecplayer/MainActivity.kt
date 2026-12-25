@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     }
     private val fusedLocationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private var lastDeviceLocation: Location? = null
+    private var lastPreciseLocation: Location? = null
     private var playerAuthorized = false
     private var activityResumed = false
     private val locationRequests = mutableListOf<CancellationSignal>()
@@ -89,6 +90,10 @@ class MainActivity : Activity() {
         override fun onLocationChanged(location: Location) {
             val age = locationAge(location)
             if (age !in 0..300_000L) return
+            if (location.provider == LocationManager.GPS_PROVIDER && location.hasAccuracy() && location.accuracy > 0 && location.accuracy <= 50 &&
+                (lastPreciseLocation == null || location.elapsedRealtimeNanos > lastPreciseLocation!!.elapsedRealtimeNanos)) {
+                lastPreciseLocation = location
+            }
             val previous = lastDeviceLocation
             if (previous == null || locationAge(previous) !in 0..300_000L ||
                 (location.hasAccuracy() && (!previous.hasAccuracy() || location.accuracy < previous.accuracy)) ||
@@ -205,11 +210,12 @@ class MainActivity : Activity() {
         if (requestCode == 701) startDeviceLocation()
     }
     private fun deviceLocationPayload(): JSONObject? {
-        val location = lastDeviceLocation ?: return null
+        val location = lastPreciseLocation ?: return null
         val age = locationAge(location)
         if (!hasLocationPermission() || !isDeviceLocationEnabled() || age !in 0..300_000L) return null
         return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude)
             .put("capturedAt", System.currentTimeMillis() - age).put("ageMs", age)
+            .put("provider", "gps").put("accuracy", location.accuracy.toDouble())
     }
     private fun isDeviceLocationEnabled(): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) locationManager.isLocationEnabled

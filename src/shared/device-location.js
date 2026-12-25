@@ -1,7 +1,8 @@
 // Only fresh, complete GPS fixes are accepted from an authenticated player.
 function deviceLocationFix(value, now = Date.now()) {
   if (!value || typeof value !== 'object') return null;
-  const { latitude, longitude, capturedAt, ageMs } = value;
+  const { latitude, longitude, capturedAt, ageMs, accuracy, provider } = value;
+  if (provider !== 'gps' || typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 50) return null;
   if (typeof latitude !== 'number' || typeof longitude !== 'number' ||
       !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180 ||
@@ -11,6 +12,6 @@ function deviceLocationFix(value, now = Date.now()) {
   if (ageMs !== undefined && (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > 300000)) return null;
   if (ageMs === undefined && (capturedAt > now + 30000 || now - capturedAt > 300000)) return null;
   return { latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)),
-    capturedAt: ageMs === undefined ? Math.min(capturedAt, now) : now - ageMs };
+    accuracy, capturedAt: ageMs === undefined ? Math.min(capturedAt, now) : now - ageMs };
 }
 module.exports = { deviceLocationFix };
