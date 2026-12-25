@@ -34,14 +34,21 @@ const sha = file => new Promise((resolve, reject) => {
   fs.createReadStream(file).on('data', data => hash.update(data)).on('error', reject).on('end', () => resolve(hash.digest('hex').toUpperCase()));
 });
 
-function command(cmd, args, cwd, env) {
+function command(cmd, args, cwd, env, onLine) {
   return new Promise((resolve, reject) => {
     const windowsBatch = process.platform === 'win32' && /\.bat$/i.test(cmd);
     const executable = windowsBatch ? 'cmd.exe' : cmd;
     const finalArgs = windowsBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
     const child = spawn(executable, finalArgs, { cwd, env, shell: false });
     const stdout = [], stderr = [];
-    child.stdout.on('data', data => { stdout.push(data); });
+    let pendingLine = '';
+    child.stdout.on('data', data => {
+      stdout.push(data);
+      if (!onLine) return;
+      const lines = (pendingLine + data.toString('utf8')).split(/\r?\n/);
+      pendingLine = lines.pop() || '';
+      for (const line of lines) onLine(line);
+    });
     child.stderr.on('data', data => { stderr.push(data); });
     child.on('error', reject);
     child.on('close', code => {
@@ -51,6 +58,10 @@ function command(cmd, args, cwd, env) {
       else reject(new Error(`${cmd} terminou com c�digo ${code}: ${(err || out).slice(-500)}`));
     });
   });
+}
+
+function gradleTaskProgress(count) {
+  return Math.min(68, 28 + Math.floor(Math.max(0, count) * 0.45));
 }
 
 function gradleInvocation(args, env = process.env, platform = process.platform) {
@@ -245,8 +256,21 @@ function createBuildWorker(db) {
       };
       if (!env.ANDROID_HOME) throw new Error('Android SDK configuration unavailable');
       await updateProgress(job.id, 28, 'Compilando o aplicativo');
-      const gradle = gradleInvocation(['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, `-PwlApiBaseUrl=${configuration.publicUrl}`], env);
-      log += await command(gradle.executable, gradle.args, work, env);
+      const gradle = gradleInvocation(['--console=plain', 'assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, `-PwlApiBaseUrl=${configuration.publicUrl}`], env);
+      // Gradle can spend minutes in assembleRelease. Publish completed task
+      // observations while it runs; reserve the final range for verification.
+      let taskCount = 0, publishedPercent = 28, progressWrites = Promise.resolve();
+      const seenTasks = new Set();
+      try { log += await command(gradle.executable, gradle.args, work, env, line => {
+        const task = line.match(/^> Task (:[\w:]+)/)?.[1];
+        if (!task || seenTasks.has(task)) return;
+        seenTasks.add(task);
+        taskCount++;
+        const percent = gradleTaskProgress(taskCount);
+        if (percent <= publishedPercent) return;
+        publishedPercent = percent;
+        progressWrites = progressWrites.then(() => updateProgress(job.id, percent, 'Compilando o aplicativo · ' + taskCount + ' tarefas processadas')).catch(() => {});
+      }); } finally { await progressWrites; }
       await updateProgress(job.id, 72, 'Compilação concluída');
       const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
       if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');
@@ -313,4 +337,4 @@ function createBuildWorker(db) {
   return { start, pump };
 }
 
-module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint, renderDerivedTvBanner };
+module.exports = { gradleTaskProgress, createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint, renderDerivedTvBanner };

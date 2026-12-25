@@ -9408,3 +9408,6 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   background: #080d15; color: #b9c6d5; z-index: 2;
 }
+
+.wl-build-progress[hidden], .wl-build-download[hidden] { display: none; }
+.wl-build-download { padding: 14px 18px 0; }
