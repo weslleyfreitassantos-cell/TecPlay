@@ -26,7 +26,7 @@ function loginBackgroundCss(background={}) {
   return 'background-color:'+color+';'+(layers?'background-image:'+layers+';':'')+'background-size:cover;background-position:center;background-repeat:no-repeat;';
 }
 function hostBrandedHtml(template, branding, tenant) {
-  const title=escapeHtml(branding.site_title || (tenant?branding.organization_name:'TecPlay') || '');
+  const title=escapeHtml(branding.site_title || (tenant?branding.organization_name:'Sistema') || '');
   const logo=branding.studio_logo_url || branding.login_logo_url;
   const favicon=branding.favicon || branding.favicon_url || (!tenant?'/techplay-favicon.png?v=20261209':'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%221%22%20height=%221%22/%3E');
   const css=escapeHtml(loginScreenCss(branding));

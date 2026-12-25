@@ -221,12 +221,13 @@ module.exports = function create(ctx) {
       : null;
   }
 
-  function brandingSiteTitle(hostname, fallback = 'Tec Player', customTitle = '') {
+  function brandingSiteTitle(hostname, fallback = 'Sistema', customTitle = '') {
     const savedTitle = ctx.clean(customTitle, 80);
     if (savedTitle) return savedTitle;
     const normalized = ctx.normalizeDomainHostname(hostname);
     const label = normalized?.split('.')[0] || String(fallback || '').trim();
-    return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Tec Player';
+    if (/^tech?[-_ ]?player$/i.test(label) || /^tec[-_ ]?play$/i.test(label)) return 'Sistema';
+    return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Sistema';
   }
 
   async function tintedBrandingImage(filePath, color, version = '') {

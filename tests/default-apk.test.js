@@ -15,7 +15,7 @@ async function withApp(defaultApkPath, fn) {
 }
 
 test('sem APK padrão publicado, o download responde 404 e o painel não o oferece', () => withApp(path.join(os.tmpdir(), 'nao-existe.apk'), async ({ base, cookie }) => {
-  assert.equal((await fetch(`${base}/download/tecplay.apk`)).status, 404);
+  assert.equal((await fetch(`${base}/download/aplicativo.apk`)).status, 404);
   const info = await (await fetch(`${base}/api/studio/default-apk`, { headers: { Cookie: cookie } })).json();
   assert.equal(info.available, false);
 }));
@@ -26,14 +26,14 @@ test('APK padrão publicado baixa sem login, para digitar o endereço na TV', as
   fs.writeFileSync(apk, 'PK conteudo de teste');
   try {
     await withApp(apk, async ({ base, cookie }) => {
-      const download = await fetch(`${base}/download/tecplay.apk`);
+      const download = await fetch(`${base}/download/aplicativo.apk`);
       assert.equal(download.status, 200);
       assert.equal(download.headers.get('content-type'), 'application/vnd.android.package-archive');
-      assert.match(download.headers.get('content-disposition'), /attachment; filename="?TecPlay\.apk"?/);
+      assert.match(download.headers.get('content-disposition'), /attachment; filename="?aplicativo\.apk"?/);
       assert.equal(await download.text(), 'PK conteudo de teste');
       const info = await (await fetch(`${base}/api/studio/default-apk`, { headers: { Cookie: cookie } })).json();
       assert.equal(info.available, true);
-      assert.equal(info.path, '/download/tecplay.apk');
+      assert.equal(info.path, '/download/aplicativo.apk');
     });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

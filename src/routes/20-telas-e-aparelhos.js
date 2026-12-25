@@ -1,13 +1,13 @@
 // Rotas: telas e aparelhos (11 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
-  ctx.app.get('/download/tecplay.apk', (req, res) => {
+  ctx.app.get(['/download/aplicativo.apk', '/download/tecplay.apk'], (req, res) => {
     if (!ctx.defaultApkAvailable()) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
     res.type('application/vnd.android.package-archive');
-    return res.download(ctx.defaultApkPath, 'TecPlay.apk', { dotfiles: 'allow' });
+    return res.download(ctx.defaultApkPath, 'aplicativo.apk', { dotfiles: 'allow' });
   });
-  ctx.app.get('/api/admin/default-apk', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
-  ctx.app.get('/api/studio/default-apk', ctx.requireTenant, async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
+  ctx.app.get('/api/admin/default-apk', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/aplicativo.apk' }));
+  ctx.app.get('/api/studio/default-apk', ctx.requireTenant, async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/aplicativo.apk' }));
   ctx.app.get('/api/studio/licenses', ctx.requireTenant, async (req, res) => ctx.ok(res, { licenses: await ctx.all(ctx.db, `SELECT l.*, t.name AS terminal_name
     FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
     WHERE l.customer_id = ? AND l.allocated_organization_id = ? ORDER BY l.license_number`, [ctx.tenantId(req), ctx.organizationId(req)]) }));

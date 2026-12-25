@@ -126,7 +126,7 @@ module.exports = function create(ctx) {
      const current = await ensureWhiteLabelProfile(org);
      if (current.application_id_locked_at) return ctx.fail(res, 409, 'APPLICATION_ID_LOCKED', 'Application ID já está bloqueado.');
      const stamp = ctx.nowIso();
-     await ctx.run(ctx.db, `UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`, ['TecPlay', 'tec-play', '#E31B23', '#101114', '1.0.0', 1, stamp, org.id]);
+     await ctx.run(ctx.db, `UPDATE white_label_profiles SET display_name=?,slug=?,primary_color=?,background_color=?,version_name=?,version_code=?,logo_path=NULL,icon_path=NULL,tv_banner_path=NULL,splash_path=NULL,logo_kind='DEFAULT',icon_kind='DEFAULT',tv_banner_kind='DEFAULT',splash_kind='DEFAULT',updated_at=? WHERE organization_id=?`, ['Aplicativo', 'tec-play', '#E31B23', '#101114', '1.0.0', 1, stamp, org.id]);
      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'WHITE_LABEL', org.id, 'WHITE_LABEL_RESTORED_DEFAULT', null, { organizationId: org.id });
      return ctx.ok(res, { profile: await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
    }
