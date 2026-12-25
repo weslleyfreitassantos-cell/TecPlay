@@ -818,6 +818,7 @@ class MainActivity : Activity() {
         apiRequest("POST", "/api/player/heartbeat",
             telemetry()
                 .put("deviceUuid", deviceUuid)
+                .put("localIpAddress", activeLocalIp() ?: JSONObject.NULL)
                 .put("location", deviceLocationPayload())
                 .put("locationPermission", hasLocationPermission() && isDeviceLocationEnabled())
                 .put("screenPowerState", screenPowerState())
@@ -843,6 +844,16 @@ class MainActivity : Activity() {
                 mainHandler.postDelayed({ sendHeartbeat() }, 3_000)
             })
     }
+
+    private fun activeLocalIp(): String? = try {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val network = manager?.activeNetwork
+        val addresses = network?.let { manager?.getLinkProperties(it) }?.linkAddresses
+            ?.map { it.address }?.filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
+            .orEmpty()
+        (addresses.firstOrNull { it is java.net.Inet4Address }
+            ?: addresses.firstOrNull { it is java.net.Inet6Address })?.hostAddress?.substringBefore('%')
+    } catch (_: Exception) { null }
 
     private fun refreshManifest() {
         if (manifestRequestInFlight) return

@@ -1417,6 +1417,7 @@ registerNeutralTranslation('O app roda nas suas telas e exibe os conteúdos dos 
   'La aplicación funciona en tus pantallas y muestra el contenido de tus canales.');
 registerNeutralTranslation('Abra o aplicativo', 'Open the application', 'Abre la aplicación');
 registerNeutralTranslation('Conecte a tela ao aplicativo', 'Connect the screen to the application', 'Conecta la pantalla a la aplicación');
+registerNeutralTranslation('IP local não informado', 'Local IP not reported', 'IP local no informado');
 registerNeutralTranslation('Sistema', 'System', 'Sistema');
 registerNeutralTranslation('SISTEMA · VISÃO DA PLATAFORMA', 'SYSTEM · PLATFORM OVERVIEW', 'SISTEMA · VISTA DE LA PLATAFORMA');
 registerNeutralTranslation('O sistema ainda não tem um fluxo auditável para conceder ou revogar Super Admin pela interface. Esta lista é somente para consulta; não altere o papel de uma conta nesta tela.',

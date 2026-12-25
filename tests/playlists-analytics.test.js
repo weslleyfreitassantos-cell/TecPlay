@@ -446,7 +446,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(server, /function terminalPreviewFields/);
   assert.match(styles, /\.terminal-preview-screen\.has-content/);
   assert.match(styles, /\.terminal-preview-empty/);
-  assert.match(app, /last_ip_address/);
+  assert.match(app, /local_ip_address/);
   assert.match(styles, /terminal-preview/);
   assert.match(app, /Todas as empresas/);
   assert.match(app, /data-action="media-open-upload"/);
