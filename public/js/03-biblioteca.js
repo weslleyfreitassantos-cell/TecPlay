@@ -258,6 +258,17 @@ function terminalLiveImage(id) {
   return '<img class="terminal-live-image" data-terminal-live-url="' + escapeHtml(terminalLiveUrl(id)) +
     '" alt="' + escapeHtml(translateText('Tela do equipamento ao vivo')) + '">';
 }
+// Match the live dialog to the actual device frame, including non-16:9 tablets.
+function fitTerminalLiveDialog(img) {
+  const dialog = img.closest('.terminal-live-dialog');
+  if (!dialog || !img.naturalWidth || !img.naturalHeight) return;
+  dialog.style.setProperty('--terminal-capture-ratio', String(img.naturalWidth / img.naturalHeight));
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('load', (event) => {
+    if (event.target.matches?.('.terminal-live-dialog img')) fitTerminalLiveDialog(event.target);
+  }, true);
+}
 // Open streams only for visible previews. Removing src closes the connection.
 (() => {
   if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
