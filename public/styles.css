@@ -4935,7 +4935,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   text-align: left;
   line-height: 1;
   -webkit-line-clamp: unset;
-  animation: tvbar-marquee-scroll 18s linear infinite;
+  animation: tvbar-marquee-scroll 25s linear infinite;
 }
 @keyframes tvbar-marquee-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
 .tvbar--cards { display: flex; align-items: stretch; gap: 10cqh; padding: 10cqh 14cqh; background: color-mix(in srgb, var(--tvbar-bg, #0F172A) 80%, #000000); }
@@ -9359,8 +9359,9 @@ select option { background: var(--surface); color: var(--text); }
 body:has(.frame-editor-modal) { overflow-x: clip; }
 
 /* Ticker and compact footer settings */
-.tvbar.tvbar--split.is-ticker { grid-template-rows: 33% 67%; }
-.tvbar--split.is-ticker .tvbar-banner { font-size: calc(15cqh * var(--tvbar-ts)); padding: 1cqh 12cqh; }
+.tvbar.tvbar--split.is-ticker { grid-template-rows: 36% 64%; }
+.tvbar--split.is-ticker .tvbar-banner { font-size: calc(13.5cqh * var(--tvbar-ts)); padding: 2cqh 12cqh; line-height: 1.3; }
+.tvbar--split.is-ticker .tvbar-marquee > span { line-height: 1.3; }
 .tvbar-banner, .tvbar-mod-block .tvbar-marquee { font-family: var(--tvbar-banner-font, system-ui, sans-serif); }
 .frame-footer-tuning .footer-compact-library { display: grid; gap: 5px; max-width: 340px; min-width: 0; }
 .frame-editor-modal .frame-footer-tuning { gap: 10px; }
