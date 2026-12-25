@@ -9394,7 +9394,7 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .terminal-screen-off { display: none; }
 .terminal-preview-screen[data-screen-off="1"] .terminal-screen-off {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: #080d15; color: #b9c6d5; z-index: 2; font-size: 11px;
+  background: #080d15; color: #b9c6d5; z-index: 2; font-size: calc(11px * var(--font-scale));
 }
 .terminal-preview-screen[data-screen-off="1"] .terminal-preview-zoom { z-index: 3; }
 
