@@ -9384,12 +9384,15 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .tvbar.tvbar--split.is-ticker.is-banner-only { grid-template-rows: 100%; }
 
 .dashboard-terminal-marker {
-  width: 18px; height: 18px; padding: 0; border: 2px solid #07111e;
-  border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px #fff9;
-  background: #ef5350;
+  width: 30px; height: 40px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: #ef5350; cursor: pointer;
+  filter: drop-shadow(0 2px 2px #0006);
 }
-.dashboard-terminal-marker.is-online { background: #2bd576; }
-.dashboard-terminal-marker.is-reference { border-style: dashed; }
+.dashboard-terminal-marker svg { display: block; width: 100%; height: 100%; }
+.dashboard-terminal-marker.is-online { color: #20c878; }
+.dashboard-terminal-marker.is-mixed { color: #20c878; }
+.dashboard-terminal-marker.is-reference svg path { stroke-dasharray: 2 1; }
+.dashboard-terminal-marker:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .terminal-screen-off { display: none; }
 .terminal-preview-screen[data-screen-off="1"] .terminal-screen-off {

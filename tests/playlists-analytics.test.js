@@ -594,7 +594,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /\[-74\.2, -34\.1\]/);
   assert.match(app, /\[-34\.6, 5\.5\]/);
   assert.match(app, /Nenhuma tela com localização cadastrada/);
-  assert.match(app, /points\.length > 1 \? 4 : points\.length === 1 \? 14 : 3\.15/);
+  assert.match(app, /const zoom = 3\.15/);
   assert.match(app, /maxZoom: 20/);
   assert.match(app, /map\.addControl\(new window\.maplibregl\.NavigationControl\(\{ showCompass: true \}\), 'top-right'\)/);
   assert.match(app, /step="0\.000001"/);
@@ -616,7 +616,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /dashboardMapRoot/);
   assert.match(app, /root\.replaceWith\(dashboardMapRoot\)/);
   assert.match(app, /dashboardMapInstance\?\.resize/);
-  assert.match(app, /map\.fitBounds\(bounds, \{ padding: 64, maxZoom: 14/);
+  assert.match(app, /map\.fitBounds\(new window\.maplibregl\.LngLatBounds\(\[-74\.2, -34\.1\], \[-34\.6, 5\.5\]\)/);
   assert.match(app, /function invalidateDashboardMap\(\)/);
   assert.match(app, /invalidateDashboardMap\(\); toast\('Player ativado com sucesso\.'/);
   assert.match(app, /terminals\/.+\/playlist.*invalidateDashboardMap\(\)/);
