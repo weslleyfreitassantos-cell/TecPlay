@@ -2123,7 +2123,7 @@ class MainActivity : Activity() {
             return
         }
         // The scrolling notice is a narrow strip above the information row.
-        val bannerFraction = if (isTickerBanner) 0.33f else 0.52f
+        val bannerFraction = if (isTickerBanner) 0.36f else 0.52f
         val tickerValueScale = if (isTickerBanner) 0.30f else 0.375f
         val tickerLabelScale = if (isTickerBanner) 0.135f else 0.16f
         val tickerDividerFraction = 0f
@@ -2169,12 +2169,12 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
             }
             val maxBannerPx = (totalH * (if (orderedWidgets.isNotEmpty()) {
-                if (isTickerBanner) 0.15f else 0.096f
+                if (isTickerBanner) 0.135f else 0.096f
             } else 0.19f) * ts).coerceAtLeast(11f)
             val minBannerPx = (maxBannerPx * 0.68f).coerceAtLeast(11f)
-            val bannerView = TextView(this).apply {
+            val bannerView = (if (isTickerBanner) ScrollingBannerView(this) else TextView(this)).apply {
                 val combinedTicker = bannerMessages.joinToString("   •   ")
-                text = if (isTickerBanner) "$combinedTicker   •   $combinedTicker" else bannerMessages.firstOrNull().orEmpty()
+                text = if (isTickerBanner) "$combinedTicker   •   " else bannerMessages.firstOrNull().orEmpty()
                 setTextColor(bannerFg)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, maxBannerPx)
                 typeface = when (footer.optString("bannerFont")) {
@@ -2189,14 +2189,11 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL or (if (isTickerBanner) Gravity.START else bannerHGrav)
                 if (isTickerBanner) {
                     isSingleLine = true
-                    ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-                    marqueeRepeatLimit = -1
-                    isSelected = true
                 } else {
                     maxLines = 3
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
-                val verticalPadding = if (isTickerBanner) 0.01f else 0.04f
+                val verticalPadding = if (isTickerBanner) 0.02f else 0.04f
                 setPadding((totalH * 0.10f).toInt(), (totalH * verticalPadding).toInt(), (totalH * 0.06f).toInt(), (totalH * verticalPadding).toInt())
             }
             val fitBannerText = {
