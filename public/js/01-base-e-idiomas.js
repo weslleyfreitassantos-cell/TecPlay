@@ -650,6 +650,7 @@ function localizedText(portuguese, english, spanish) {
   ['A TV exibirá um código para vincular o dispositivo à empresa.', 'The TV will display a code to link the device to the company.', 'La TV mostrará un código para vincular el dispositivo a la empresa.'],
   ['Ative a tela', 'Activate the screen', 'Activa la pantalla'],
   ['Conclua a ativação em Telas para começar a reproduzir a playlist.', 'Complete activation under Screens to start playing the playlist.', 'Completa la activación en Pantallas para empezar a reproducir la playlist.'],
+  ['Copiado', 'Copied', 'Copiado'],
   ['Baixar APK', 'Download APK', 'Descargar APK'], ['Copiar link do APK', 'Copy APK link', 'Copiar enlace del APK'],
   ['Baixe o APK desta empresa e instale na TV Box. Depois, abra o app para ativar a tela.', 'Download this company’s APK and install it on the TV box. Then open the app to activate the screen.', 'Descarga el APK de esta empresa e instálalo en la TV Box. Después, abre la app para activar la pantalla.'],
   ['O APK está sendo preparado.', 'The APK is being prepared.', 'Se está preparando el APK.'],

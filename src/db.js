@@ -489,6 +489,14 @@ CREATE TABLE IF NOT EXISTS android_build_jobs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS android_apk_shares (
+  token_hash TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  build_id TEXT NOT NULL REFERENCES android_build_jobs(id) ON DELETE CASCADE,
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS external_content_folders (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
