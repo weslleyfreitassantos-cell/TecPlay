@@ -1253,7 +1253,7 @@ async function migrateLegacy(db) {
   await run(db, `CREATE TABLE IF NOT EXISTS queue_subscriptions (
     organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'SUSPENDED' CHECK (status IN ('ACTIVE','SUSPENDED','EXPIRED')),
-    plan_name TEXT NOT NULL DEFAULT 'TecPlay Filas',
+    plan_name TEXT NOT NULL DEFAULT 'Filas',
     max_units INTEGER NOT NULL DEFAULT 1 CHECK (max_units >= 1),
     max_desks INTEGER NOT NULL DEFAULT 5 CHECK (max_desks >= 1),
     max_operators INTEGER NOT NULL DEFAULT 10 CHECK (max_operators >= 1),

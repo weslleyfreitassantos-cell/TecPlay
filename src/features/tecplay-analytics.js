@@ -344,8 +344,8 @@ module.exports = function create(ctx) {
       const pub = ctx.publicStudioBranding(studioRow);
       return {
         organization_id: null,
-        organization_name: pub?.site_title || 'TecPlay',
-        site_title: pub?.site_title || 'TecPlay',
+        organization_name: pub?.site_title || 'Sistema',
+        site_title: pub?.site_title || 'Sistema',
         primary_color: pub?.studio_primary_color || '#2B6FD6',
         logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
         support_email: pub?.support_email || null,
@@ -359,7 +359,7 @@ module.exports = function create(ctx) {
     return {
       organization_id: orgId,
       organization_name: targetOrg?.name || resolved?.organization?.name || 'Empresa',
-      site_title: pub?.site_title || targetOrg?.name || 'TecPlay',
+      site_title: pub?.site_title || targetOrg?.name || 'Sistema',
       primary_color: pub?.studio_primary_color || '#2B6FD6',
       logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
       support_email: pub?.support_email || null,
@@ -548,7 +548,7 @@ module.exports = function create(ctx) {
       const summary = await aud.audienceSummaryForOrganization(orgId, { from, to, dataMode: query.dataMode }, user);
       return {
         category,
-        title: 'Relatório de Audiência Anônima (TecPlay Audience)',
+        title: 'Relatório de Audiência Anônima (Audiência)',
         period: { from, to },
         timezone: 'America/Sao_Paulo',
         branding,
@@ -578,7 +578,7 @@ module.exports = function create(ctx) {
       const qa = await filas.queueAnalyticsSummary(orgId, { from, to });
       return {
         category,
-        title: 'Relatório Operacional de Atendimento (TecPlay Filas)',
+        title: 'Relatório Operacional de Atendimento (Filas)',
         period: { from, to },
         timezone: 'America/Sao_Paulo',
         branding,
@@ -633,7 +633,7 @@ module.exports = function create(ctx) {
     }
 
     const rows = [
-      ['Central de Relatórios TecPlay', dataset.title],
+      ['Central de Relatórios', dataset.title],
       ['Empresa', dataset.branding?.organization_name || orgId],
       ['Período', `${dataset.period.from} até ${dataset.period.to}`],
       ['Fuso horário', dataset.timezone],

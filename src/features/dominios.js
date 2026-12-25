@@ -49,12 +49,12 @@ module.exports = function create(ctx) {
       } catch (_) {
         return { status: 'ERROR', lastError: 'Não foi possível consultar os registros de endereço do domínio agora.' };
       }
-      if (!targetAddresses.length) return { status: 'ERROR', lastError: 'Não foi possível consultar os endereços do destino do TecPlay.' };
+      if (!targetAddresses.length) return { status: 'ERROR', lastError: 'Não foi possível consultar os endereços do destino do sistema.' };
       if (!domainAddresses.length) return { status: 'ERROR', lastError: 'Nenhum registro A ou AAAA foi encontrado para o domínio raiz.' };
       if (domainAddresses.some((address) => targetAddresses.includes(address))) return { status: 'VERIFIED', lastError: null };
       return {
         status: 'ERROR',
-        lastError: 'O domínio raiz resolve para ' + domainAddresses.join(', ') + ', mas o destino do TecPlay resolve para ' + targetAddresses.join(', ') + '.'
+        lastError: 'O domínio raiz resolve para ' + domainAddresses.join(', ') + ', mas o destino do sistema resolve para ' + targetAddresses.join(', ') + '.'
       };
     }
     let lastError = 'O apontamento CNAME ainda não foi encontrado.';
@@ -83,8 +83,8 @@ module.exports = function create(ctx) {
       });
       if (!response.ok) return { status: 'PENDING', lastError: `DNS correto; HTTPS ainda não respondeu corretamente (HTTP ${response.status}).` };
       const health = await response.json().catch(() => null);
-      if (health?.app === 'Tech Play' && health?.status === 'ok') return { status: 'VERIFIED', lastError: null };
-      return { status: 'PENDING', lastError: 'HTTPS respondeu, mas o endereço ainda não está encaminhado ao TecPlay.' };
+      if (['Sistema', 'Tech Play'].includes(health?.app) && health?.status === 'ok') return { status: 'VERIFIED', lastError: null };
+      return { status: 'PENDING', lastError: 'HTTPS respondeu, mas o endereço ainda não está encaminhado ao sistema.' };
     } catch (_) {
       return { status: 'PENDING', lastError: 'DNS correto; aguardando a emissão e ativação do certificado HTTPS.' };
     } finally {

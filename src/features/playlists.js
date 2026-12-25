@@ -794,7 +794,7 @@ module.exports = function create(ctx) {
       branding = {
         organization_id: orgId,
         organization_name: targetOrg?.name || resolved?.organization?.name || 'Empresa',
-        site_title: pub?.site_title || targetOrg?.name || 'TecPlay',
+        site_title: pub?.site_title || targetOrg?.name || 'Sistema',
         primary_color: pub?.studio_primary_color || '#2B6FD6',
         logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
         support_email: pub?.support_email || null,
@@ -806,8 +806,8 @@ module.exports = function create(ctx) {
       const pub = ctx.publicStudioBranding(studioRow);
       branding = {
         organization_id: null,
-        organization_name: pub?.site_title || 'TecPlay',
-        site_title: pub?.site_title || 'TecPlay',
+        organization_name: pub?.site_title || 'Sistema',
+        site_title: pub?.site_title || 'Sistema',
         primary_color: pub?.studio_primary_color || '#2B6FD6',
         logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
         support_email: pub?.support_email || null,
