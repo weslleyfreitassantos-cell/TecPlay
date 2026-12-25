@@ -1,10 +1,10 @@
-/* Painel de chamada público do TecPlay Filas (link secreto por unidade, somente leitura). */
+/* Painel de chamada público do módulo de filas (link secreto por unidade, somente leitura). */
 (function queuePanel() {
   'use strict';
   const TEXTS = {
-    pt: { current: 'Senha chamada', 'go-to': 'Local de atendimento', recent: 'Últimas chamadas', waiting: 'Aguardando', connecting: 'Conectando…', live: 'Ao vivo', offline: 'Sem conexão — tentando novamente', sound: 'Ativar som', notFound: 'Painel não encontrado, desativado ou sem assinatura ativa do TecPlay Filas.', ticket: 'Senha', recall: 'Rechamada' },
-    en: { current: 'Now calling', 'go-to': 'Service location', recent: 'Recent calls', waiting: 'Waiting', connecting: 'Connecting…', live: 'Live', offline: 'Offline — retrying', sound: 'Enable sound', notFound: 'Panel not found, disabled or without an active TecPlay Queues subscription.', ticket: 'Ticket', recall: 'Recall' },
-    es: { current: 'Turno llamado', 'go-to': 'Lugar de atención', recent: 'Últimos llamados', waiting: 'En espera', connecting: 'Conectando…', live: 'En vivo', offline: 'Sin conexión — reintentando', sound: 'Activar sonido', notFound: 'Panel no encontrado, desactivado o sin suscripción activa de TecPlay Filas.', ticket: 'Turno', recall: 'Nuevo llamado' }
+    pt: { current: 'Senha chamada', 'go-to': 'Local de atendimento', recent: 'Últimas chamadas', waiting: 'Aguardando', connecting: 'Conectando…', live: 'Ao vivo', offline: 'Sem conexão — tentando novamente', sound: 'Ativar som', notFound: 'Painel não encontrado, desativado ou sem assinatura ativa do módulo de filas.', ticket: 'Senha', recall: 'Rechamada' },
+    en: { current: 'Now calling', 'go-to': 'Service location', recent: 'Recent calls', waiting: 'Waiting', connecting: 'Connecting…', live: 'Live', offline: 'Offline — retrying', sound: 'Enable sound', notFound: 'Panel not found, disabled or without an active queues subscription.', ticket: 'Ticket', recall: 'Recall' },
+    es: { current: 'Turno llamado', 'go-to': 'Lugar de atención', recent: 'Últimos llamados', waiting: 'En espera', connecting: 'Conectando…', live: 'En vivo', offline: 'Sin conexión — reintentando', sound: 'Activar sonido', notFound: 'Panel no encontrado, desactivado o sin suscripción activa del módulo de filas.', ticket: 'Turno', recall: 'Nuevo llamado' }
   };
   const params = new URLSearchParams(location.search);
   const langParam = (params.get('lang') || navigator.language || 'pt').slice(0, 2).toLowerCase();
@@ -57,7 +57,7 @@
   function applyBranding(branding) {
     if (!branding) return;
     if (/^#[0-9A-Fa-f]{6}$/.test(branding.primary_color || '')) document.documentElement.style.setProperty('--qp-accent', branding.primary_color);
-    $('org').textContent = branding.site_title || branding.organization_name || 'TecPlay';
+    $('org').textContent = branding.site_title || branding.organization_name || 'Sistema';
     const logo = document.querySelector('.qp-logo');
     if (branding.logo_url && /^\/(?!\/)/.test(branding.logo_url)) { logo.src = branding.logo_url; logo.hidden = false; }
   }

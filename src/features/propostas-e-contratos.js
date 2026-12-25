@@ -128,8 +128,8 @@ module.exports = function create(ctx) {
     const domain = await ctx.get(ctx.db, "SELECT hostname FROM organization_domains WHERE organization_id=? AND status='VERIFIED' ORDER BY updated_at DESC LIMIT 1", [orgId]);
     return {
       organization_id: orgId,
-      organization_name: org?.name || resolved?.organization?.name || 'TecPlay',
-      site_title: pub?.site_title || org?.name || 'TecPlay',
+      organization_name: org?.name || resolved?.organization?.name || 'Sistema',
+      site_title: pub?.site_title || org?.name || 'Sistema',
       primary_color: pub?.studio_primary_color || '#2B6FD6',
       logo_url: pub?.studio_logo_url || pub?.login_logo_url || null,
       support_email: pub?.support_email || null,

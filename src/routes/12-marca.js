@@ -23,7 +23,7 @@ module.exports = function register(ctx) {
     if (!file) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset indisponível.');
     try {
       res.set('Cache-Control', 'private, no-cache');
-      return await ctx.sendOrganizationBrandingAsset(res, file, resolved.branding, kind, 512);
+      return await ctx.sendOrganizationBrandingAsset(res, file, resolved.branding, kind, 512, req.query.avatar === '1');
     } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset indisponível.'); }
   });
 
@@ -57,7 +57,7 @@ module.exports = function register(ctx) {
       const stat = await ctx.fs.promises.stat(filePath);
       if (!stat.isFile()) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
       res.set('Cache-Control', 'private, max-age=300').set('Vary', 'Cookie');
-      return await ctx.sendOrganizationBrandingAsset(res, filePath, req.query.original === '1' ? { ...resolved.branding, logo_color: null } : resolved.branding, kind, ctx.requestedFaviconSize(req));
+      return await ctx.sendOrganizationBrandingAsset(res, filePath, req.query.original === '1' ? { ...resolved.branding, logo_color: null } : resolved.branding, kind, ctx.requestedFaviconSize(req), req.query.avatar === '1');
     } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   ctx.app.get('/api/admin/organizations/:orgId/studio-branding', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -88,7 +88,7 @@ module.exports = function register(ctx) {
     const resolved = await ctx.resolveOrganizationBranding(organization.id);
     const filePath = ctx.organizationBrandingActivePath(resolved.branding, kind, resolved.organization.id);
     if (!filePath) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await ctx.sendOrganizationBrandingAsset(res, filePath, req.query.original === '1' ? { ...resolved.branding, logo_color: null } : resolved.branding, kind, ctx.requestedFaviconSize(req)); }
+    try { res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate'); return await ctx.sendOrganizationBrandingAsset(res, filePath, req.query.original === '1' ? { ...resolved.branding, logo_color: null } : resolved.branding, kind, ctx.requestedFaviconSize(req), req.query.avatar === '1'); }
     catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
   ctx.app.get('/api/admin/organizations/:orgId/system-palette', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
@@ -130,6 +130,6 @@ module.exports = function register(ctx) {
     const branding = await ctx.resolveOrganizationBranding(req.whiteLabelOrganization.id);
     const resolved = ctx.organizationBrandingActivePath(branding.branding, kind, branding.organization.id);
     if (!resolved) return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.');
-    try { res.set('Cache-Control', 'private, no-cache'); return await ctx.sendOrganizationBrandingAsset(res, resolved, req.query.original === '1' ? { ...branding.branding, logo_color: null } : branding.branding, kind, ctx.requestedFaviconSize(req)); } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
+    try { res.set('Cache-Control', 'private, no-cache'); return await ctx.sendOrganizationBrandingAsset(res, resolved, req.query.original === '1' ? { ...branding.branding, logo_color: null } : branding.branding, kind, ctx.requestedFaviconSize(req), req.query.avatar === '1'); } catch (_) { return ctx.fail(res, 404, 'BRANDING_ASSET_NOT_FOUND', 'Asset não encontrado.'); }
   });
 };

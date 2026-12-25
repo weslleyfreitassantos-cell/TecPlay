@@ -62,8 +62,8 @@ module.exports = function create(ctx) {
     const pub = resolved?.branding && resolved?.organization ? ctx.publicOrganizationBranding(resolved.branding, resolved.organization.id) : null;
     return {
       organization_id: orgId,
-      organization_name: org?.name || resolved?.organization?.name || 'TecPlay',
-      site_title: pub?.site_title || org?.name || 'TecPlay',
+      organization_name: org?.name || resolved?.organization?.name || 'Sistema',
+      site_title: pub?.site_title || org?.name || 'Sistema',
       primary_color: pub?.studio_primary_color || '#2B6FD6',
       logo_url: pub?.studio_logo_url || pub?.login_logo_url || null
     };
@@ -78,7 +78,7 @@ module.exports = function create(ctx) {
       organization_id: row.organization_id,
       status: expired ? 'EXPIRED' : row.status,
       active: row.status === 'ACTIVE' && !expired,
-      plan_name: row.plan_name || 'TecPlay Filas',
+      plan_name: row.plan_name || 'Filas',
       max_units: Number(row.max_units || 1),
       max_desks: Number(row.max_desks || 5),
       max_operators: Number(row.max_operators || 10),
@@ -101,7 +101,7 @@ module.exports = function create(ctx) {
         organization_id: orgId,
         status: 'SUSPENDED',
         active: false,
-        plan_name: 'TecPlay Filas (Não contratado)',
+        plan_name: 'Filas (Não contratado)',
         max_units: 0,
         max_desks: 0,
         max_operators: 0,
@@ -122,7 +122,7 @@ module.exports = function create(ctx) {
     const body = req.body || {};
     const statusRaw = ctx.clean(body.status, 20).toUpperCase();
     const status = ['ACTIVE', 'SUSPENDED', 'EXPIRED'].includes(statusRaw) ? statusRaw : 'ACTIVE';
-    const planName = ctx.clean(body.planName || body.plan_name, 80) || 'TecPlay Filas';
+    const planName = ctx.clean(body.planName || body.plan_name, 80) || 'Filas';
     const maxUnits = Math.max(1, Math.min(500, Math.round(Number(body.maxUnits ?? body.max_units ?? 3) || 3)));
     const maxDesks = Math.max(1, Math.min(1000, Math.round(Number(body.maxDesks ?? body.max_desks ?? 10) || 10)));
     const maxOperators = Math.max(1, Math.min(2000, Math.round(Number(body.maxOperators ?? body.max_operators ?? 20) || 20)));

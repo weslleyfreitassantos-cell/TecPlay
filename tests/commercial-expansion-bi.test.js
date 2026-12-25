@@ -332,7 +332,7 @@ test('expansão comercial: anunciantes, credenciados, isolamento, campanhas, apr
     const onboardingRes = await fetch(`${base}/api/org/onboarding/status`, { headers: { Cookie: adminCookie } });
     assert.equal(onboardingRes.status, 200);
     const onboarding = await onboardingRes.json();
-    assert.equal(onboarding.total, 6);
+    assert.equal(onboarding.total, 8);
     assert.ok(onboarding.completed >= 3);
   } finally {
     if (server) {

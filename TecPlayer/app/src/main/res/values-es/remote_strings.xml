@@ -11,4 +11,14 @@
     <string name="remote_landscape">Horizontal</string>
     <string name="remote_portrait">Vertical</string>
     <string name="remote_close">Cerrar</string>
+    <string name="player_system_settings">Configuración del sistema</string>
+    <string name="player_activate_screen">Activar pantalla</string>
+    <string name="player_exit">Salir de la aplicación</string>
+    <string name="player_already_active">Esta pantalla ya está activada.</string>
+    <string name="player_activation_loading">Generando código de activación…</string>
+    <string name="player_activation_code">Código de activación\n\n%1$s\n\nIngrese el código en la central. La reproducción vuelve después de 30 segundos sin interacción.</string>
+    <string name="player_activation_error">No se pudo obtener el código. Compruebe la conexión e intente de nuevo.</string>
+    <string name="player_guard_title">Protección de salida</string>
+    <string name="player_guard_description">Permite la accesibilidad de la aplicación para volver al reproductor al abrir otra pantalla. Puedes desactivarla en los ajustes de accesibilidad.</string>
+    <string name="player_guard_enable">Abrir ajustes</string>
 </resources>

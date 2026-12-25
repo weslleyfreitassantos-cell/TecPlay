@@ -10,7 +10,7 @@
       if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
     } catch (_) {}
   </script>
-  <title>TecPlay</title>
+  <title>Sistema</title>
   <link id="siteFavicon" rel="icon" type="image/png" sizes="32x32" href="/api/public/branding/assets/favicon?size=32&initial=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,16 +18,16 @@
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="/styles.css?v=20270224-mobile-v137">
+  <link rel="stylesheet" href="/styles.css?v=20270224-library-v139">
 </head>
 <body>
   <section id="loginScreen" class="login-screen branding-pending">
     <form id="loginForm" class="login-card">
       <div class="login-language-tools"><label for="loginLanguageSelect">Idioma</label><div class="language-picker" data-language-picker><select id="loginLanguageSelect" class="language-select language-select-native" data-language-select aria-label="Selecionar idioma" tabindex="-1"><option value="pt">🇧🇷</option><option value="en">🇺🇸</option><option value="es">🇪🇸</option></select><button class="language-picker-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Selecionar idioma"><span class="language-flag flag-pt" data-language-current-flag aria-hidden="true"></span></button><div class="language-picker-menu" role="menu"><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="pt" aria-label="Português"><span class="language-flag flag-pt" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="en" aria-label="English"><span class="language-flag flag-en" aria-hidden="true"></span></button><button class="language-picker-option" type="button" role="menuitemradio" data-language-option="es" aria-label="Español"><span class="language-flag flag-es" aria-hidden="true"></span></button></div></div></div>
-      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>TecPlay</span></div>
+      <div class="brand-mark studio-login-brand"><img class="brand-logo brand-logo-login" data-studio-logo="login" alt="Logo do Studio" hidden><span data-studio-brand-fallback="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z"/><path d="m8 8 3 2.5L8 13m5 0h3"/></svg>Sistema</span></div>
       <div class="auth-mode-copy auth-login-copy" data-login-only><h1>Entre na sua conta</h1><p hidden></p></div>
       <div class="auth-mode-copy auth-register-copy hidden" data-register-only><h1>Crie sua conta</h1><p>Cadastre seu acesso e a empresa que você vai administrar.</p></div>
-      <div class="auth-mode-copy hidden" data-google-only><h1>Complete seu cadastro</h1><p>Confirme seu nome e informe o nome da empresa para criar sua conta Google no TecPlay.</p></div>
+      <div class="auth-mode-copy hidden" data-google-only><h1>Complete seu cadastro</h1><p>Confirme seu nome e informe o nome da empresa para criar sua conta Google no sistema.</p></div>
       <div class="auth-mode-copy hidden" data-forgot-only><h1>Recuperar senha</h1><p>Informe o e-mail da sua conta. Se estiver cadastrado, enviaremos um link para redefinir sua senha.</p></div>
       <div class="auth-mode-copy hidden" data-reset-only><h1>Redefina sua senha</h1><p>Escolha uma nova senha para acessar sua conta.</p></div>
       <div class="field auth-register-only hidden"><label for="registerName">Seu nome</label><input id="registerName" name="name" type="text" autocomplete="name" maxlength="120" disabled></div>
@@ -124,7 +124,7 @@
   <div id="modalRoot"></div>
   <div id="toast" class="toast hidden" role="status"></div>
   <script>window.TECPLAY_MAP_STYLE_URL = '/vendor/maplibre-4.7.1/liberty-style.json';</script>
-  <script defer src="/app.js?v=20270224-mobile-v137"></script>
+  <script defer src="/app.js?v=20270224-library-v139"></script>
   <script defer src="/platform-admin.js?v=20270222-exposure-hours-v134"></script>
 </body>
 </html>

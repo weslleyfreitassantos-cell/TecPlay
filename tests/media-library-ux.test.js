@@ -6,11 +6,13 @@ const { readFile } = require('node:fs/promises');
 let app;
 let css;
 
-test('pastas exibem todos os arquivos sem filtros internos de tipo', () => {
+test('biblioteca e pastas exibem arquivos sem filtros internos', () => {
   const source = readAppSource();
-  assert.match(source, /if \(state\.mediaFolderId\) \{\s*state\.mediaTypeFilter = 'ALL';\s*typeFilters\?\.remove\(\)/);
-  assert.match(source, /if \(typeFilters && !state\.mediaFolderId\) filters\.append\(typeFilters\)/);
+  assert.ok(source.includes("state.mediaTypeFilter = 'ALL';\n  typeFilters?.remove();"));
+  assert.ok(source.includes('matchesWithType = (!isPlaylistAsset || matches) && typeMatches && searchMatches'));
+  assert.ok(!source.includes('bar.dataset.opsMediaFilterBar ='));
 });
+
 before(async () => {
   [app, css] = await Promise.all([
     Promise.resolve(readAppSource()),
@@ -43,7 +45,13 @@ test('filtros da biblioteca normalizam o tipo e escondem cards filtrados', () =>
 test('programação separa Imagens e vídeos da Biblioteca geral e carrega todas as mídias da empresa', () => {
   assert.match(app, /section === 'files' \? 'Imagens e vídeos' : sourceLabel/);
   assert.match(app, /requestCached\(`\$\{base\}\/media\?includeFolders=1`\)/);
-  assert.match(app, /\['files', 'Biblioteca', 'folder'\]/);
+  const start = app.indexOf('async function loadMediaLibrary()');
+  const end = app.indexOf('const driveImagePreloadCache', start);
+  assert.ok(start >= 0 && end > start);
+  const library = app.slice(start, end);
+  assert.match(library, /class="panel media-library-panel"/);
+  assert.ok(library.includes("translateText('Biblioteca de mídias')"));
+  assert.doesNotMatch(library, /class="view-header"/);
 });
 
 test('busca, filtros e ordenação da biblioteca de playlist reaplicam os resultados', () => {

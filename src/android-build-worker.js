@@ -2,9 +2,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const sharp = require('sharp');
+const { renderWhiteLabelArtwork } = require('./shared/white-label-images');
 const { get, nowIso, run } = require('./db');
 
 const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
+const officialFingerprint = '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c';
+
+function signingFingerprint(env = process.env) {
+  const value = env.TECPLAY_SIGNING_FINGERPRINT_FILE
+    ? fs.readFileSync(env.TECPLAY_SIGNING_FINGERPRINT_FILE, 'utf8')
+    : officialFingerprint;
+  const normalized = value.trim().replace(/:/g, '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(normalized)) throw new Error('Commercial signing configuration unavailable');
+  return normalized;
+}
 
 function safeArtifactPart(value, fallback = 'build') {
   const normalized = String(value ?? '')
@@ -22,20 +34,34 @@ const sha = file => new Promise((resolve, reject) => {
   fs.createReadStream(file).on('data', data => hash.update(data)).on('error', reject).on('end', () => resolve(hash.digest('hex').toUpperCase()));
 });
 
-function command(cmd, args, cwd, env) {
+function command(cmd, args, cwd, env, onLine) {
   return new Promise((resolve, reject) => {
     const windowsBatch = process.platform === 'win32' && /\.bat$/i.test(cmd);
     const executable = windowsBatch ? 'cmd.exe' : cmd;
     const finalArgs = windowsBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
     const child = spawn(executable, finalArgs, { cwd, env, shell: false });
-    let out = '', err = '';
-    child.stdout.on('data', data => { out += data; });
-    child.stderr.on('data', data => { err += data; });
+    const stdout = [], stderr = [];
+    let pendingLine = '';
+    child.stdout.on('data', data => {
+      stdout.push(data);
+      if (!onLine) return;
+      const lines = (pendingLine + data.toString('utf8')).split(/\r?\n/);
+      pendingLine = lines.pop() || '';
+      for (const line of lines) onLine(line);
+    });
+    child.stderr.on('data', data => { stderr.push(data); });
     child.on('error', reject);
-    child.on('close', code => code === 0
-      ? resolve(out + err)
-      : reject(new Error(`${cmd} terminou com cÃ³digo ${code}: ${(err || out).slice(-500)}`)));
+    child.on('close', code => {
+      const out = Buffer.concat(stdout).toString('utf8');
+      const err = Buffer.concat(stderr).toString('utf8');
+      if (code === 0) resolve(out + err);
+      else reject(new Error(`${cmd} terminou com código ${code}: ${(err || out).slice(-500)}`));
+    });
   });
+}
+
+function gradleTaskProgress(count) {
+  return Math.min(68, 28 + Math.floor(Math.max(0, count) * 0.45));
 }
 
 function gradleInvocation(args, env = process.env, platform = process.platform) {
@@ -84,6 +110,10 @@ function validateAndroidResourceNames(work) {
   return true;
 }
 
+async function renderDerivedTvBanner(source, backgroundColor) {
+  return renderWhiteLabelArtwork(source, 'banner', backgroundColor);
+}
+
 async function copyAsset(snapshot, key, work, organizationId) {
   const source = snapshot[`${key}_path`];
   if (!source) return;
@@ -92,21 +122,63 @@ async function copyAsset(snapshot, key, work, organizationId) {
   if (!resolved.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(resolved)) throw new Error(`Invalid snapshot asset: ${key}`);
   const drawable = path.join(work, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawable, { recursive: true });
+  if (key === 'logo') {
+    // Use the original brand artwork on the launch screen, with its aspect
+    // ratio intact. nodpi prevents Android from resampling it by density.
+    const launchDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
+    fs.mkdirSync(launchDir, { recursive: true });
+    fs.rmSync(path.join(drawable, 'player_splash_logo.xml'), { force: true });
+    await sharp(resolved).rotate().ensureAlpha()
+      .resize({ width: 1200, height: 720, fit: 'inside', withoutEnlargement: true })
+      .png().toFile(path.join(launchDir, 'player_splash_logo.png'));
+    fs.copyFileSync(resolved, path.join(drawable, 'logo.png'));
+    return;
+  }
   if (key === 'icon') {
-    // The manifest points to mipmap/ic_launcher. The adaptive icon uses
-    // drawable/ic_launcher as its foreground, so replacing icon.png alone
-    // would leave the stock purple-bars launcher icon active.
+    // Keep a conventional square fallback and give adaptive launchers a
+    // transparent foreground with Android's safe area respected. Reusing the
+    // opaque square as the foreground lets vendor masks crop the logo edges.
     fs.rmSync(path.join(drawable, 'ic_launcher.xml'), { force: true });
     const mipmap = path.join(work, 'app', 'src', 'main', 'res', 'mipmap');
     fs.mkdirSync(mipmap, { recursive: true });
     fs.rmSync(path.join(mipmap, 'ic_launcher.xml'), { force: true });
     fs.copyFileSync(resolved, path.join(drawable, 'ic_launcher.png'));
     fs.copyFileSync(resolved, path.join(mipmap, 'ic_launcher.png'));
+    const adaptive = path.join(work, 'app', 'src', 'main', 'res', 'mipmap-anydpi-v26');
+    const foregroundDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
+    fs.mkdirSync(adaptive, { recursive: true });
+    fs.mkdirSync(foregroundDir, { recursive: true });
+    // Derived icons contain a flattened square background. Using that square
+    // as an adaptive foreground exposes its edges on some TV launchers.
+    // Prefer the original transparent logo for the foreground.
+    let foregroundSource = resolved;
+    if (snapshot.icon_source === 'DERIVED' && snapshot.logo_path) {
+      const logo = path.resolve(snapshot.logo_path);
+      if (logo.startsWith(`${allowed}${path.sep}`) && fs.existsSync(logo) &&
+          (await sharp(logo).metadata()).hasAlpha) foregroundSource = logo;
+    }
+    const foreground = await sharp(foregroundSource)
+      .resize(296, 296, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png().toBuffer();
+    await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: foreground, gravity: 'center' }])
+      .png().toFile(path.join(foregroundDir, 'ic_launcher_foreground.png'));
+    await fs.promises.writeFile(path.join(adaptive, 'ic_launcher.xml'),
+      '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/background_color"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>\n');
     return;
   }
   // The core contains drawable/tv_banner.xml as the default fallback. A real
   // banner replaces that resource; it must never coexist with tv_banner.png.
   if (key === 'tv_banner') fs.rmSync(path.join(drawable, 'tv_banner.xml'), { force: true });
+  // Rebuild derived artwork from the original logo, including profiles whose
+  // previously stored derived files contain opaque padding.
+  if ((key === 'tv_banner' || key === 'splash') && snapshot[`${key}_source`] === 'DERIVED' && snapshot.logo_path) {
+    const logo = path.resolve(snapshot.logo_path);
+    if (!logo.startsWith(`${allowed}${path.sep}`) || !fs.existsSync(logo)) throw new Error('Invalid snapshot logo');
+    const artwork = await renderWhiteLabelArtwork(logo, key === 'splash' ? 'splash' : 'banner', snapshot.background_color);
+    await fs.promises.writeFile(path.join(drawable, `${key}.png`), artwork);
+    return;
+  }
   fs.copyFileSync(resolved, path.join(drawable, `${key}.png`));
 }
 
@@ -119,6 +191,7 @@ function publicBuildError(error) {
   const message = String(error?.message || error || '');
   if (/HTTPS public URL required/i.test(message)) return 'Configure a URL pÃºblica HTTPS para gerar o APK comercial.';
   if (/Commercial signing configuration unavailable/i.test(message)) return 'Configure a assinatura comercial oficial para gerar o APK.';
+  if (/Existing application signing identity mismatch/i.test(message)) return 'Esta aplicaÃ§Ã£o exige a chave de assinatura original para atualizar instalaÃ§Ãµes existentes.';
   if (/duplicate resources?|duplicate android resource/i.test(message)) return 'Falha ao gerar o APK por conflito em um recurso Android.';
   if (/unexpected signing certificate|signing/i.test(message)) return 'Falha ao assinar o APK com a identidade oficial.';
   if (/metadata mismatch/i.test(message)) return 'Falha ao validar os metadados do APK gerado.';
@@ -173,32 +246,62 @@ function createBuildWorker(db) {
       const configuration = commercialBuildConfiguration();
       const snapshot = JSON.parse(job.snapshot_json || '{}');
       if (!snapshot.application_id || !snapshot.display_name) throw new Error('Invalid build snapshot');
+      const expectedFingerprint = signingFingerprint();
+      const previous = await get(db, "SELECT snapshot_json FROM android_build_jobs WHERE application_id=? AND status='SUCCESS' ORDER BY created_at DESC LIMIT 1", [snapshot.application_id]);
+      if (previous) {
+        let previousSnapshot = {};
+        try { previousSnapshot = JSON.parse(previous.snapshot_json || '{}'); } catch (_) {}
+        if ((previousSnapshot.signing_certificate_sha256 || officialFingerprint) !== expectedFingerprint)
+          throw new Error('Existing application signing identity mismatch');
+      }
       fs.cpSync(core, work, { recursive: true, filter: source => !['build', '.gradle', '.idea', 'artifacts'].includes(path.basename(source)) });
       await run(db, "UPDATE android_build_jobs SET status='BUILDING',started_at=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), 10, 'Preparando o projeto', job.id]);
       await prepareWorkspaceResources(work, snapshot, job.organization_id);
       await updateProgress(job.id, 22, 'Preparando os recursos da marca');
       const env = {
         ...process.env,
+        // Java recebe os argumentos no charset nativo do processo.
+        // O locale POSIX do contêiner corrompe nomes acentuados.
+        ...(process.platform === 'linux' ? { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } : {}),
         ANDROID_HOME: process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk')),
         ANDROID_SDK_ROOT: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'))
       };
       if (!env.ANDROID_HOME) throw new Error('Android SDK configuration unavailable');
       await updateProgress(job.id, 28, 'Compilando o aplicativo');
-      const gradle = gradleInvocation(['assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, `-PwlApiBaseUrl=${configuration.publicUrl}`], env);
-      log += await command(gradle.executable, gradle.args, work, env);
+      const gradle = gradleInvocation(['--console=plain', 'assembleRelease', `-PwlApplicationId=${snapshot.application_id}`, `-PwlDisplayName=${snapshot.display_name}`, `-PwlVersionName=${snapshot.version_name}`, `-PwlVersionCode=${snapshot.version_code}`, `-PwlPrimaryColor=${snapshot.primary_color || '#66CCFF'}`, `-PwlBackgroundColor=${snapshot.background_color || '#080B10'}`, `-PwlApiBaseUrl=${configuration.publicUrl}`], env);
+      // Gradle can spend minutes in assembleRelease. Publish completed task
+      // observations while it runs; reserve the final range for verification.
+      let taskCount = 0, publishedPercent = 28, progressWrites = Promise.resolve();
+      const seenTasks = new Set();
+      try { log += await command(gradle.executable, gradle.args, work, env, line => {
+        const task = line.match(/^> Task (:[\w:]+)/)?.[1];
+        if (!task || seenTasks.has(task)) return;
+        seenTasks.add(task);
+        taskCount++;
+        const percent = gradleTaskProgress(taskCount);
+        if (percent <= publishedPercent) return;
+        publishedPercent = percent;
+        progressWrites = progressWrites.then(() => updateProgress(job.id, percent, 'Compilando o aplicativo Â· ' + taskCount + ' tarefas processadas')).catch(() => {});
+      }); } finally { await progressWrites; }
       await updateProgress(job.id, 72, 'CompilaÃ§Ã£o concluÃ­da');
       const apk = path.join(work, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
       if (!fs.existsSync(apk) || fs.statSync(apk).size === 0) throw new Error('APK release not found');
-      const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '36.0.0');
+      const buildTools = path.join(env.ANDROID_HOME, 'build-tools', '35.0.0');
       const signer = path.join(buildTools, 'lib', 'apksigner.jar');
       const aapt = path.join(buildTools, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
       await updateProgress(job.id, 80, 'Validando a assinatura');
       const verify = await command(javaExecutable(env, process.platform), ['-jar', signer, 'verify', '--verbose', '--print-certs', apk], work, env);
       log += verify;
       const fingerprint = verify.match(/certificate SHA-256 digest:\s*([0-9a-f:]+)/i)?.[1]?.replace(/:/g, '').toLowerCase();
-      if (fingerprint !== '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c') throw new Error('Unexpected signing certificate');
+      if (fingerprint !== expectedFingerprint) throw new Error('Unexpected signing certificate');
       await updateProgress(job.id, 88, 'Validando os metadados');
-      const metadata = await command(aapt, ['dump', 'badging', apk], work, env);
+      let metadata = await command(aapt, ['dump', 'badging', apk], work, env);
+      // Algumas versões do aapt2 imprimem rótulos Unicode com bytes inválidos.
+      // O aapt clássico lê o mesmo manifesto e preserva o rótulo.
+      if (!metadata.includes(`application-label:'${snapshot.display_name}'`)) {
+        const legacyAapt = path.join(buildTools, process.platform === 'win32' ? 'aapt.exe' : 'aapt');
+        metadata = await command(legacyAapt, ['dump', 'badging', apk], work, env);
+      }
       log += metadata;
       if (!metadata.includes(`package: name='${snapshot.application_id}'`) || !metadata.includes(`application-label:'${snapshot.display_name}'`) || !metadata.includes(`versionCode='${snapshot.version_code}'`) || !metadata.includes(`versionName='${snapshot.version_name}'`) || !metadata.includes('leanback-launchable-activity')) throw new Error('APK metadata mismatch');
       // Keep every successful generation downloadable, even when the admin
@@ -213,7 +316,8 @@ function createBuildWorker(db) {
       await updateProgress(job.id, 97, 'Finalizando a versÃ£o');
       fs.writeFileSync(logPath, sanitizedLog(log));
       await run(db, "UPDATE white_label_profiles SET application_id_locked_at=COALESCE(application_id_locked_at,?),updated_at=? WHERE id=?", [nowIso(), nowIso(), snapshot.white_label_profile_id]);
-      await run(db, "UPDATE android_build_jobs SET status='SUCCESS',finished_at=?,artifact_path=?,artifact_filename=?,artifact_size=?,artifact_sha256=?,build_log_path=?,progress_percent=?,progress_phase=? WHERE id=?", [nowIso(), output, filename, fs.statSync(output).size, hash, logPath, 100, 'VersÃ£o criada', job.id]);
+      snapshot.signing_certificate_sha256 = expectedFingerprint;
+      await run(db, "UPDATE android_build_jobs SET status='SUCCESS',finished_at=?,artifact_path=?,artifact_filename=?,artifact_size=?,artifact_sha256=?,build_log_path=?,progress_percent=?,progress_phase=?,snapshot_json=? WHERE id=?", [nowIso(), output, filename, fs.statSync(output).size, hash, logPath, 100, 'VersÃ£o criada', JSON.stringify(snapshot), job.id]);
     } catch (error) {
       log += `\n${error?.stack || error?.message || error}`;
       fs.writeFileSync(logPath, sanitizedLog(log));
@@ -228,9 +332,13 @@ function createBuildWorker(db) {
   async function pump() {
     if (busy) return;
     try {
-      const job = await get(db, "SELECT * FROM android_build_jobs WHERE status='QUEUED' ORDER BY created_at LIMIT 1");
-      if (job) processJob(job).catch(() => {});
-    } catch (_) { /* database closed during shutdown */ }
+      busy = true;
+      const job = await get(db, `UPDATE android_build_jobs SET status='BUILDING',started_at=?,progress_percent=5,progress_phase=?
+        WHERE id=(SELECT id FROM android_build_jobs WHERE status='QUEUED' ORDER BY created_at LIMIT 1)
+        AND status='QUEUED' RETURNING *`, [nowIso(), 'Preparando o projeto']);
+      if (job) processJob(job).catch(() => { busy = false; });
+      else busy = false;
+    } catch (_) { busy = false; }
   }
 
   async function start() {
@@ -241,4 +349,4 @@ function createBuildWorker(db) {
   return { start, pump };
 }
 
-module.exports = { createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation };
+module.exports = { gradleTaskProgress, createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint, renderDerivedTvBanner };

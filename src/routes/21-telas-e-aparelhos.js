@@ -1,6 +1,40 @@
 // Rotas: telas e aparelhos (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const { livePreview } = require('../shared/device-live-preview');
+  const { deviceDisplayState } = require('../shared/device-display-state');
+  async function liveDevice(req) {
+    const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
+    return device && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id ? device : null;
+  }
+  ctx.app.get('/api/player/live-status/:deviceUuid', ctx.deviceAuth.requireDevice, async (req,res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'LIVE_FORBIDDEN', 'Aparelho não autorizado.');
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { requested: livePreview.requested(device.id) });
+  });
+  ctx.app.post('/api/player/live-frame/:deviceUuid', ctx.deviceAuth.requireDevice, async (req,res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'LIVE_FORBIDDEN', 'Aparelho não autorizado.');
+    const image = req.body;
+    if (!Buffer.isBuffer(image) || image.length < 4 || image.length > 1048576 ||
+        image[0] !== 0xff || image[1] !== 0xd8 || image[image.length-2] !== 0xff || image[image.length-1] !== 0xd9)
+      return ctx.fail(res, 400, 'INVALID_CAPTURE', 'Captura JPEG inválida.');
+    livePreview.publish(device.id, image);
+    return ctx.ok(res, {});
+  });
+  async function subscribeLive(req,res,orgId) {
+    const device = await ctx.get(ctx.db, `SELECT d.id FROM devices d JOIN terminals t ON t.id=d.terminal_id
+      WHERE t.id=? AND t.organization_id=? AND d.status='AUTHORIZED' LIMIT 1`, [req.params.id,orgId]);
+    if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    return livePreview.subscribe(device.id,req,res);
+  }
+  ctx.app.get('/api/studio/terminals/:id/live', ctx.requireTenant, (req,res) => subscribeLive(req,res,ctx.organizationId(req)));
+  ctx.app.get('/api/admin/terminals/:id/live', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const t = await ctx.get(ctx.db, 'SELECT organization_id FROM terminals WHERE id=?', [req.params.id]);
+    if (!t) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+    return subscribeLive(req,res,t.organization_id);
+  });
   ctx.app.post('/api/studio/terminals/:id/replace-device', ctx.requireTenant, ctx.activationLimit, ctx.replaceDeviceHandler);
   ctx.app.post('/api/admin/terminals/:id/replace-device', ctx.requireRole('SUPER_ADMIN'), ctx.replaceDeviceHandler);
 
@@ -37,23 +71,74 @@ module.exports = function register(ctx) {
     if (!state) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
     return ctx.ok(res, { state });
   });
+  ctx.app.post('/api/player/display-status/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'DEVICE_FORBIDDEN', 'Aparelho não autorizado.');
+    const state = deviceDisplayState(req.body.screenPowerState);
+    if (!state) return ctx.fail(res, 400, 'INVALID_DISPLAY_STATE', 'Estado da tela inválido.');
+    await ctx.run(ctx.db, 'UPDATE devices SET screen_power_state=?,screen_power_at=? WHERE id=?', [state, ctx.nowIso(), device.id]);
+    return ctx.ok(res, {});
+  });
+  ctx.app.post('/api/player/capture/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
+    if (!device || !ctx.deviceAuth.hasDeviceCredential(req, device) || device.status !== 'AUTHORIZED' || !device.terminal_id)
+      return ctx.fail(res, 403, 'CAPTURE_FORBIDDEN', 'Aparelho não autorizado.');
+    const image = req.body;
+    if (!Buffer.isBuffer(image) || image.length < 4 || image.length > 1048576 ||
+        image[0] !== 0xff || image[1] !== 0xd8 || image[image.length-2] !== 0xff || image[image.length-1] !== 0xd9)
+      return ctx.fail(res, 400, 'INVALID_CAPTURE', 'Captura JPEG inválida.');
+    await ctx.run(ctx.db, `INSERT INTO device_screen_captures(device_id,jpeg,captured_at) VALUES(?,?,?)
+      ON CONFLICT(device_id) DO UPDATE SET jpeg=excluded.jpeg,captured_at=excluded.captured_at`, [device.id,image,ctx.nowIso()]);
+    return ctx.ok(res, {});
+  });
+  async function sendCapture(req, res, orgId) {
+    const capture = await ctx.get(ctx.db, `SELECT c.jpeg,c.captured_at FROM device_screen_captures c
+      JOIN devices d ON d.id=c.device_id JOIN terminals t ON t.id=d.terminal_id
+      WHERE t.id=? AND t.organization_id=? AND d.status='AUTHORIZED'`, [req.params.id,orgId]);
+    if (!capture) return ctx.fail(res, 404, 'CAPTURE_NOT_FOUND', 'Captura indisponível.');
+    res.set('Cache-Control','private, no-store');
+    res.type('image/jpeg');
+    return res.send(capture.jpeg);
+  }
+  ctx.app.get('/api/studio/terminals/:id/capture', ctx.requireTenant, (req,res) => sendCapture(req,res,ctx.organizationId(req)));
+  ctx.app.get('/api/admin/terminals/:id/capture', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {
+    const t = await ctx.get(ctx.db, 'SELECT organization_id FROM terminals WHERE id=?', [req.params.id]);
+    if (!t) return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela não encontrada.');
+    return sendCapture(req,res,t.organization_id);
+  });
   ctx.app.post('/api/player/heartbeat', ctx.deviceAuth.requireDevice, async (req, res) => {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
     if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    if (ctx.deviceAuth.hasDeviceCredential(req, device) && Object.hasOwn(req.body, 'localIpAddress')) {
+      const localIp = require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress);
+      await ctx.run(ctx.db, 'UPDATE devices SET local_ip_address=? WHERE id=?', [localIp, device.id]);
+    }
     const fix = require('../shared/device-location').deviceLocationFix(req.body.location);
     if (fix && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id) {
       const capturedAt = new Date(fix.capturedAt).toISOString();
       // A newer manual correction stays in place until the player obtains a fresh fix.
-      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,
+      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,device_location_method='GPS', device_location_accuracy_m=?,
         location_updated_at=?,device_location_at=?,updated_at=?
         WHERE id=? AND organization_id=? AND status='ACTIVE'
-        AND (location_updated_at IS NULL OR location_updated_at < ?)`,
-        [fix.latitude, fix.longitude, capturedAt, capturedAt, ctx.nowIso(),
+        AND location_source IS NOT 'MANUAL' AND (device_location_method IS NOT 'GPS' OR location_updated_at IS NULL OR location_updated_at < ?)`,
+        [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, ctx.nowIso(),
           device.terminal_id, device.organization_id, capturedAt]);
+    }
+    const screenPowerState = deviceDisplayState(req.body.screenPowerState);
+    if (device.status === 'AUTHORIZED' && ctx.deviceAuth.hasDeviceCredential(req, device) &&
+        screenPowerState) {
+      await ctx.run(ctx.db, 'UPDATE devices SET screen_power_state=?,screen_power_at=? WHERE id=?',
+        [screenPowerState, ctx.nowIso(), device.id]);
     }
     await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
+    if (device.status === 'AUTHORIZED' && device.terminal_id) {
+      await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at)
+        SELECT organization_id, ? FROM terminals WHERE id=?
+        ON CONFLICT(organization_id) DO UPDATE SET first_connected_at=excluded.first_connected_at
+        WHERE organization_onboarding_progress.first_connected_at IS NULL`, [ctx.nowIso(), device.terminal_id]);
+    }
     const state = await ctx.playerState(ctx.db, deviceUuid);
     return ctx.ok(res, { authorization: state.status, reason: state.reason, state });
   });

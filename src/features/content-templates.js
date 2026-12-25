@@ -150,7 +150,7 @@ module.exports = function create(ctx) {
         { key: 'month', label: 'Mês', type: 'text', required: true, maxLength: 16, placeholder: 'DEZ' },
         { key: 'title', label: 'Título comemorativo', type: 'text', required: true, maxLength: 90, placeholder: 'Dia do Cliente' },
         { key: 'message', label: 'Mensagem', type: 'textarea', maxLength: 200, placeholder: 'Obrigado por fazer parte da nossa história todos os dias.' },
-        { key: 'signature', label: 'Assinatura', type: 'text', maxLength: 80, placeholder: 'Equipe TecPlay' }
+        { key: 'signature', label: 'Assinatura', type: 'text', maxLength: 80, placeholder: 'Equipe' }
       ],
       defaults: {
         day: '15',
@@ -883,7 +883,7 @@ module.exports = function create(ctx) {
         || ctx.organizationBrandingActivePath(resolved.branding, 'login', resolved.organization.id)
       : null;
     return {
-      organizationName: org?.name || resolved?.organization?.name || 'TecPlay',
+      organizationName: org?.name || resolved?.organization?.name || 'Sistema',
       primaryColor: safeHex(pub?.studio_primary_color, '#2B6FD6'),
       logoPath: logoPath && ctx.fs.existsSync(logoPath) ? logoPath : null
     };
@@ -1065,7 +1065,7 @@ module.exports = function create(ctx) {
         ${renderTextLines(headLines, portrait ? 48 : 76, portrait ? 340 : 282, portrait ? 60 : 62, `fill="#FFFFFF" font-family="${font}" font-size="${portrait ? 46 : 50}" font-weight="800"`)}
         ${renderTextLines(detailLines, portrait ? 48 : 76, portrait ? 660 : 540, 38, `fill="#D8E4F2" font-family="${font}" font-size="26"`)}
         <line x1="${portrait ? 48 : 76}" y1="${H - 88}" x2="${W - (portrait ? 48 : 76)}" y2="${H - 88}" stroke="#FFFFFF" stroke-opacity="0.22"/>
-        <text x="${portrait ? 48 : 76}" y="${H - 46}" fill="#A7BCD6" font-family="${font}" font-size="20" font-weight="600">${xmlEscape(fields.source || orgLabel || 'TecPlay')}</text>
+        <text x="${portrait ? 48 : 76}" y="${H - 46}" fill="#A7BCD6" font-family="${font}" font-size="20" font-weight="600">${xmlEscape(fields.source || orgLabel || 'Sistema')}</text>
       </svg>`;
     } else if (spec.key === 'event-agenda') {
       const items = String(fields.itemsText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).map((line) => {

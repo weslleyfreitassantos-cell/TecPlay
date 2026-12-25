@@ -52,12 +52,23 @@ test('Playlist editor exposes reusable diagramação and per-media region select
   assert.match(styles, /\.playlist-frame-preview-zone/);
   assert.match(styles, /\.frame-layout-canvas--large\.is-portrait/);
   assert.match(styles, /\.playlist-item-controls/);
-  assert.match(androidPlayer, /private val frameZonePlayers = mutableMapOf<String, MediaPlayer>\(\)/);
+  assert.match(androidPlayer, /private val frameZonePlayers = mutableMapOf<String, ExoPlayer>\(\)/);
   const frameVideoRenderer = androidPlayer.match(/private fun playFrameZone\([\s\S]*?\n    private fun downloadBitmap/)[0];
   assert.match(frameVideoRenderer, /TextureView\(this\)/);
-  assert.match(frameVideoRenderer, /player\.prepareAsync\(\)/);
+  assert.match(frameVideoRenderer, /player\.prepare\(\)/);
+  assert.match(frameVideoRenderer, /onRenderedFirstFrame/);
   assert.doesNotMatch(frameVideoRenderer, /texture\.setBackgroundColor/);
   assert.doesNotMatch(frameVideoRenderer, /VideoView\(this\)/);
+});
+
+test('the Android player holds the last frame until the next video has rendered, then fades between media', () => {
+  const player = fs.readFileSync(path.join(__dirname, '..', 'TecPlayer', 'app', 'src', 'main', 'java', 'com', 'techplay', 'tecplayer', 'MainActivity.kt'), 'utf8');
+  const normalPlayback = player.match(/private fun playCurrentItem\(\)[\s\S]*?\n    private fun captureCurrentMediaFrame/)[0];
+  assert.match(normalPlayback, /val lastFrame = captureCurrentMediaFrame\(\)[\s\S]*?lastFrame\?\.let\(::showTransitionCover\)/);
+  assert.match(normalPlayback, /showMediaView\(stage, waitForVideoFrame = true\)/);
+  assert.match(normalPlayback, /onSurfaceTextureUpdated[\s\S]*?finishMediaTransition\(videoStage\)/);
+  assert.match(player, /private fun finishMediaTransition[\s\S]*?\.setDuration\(420L\)/);
+  assert.doesNotMatch(normalPlayback, /VideoView\(this\)/);
 });
 
 async function fixture(options = {}) {

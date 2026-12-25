@@ -243,28 +243,30 @@ document.getElementById('modalRoot').addEventListener('click', (event) => { cons
 
 const baseNavItemsWithInstallApp = navItems;
 navItems = function navItemsWithInstallApp() { const items = baseNavItemsWithInstallApp(); return items.some(([id]) => id === 'install-app') ? items : [...items, ['install-app', 'Instalar o app']]; };
-function installAppViewMarkup(platform = 'android') { const tabs = [['android', 'Android'], ['windows', 'Windows'], ['roku', 'Roku'], ['samsung', 'Samsung Tizen'], ['lg', 'LG webOS'], ['raspberry', 'Raspberry Pi']]; const selected = ['android', 'windows'].includes(platform) ? platform : 'android'; const unavailable = new Set(['roku', 'samsung', 'lg', 'raspberry']); const tabMarkup = tabs.map(([key, label]) => `<button type="button" class="install-app-tab ${selected === key ? 'is-active' : ''} ${unavailable.has(key) ? 'is-disabled' : ''}" data-install-platform="${key}" ${unavailable.has(key) ? 'disabled' : ''}>${icon(key === 'windows' ? 'windows' : key === 'android' ? 'android' : 'monitor')}<span>${label}</span>${unavailable.has(key) ? '<small>Em breve</small>' : ''}</button>`).join(''); const windows = selected === 'windows'; return `<div class="view-header install-app-header"><div><h2><span class="install-app-title-icon">${icon('monitor')}</span>Instalar o app</h2><p>O app TecPlay roda nas suas telas e exibe os conteúdos dos seus canais.</p></div></div><section class="install-app-tabs" role="tablist">${tabMarkup}</section><section class="panel install-app-card"><div class="panel-header"><div><h3>${windows ? 'Player Windows' : 'Android TV / Google TV'}</h3><small>${windows ? 'Aplicativo para Windows.' : 'Aplicativo para Android TV, Google TV e dispositivos compatíveis.'}</small></div><span class="badge badge-pending">${windows ? 'Versão disponível' : 'Recomendado'}</span></div><div class="install-app-body"><p>${windows ? 'O player abre em tela cheia, mantém a tela acesa e inicia junto com o Windows.' : 'Instale o aplicativo na sua tela e ative-o com o código exibido pelo player.'}</p><ol class="install-app-steps"><li><strong>${windows ? 'Baixe o instalador' : 'Abra a loja de aplicativos'}</strong><span>${windows ? 'Baixe a versão compatível com o computador.' : 'Pesquise por TecPlay quando o link estiver disponível.'}</span></li><li><strong>${windows ? 'Execute o instalador' : 'Instale e abra o app'}</strong><span>${windows ? 'O aplicativo será preparado para iniciar em tela cheia.' : 'O aplicativo ficará pronto para receber a configuração.'}</span></li><li><strong>Ative a tela</strong><span>O app mostrará um código de 6 caracteres para vincular a tela a um canal.</span></li></ol></div><div class="install-app-actions"><button class="btn btn-primary" type="button" disabled>${icon('download')}${windows ? 'Baixar para Windows' : 'Abrir na Google Play'}</button><button class="btn btn-secondary" type="button" disabled>${icon('link')}Copiar link</button></div></section>`; }
+function installAppViewMarkup(platform = 'android') { const tabs = [['android', 'Android'], ['windows', 'Windows'], ['roku', 'Roku'], ['samsung', 'Samsung Tizen'], ['lg', 'LG webOS'], ['raspberry', 'Raspberry Pi']]; const selected = ['android', 'windows'].includes(platform) ? platform : 'android'; const unavailable = new Set(['roku', 'samsung', 'lg', 'raspberry']); const tabMarkup = tabs.map(([key, label]) => `<button type="button" class="install-app-tab ${selected === key ? 'is-active' : ''} ${unavailable.has(key) ? 'is-disabled' : ''}" data-install-platform="${key}" ${unavailable.has(key) ? 'disabled' : ''}>${icon(key === 'windows' ? 'windows' : key === 'android' ? 'android' : 'monitor')}<span>${label}</span>${unavailable.has(key) ? '<small>Em breve</small>' : ''}</button>`).join(''); const windows = selected === 'windows'; return `<div class="view-header install-app-header"><div><h2><span class="install-app-title-icon">${icon('monitor')}</span>Instalar o app</h2><p>O app roda nas suas telas e exibe os conteúdos dos seus canais.</p></div></div><section class="install-app-tabs" role="tablist">${tabMarkup}</section><section class="panel install-app-card"><div class="panel-header"><div><h3>${windows ? 'Player Windows' : 'Android TV / Google TV'}</h3><small>${windows ? 'Aplicativo para Windows.' : 'Aplicativo para Android TV, Google TV e dispositivos compatíveis.'}</small></div><span class="badge badge-pending">${windows ? 'Versão disponível' : 'Recomendado'}</span></div><div class="install-app-body"><p>${windows ? 'O player abre em tela cheia, mantém a tela acesa e inicia junto com o Windows.' : 'Instale o aplicativo na sua tela e ative-o com o código exibido pelo player.'}</p><ol class="install-app-steps"><li><strong>${windows ? 'Baixe o instalador' : 'Abra a loja de aplicativos'}</strong><span>${windows ? 'Baixe a versão compatível com o computador.' : 'Pesquise pelo aplicativo quando o link estiver disponível.'}</span></li><li><strong>${windows ? 'Execute o instalador' : 'Instale e abra o app'}</strong><span>${windows ? 'O aplicativo será preparado para iniciar em tela cheia.' : 'O aplicativo ficará pronto para receber a configuração.'}</span></li><li><strong>Ative a tela</strong><span>O app mostrará um código de 6 caracteres para vincular a tela a um canal.</span></li></ol></div><div class="install-app-actions"><button class="btn btn-primary" type="button" disabled>${icon('download')}${windows ? 'Baixar para Windows' : 'Abrir na Google Play'}</button><button class="btn btn-secondary" type="button" disabled>${icon('link')}Copiar link</button></div></section>`; }
 const baseRenderViewWithInstallApp = renderView;
 async function loadInstallAppView(platform = 'android') {
   const selected = platform === 'windows' ? 'windows' : 'android';
   let html = installAppViewMarkup(selected);
-  let builds = [];
   let loadError = null;
   const admin = state.user?.role === 'SUPER_ADMIN';
   if (admin && !state.organizationId) return companySelectionRequired();
+  let published = null;
   if (selected === 'android') {
-    try { builds = (await requestCached(admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/android-builds` : '/api/studio/android-builds')).builds || []; }
-    catch (error) { loadError = error; }
+    try {
+      const endpoint = admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android` : '/api/studio/install-app/android';
+      published = (await request(endpoint)).build;
+    } catch (error) { loadError = error; }
   }
-  const currentBuild = builds.find((job) => job.is_current && job.status === 'SUCCESS' && job.artifact_path);
-  const inProgress = builds.find((job) => job.is_current && ['QUEUED', 'BUILDING'].includes(job.status));
-  const latestFailure = builds.find((job) => job.is_current && job.status === 'FAILED');
+  const currentBuild = published;
+  const inProgress = null;
+  const latestFailure = null;
   let defaultApk = null;
-  if (selected === 'android' && !currentBuild) {
+  if (selected === 'android' && !currentBuild && !loadError) {
     try { const info = await requestCached(admin ? '/api/admin/default-apk' : '/api/studio/default-apk'); if (info.available) defaultApk = info; }
     catch (_) { defaultApk = null; }
   }
-  const apkPath = currentBuild ? `/api/${admin ? 'admin' : 'studio'}/android-builds/${encodeURIComponent(currentBuild.id)}/download` : defaultApk?.path || '';
+  const apkPath = currentBuild ? (admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android/download` : '/api/studio/install-app/android/download') : defaultApk?.path || '';
   const status = selected === 'windows'
     ? '<span class="badge badge-pending">Indisponível</span>'
     : currentBuild ? '<span class="badge badge-active">APK atual pronto</span>'
@@ -274,17 +276,17 @@ async function loadInstallAppView(platform = 'android') {
   const notice = selected === 'windows'
     ? '<div class="install-app-notice"><strong>Player para Windows ainda não está disponível.</strong><span>Use o aplicativo Android em uma TV Box ou Android TV.</span></div>'
     : defaultApk
-      ? `<div class="install-app-notice is-ready"><strong>APK padrão TecPlay pronto para instalar.</strong><span>Na TV, digite este endereço no navegador ou no app de downloads: <b class="install-app-url">${escapeHtml(new URL(defaultApk.path, location.href).href)}</b></span></div>`
+      ? `<div class="install-app-notice is-ready"><strong>APK padrão pronto para instalar.</strong><span>Na TV, digite este endereço no navegador ou no app de downloads: <b class="install-app-url">${escapeHtml(new URL(defaultApk.path, location.href).href)}</b></span></div>`
     : loadError
       ? `<div class="install-app-notice is-warning"><strong>Não foi possível consultar o APK desta empresa.</strong><span>${escapeHtml(loadError.detail || 'Verifique se a empresa tem acesso à configuração de aplicativo personalizado.')}</span></div>`
       : currentBuild
-        ? `<div class="install-app-notice is-ready"><strong>Versão ${escapeHtml(currentBuild.version_name || 'atual')} pronta para instalar.</strong><span>Baixe o APK desta empresa e instale na TV Box. Depois, abra o app para ativar a tela.</span></div>`
+        ? `<div class="install-app-notice is-ready"><strong>Versão ${escapeHtml(currentBuild.version_name || 'atual')} pronta para instalar.</strong><span>${currentBuild.inherited ? 'Versão disponibilizada pela empresa principal.' : 'Baixe o APK desta empresa e instale na TV Box.'} Depois, abra o app para ativar a tela.</span></div>`
         : inProgress
           ? `<div class="install-app-notice"><strong>O APK está sendo preparado.</strong><span>${escapeHtml(inProgress.progress_phase || 'Aguarde a conclusão da compilação e atualize esta página.')}</span><button class="btn btn-secondary" type="button" data-action="install-app-refresh">Atualizar status</button></div>`
           : `<div class="install-app-notice ${latestFailure ? 'is-warning' : ''}"><strong>${latestFailure ? 'A última compilação não foi concluída.' : 'Ainda não há um APK pronto para esta empresa.'}</strong><span>${latestFailure ? escapeHtml(latestFailure.error_summary || 'Revise o aplicativo personalizado e gere uma nova versão.') : 'Configure o Aplicativo Personalizado da empresa e gere uma versão Android para disponibilizar o download.'}</span></div>`;
   const card = selected === 'windows'
     ? `<section class="panel install-app-card"><div class="panel-header"><div><h3>Player Windows</h3><small>Aplicativo para computadores Windows.</small></div>${status}</div><div class="install-app-body">${notice}</div></section>`
-    : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o TecPlay</strong><span>A TV exibirá um código para vincular a tela à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${apkPath ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
+    : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o aplicativo</strong><span>A TV exibirá um código para vincular a tela à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${apkPath ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}" data-share-url="${currentBuild ? (admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android/share` : '/api/studio/install-app/android/share') : ''}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
   return html.replace(/<section class="panel install-app-card">[\s\S]*?<\/section>/, card);
 }
 async function renderInstallAppContent(platform = 'android') { const content = document.getElementById('content'); content.innerHTML = await loadInstallAppView(platform); translateRenderedUi(content); }
@@ -299,8 +301,24 @@ document.getElementById('content').addEventListener('click', async (event) => {
   } else if (target.dataset.action === 'install-app-refresh') {
     await renderInstallAppContent(window.__tecPlayInstallPlatform || 'android');
   } else {
-    try { await navigator.clipboard.writeText(new URL(target.dataset.url, location.href).href); toast('Link do APK copiado.'); }
-    catch { toast('Não foi possível copiar o link neste navegador.', true); }
+    if (target.disabled) return;
+    const original = target.copyOriginalHtml || target.innerHTML;
+    target.copyOriginalHtml = original;
+    clearTimeout(target.copyResetTimer);
+    target.disabled = true;
+    try {
+      const path = target.dataset.shareUrl
+        ? (await request(target.dataset.shareUrl, { method: 'POST', body: '{}' })).path
+        : target.dataset.url;
+      const url = new URL(path, location.origin);
+      if (url.origin !== location.origin) throw new Error('Invalid share origin');
+      await navigator.clipboard.writeText(url.href);
+      target.textContent = translateText('Copiado');
+      target.setAttribute('aria-live', 'polite');
+      clearTimeout(target.copyResetTimer);
+      target.copyResetTimer = setTimeout(() => { target.innerHTML = original; delete target.copyOriginalHtml; }, 1000);
+    } catch { target.innerHTML = original; delete target.copyOriginalHtml; toast('Não foi possível copiar o link neste navegador.', true); }
+    finally { target.disabled = false; }
   }
 });
 async function openScreenActivationWizard(selectedOrgId = '', activationCode = '') {
@@ -333,7 +351,7 @@ async function openScreenActivationWizard(selectedOrgId = '', activationCode = '
   const availableMessage = available.length
     ? `<div class="screen-billing-availability"><strong>${available.length} tela${available.length === 1 ? '' : 's'} já contratada${available.length === 1 ? '' : 's'} ${available.length === 1 ? 'disponível' : 'disponíveis'}</strong><span>Esta ativação usará uma das telas disponíveis para ${escapeHtml(companyName)}.</span></div>`
     : `<div class="screen-billing-availability is-pending"><strong>Esta empresa ainda não tem telas contratadas disponíveis</strong><span>${escapeHtml(billingMessage)}</span><button type="button" class="btn btn-secondary" disabled>Pagamento online em preparação</button></div>`;
-  openModal('Adicionar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o TecPlay na TV. O aplicativo mostrará um código de 6 números.</p><div class="field"><label>Código da tela</label><input name="activationCode" value="${escapeHtml(activationCode)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Continuar</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">A nova tela será adicionada diretamente à empresa selecionada.</p><div class="field"><label>Empresa</label><input value="${escapeHtml(companyName)}" readonly></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div><div class="field"><label>Playlist da tela</label><select name="playlistId"><option value="">Escolher depois</option>${playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-empty="${Number(playlist.item_count) ? '0' : '1'}">${escapeHtml(playlist.name)}${Number(playlist.item_count) ? '' : ' (vazia)'}</option>`).join('')}</select><small class="muted-copy" data-activation-playlist-warning hidden></small></div>${availableMessage}<input type="hidden" name="licenseId" value="${escapeHtml(available[0]?.id || '')}"><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Empresa</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => {
+  openModal('Adicionar tela', `<div class="activation-wizard"><div class="activation-wizard-step is-active" data-activation-step="1"><p class="muted-copy">Abra o aplicativo na TV. O aplicativo mostrará um código de 6 números.</p><div class="field"><label>Código da tela</label><input name="activationCode" value="${escapeHtml(activationCode)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="734921"></div><button type="button" class="btn btn-primary" data-activation-next>Continuar</button></div><div class="activation-wizard-step" data-activation-step="2" hidden><p class="muted-copy">A nova tela será adicionada diretamente à empresa selecionada.</p><div class="field"><label>Empresa</label><input value="${escapeHtml(companyName)}" readonly></div><div class="field"><label>Nome da tela</label><input name="terminalName" required placeholder="Recepção - TV 01"></div><div class="field"><label>Playlist da tela</label><select name="playlistId"><option value="">Escolher depois</option>${playlists.map((playlist) => `<option value="${escapeHtml(playlist.id)}" data-empty="${Number(playlist.item_count) ? '0' : '1'}">${escapeHtml(playlist.name)}${Number(playlist.item_count) ? '' : ' (vazia)'}</option>`).join('')}</select><small class="muted-copy" data-activation-playlist-warning hidden></small></div>${availableMessage}<input type="hidden" name="licenseId" value="${escapeHtml(available[0]?.id || '')}"><div class="activation-wizard-path"><span>App</span><b>→</b><span>Código</span><b>→</b><span>Empresa</span><b>→</b><strong>Tela</strong></div></div></div>`, 'Ativar tela', async (form) => {
     if (!available.length) throw new Error('Não foi possível concluir: configure o preço por tela e o provedor de pagamento para iniciar a cobrança.');
     const result = await request(admin ? `${base}/activate` : '/api/studio/activate', { method: 'POST', body: JSON.stringify({ activationCode: form.get('activationCode'), terminalName: form.get('terminalName'), licenseId: available[0].id }) });
     const playlistId = form.get('playlistId');

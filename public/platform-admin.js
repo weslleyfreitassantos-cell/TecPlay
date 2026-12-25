@@ -112,7 +112,7 @@
     const title = document.getElementById('pageTitle');
     const subtitle = document.getElementById('pageSubtitle');
     if (title) title.textContent = 'Plataforma';
-    if (subtitle) subtitle.textContent = 'Gestão global do TecPlay e das empresas';
+    if (subtitle) subtitle.textContent = 'Gestão global do sistema e das empresas';
   };
 
   const number = (value) => new Intl.NumberFormat('pt-BR').format(Number(value) || 0);
@@ -153,7 +153,7 @@
     ]);
     const summary = summaryResult.summary || {};
     const customers = customerResult.customers || [];
-    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">TECPLAY · VISÃO DA PLATAFORMA</p><h2>Administração</h2><p>Acompanhe empresas e entre no workspace certo para fazer alterações.</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')} Nova empresa</button></div>
+    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">SISTEMA · VISÃO DA PLATAFORMA</p><h2>Administração</h2><p>Acompanhe empresas e entre no workspace certo para fazer alterações.</p></div><button class="btn btn-primary" data-action="new-customer">${icon('plus')} Nova empresa</button></div>
       <div class="platform-admin-metrics">
         <article><span>Empresas</span><strong>${number(Number(summary.active_customers || 0) + Number(summary.suspended_customers || 0))}</strong><small>${number(summary.active_customers)} ativas · ${number(summary.suspended_customers)} suspensas</small></article>
         <article><span>Telas online</span><strong>${number(summary.online_devices)}</strong><small>${number(summary.offline_devices)} offline</small></article>
@@ -305,7 +305,7 @@
     const data = await request(`/api/admin/users?${query}`);
     const users = data.users || [];
     const rows = users.length ? users.map((user) => `<tr><td><strong>${escape(user.name)}</strong><small>${escape(user.email)}</small></td><td>${user.status === 'ACTIVE' ? 'Ativo' : 'Suspenso'}</td><td>${user.created_at ? new Date(user.created_at).toLocaleDateString('pt-BR') : '—'}</td></tr>`).join('') : '<tr><td colspan="3" class="platform-admin-empty">Nenhuma conta Super Admin encontrada.</td></tr>';
-    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GOVERNANÇA</p><h2>Acesso à plataforma</h2><p>Contas com privilégio global podem consultar e administrar todas as empresas.</p></div></div><div class="platform-admin-notice"><strong>Alteração de privilégio</strong><span>O TecPlay ainda não tem um fluxo auditável para conceder ou revogar Super Admin pela interface. Esta lista é somente para consulta; não altere o papel de uma conta nesta tela.</span></div><section class="panel platform-admin-panel"><div class="panel-header"><h3>Super Admins</h3><small>${number(data.pagination?.total ?? users.length)} contas</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Conta</th><th>Status</th><th>Criada em</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    return `<div class="platform-admin-section-heading"><div><p class="eyebrow">GOVERNANÇA</p><h2>Acesso à plataforma</h2><p>Contas com privilégio global podem consultar e administrar todas as empresas.</p></div></div><div class="platform-admin-notice"><strong>Alteração de privilégio</strong><span>O sistema ainda não tem um fluxo auditável para conceder ou revogar Super Admin pela interface. Esta lista é somente para consulta; não altere o papel de uma conta nesta tela.</span></div><section class="panel platform-admin-panel"><div class="panel-header"><h3>Super Admins</h3><small>${number(data.pagination?.total ?? users.length)} contas</small></div><div class="table-wrap platform-admin-table-wrap"><table><thead><tr><th>Conta</th><th>Status</th><th>Criada em</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
 
   async function loadPlatformAdmin() {

@@ -54,7 +54,7 @@ module.exports = function create(ctx) {
     const mode = String(query.mode || 'summary').toLowerCase() === 'events' ? 'events' : 'summary';
     const exportLimit = mode === 'events' ? Math.min(Math.max(Number(query.limit || 5000), 1), 5000) : 200;
     const report = await ctx.playbackReport(orgId, { ...query, limit: exportLimit });
-    const companyName = report.branding?.organization_name || report.branding?.site_title || 'TecPlay';
+    const companyName = report.branding?.organization_name || report.branding?.site_title || 'Sistema';
     const customTitle = ctx.clean(query.title, 120) || 'Relatório de Exibição de Conteúdo';
     const customNote = ctx.clean(query.note, 300);
     const generatedAt = formatReportIsoLocal(report.sync_summary?.generated_at || ctx.nowIso());

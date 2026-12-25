@@ -67,7 +67,7 @@ module.exports = function create(ctx) {
     if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return ctx.fail(res, 400, 'INVALID_LOCATION', 'Latitude e longitude inválidas.');
     const normalizedLatitude = latitude === null ? null : Number(latitude.toFixed(6));
     const normalizedLongitude = longitude === null ? null : Number(longitude.toFixed(6));
-    const stamp = ctx.nowIso(); await ctx.run(ctx.db, 'UPDATE terminals SET location_label=?,latitude=?,longitude=?,location_updated_at=?,location_source=?,device_location_at=NULL,updated_at=? WHERE id=? AND organization_id=?', [label, normalizedLatitude, normalizedLongitude, normalizedLatitude === null ? null : stamp, normalizedLatitude === null ? null : 'MANUAL', stamp, terminalId, orgId]);
+    const stamp = ctx.nowIso(); await ctx.run(ctx.db, 'UPDATE terminals SET location_label=?,latitude=?,longitude=?,location_updated_at=?,location_source=?,device_location_at=NULL,device_location_method=NULL,device_location_accuracy_m=NULL,updated_at=? WHERE id=? AND organization_id=?', [label, normalizedLatitude, normalizedLongitude, normalizedLatitude === null ? null : stamp, normalizedLatitude === null ? null : 'MANUAL', stamp, terminalId, orgId]);
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, 'TERMINAL_LOCATION_UPDATED', null, { organizationId: orgId, latitude: normalizedLatitude, longitude: normalizedLongitude, label });
     return ctx.ok(res, { terminal: await ctx.get(ctx.db, 'SELECT * FROM terminals WHERE id=?', [terminalId]) });
   }
@@ -85,14 +85,21 @@ module.exports = function create(ctx) {
 
   async function terminalMapForOrganization(orgId = null) {
     const condition = orgId ? 'AND t.organization_id=?' : ''; const params = orgId ? [orgId] : [];
-    const rows = await ctx.all(ctx.db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,t.device_location_at,d.last_seen_at,l.license_number,
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.name,t.status,t.location_label,t.latitude,t.longitude,t.device_location_at,t.device_location_method,t.device_location_accuracy_m,t.location_source,d.last_seen_at,l.license_number,
       o.id AS organization_id,o.name AS organization_name,p.name AS playlist_name
       FROM terminals t JOIN licenses l ON l.id=t.license_id JOIN organizations o ON o.id=t.organization_id
       LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED'
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id
-      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) ${condition} ORDER BY t.name COLLATE NOCASE`, params);
-    return require('../shared/http').addConnectionStatus(rows);
+      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) AND t.latitude BETWEEN -90 AND 90 AND t.longitude BETWEEN -180 AND 180 ${condition} ORDER BY t.name COLLATE NOCASE`, params);
+    const { brazilLocationCodes } = require('../shared/brazil-location');
+    const locationCodes = row => { const codes = brazilLocationCodes(row.latitude, row.longitude); return { location_state_code: codes.state, location_city_code: codes.city }; };
+    return require('../shared/http').addConnectionStatus(rows).map(row => ({
+      ...row,
+      ...locationCodes(row),
+      location_precision: row.location_source === 'MANUAL' ? 'MANUAL'
+        : row.device_location_method === 'GPS' && row.device_location_accuracy_m > 0 && row.device_location_accuracy_m <= 50 ? 'GPS' : 'REFERENCE'
+    }));
   }
 
   // Contratação: as licenças de teste deixam de vencer e a TV já ligada segue exibindo.

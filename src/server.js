@@ -28,7 +28,7 @@ const { TECHPLAY_MODULES, techPlayModule, techPlayModulePublic } = require('./te
 const { FRAME_LAYOUTS, frameLayout, normalizeFrameConfig, gridFrameZones } = require('./frame-layouts');
 const { createTikTokMetadataResolver } = require('./tiktok-metadata');
 const { createPasswordResetMailer } = require('./password-reset-email');
-const { serveAppBundle } = require('./app-bundle');
+const { serveAppBundle, appBundle } = require('./app-bundle');
 const { createAssetDelivery } = require('./asset-delivery');
 const sendStyles = createAssetDelivery();
 const { normalizeSchedule, parseSchedule } = require('./item-schedule');
@@ -287,6 +287,7 @@ async function createApp(options = {}) {
     get resolveCname() { return resolveCname; },
     get resolveIpv4() { return resolveIpv4; },
     get resolveIpv6() { return resolveIpv6; },
+    get companyDirectoryAvatars() { return companyDirectoryAvatars; },
     get resolveOrganizationBranding() { return resolveOrganizationBranding; },
     get resolveTikTokMetadata() { return resolveTikTokMetadata; },
     get restoreTenantWhiteLabel() { return restoreTenantWhiteLabel; },
@@ -310,6 +311,7 @@ async function createApp(options = {}) {
     get renameTerminal() { return renameTerminal; },
     get saveZoneFit() { return saveZoneFit; },
     get addSpatialBlock() { return addSpatialBlock; },
+    get removeSpatialBlock() { return removeSpatialBlock; },
     get sendAccessLink() { return sendAccessLink; },
     get sendMediaThumbnail() { return sendMediaThumbnail; },
     get sendOrganizationBrandingAsset() { return sendOrganizationBrandingAsset; },
@@ -348,6 +350,7 @@ async function createApp(options = {}) {
     get updateMediaFolder() { return updateMediaFolder; },
     get updateNews() { return updateNews; },
     get updatePlaylistForOrganization() { return updatePlaylistForOrganization; },
+    get clearPlaylistContents() { return clearPlaylistContents; },
     get updateTenantWhiteLabel() { return updateTenantWhiteLabel; },
     get validApplicationId() { return validApplicationId; },
     get validExternalUrl() { return validExternalUrl; },
@@ -365,16 +368,16 @@ async function createApp(options = {}) {
   };
   // Funções por assunto em src/features (antes declaradas aqui dentro).
   const { serializeBuildCreation, publicBuildErrorSummary, whiteLabelBuildSnapshot, buildMatchesProfile, whiteLabelOrganization, ensureWhiteLabelProfile, updateTenantWhiteLabel, restoreTenantWhiteLabel, queueTenantAndroidBuild } = require('./features/aplicativo-android')(routeContext);
-  const { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, addSpatialBlock, frameCurrencyRate, footerLogoAsset, playerFrameFooter } = require('./features/diagramacao-e-rodape')(routeContext);
+  const { playlistTargetZoneId, parseZoneFit, parseZonePositions, saveZoneFit, addSpatialBlock, removeSpatialBlock, frameCurrencyRate, footerLogoAsset, playerFrameFooter } = require('./features/diagramacao-e-rodape')(routeContext);
   const { publicOrganizationDomain, resolveDomainAddresses, checkOrganizationDomainDns, checkOrganizationDomainHttps, verifyOrganizationDomain, organizationDomainForProxy, refreshPlatformManagedOrganizationDomain, platformSubdomainAvailability, getAdminDomainOrganization } = require('./features/dominios')(routeContext);
   const { findPasswordReset, passwordResetBaseOrigin, passwordResetOrigin, passwordResetBrandContext, passwordResetAssetPath, createSelfRegisteredAccount, organizationExists, organizationPathMiddleware, organizationAccountRootId, platformCustomerOrganization, updateChildOrganizationStatus } = require('./features/empresas-e-contas')(routeContext);
   const { sendAccessLink, validExternalUrl, fetchExternalText, loadExternalPreviewImage, validApplicationId, studioPrimaryOrDefault, fontScaleField, targetBulk } = require('./features/geral')(routeContext);
   const { driveFileMediaType, driveFileVersion, driveFilePublic, driveSourcePublic, drivePlaylistModes, loadTecRedesDriveSources, findTecRedesDriveFile, importTecRedesDriveFile, attachTecRedesDriveSourceToPlaylist, reconcileTecRedesDriveSourcePlaylists, proxyTecRedesDriveThumbnail, proxyTecRedesDriveMedia, detachTecRedesDriveSourceFromPlaylist, driveError } = require('./features/google-drive')(routeContext);
-  const { resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo } = require('./features/marca')(routeContext);
+  const { resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, companyDirectoryAvatars, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo } = require('./features/marca')(routeContext);
   const { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, importMediaFromUrl, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset } = require('./features/midias')(routeContext);
   const { parseModuleConfig, moduleResourceConfig, moduleResourcePublic, moduleResourceType, moduleResourceRows, moduleRouteOrganizationId, registerTechPlayModuleRoutes, techPlayTikTokXmlEscape } = require('./features/modulos')(routeContext);
   const { newsData, newsEditorData, newsHex, newsXml, newsLines, newsTitleLayout, newsFont, newsFontSize, newsSourceFontSize, newsLogoSize, newsQrSize, newsDecodeXml, newsStripHtml, newsXmlTag, newsXmlAttribute, newsFeedEntries, firstNewsFeedEntry, newsFeedLink, parseNewsFeedEntry, parseNewsFeed, loadExternalSourceContent, downloadNewsImageAsset, downloadNewsImage, createNewsQrCode, newsStoredConfig, normalizeNewsLayout, newsAssetForOrganization, renderNewsImage, ensureNewsRenderedAsset, repairNewsRows, normalizeNewsInput, publicNews, createNews, updateNews } = require('./features/noticias')(routeContext);
-  const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
+  const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
   const { weatherJson, weatherLocationFromResult, weatherGeocodeLocations, weatherGeocode, weatherReverseGeocode, weatherForecast, refreshWeatherResource } = require('./features/previsao-do-tempo')(routeContext);
   const { reportBoundary, analyticsForOrganization, advertisingCapacityForOrganization } = require('./features/relatorios')(routeContext);
   const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
@@ -456,6 +459,8 @@ async function createApp(options = {}) {
       if (!token) return res.status(401).json({ success: false, code: 'AGENT_AUTH_REQUIRED' });
       next();
     }, express.json({ limit: '9mb', inflate: false }));
+  app.use('/api/player/capture', express.raw({ type: 'image/jpeg', limit: '1mb', inflate: false }));
+  app.use('/api/player/live-frame', express.raw({ type: 'image/jpeg', limit: '1mb', inflate: false }));
   app.use(express.json({ limit: '100kb', inflate: false }));
   app.use(session({
     secret,
@@ -522,6 +527,17 @@ async function createApp(options = {}) {
     handler: (req, res) => fail(res, 429, 'ACTIVATION_RATE_LIMITED', 'Muitas tentativas de ativação. Aguarde alguns minutos e tente novamente.')
   });
   let publicIndexHtml = null;
+  let publicAssetVersions = null;
+  function versionPublicAssets(html) {
+    if (!publicAssetVersions || process.env.NODE_ENV !== 'production') {
+      const js = appBundle().etag.replace(/[^a-f0-9]/g, '');
+      const css = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, 'styles.css'))).digest('hex');
+      publicAssetVersions = { js, css };
+    }
+    return html
+      .replace(/(\/app\.js\?v=)[^"']+/g, (_, prefix) => prefix + publicAssetVersions.js)
+      .replace(/(\/styles\.css\?v=)[^"']+/g, (_, prefix) => prefix + publicAssetVersions.css);
+  }
   app.get(['/', '/index.html'], async (req, res, next) => {
     try {
       if (publicIndexHtml === null) publicIndexHtml = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
@@ -533,7 +549,10 @@ async function createApp(options = {}) {
             organization_name: tenantBranding.organization.name }
         : publicStudioBranding(await get(db, 'SELECT * FROM studio_branding_settings WHERE id=1'));
       const { hostBrandedHtml } = require('./shared/host-branding-html');
-      const html = hostBrandedHtml(publicIndexHtml, branding, Boolean(tenantBranding));
+      let html = hostBrandedHtml(versionPublicAssets(publicIndexHtml), branding, Boolean(tenantBranding));
+      if (await googleLogin.isAvailable(req)) {
+        html = html.replace(' disabled title="Acesso com Google ainda não conectado"', ' data-google-available="true"');
+      }
       return res.set('Cache-Control', 'no-store').type('html').send(html);
     } catch (error) { return next(error); }
   });
@@ -565,10 +584,16 @@ async function createApp(options = {}) {
 
   require('./routes/01-publico')(routeContext);
 
-  registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
+  const googleLogin = registerGoogleLogin(app, { db, resolveLoginSession, createSelfRegisteredAccount, requestTabId, config: options.googleOAuth, fetchImpl: options.googleOAuthFetch });
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const user = await get(db, 'SELECT * FROM users WHERE email = ?', [email(req.body.email)]);
+      const identifier = email(req.body.email);
+      let user = await get(db, 'SELECT * FROM users WHERE email = ?', [identifier]);
+      // The login field also accepts a display name when it identifies one account.
+      if (!user && identifier && !identifier.includes('@')) {
+        const matches = await all(db, 'SELECT * FROM users WHERE lower(trim(name)) = ? LIMIT 2', [identifier]);
+        if (matches.length === 1) user = matches[0];
+      }
       if (!user || user.status !== 'ACTIVE' || !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
         return fail(res, 401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.');
       }
@@ -656,7 +681,7 @@ async function createApp(options = {}) {
       const published = video.createdAt || video.created_at || resource.updated_at || resource.created_at;
       return `<item><title>${techPlayTikTokXmlEscape(title)}</title><link>${techPlayTikTokXmlEscape(video.url)}</link><guid isPermaLink="false">${techPlayTikTokXmlEscape(videoId)}</guid><description>${techPlayTikTokXmlEscape(description)}</description>${published ? `<pubDate>${techPlayTikTokXmlEscape(new Date(published).toUTCString())}</pubDate>` : ''}${thumbnail ? `<media:thumbnail url="${techPlayTikTokXmlEscape(thumbnail)}"/>` : ''}<media:content url="${techPlayTikTokXmlEscape(video.url)}" medium="video" type="text/html"/></item>`;
     }).join('');
-    const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${techPlayTikTokXmlEscape(resource.name)}</title><link>${techPlayTikTokXmlEscape(playlistUrl)}</link><description>${techPlayTikTokXmlEscape(`Playlist pública do TikTok ${resource.name}`)}</description><generator>TechPlay</generator><lastBuildDate>${techPlayTikTokXmlEscape(new Date().toUTCString())}</lastBuildDate>${items}</channel></rss>`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${techPlayTikTokXmlEscape(resource.name)}</title><link>${techPlayTikTokXmlEscape(playlistUrl)}</link><description>${techPlayTikTokXmlEscape(`Playlist pública do TikTok ${resource.name}`)}</description><generator>Sistema</generator><lastBuildDate>${techPlayTikTokXmlEscape(new Date().toUTCString())}</lastBuildDate>${items}</channel></rss>`;
     return res.type('application/rss+xml').set('Cache-Control', 'no-store, max-age=0').send(xml);
   });
   const driveViewer = [requireOrganizationRole('ADMIN', 'EDITOR'), requirePermission('drive.view')];
@@ -791,7 +816,7 @@ async function createApp(options = {}) {
   app.post('/api/admin/organizations/:orgId/white-label/logo/apply-transparent', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'TRANSPARENT'));
   app.post('/api/admin/organizations/:orgId/white-label/logo/use-original', requireRole('SUPER_ADMIN'), async (req,res)=>applyLogoSource(req,res,'ORIGINAL'));
   for (const kind of ['logo','icon','banner','splash']) app.post(`/api/admin/organizations/:orgId/white-label/assets/${kind}`, requireRole('SUPER_ADMIN'), (req,res,next)=>uploadAsset.single('file')(req,res,(err)=>err?fail(res,400,'INVALID_UPLOAD','Upload inválido ou acima do limite.'):next()), async(req,res)=>saveWhiteLabelAsset(req,res,kind));
-  for (const kind of ['icon','banner','splash']) app.post(`/api/admin/organizations/:orgId/white-label/assets/${kind}/derived`, requireRole('SUPER_ADMIN'), async(req,res)=>{const org=await whiteLabelOrganization(req,res);if(!org||res.headersSent)return;const p=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);if(!p?.logo_path||!fs.existsSync(p.logo_path))return fail(res,409,'LOGO_REQUIRED','Faça upload da logo primeiro.');const dir=path.dirname(p.logo_path),out=path.join(dir,`${Date.now()}-${kind}-derived.png`);try{if(kind==='icon')await fs.promises.writeFile(out,await composeDerivedIcon(p.logo_path,p.background_color));else{let image=sharp(p.logo_path);if(kind==='banner')image=image.resize(320,180,{fit:'contain',background:p.background_color||'#101114'});else image=image.resize(1080,1920,{fit:'contain',background:p.background_color||'#101114'});await image.png().toFile(out);}const col=kind==='icon'?'icon':kind==='banner'?'tv_banner':'splash';const kindCol=kind==='icon'?'icon_kind':kind==='banner'?'tv_banner_kind':'splash_kind';await run(db,`UPDATE white_label_profiles SET ${col}_path=?,${kindCol}='DERIVED',updated_at=? WHERE organization_id=?`,[out,nowIso(),org.id]);await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_ASSET_DERIVED',null,{organizationId:org.id,asset:kind});return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])});}catch(e){return fail(res,400,'DERIVATION_FAILED','Não foi possível gerar o asset.');}});
+  for (const kind of ['icon','banner','splash']) app.post(`/api/admin/organizations/:orgId/white-label/assets/${kind}/derived`, requireRole('SUPER_ADMIN'), async(req,res)=>{const org=await whiteLabelOrganization(req,res);if(!org||res.headersSent)return;const p=await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id]);if(!p?.logo_path||!fs.existsSync(p.logo_path))return fail(res,409,'LOGO_REQUIRED','Faça upload da logo primeiro.');const dir=path.dirname(p.logo_path),out=path.join(dir,`${Date.now()}-${kind}-derived.png`);try{if(kind==='icon')await fs.promises.writeFile(out,await composeDerivedIcon(p.logo_path,p.background_color));else{let image=sharp(p.logo_path);if(kind==='banner')image=image.resize(1280,720,{fit:'contain',background:p.background_color||'#101114'});else image=image.resize(1080,1920,{fit:'contain',background:p.background_color||'#101114'});await image.png().toFile(out);}const col=kind==='icon'?'icon':kind==='banner'?'tv_banner':'splash';const kindCol=kind==='icon'?'icon_kind':kind==='banner'?'tv_banner_kind':'splash_kind';await run(db,`UPDATE white_label_profiles SET ${col}_path=?,${kindCol}='DERIVED',updated_at=? WHERE organization_id=?`,[out,nowIso(),org.id]);await audit(db,req.session.user.id,req.session.user.customerId,'WHITE_LABEL',org.id,'WHITE_LABEL_ASSET_DERIVED',null,{organizationId:org.id,asset:kind});return ok(res,{profile:await get(db,'SELECT * FROM white_label_profiles WHERE organization_id=?',[org.id])});}catch(e){return fail(res,400,'DERIVATION_FAILED','Não foi possível gerar o asset.');}});
    const tenantWhiteLabelPath = '/api/studio/white-label';
    require('./routes/15-outros')(routeContext);
    for (const kind of ['logo', 'icon', 'banner', 'splash']) app.post(`${tenantWhiteLabelPath}/assets/${kind}`, requireTenantOrganizationAdmin, (req, res, next) => uploadAsset.single('file')(req, res, error => error ? fail(res, 400, 'INVALID_UPLOAD', 'Upload inválido ou acima do limite.') : next()), async (req, res) => saveWhiteLabelAsset(req, res, kind));
@@ -846,7 +871,9 @@ async function createApp(options = {}) {
     console.error('[TechPlay][HTTP]', error);
     return fail(res, 500, 'INTERNAL_ERROR', 'Erro interno local.');
   });
-  const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  if (process.env.ANDROID_BUILD_WORKER_MODE !== 'external') {
+    const buildWorker = createBuildWorker(db); app.locals.buildWorker = buildWorker; await buildWorker.start();
+  }
   let domainVerificationTimer = null;
   let domainVerificationRunning = false;
   const refreshPendingOrganizationDomains = async () => {

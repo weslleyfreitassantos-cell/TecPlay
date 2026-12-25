@@ -1,13 +1,13 @@
 // Rotas: telas e aparelhos (11 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
-  ctx.app.get('/download/tecplay.apk', (req, res) => {
+  ctx.app.get(['/download/aplicativo.apk', '/download/tecplay.apk'], (req, res) => {
     if (!ctx.defaultApkAvailable()) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
     res.type('application/vnd.android.package-archive');
-    return res.download(ctx.defaultApkPath, 'TecPlay.apk', { dotfiles: 'allow' });
+    return res.download(ctx.defaultApkPath, 'aplicativo.apk', { dotfiles: 'allow' });
   });
-  ctx.app.get('/api/admin/default-apk', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
-  ctx.app.get('/api/studio/default-apk', ctx.requireTenant, async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/tecplay.apk' }));
+  ctx.app.get('/api/admin/default-apk', ctx.requireRole('SUPER_ADMIN'), async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/aplicativo.apk' }));
+  ctx.app.get('/api/studio/default-apk', ctx.requireTenant, async (req, res) => ctx.ok(res, { available: ctx.defaultApkAvailable(), path: '/download/aplicativo.apk' }));
   ctx.app.get('/api/studio/licenses', ctx.requireTenant, async (req, res) => ctx.ok(res, { licenses: await ctx.all(ctx.db, `SELECT l.*, t.name AS terminal_name
     FROM licenses l LEFT JOIN terminals t ON t.license_id = l.id AND t.status != 'INACTIVE'
     WHERE l.customer_id = ? AND l.allocated_organization_id = ? ORDER BY l.license_number`, [ctx.tenantId(req), ctx.organizationId(req)]) }));
@@ -29,20 +29,21 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { license, audit: auditLogs });
   });
   ctx.app.get('/api/studio/terminals/connectivity', ctx.requireTenant, async (req, res) => {
-    const rows = await ctx.all(ctx.db, `SELECT t.id,d.last_seen_at FROM terminals t
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.location_label,t.latitude,t.longitude,t.device_location_method,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
+      LEFT JOIN device_screen_captures c ON c.device_id=(SELECT dx.id FROM devices dx WHERE dx.terminal_id=t.id AND dx.status='AUTHORIZED' LIMIT 1)
       LEFT JOIN devices d ON d.terminal_id=t.id WHERE t.customer_id=? AND t.organization_id=?`, [ctx.tenantId(req), ctx.organizationId(req)]);
     res.set('Cache-Control', 'no-store');
     return ctx.ok(res, { terminals: ctx.addConnectionStatus(rows) });
   });
   ctx.app.get('/api/studio/terminals', ctx.requireTenant, async (req, res) => {
     const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, l.license_number,
-    d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.screen_power_state, d.screen_power_at, d.status AS device_status, d.last_seen_at, d.last_ip_address, d.local_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
     LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
     LEFT JOIN playlists p ON p.id=tpa.playlist_id
     WHERE t.customer_id = ? AND t.organization_id = ? ORDER BY t.created_at DESC`, [ctx.tenantId(req), ctx.organizationId(req)]));
-    await ctx.attachTerminalFramePreviews(ctx.db, terminals);
+    await ctx.attachTerminalFramePreviews(ctx.db, terminals, ctx.normalizeFrameConfig);
     return ctx.ok(res, { terminals });
   });
   ctx.app.get('/api/studio/terminals/:id', ctx.requireTenant, async (req, res) => {

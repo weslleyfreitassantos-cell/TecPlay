@@ -1,4 +1,5 @@
 // Static interface translations for Portuguese, English and Spanish.
+localizedText('Volume do vídeo','Video volume','Volumen del video');
 localizedText('utilizados','used','utilizados');
 localizedText('Nome da tela','Screen name','Nombre de la pantalla');
 localizedText('Mídia indisponível','Media unavailable','Medio no disponible');
@@ -1677,3 +1678,29 @@ localizedText('Personalizar e usar', 'Customize & use', 'Personalizar y usar');
 localizedText('Crie manchetes editoriais, primeira página, canal 360, agenda cultural, cinema, novelas, horóscopo e boletins.', 'Create editorial headlines, front page, channel 360, cultural agenda, cinema, soap operas, horoscope, and bulletins.', 'Cree titulares editoriales, primera página, canal 360, agenda cultural, cine, telenovelas, horóscopo y boletines.');
 localizedText('Peças visuais modernas de clima (Horizonte Claro, 3 dias ou atualização automática).', 'Modern weather visuals (Light Horizon, 3-day, or automatic updates).', 'Piezas visuales modernas del clima (Horizonte Claro, 3 días o actualización automática).');
 localizedText('Painéis executivos de KPIs, Pregão Financeiro e Terminal de Commodities para TV.', 'Executive KPI dashboards, Financial Market, and Commodities Terminal for TV.', 'Paneles ejecutivos de KPI, Mercado Financiero y Terminal de Commodities para TV.');
+
+// Footer notice editor
+LANGUAGE_TRANSLATIONS.en["Digite os avisos que serão exibidos na TV"] = "Enter the notices to display on the TV";
+LANGUAGE_TRANSLATIONS.es["Digite os avisos que serão exibidos na TV"] = "Escriba los avisos que se mostrarán en la TV";
+LANGUAGE_TRANSLATIONS.en["Exibição"] = "Display";
+LANGUAGE_TRANSLATIONS.es["Exibição"] = "Visualización";
+LANGUAGE_TRANSLATIONS.en["Rolagem contínua"] = "Continuous scrolling";
+LANGUAGE_TRANSLATIONS.es["Rolagem contínua"] = "Desplazamiento continuo";
+LANGUAGE_TRANSLATIONS.en["Texto da faixa de avisos"] = "Notice bar text";
+LANGUAGE_TRANSLATIONS.es["Texto da faixa de avisos"] = "Texto de la franja de avisos";
+
+localizedText('Ajuste os avisos, a logo, o fuso horário e a previsão para esta tela.', 'Adjust notices, logo, time zone, and forecast for this screen.', 'Ajusta los avisos, el logo, la zona horaria y el pronóstico para esta pantalla.');
+Object.assign(LANGUAGE_TRANSLATIONS.en, {
+  'Escolher outro rodapé…': 'Choose another footer…',
+  'Sem serifa': 'Sans serif',
+  'Condensada': 'Condensed',
+  'Serifada': 'Serif',
+  'Monoespaçada': 'Monospace'
+});
+Object.assign(LANGUAGE_TRANSLATIONS.es, {
+  'Escolher outro rodapé…': 'Elegir otro pie de página…',
+  'Sem serifa': 'Sin serifas',
+  'Condensada': 'Condensada',
+  'Serifada': 'Con serifas',
+  'Monoespaçada': 'Monoespaciada'
+});

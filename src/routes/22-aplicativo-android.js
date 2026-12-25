@@ -1,6 +1,61 @@
 // Rotas: aplicativo android (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const { latestPublishedApk, resolveAppOwner } = require('../shared/installed-app');
+  const rateLimit = require('express-rate-limit');
+  const tokenHash = token => ctx.crypto.createHash('sha256').update(token).digest('hex');
+  const artifactRoot = ctx.path.join(ctx.__dirname, '..', 'artifacts', 'android');
+  async function installApp(req, res, download, admin) {
+    const org = admin ? await ctx.whiteLabelOrganization(req, res) : req.whiteLabelOrganization;
+    if (!org || res.headersSent) return;
+    const result = await latestPublishedApk(ctx.db, ctx.get, org, artifactRoot);
+    if (download) {
+      if (!result) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+      await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', result.job.organization_id, 'ANDROID_APK_DOWNLOADED', null, { jobId: result.job.id, requestedOrganizationId: org.id });
+      res.set('Cache-Control', 'private, no-store');
+      return res.download(result.artifact, result.job.artifact_filename, { dotfiles: 'allow' });
+    }
+    return ctx.ok(res, { build: result ? { version_name: result.job.version_name, version_code: result.job.version_code, inherited: result.inherited } : null });
+  }
+  // A share grants access to one published build. The token contains no organization
+  // identifiers, and only its hash is stored. Deleting the build revokes its links.
+  async function shareApk(req, res, admin) {
+    const org = admin ? await ctx.whiteLabelOrganization(req, res) : req.whiteLabelOrganization;
+    if (!org || res.headersSent) return;
+    const result = await latestPublishedApk(ctx.db, ctx.get, org, artifactRoot);
+    if (!result) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
+    const token = ctx.crypto.randomBytes(32).toString('base64url');
+    await ctx.run(ctx.db, 'INSERT INTO android_apk_shares (token_hash, organization_id, build_id, created_by_user_id, created_at) VALUES (?,?,?,?,?)',
+      [tokenHash(token), org.id, result.job.id, req.session.user.id, ctx.nowIso()]);
+    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', result.job.organization_id,
+      'ANDROID_APK_LINK_CREATED', null, { jobId: result.job.id, requestedOrganizationId: org.id });
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { path: '/d/' + token });
+  }
+  ctx.app.post('/api/studio/install-app/android/share', ctx.requireTenantOrganizationAdmin, (req, res) => shareApk(req, res, false));
+  ctx.app.post('/api/admin/organizations/:orgId/install-app/android/share', ctx.requireRole('SUPER_ADMIN'), (req, res) => shareApk(req, res, true));
+  ctx.app.get('/d/:token', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
+    const token = req.params.token;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return res.sendStatus(404);
+    const share = await ctx.get(ctx.db, 'SELECT * FROM android_apk_shares WHERE token_hash=?', [tokenHash(token)]);
+    if (!share) return res.sendStatus(404);
+    const org = await ctx.get(ctx.db, "SELECT * FROM organizations WHERE id=? AND status='ACTIVE'", [share.organization_id]);
+    const owner = org && await resolveAppOwner(ctx.db, ctx.get, org);
+    const job = owner && await ctx.get(ctx.db, "SELECT * FROM android_build_jobs WHERE id=? AND organization_id=? AND status='SUCCESS'", [share.build_id, owner.id]);
+    if (!job?.artifact_path) return res.sendStatus(404);
+    const root = ctx.path.resolve(artifactRoot), artifact = ctx.path.resolve(job.artifact_path);
+    if (!artifact.startsWith(root + ctx.path.sep) || !ctx.fs.existsSync(artifact)) return res.sendStatus(404);
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    res.type('application/vnd.android.package-archive');
+    return res.download(artifact, 'aplicativo.apk', { dotfiles: 'allow' });
+  });
+
+  for (const download of [false, true]) {
+    const suffix = download ? '/download' : '';
+    ctx.app.get('/api/studio/install-app/android' + suffix, ctx.requireTenantOrganizationAdmin, (req, res) => installApp(req, res, download, false));
+    ctx.app.get('/api/admin/organizations/:orgId/install-app/android' + suffix, ctx.requireRole('SUPER_ADMIN'), (req, res) => installApp(req, res, download, true));
+  }
+
   ctx.app.get('/api/studio/android-builds', ctx.requireTenantOrganizationAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization, profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     const builds = await ctx.all(ctx.db, 'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC', [org.id]);

@@ -17,7 +17,7 @@ module.exports = function create(ctx) {
     const output = {};
     for (const key of allowed) {
       if (value[key] === undefined || value[key] === null) continue;
-      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 7).map((day) => ({ date: ctx.clean(day.date, 30), code: Number(day.code || 0), max: Number(day.max || 0), min: Number(day.min || 0) })), fetchedAt: ctx.clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
+      if (moduleKey === 'weather' && ['forecast', 'layout'].includes(key)) { if (key === 'forecast') { const forecast = value[key] || {}; const numeric = (v) => v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null; output[key] = { days: (Array.isArray(forecast.days) ? forecast.days : []).slice(0, 7).map((day) => ({ date: ctx.clean(day.date, 30), code: numeric(day.code), max: numeric(day.max), min: numeric(day.min) })), currentTemp: numeric(forecast.currentTemp), currentCode: numeric(forecast.currentCode), isDay: forecast.isDay === true, currentTime: ctx.clean(forecast.currentTime, 30), fetchedAt: ctx.clean(forecast.fetchedAt, 60) }; } else output[key] = value[key]; continue; }
       if (['latitude', 'longitude'].includes(key)) { const number = Number(value[key]); if (Number.isFinite(number)) output[key] = number; continue; }
       if (key === 'fontSize') { const number = Math.round(Number(value[key])); if (Number.isFinite(number)) output[key] = Math.max(14, Math.min(96, number)); continue; }
       output[key] = ctx.clean(value[key], 240);
@@ -127,6 +127,13 @@ module.exports = function create(ctx) {
   function moduleRouteOrganizationId(req) { return req.params.orgId || ctx.organizationId(req); }
 
   function registerTechPlayModuleRoutes(prefix, viewerMiddleware, managerMiddleware, attachExtraMiddleware = []) {
+    ctx.app.get(`${prefix}/techplay/modules/weather/resources/:resourceId`, ...viewerMiddleware, async (req, res) => {
+      const orgId = moduleRouteOrganizationId(req);
+      const resource = await ctx.get(ctx.db, 'SELECT * FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key=? AND status=?', [req.params.resourceId, orgId, 'weather', 'ACTIVE']);
+      if (!resource) return ctx.fail(res, 404, 'WEATHER_RESOURCE_NOT_FOUND', 'Previsão não encontrada.');
+      try { await ctx.refreshWeatherResource(resource); } catch (_) { /* Retain the last known forecast during provider outages. */ }
+      return ctx.ok(res, { resource: moduleResourcePublic(resource) });
+    });
     ctx.app.get(`${prefix}/techplay/modules`, ...viewerMiddleware, async (req, res) => {
       const orgId = moduleRouteOrganizationId(req);
       const counts = await ctx.all(ctx.db, 'SELECT module_key, COUNT(*) AS count FROM techplay_module_resources WHERE organization_id=? AND status=? GROUP BY module_key', [orgId, 'ACTIVE']);
@@ -210,7 +217,7 @@ module.exports = function create(ctx) {
         return ctx.saveMediaUploads(req, res, moduleRouteOrganizationId(req), prefix === '/api/org' ? '/api/org/media' : `/api/organizations/${encodeURIComponent(moduleRouteOrganizationId(req))}/media`);
       });
     ctx.app.get(`${prefix}/techplay/modules/weather/geocode`, ...viewerMiddleware, async (req, res) => {
-      try { const locations = await ctx.weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome informado.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ctx.ok(res, { locations }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
+      try { const locations = await ctx.weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode, admin1: req.query.admin1 }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome e o estado informados.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ctx.ok(res, { locations }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
     });
     ctx.app.get(`${prefix}/techplay/modules/weather/reverse-geocode`, ...viewerMiddleware, async (req, res) => {
       try { return ctx.ok(res, { location: await ctx.weatherReverseGeocode({ latitude: req.query.latitude, longitude: req.query.longitude }) }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_REVERSE_GEOCODE_FAILED', error.message); }

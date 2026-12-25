@@ -91,7 +91,7 @@ function refreshUserProfileHeader() { const profile = readUserProfile(); const n
 function openProfileEditor() { const profile = readUserProfile(); const preview = profile.avatar ? `<img data-profile-preview src="${escapeHtml(profile.avatar)}" alt="Prévia da foto do perfil">` : '<span data-profile-preview-placeholder>DL</span>'; openModal('Configurações do usuário', `<div class="profile-editor"><div class="profile-avatar-preview">${preview}</div><div class="field"><label>Nome</label><input name="profileName" value="${escapeHtml(profile.name || state.user?.name || '')}" required maxlength="120"></div><div class="field"><label>Senha atual</label><input name="currentPassword" type="password" autocomplete="current-password"></div><div class="field"><label>Nova senha</label><input name="newPassword" type="password" autocomplete="new-password" minlength="3"></div><div class="field"><label>Foto</label><input name="avatar" type="file" accept="image/png,image/jpeg,image/webp"><small class="muted-copy">Escolha uma foto quadrada para aparecer no cabeçalho.</small></div></div>`, 'Salvar configurações', async (form) => { const file = form.get('avatar'); let avatar = profile.avatar || ''; if (file instanceof File && file.size) avatar = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); }); const name = String(form.get('profileName') || '').trim(); if (form.get('newPassword')) await request('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: form.get('currentPassword'), password: form.get('newPassword') }) }); const savedUser = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name, avatar }) }); state.user = savedUser.user || { ...state.user, name, avatar }; try { localStorage.setItem(profileStorageKey(), JSON.stringify({ name, avatar })); } catch (_) {} refreshUserProfileHeader(); toast('Configurações do usuário salvas.'); }); }
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-action="edit-profile"]'); if (!target) return; event.preventDefault(); event.stopImmediatePropagation(); document.getElementById('userProfileMenu')?.classList.remove('is-open'); document.getElementById('userProfileTrigger')?.setAttribute('aria-expanded', 'false'); openProfileEditor(); }, true);
 document.getElementById('modalRoot')?.addEventListener('change', (event) => { const input = event.target.closest('input[name="avatar"]'); const preview = document.querySelector('[data-profile-preview]'); if (!input || !preview || !input.files?.[0]) return; const reader = new FileReader(); reader.onload = () => { preview.src = String(reader.result); preview.hidden = false; document.querySelector('[data-profile-preview-placeholder]')?.remove(); }; reader.readAsDataURL(input.files[0]); });
-refreshUserProfileHeader();
+queueMicrotask(() => refreshUserProfileHeader());
 document.addEventListener('click', async (event) => { const button = event.target.closest('[data-action="open-company-picker"]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); state.programmingExpanded = false; state.contentsExpanded = false; if (state.user?.role === 'TENANT_ADMIN' && state.user.organizationRootId && state.user.organizationId !== state.user.organizationRootId) { try { const switched = await request('/api/org/switch', { method: 'POST', body: JSON.stringify({ organizationId: state.user.organizationRootId }) }); state.user = switched.user; await loadAndApplySystemPalette(); } catch (error) { toast(error.message, true); return; } } state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.view = 'organizations'; document.getElementById('appShell')?.classList.add('company-picker-mode'); document.getElementById('content')?.replaceChildren(); try { localStorage.removeItem(`tecplay-scoped-organization-${state.user?.id || ''}`); } catch (_) {} await loadAndApplySystemPalette(); void renderViewQueued(); }, true);
 
 // Keep the selected company as the active scope while navigating the application.
@@ -344,14 +344,30 @@ function clearRememberedCompanyAvatars(userId) {
     Object.keys(localStorage).filter(key => key.startsWith(prefix)).forEach(key => localStorage.removeItem(key));
   } catch (_) {}
 }
+// A exibição não depende da disponibilidade ou da quota do localStorage.
+const companyAvatarMemory = new Map();
+const companyAvatarDirectory = new Map();
+function clearCompanyAvatarMemory() {
+  for (const entry of companyAvatarMemory.values()) URL.revokeObjectURL(entry.src);
+  companyAvatarMemory.clear();
+  companyAvatarDirectory.clear();
+  companyAvatarWarmRequests.clear();
+}
 function companyAvatarSource(id, branding = organizationBrandingCache.get(id)) {
+  const directory = companyAvatarDirectory.get(String(id));
+  const version = directory?.version || branding?.version || '';
+  const memory = companyAvatarMemory.get(String(id));
+  if (memory && (!version || memory.version === version)) return memory.src;
   const saved = readCompanyAvatar(id);
-  if (saved && (!branding || (branding.studio_logo_url && (!branding.version || saved.version === branding.version)))) return saved.src;
-  return branding?.studio_logo_url || '';
+  if (saved && (!version || saved.version === version) && (!branding || branding.studio_logo_url || branding.login_logo_url)) return saved.src;
+  return branding?.studio_logo_url || branding?.login_logo_url || companyAvatarDirectory.get(String(id))?.url || '';
 }
 function companyAvatarMarkup(organization, className) {
   const id = String(organization.id || '');
   const initial = companyDisplayInitial(organization.name);
+  if (organization.avatar_url) companyAvatarDirectory.set(id, {
+    url: brandingAssetRequestUrl(organization.avatar_url), version: organization.avatar_version || ''
+  });
   const source = companyAvatarSource(id);
   return `<span class="${className} company-brand-avatar" data-company-avatar="${escapeHtml(id)}" data-initial="${escapeHtml(initial)}">${source ? `<img src="${escapeHtml(source)}" alt="" decoding="sync">` : '<span class="company-avatar-loading" aria-hidden="true"></span>'}</span>`;
 }
@@ -497,7 +513,10 @@ function preloadCompanyAvatars(organizations) {
   const generation = systemWarmGeneration;
   organizations.forEach(organization => {
     const id = String(organization.id || '');
-    const key = scope + ':' + id;
+    const key = scope + ':' + id + ':' + (organization.avatar_version || '');
+    if (id && organization.avatar_url) companyAvatarDirectory.set(id, {
+      url: brandingAssetRequestUrl(organization.avatar_url), version: organization.avatar_version || ''
+    });
     // Markup may already contain a cached image. Bind contrast even when no
     // branding request is needed (or a warm request has already run).
     if (id) document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
@@ -528,33 +547,40 @@ function preloadCompanyAvatars(organizations) {
         const endpoint = state.user.role === 'SUPER_ADMIN'
           ? `/api/admin/organizations/${encodeURIComponent(id)}/studio-branding`
           : `/api/org/branding/${encodeURIComponent(id)}`;
-        const data = await request(endpoint);
-        const branding = data.branding || {};
-        const saved = readCompanyAvatar(id);
-        if (saved && saved.version === (branding.version || '')) return;
-        if (!branding.studio_logo_url) {
+        const directoryAvatar = companyAvatarDirectory.get(id);
+        const branding = directoryAvatar
+          ? { studio_logo_url: directoryAvatar.url, version: directoryAvatar.version }
+          : (await request(endpoint)).branding || {};
+        const logoUrl = branding.studio_logo_url || branding.login_logo_url;
+        if (!logoUrl) {
           forgetCompanyAvatar(id);
           document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
-            if (avatar.dataset.companyAvatar === id) avatar.textContent = avatar.dataset.initial || '';
+            if (avatar.dataset.companyAvatar === id && !avatar.querySelector('img')) avatar.textContent = avatar.dataset.initial || '';
           });
           return;
         }
-        const url = new URL(brandingAssetRequestUrl(branding.studio_logo_url), window.location.href);
-        url.searchParams.set('size', '160');
-        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache', headers: tabRequestHeaders() });
+        const previous = companyAvatarMemory.get(id);
+        if (previous && previous.version === (branding.version || '')) return;
+        const url = new URL(brandingAssetRequestUrl(logoUrl), window.location.href);
+        url.searchParams.set('avatar', '1');
+        const response = await fetch(url.href, { credentials: 'same-origin', cache: 'no-store', headers: tabRequestHeaders() });
         if (!response.ok) throw new Error('Logo indisponível');
         const objectUrl = URL.createObjectURL(await response.blob());
         try {
           const image = new Image();
           image.src = objectUrl;
           await image.decode();
-          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) return;
+          if (scope !== companySwitcherScope() || generation !== systemWarmGeneration) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          companyAvatarMemory.set(id, { src: objectUrl, version: branding.version || '' });
           rememberCompanyAvatar(id, branding.version, image);
-          const source = companyAvatarSource(id);
           document.querySelectorAll('[data-company-avatar]').forEach(avatar => {
-            if (avatar.dataset.companyAvatar === id && source) showCompanyAvatarLogo(avatar, source);
+            if (avatar.dataset.companyAvatar === id) showCompanyAvatarLogo(avatar, objectUrl);
           });
-        } finally { URL.revokeObjectURL(objectUrl); }
+          if (previous) window.setTimeout(() => URL.revokeObjectURL(previous.src), 30000);
+        } catch (error) { URL.revokeObjectURL(objectUrl); throw error; }
       } catch (_) { companyAvatarWarmRequests.delete(key); }
     });
   });
@@ -563,6 +589,11 @@ async function refreshCompanyAvatarBranding(organizationId) {
   const id = String(organizationId || '');
   if (!id) return;
   const previous = organizationBrandingCache.get(id);
+  companyAvatarWarmRequests.clear();
+  companyAvatarDirectory.delete(id);
+  const oldAvatar = companyAvatarMemory.get(id);
+  companyAvatarMemory.delete(id);
+  if (oldAvatar) window.setTimeout(() => URL.revokeObjectURL(oldAvatar.src), 30000);
   organizationBrandingCache.delete(id);
   const branding = await preloadOrganizationBranding(id);
   const source = branding?.studio_logo_url || '';
@@ -1012,10 +1043,9 @@ function applyContentOrientation(key, scope = document) {
       const searchScope = card.closest(isPlaylistAsset ? '[data-playlist-editor]' : '[data-media-library-panel]');
       const searchSelector = isPlaylistAsset ? '[data-playlist-library-search]' : '[data-media-library-search]';
       const query = normalizeSearch(searchScope?.querySelector(searchSelector)?.value || '');
-      const typeMatches = normalizedMediaType === 'ALL' || (isPlaylistAsset ? type : mediaLibraryAssetType(card)) === normalizedMediaType;
+      const typeMatches = !isPlaylistAsset || normalizedMediaType === 'ALL' || type === normalizedMediaType;
       const searchMatches = !query || normalizeSearch(card.dataset.assetName || '').includes(query);
-      const usageMatches = isPlaylistAsset || typeof opsMediaMatchesUsage !== 'function' || opsMediaMatchesUsage(card);
-      matchesWithType = matches && typeMatches && searchMatches && usageMatches;
+      matchesWithType = (!isPlaylistAsset || matches) && typeMatches && searchMatches;
     }
     card.hidden = !matchesWithType;
   });
@@ -1093,12 +1123,7 @@ function syncContentOrientationFilters(scope = document) {
     target.insertAdjacentHTML('beforeend', contentOrientationFilterMarkup(key, target));
   };
   scope.querySelectorAll('.media-library-panel').forEach((panel) => {
-    const filters = panel.querySelector('.media-library-inline-filters');
-    if (!filters) return;
-    panel.querySelectorAll('.media-library-type-filters').forEach((typeFilters) => typeFilters.remove());
-    const orientationFilter = panel.querySelector('.media-library-filter-bar > [data-orientation-filter-group="files"]');
-    orientationFilter?.remove();
-    mount(filters, 'files');
+    panel.querySelectorAll('.media-library-inline-filters, .media-library-type-filters, .media-library-combined-filters, [data-ops-media-filter-bar]').forEach(filters => filters.remove());
   });
   scope.querySelectorAll('[data-playlist-library-filters]').forEach((bar) => {
     const heading = bar.closest('.playlist-library-column')?.querySelector('.playlist-section-heading');

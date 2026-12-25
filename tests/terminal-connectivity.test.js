@@ -22,8 +22,12 @@ test('Conectividade retorna o estado atualizado e respeita a empresa autenticada
     const initial = await read();
     assert.ok(initial.length > 0);
     const id = initial[0].id;
-    await run(runtime.db, 'UPDATE devices SET last_seen_at=? WHERE terminal_id=?', [new Date().toISOString(), id]);
-    assert.equal((await read()).find(t => t.id === id).connection_status, 'ONLINE');
+    const fresh = new Date().toISOString();
+    await run(runtime.db, 'UPDATE devices SET last_seen_at=?,app_version=? WHERE terminal_id=?', [fresh, '1.0.14', id]);
+    const refreshed = (await read()).find(t => t.id === id);
+    assert.equal(refreshed.connection_status, 'ONLINE');
+    assert.equal(refreshed.last_seen_at, fresh);
+    assert.equal(refreshed.app_version, '1.0.14');
     await run(runtime.db, 'UPDATE devices SET last_seen_at=? WHERE terminal_id=?', ['2020-01-01T00:00:00.000Z', id]);
     assert.equal((await read()).find(t => t.id === id).connection_status, 'OFFLINE');
     assert.equal((await fetch(base + '/api/admin/terminals/connectivity', { headers })).status, 403);

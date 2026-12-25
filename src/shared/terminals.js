@@ -14,8 +14,13 @@ function terminalPreviewFields() {
     + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name';
 }
 
-async function attachTerminalFramePreviews(db, terminals) {
+async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig = (config) => config) {
   if (!Array.isArray(terminals) || !terminals.length) return terminals;
+  const ids = terminals.map(t => t.id);
+  const captures = await all(db, `SELECT d.terminal_id, c.captured_at FROM device_screen_captures c
+    JOIN devices d ON d.id=c.device_id WHERE d.status='AUTHORIZED' AND d.terminal_id IN (${ids.map(() => '?').join(',')})`, ids);
+  const captureTimes = new Map(captures.map(c => [c.terminal_id, c.captured_at]));
+  for (const terminal of terminals) terminal.capture_at = captureTimes.get(terminal.id) || null;
   const playlistIds = [...new Set(terminals.map((t) => t.playlist_id).filter(Boolean))];
   if (!playlistIds.length) return terminals;
   const placeholders = playlistIds.map(() => '?').join(',');
@@ -28,7 +33,8 @@ async function attachTerminalFramePreviews(db, terminals) {
   for (const row of frames) {
     if (frameByPlaylist.has(row.playlist_id)) continue;
     try {
-      const cfg = JSON.parse(row.config_json || '{}');
+      const raw = JSON.parse(row.config_json || '{}');
+      const cfg = normalizeFrameConfig(raw) || raw;
       const zones = Array.isArray(cfg.zones) ? cfg.zones : [];
       const hasMulti = zones.length > 1 || Boolean(cfg.footer?.enabled);
       if (hasMulti && zones.length) frameByPlaylist.set(row.playlist_id, cfg);
@@ -56,17 +62,7 @@ async function attachTerminalFramePreviews(db, terminals) {
     terminal.preview_layout = {
       orientation: cfg.orientation === 'portrait' ? 'portrait' : 'landscape',
       zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
-      footer: footer.enabled ? {
-        enabled: true,
-        layoutStyle: footer.layoutStyle || 'classic',
-        backgroundColor: footer.backgroundColor || '#0F172A',
-        textColor: footer.textColor || '#FFFFFF',
-        accentColor: footer.accentColor || '#2B6FD6',
-        bannerBackgroundColor: footer.bannerBackgroundColor || '#12395B',
-        bannerTextColor: footer.bannerTextColor || '#FFFFFF',
-        bannerText: (Array.isArray(footer.bannerMessages) && footer.bannerMessages[0]) || footer.bannerText || '',
-        logoAccentShape: footer.logoAccentShape || (footer.logoPill ? 'pill' : 'none')
-      } : null,
+      footer: footer.enabled ? footer : null,
       zone_media: mediaByPlaylist.get(terminal.playlist_id) || {}
     };
   }
@@ -181,7 +177,7 @@ async function getTerminalDetail(db, terminalId) {
   const terminal = await get(db, `SELECT t.*, c.name AS customer_name, c.slug AS customer_slug, c.status AS customer_status,
     l.license_number, l.status AS license_status, l.valid_from, l.valid_until,
     d.id AS device_id, d.device_uuid, d.manufacturer, d.model, d.android_version,
-    d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, p.id AS playlist_id, p.name AS playlist_name
+    d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, d.local_ip_address, p.id AS playlist_id, p.name AS playlist_name
     FROM terminals t JOIN customers c ON c.id = t.customer_id
     JOIN licenses l ON l.id = t.license_id
     LEFT JOIN devices d ON d.terminal_id = t.id

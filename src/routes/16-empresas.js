@@ -48,7 +48,7 @@ module.exports = function register(ctx) {
         ) SELECT id FROM hidden
       )) ORDER BY o.name COLLATE NOCASE`, [now,now,now,ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase(),ctx.clean(req.query.status,20).toUpperCase()]);
     res.set('Cache-Control', 'no-store');
-    return ctx.ok(res, { organizations });
+    return ctx.ok(res, { organizations: await ctx.companyDirectoryAvatars(organizations, true) });
   });
   ctx.app.delete('/api/admin/organizations/:orgId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     if (req.body?.confirm !== true) return ctx.fail(res, 400, 'CONFIRMATION_REQUIRED', 'Confirme a exclusão da empresa.');
@@ -212,7 +212,7 @@ module.exports = function register(ctx) {
       ctx.customerSummary(ctx.db, 'c.id = ?', [customer.id]),
       ctx.all(ctx.db, 'SELECT id, name, email, role, status, created_at FROM users WHERE customer_id = ? ORDER BY name', [customer.id]),
       ctx.all(ctx.db, 'SELECT * FROM licenses WHERE customer_id = ? ORDER BY license_number', [customer.id]),
-      ctx.all(ctx.db, `SELECT t.*, l.license_number, d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address
+      ctx.all(ctx.db, `SELECT t.*, l.license_number, d.device_uuid, d.manufacturer, d.model, d.android_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, d.local_ip_address
         FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
         WHERE t.customer_id = ? ORDER BY t.created_at DESC`, [customer.id]),
       ctx.all(ctx.db, `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id

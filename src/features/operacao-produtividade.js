@@ -86,14 +86,25 @@ module.exports = function create(ctx) {
 
   async function companyOnboardingReadiness(orgId) {
     if (!orgId) return { steps: [], completed: 0, total: 0, completion_pct: 0 };
-    const [branding, usersRow, licRow, termRow, mediaRow, assignRow] = await Promise.all([
+    const [branding, usersRow, licRow, termRow, mediaRow, assignRow, playlistRow, connectionRow, progress] = await Promise.all([
       ctx.resolveOrganizationBranding(orgId),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM memberships WHERE organization_id=?', [orgId]),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM licenses WHERE allocated_organization_id=?', [orgId]),
-      ctx.get(ctx.db, "SELECT COUNT(*) AS cnt FROM terminals WHERE organization_id=? AND status='ACTIVE'", [orgId]),
+      ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM terminals WHERE organization_id=?', [orgId]),
       ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM media_assets WHERE organization_id=?', [orgId]),
-      ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM terminal_playlist_assignments WHERE organization_id=? AND active=1', [orgId])
+      ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM terminal_playlist_assignments WHERE organization_id=? AND active=1', [orgId]),
+      ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM playlists WHERE organization_id=?', [orgId]),
+      ctx.get(ctx.db, `SELECT MIN(d.last_seen_at) AS connected_at FROM devices d
+        JOIN terminals t ON t.id=d.terminal_id WHERE t.organization_id=? AND d.status='AUTHORIZED'
+        AND d.last_seen_at IS NOT NULL`, [orgId]),
+      ctx.get(ctx.db, 'SELECT * FROM organization_onboarding_progress WHERE organization_id=?', [orgId])
     ]);
+    const connectedAt = progress?.first_connected_at || connectionRow?.connected_at || null;
+    if (connectedAt && !progress?.first_connected_at) {
+      await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at)
+        VALUES (?,?) ON CONFLICT(organization_id) DO UPDATE SET
+        first_connected_at=COALESCE(organization_onboarding_progress.first_connected_at,excluded.first_connected_at)`, [orgId, connectedAt]);
+    }
     const settings = branding?.branding;
     const hasBranding = Boolean(settings && (
       branding.organization?.id !== orgId || settings.updated_by_user_id ||
@@ -110,12 +121,22 @@ module.exports = function create(ctx) {
       { key: 'team', label: 'Cadastrar equipe e usuários', done: Number(usersRow?.cnt || 0) >= 1, view: 'organization-settings' },
       { key: 'licenses', label: 'Alocar licenças de telas', done: Number(licRow?.cnt || 0) >= 1, view: 'licenses' },
       { key: 'screens', label: 'Vincular primeira tela', done: Number(termRow?.cnt || 0) >= 1, view: 'terminals' },
+      { key: 'connected', label: 'Conecte a tela ao aplicativo', done: Boolean(connectedAt), view: 'terminals' },
       { key: 'content', label: 'Enviar mídia ou criar template', done: Number(mediaRow?.cnt || 0) >= 1, view: 'library' },
+      { key: 'playlist', label: 'Crie sua primeira playlist', done: Number(playlistRow?.cnt || 0) >= 1, view: 'playlists' },
       { key: 'published', label: 'Publicar playlist em uma tela', done: Number(assignRow?.cnt || 0) >= 1, view: 'playlists' }
     ];
     const completed = steps.filter((s) => s.done).length;
+    if (completed === steps.length && !progress?.completed_at) {
+      await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at,completed_at)
+        VALUES (?,?,?) ON CONFLICT(organization_id) DO UPDATE SET
+        completed_at=COALESCE(organization_onboarding_progress.completed_at,excluded.completed_at)`,
+        [orgId, connectedAt, ctx.nowIso()]);
+    }
+    const onboardingComplete = Boolean(progress?.completed_at) || completed === steps.length;
     return {
       organization_id: orgId,
+      onboarding_complete: onboardingComplete,
       completed,
       total: steps.length,
       completion_pct: Math.round((completed / steps.length) * 100),

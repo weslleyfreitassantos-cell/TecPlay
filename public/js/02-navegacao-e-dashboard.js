@@ -3,7 +3,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => 
 const date = (value) => value ? new Date(value).toLocaleString(currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const STATUS_LABELS = { ACTIVE: 'Ativo', AUTHORIZED: 'Autorizado', AVAILABLE: 'Disponível', PENDING: 'Pendente', SUSPENDED: 'Suspenso', REVOKED: 'Revogado', EXPIRED: 'Expirado', CANCELLED: 'Cancelado', INACTIVE: 'Inativo', ONLINE: 'Online', OFFLINE: 'Offline', NEVER: 'Nunca comunicou' };
 const AUDIT_GROUP_LABELS = { insertions: 'Inserções', updates: 'Alterações', deletions: 'Exclusões e recolhimentos', disablements: 'Suspensões e desativações', activations: 'Ativações e reativações', licenses: 'Licenças', users: 'Usuários e acessos', content: 'Mídia e playlists', personalization: 'Personalização e builds' };
-const AUDIT_ACTION_LABELS = { COMMERCIAL_PROFILE_CREATED: 'Perfil comercial criado', COMMERCIAL_PROFILE_UPDATED: 'Perfil comercial atualizado', COMMERCIAL_PROFILE_DELETED: 'Perfil comercial excluído', AD_CAMPAIGN_CREATED: 'Campanha publicitária criada', AD_CAMPAIGN_DUPLICATED: 'Campanha publicitária duplicada', AD_CAMPAIGN_RENEWED: 'Campanha publicitária renovada', AD_CAMPAIGN_PUBLISHED: 'Campanha publicada nas telas', AD_CAMPAIGN_STATUS_CHANGED: 'Status da campanha alterado', COMMERCIAL_PROPOSAL_CREATED: 'Proposta comercial criada', COMMERCIAL_PROPOSAL_UPDATED: 'Proposta comercial atualizada', COMMERCIAL_PROPOSAL_CONVERTED: 'Proposta convertida em campanha', COMMERCIAL_CONTRACT_CREATED: 'Contrato publicitário cadastrado', COMMERCIAL_CONTRACT_UPDATED: 'Contrato publicitário atualizado', QUEUE_SUBSCRIPTION_UPDATED: 'Assinatura do TecPlay Filas atualizada', CAMPAIGN_APPEARANCE_SAVED: 'Aparência de campanha salva', CAMPAIGN_APPEARANCE_REMOVED: 'Aparência de campanha removida', POWERBI_REPORT_ADDED: 'Relatório do Power BI cadastrado', POWERBI_REPORT_UPDATED: 'Relatório do Power BI alterado', POWERBI_REPORT_REMOVED: 'Relatório do Power BI removido', QUEUE_PANEL_LINK_ISSUED: 'Link do painel de chamada gerado', QUEUE_PANEL_LINK_REVOKED: 'Link do painel de chamada desativado', COMMERCIAL_PROPOSAL_DELETED: 'Proposta comercial excluída', COMMERCIAL_CONTRACT_RENEWED: 'Contrato publicitário renovado', TERMINAL_BULK_PLAYLIST_ASSIGNED: 'Playlist atribuída em lote às telas', AD_MATERIAL_SUBMITTED: 'Material publicitário enviado', AD_MATERIAL_REVIEWED: 'Material publicitário avaliado', AUDIENCE_SENSOR_ENABLED: 'Sensor de audiência ativado', AUDIENCE_SENSOR_DISABLED: 'Sensor de audiência desativado', CONTENT_TEMPLATE_CREATED: 'Template de conteúdo criado', PLAYLIST_BATCH_SCHEDULE_APPLIED: 'Programação em lote aplicada à playlist', PLAYLIST_BATCH_SCHEDULE_CLEARED: 'Programação em lote removida da playlist', LOGIN_TEXTS_UPDATED: 'Textos do login alterados', PLAYLIST_ZONE_FIT_CHANGED: 'Exibição de uma área alterada', TERMINAL_GROUP_SAVED: 'Grupo de telas salvo', TERMINAL_GROUP_DELETED: 'Grupo de telas excluído', PLAYLIST_ITEM_SCHEDULED: 'Agendamento da mídia alterado', PLAYLIST_ITEM_SCHEDULE_UPDATED: 'Agendamento do item alterado', PLAYLIST_ITEM_SCHEDULE_DELETED: 'Agendamento do item removido', MEDIA_ASSET_SCHEDULE_UPDATED: 'Agendamento do arquivo alterado', MEDIA_ASSET_SCHEDULE_DELETED: 'Agendamento do arquivo removido', TECHPLAY_MODULE_RESOURCE_SCHEDULE_UPDATED: 'Agendamento do conteúdo alterado', TECHPLAY_MODULE_RESOURCE_SCHEDULE_DELETED: 'Agendamento do conteúdo removido', ACCESS_LINK_CREATED: 'Link de acesso criado', ACTIVATION_REQUEST_CREATED: 'Pedido de ativação criado', BRANDING_INHERITANCE_CHANGED: 'Identidade visual herdada alterada', BRANDING_INHERITANCE_DISABLED: 'Identidade visual própria', DOMAIN_UPDATED: 'Domínio atualizado', DOMAIN_VERIFIED: 'Domínio verificado', EXTERNAL_CONTENT_FOLDER_CREATED: 'Pasta de fontes criada', EXTERNAL_CONTENT_FOLDER_DELETED: 'Pasta de fontes excluída', EXTERNAL_CONTENT_SOURCE_CREATED: 'Fonte RSS criada', EXTERNAL_CONTENT_SOURCE_DELETED: 'Fonte RSS excluída', EXTERNAL_CONTENT_SOURCE_UPDATED: 'Fonte RSS atualizada', GOOGLE_DRIVE_FOLDER_INSTANCE_REMOVED: 'Pasta do Google Drive removida', GOOGLE_DRIVE_SOURCE_ATTACHED: 'Google Drive adicionado à playlist', GOOGLE_DRIVE_SOURCE_CREATED: 'Google Drive conectado', GOOGLE_DRIVE_SOURCE_DELETED: 'Google Drive desconectado', GOOGLE_DRIVE_SOURCE_DETACHED: 'Google Drive removido da playlist', GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED: 'Modo de exibição do Google Drive alterado', GOOGLE_DRIVE_SOURCE_REORDERED: 'Ordem do Google Drive alterada', GOOGLE_DRIVE_SOURCE_SYNCED: 'Google Drive sincronizado', GOOGLE_DRIVE_SOURCE_UPDATED: 'Google Drive atualizado', GOOGLE_SELF_REGISTRATION: 'Cadastro pelo Google', SELF_REGISTRATION_TRIAL: 'Período de teste', TERMINAL_REACTIVATION: 'Tela reativada', TOTAL_ADJUSTMENT: 'Ajuste do total', TOTAL_LICENSES_UPDATED: 'Total de licenças alterado', TRIAL_ENDED: 'Período de teste encerrado', MEDIA_ASSETS_CLEARED: 'Arquivos removidos', MEDIA_ASSET_ADDED_TO_PLAYLIST: 'Arquivo adicionado à playlist', MEDIA_ASSET_DUPLICATED: 'Arquivo duplicado', MEDIA_ASSET_IMPORTED: 'Arquivo importado', MEDIA_ASSET_MOVED: 'Arquivo movido', MEDIA_ASSET_RENAMED: 'Arquivo renomeado', MEDIA_ASSET_REPLACED: 'Arquivo substituído', MEDIA_FOLDER_CREATED: 'Pasta criada', MEDIA_FOLDER_DELETED: 'Pasta excluída', MEDIA_FOLDER_UPDATED: 'Pasta alterada', MEMBERSHIP_LINKED: 'Usuário vinculado', NEWS_CREATED: 'Notícia criada', NEWS_DELETED: 'Notícia excluída', NEWS_UPDATED: 'Notícia alterada', ORGANIZATION_DELETED: 'Empresa excluída', ORGANIZATION_PERMISSION_CHANGED: 'Permissão da empresa alterada', PLAYLIST_GROUPING_ATTACHED: 'Agrupamento adicionado à playlist', PLAYLIST_GROUPING_DELETED: 'Agrupamento excluído', PLAYLIST_GROUPING_DUPLICATED: 'Agrupamento duplicado', PLAYLIST_GROUPING_UPDATED: 'Agrupamento alterado', TECHPLAY_MODULE_RESOURCE_ATTACHED: 'Conteúdo pronto adicionado à playlist', TECHPLAY_MODULE_RESOURCE_CREATED: 'Conteúdo pronto criado', TECHPLAY_MODULE_RESOURCE_DELETED: 'Conteúdo pronto excluído', TECHPLAY_MODULE_RESOURCE_UPDATED: 'Conteúdo pronto alterado', TECHPLAY_TIKTOK_METADATA_REFRESHED: 'Dados do TikTok atualizados', TECHPLAY_TIKTOK_VIDEO_CREATED: 'Vídeo do TikTok adicionado', TECHPLAY_TIKTOK_VIDEO_DELETED: 'Vídeo do TikTok excluído', TECHPLAY_TIKTOK_VIDEO_REORDERED: 'Ordem dos vídeos do TikTok alterada', TECHPLAY_TIKTOK_VIDEO_UPDATED: 'Vídeo do TikTok alterado', TECHPLAY_YOUTUBE_LIVE_CREATED: 'Transmissão do YouTube adicionada', TECHPLAY_YOUTUBE_LIVE_STOPPED: 'Transmissão do YouTube encerrada', CUSTOMER_CREATED: 'Empresa criada', CUSTOMER_UPDATED: 'Empresa atualizada', CUSTOMER_SUSPENDED: 'Empresa suspensa', CUSTOMER_REACTIVATED: 'Empresa reativada', LICENSE_CREATED: 'Licença criada', LICENSE_ALLOCATED: 'Licença alocada', LICENSE_UNALLOCATED: 'Licença recolhida', LICENSE_SUSPENDED: 'Licença suspensa', LICENSE_REACTIVATED: 'Licença reativada', LICENSE_BULK_SUSPENDED: 'Licenças suspensas em massa', LICENSE_BULK_REACTIVATED: 'Licenças reativadas em massa', LICENSE_BULK_VALIDITY_UPDATED: 'Validade atualizada em massa', LICENSE_VALIDITY_CHANGED: 'Validade das licenças alterada', LICENSE_EXPIRED: 'Licença expirada', MEMBERSHIP_CREATED: 'Usuário criado', MEMBERSHIP_UPDATED: 'Usuário atualizado', ORGANIZATION_CREATED: 'Empresa criada', ORGANIZATION_UPDATED: 'Empresa atualizada', ORGANIZATION_SUSPENDED: 'Empresa suspensa', ORGANIZATION_REACTIVATED: 'Empresa reativada', TERMINAL_CREATED: 'Tela criada', TERMINAL_DEACTIVATED: 'Tela desativada', TERMINAL_REACTIVATED: 'Tela reativada', TERMINAL_LOCATION_UPDATED: 'Localização atualizada', DEVICE_ACTIVATED: 'Tela ativada', DEVICE_REACTIVATED: 'Tela reativada', DEVICE_REPLACED: 'Aparelho substituído', MEDIA_ASSET_UPLOADED: 'Arquivo enviado', MEDIA_ASSET_DELETED: 'Arquivo excluído', PLAYLIST_CREATED: 'Playlist criada', PLAYLIST_UPDATED: 'Playlist atualizada', PLAYLIST_DELETED: 'Playlist excluída', TERMINAL_PLAYLIST_ASSIGNED: 'Playlist atribuída à tela', TERMINAL_PLAYLIST_UNASSIGNED: 'Playlist removida da tela', ENTITLEMENT_ENABLED: 'Módulo habilitado', ENTITLEMENT_DISABLED: 'Módulo desabilitado', PERMISSION_CHANGED: 'Permissão alterada', WHITE_LABEL_UPDATED: 'Personalização atualizada', WHITE_LABEL_ASSET_UPLOADED: 'Asset de marca enviado', WHITE_LABEL_LOGO_BACKGROUND_REMOVED: 'Fundo da logo removido', WHITE_LABEL_LOGO_ORIGINAL_RESTORED: 'Logo original restaurada', WHITE_LABEL_RESTORED_DEFAULT: 'Personalização restaurada', WHITE_LABEL_ASSET_DERIVED: 'Asset derivado gerado', ANDROID_BUILD_QUEUED: 'APK colocado na fila', ANDROID_BUILD_DELETED: 'Build excluído', ANDROID_APK_DOWNLOADED: 'APK baixado', PLATFORM_SHARED_CONTENT_CREATED: 'Conteúdo compartilhado criado', PLATFORM_SHARED_CONTENT_ARCHIVED: 'Conteúdo compartilhado arquivado', PLATFORM_SHARED_USAGE_REQUESTED: 'Uso de conteúdo compartilhado solicitado', PLATFORM_SHARED_USAGE_APPROVED: 'Uso de conteúdo compartilhado aprovado', PLATFORM_SHARED_USAGE_REJECTED: 'Uso de conteúdo compartilhado recusado', PLATFORM_SHARED_USAGE_ATTACHED: 'Conteúdo compartilhado adicionado à playlist' };
+const AUDIT_ACTION_LABELS = { COMMERCIAL_PROFILE_CREATED: 'Perfil comercial criado', COMMERCIAL_PROFILE_UPDATED: 'Perfil comercial atualizado', COMMERCIAL_PROFILE_DELETED: 'Perfil comercial excluído', AD_CAMPAIGN_CREATED: 'Campanha publicitária criada', AD_CAMPAIGN_DUPLICATED: 'Campanha publicitária duplicada', AD_CAMPAIGN_RENEWED: 'Campanha publicitária renovada', AD_CAMPAIGN_PUBLISHED: 'Campanha publicada nas telas', AD_CAMPAIGN_STATUS_CHANGED: 'Status da campanha alterado', COMMERCIAL_PROPOSAL_CREATED: 'Proposta comercial criada', COMMERCIAL_PROPOSAL_UPDATED: 'Proposta comercial atualizada', COMMERCIAL_PROPOSAL_CONVERTED: 'Proposta convertida em campanha', COMMERCIAL_CONTRACT_CREATED: 'Contrato publicitário cadastrado', COMMERCIAL_CONTRACT_UPDATED: 'Contrato publicitário atualizado', QUEUE_SUBSCRIPTION_UPDATED: 'Assinatura do TecPlay Filas atualizada', CAMPAIGN_APPEARANCE_SAVED: 'Aparência de campanha salva', CAMPAIGN_APPEARANCE_REMOVED: 'Aparência de campanha removida', POWERBI_REPORT_ADDED: 'Relatório do Power BI cadastrado', POWERBI_REPORT_UPDATED: 'Relatório do Power BI alterado', POWERBI_REPORT_REMOVED: 'Relatório do Power BI removido', QUEUE_PANEL_LINK_ISSUED: 'Link do painel de chamada gerado', QUEUE_PANEL_LINK_REVOKED: 'Link do painel de chamada desativado', COMMERCIAL_PROPOSAL_DELETED: 'Proposta comercial excluída', COMMERCIAL_CONTRACT_RENEWED: 'Contrato publicitário renovado', TERMINAL_BULK_PLAYLIST_ASSIGNED: 'Playlist atribuída em lote às telas', AD_MATERIAL_SUBMITTED: 'Material publicitário enviado', AD_MATERIAL_REVIEWED: 'Material publicitário avaliado', AUDIENCE_SENSOR_ENABLED: 'Sensor de audiência ativado', AUDIENCE_SENSOR_DISABLED: 'Sensor de audiência desativado', CONTENT_TEMPLATE_CREATED: 'Template de conteúdo criado', PLAYLIST_BATCH_SCHEDULE_APPLIED: 'Programação em lote aplicada à playlist', PLAYLIST_BATCH_SCHEDULE_CLEARED: 'Programação em lote removida da playlist', LOGIN_TEXTS_UPDATED: 'Textos do login alterados', PLAYLIST_ZONE_FIT_CHANGED: 'Exibição de uma área alterada', TERMINAL_GROUP_SAVED: 'Grupo de telas salvo', TERMINAL_GROUP_DELETED: 'Grupo de telas excluído', PLAYLIST_ITEM_SCHEDULED: 'Agendamento da mídia alterado', PLAYLIST_ITEM_SCHEDULE_UPDATED: 'Agendamento do item alterado', PLAYLIST_ITEM_SCHEDULE_DELETED: 'Agendamento do item removido', MEDIA_ASSET_SCHEDULE_UPDATED: 'Agendamento do arquivo alterado', MEDIA_ASSET_SCHEDULE_DELETED: 'Agendamento do arquivo removido', TECHPLAY_MODULE_RESOURCE_SCHEDULE_UPDATED: 'Agendamento do conteúdo alterado', TECHPLAY_MODULE_RESOURCE_SCHEDULE_DELETED: 'Agendamento do conteúdo removido', ACCESS_LINK_CREATED: 'Link de acesso criado', ACTIVATION_REQUEST_CREATED: 'Pedido de ativação criado', BRANDING_INHERITANCE_CHANGED: 'Identidade visual herdada alterada', BRANDING_INHERITANCE_DISABLED: 'Identidade visual própria', DOMAIN_UPDATED: 'Domínio atualizado', DOMAIN_VERIFIED: 'Domínio verificado', EXTERNAL_CONTENT_FOLDER_CREATED: 'Pasta de fontes criada', EXTERNAL_CONTENT_FOLDER_DELETED: 'Pasta de fontes excluída', EXTERNAL_CONTENT_SOURCE_CREATED: 'Fonte RSS criada', EXTERNAL_CONTENT_SOURCE_DELETED: 'Fonte RSS excluída', EXTERNAL_CONTENT_SOURCE_UPDATED: 'Fonte RSS atualizada', GOOGLE_DRIVE_FOLDER_INSTANCE_REMOVED: 'Pasta do Google Drive removida', GOOGLE_DRIVE_SOURCE_ATTACHED: 'Google Drive adicionado à playlist', GOOGLE_DRIVE_SOURCE_CREATED: 'Google Drive conectado', GOOGLE_DRIVE_SOURCE_DELETED: 'Google Drive desconectado', GOOGLE_DRIVE_SOURCE_DETACHED: 'Google Drive removido da playlist', GOOGLE_DRIVE_SOURCE_PLAYBACK_MODE_UPDATED: 'Modo de exibição do Google Drive alterado', GOOGLE_DRIVE_SOURCE_REORDERED: 'Ordem do Google Drive alterada', GOOGLE_DRIVE_SOURCE_SYNCED: 'Google Drive sincronizado', GOOGLE_DRIVE_SOURCE_UPDATED: 'Google Drive atualizado', GOOGLE_SELF_REGISTRATION: 'Cadastro pelo Google', SELF_REGISTRATION_TRIAL: 'Período de teste', TERMINAL_REACTIVATION: 'Tela reativada', TOTAL_ADJUSTMENT: 'Ajuste do total', TOTAL_LICENSES_UPDATED: 'Total de licenças alterado', TRIAL_ENDED: 'Período de teste encerrado', MEDIA_ASSETS_CLEARED: 'Arquivos removidos', MEDIA_ASSET_ADDED_TO_PLAYLIST: 'Arquivo adicionado à playlist', MEDIA_ASSET_DUPLICATED: 'Arquivo duplicado', MEDIA_ASSET_IMPORTED: 'Arquivo importado', MEDIA_ASSET_MOVED: 'Arquivo movido', MEDIA_ASSET_RENAMED: 'Arquivo renomeado', MEDIA_ASSET_REPLACED: 'Arquivo substituído', MEDIA_FOLDER_CREATED: 'Pasta criada', MEDIA_FOLDER_DELETED: 'Pasta excluída', MEDIA_FOLDER_UPDATED: 'Pasta alterada', MEMBERSHIP_LINKED: 'Usuário vinculado', NEWS_CREATED: 'Notícia criada', NEWS_DELETED: 'Notícia excluída', NEWS_UPDATED: 'Notícia alterada', ORGANIZATION_DELETED: 'Empresa excluída', ORGANIZATION_PERMISSION_CHANGED: 'Permissão da empresa alterada', PLAYLIST_GROUPING_ATTACHED: 'Agrupamento adicionado à playlist', PLAYLIST_GROUPING_DELETED: 'Agrupamento excluído', PLAYLIST_GROUPING_DUPLICATED: 'Agrupamento duplicado', PLAYLIST_GROUPING_UPDATED: 'Agrupamento alterado', TECHPLAY_MODULE_RESOURCE_ATTACHED: 'Conteúdo pronto adicionado à playlist', TECHPLAY_MODULE_RESOURCE_CREATED: 'Conteúdo pronto criado', TECHPLAY_MODULE_RESOURCE_DELETED: 'Conteúdo pronto excluído', TECHPLAY_MODULE_RESOURCE_UPDATED: 'Conteúdo pronto alterado', TECHPLAY_TIKTOK_METADATA_REFRESHED: 'Dados do TikTok atualizados', TECHPLAY_TIKTOK_VIDEO_CREATED: 'Vídeo do TikTok adicionado', TECHPLAY_TIKTOK_VIDEO_DELETED: 'Vídeo do TikTok excluído', TECHPLAY_TIKTOK_VIDEO_REORDERED: 'Ordem dos vídeos do TikTok alterada', TECHPLAY_TIKTOK_VIDEO_UPDATED: 'Vídeo do TikTok alterado', TECHPLAY_YOUTUBE_LIVE_CREATED: 'Transmissão do YouTube adicionada', TECHPLAY_YOUTUBE_LIVE_STOPPED: 'Transmissão do YouTube encerrada', CUSTOMER_CREATED: 'Empresa criada', CUSTOMER_UPDATED: 'Empresa atualizada', CUSTOMER_SUSPENDED: 'Empresa suspensa', CUSTOMER_REACTIVATED: 'Empresa reativada', LICENSE_CREATED: 'Licença criada', LICENSE_ALLOCATED: 'Licença alocada', LICENSE_UNALLOCATED: 'Licença recolhida', LICENSE_SUSPENDED: 'Licença suspensa', LICENSE_REACTIVATED: 'Licença reativada', LICENSE_BULK_SUSPENDED: 'Licenças suspensas em massa', LICENSE_BULK_REACTIVATED: 'Licenças reativadas em massa', LICENSE_BULK_VALIDITY_UPDATED: 'Validade atualizada em massa', LICENSE_VALIDITY_CHANGED: 'Validade das licenças alterada', LICENSE_EXPIRED: 'Licença expirada', MEMBERSHIP_CREATED: 'Usuário criado', MEMBERSHIP_UPDATED: 'Usuário atualizado', ORGANIZATION_CREATED: 'Empresa criada', ORGANIZATION_UPDATED: 'Empresa atualizada', ORGANIZATION_SUSPENDED: 'Empresa suspensa', ORGANIZATION_REACTIVATED: 'Empresa reativada', TERMINAL_CREATED: 'Tela criada', TERMINAL_DEACTIVATED: 'Tela desativada', TERMINAL_REACTIVATED: 'Tela reativada', TERMINAL_LOCATION_UPDATED: 'Localização atualizada', DEVICE_ACTIVATED: 'Tela ativada', DEVICE_REACTIVATED: 'Tela reativada', DEVICE_REPLACED: 'Aparelho substituído', MEDIA_ASSET_UPLOADED: 'Arquivo enviado', MEDIA_ASSET_DELETED: 'Arquivo excluído', PLAYLIST_CREATED: 'Playlist criada', PLAYLIST_UPDATED: 'Playlist atualizada', PLAYLIST_DELETED: 'Playlist excluída', TERMINAL_PLAYLIST_ASSIGNED: 'Playlist atribuída à tela', TERMINAL_PLAYLIST_UNASSIGNED: 'Playlist removida da tela', ENTITLEMENT_ENABLED: 'Módulo habilitado', ENTITLEMENT_DISABLED: 'Módulo desabilitado', PERMISSION_CHANGED: 'Permissão alterada', WHITE_LABEL_UPDATED: 'Personalização atualizada', WHITE_LABEL_ASSET_UPLOADED: 'Asset de marca enviado', WHITE_LABEL_LOGO_BACKGROUND_REMOVED: 'Fundo da logo removido', WHITE_LABEL_LOGO_ORIGINAL_RESTORED: 'Logo original restaurada', WHITE_LABEL_RESTORED_DEFAULT: 'Personalização restaurada', WHITE_LABEL_ASSET_DERIVED: 'Asset derivado gerado', ANDROID_BUILD_QUEUED: 'APK colocado na fila', ANDROID_BUILD_DELETED: 'Build excluído', ANDROID_APK_DOWNLOADED: 'APK baixado', ANDROID_APK_LINK_CREATED: 'Link do APK criado', PLATFORM_SHARED_CONTENT_CREATED: 'Conteúdo compartilhado criado', PLATFORM_SHARED_CONTENT_ARCHIVED: 'Conteúdo compartilhado arquivado', PLATFORM_SHARED_USAGE_REQUESTED: 'Uso de conteúdo compartilhado solicitado', PLATFORM_SHARED_USAGE_APPROVED: 'Uso de conteúdo compartilhado aprovado', PLATFORM_SHARED_USAGE_REJECTED: 'Uso de conteúdo compartilhado recusado', PLATFORM_SHARED_USAGE_ATTACHED: 'Conteúdo compartilhado adicionado à playlist' };
 function countLabel(count, singular, plural) { const n = Number(count || 0); return `${n} ${n === 1 ? singular : plural}`; }
 function auditActionLabel(action) { if (action === 'TERMINAL_RENAMED') return 'Nome da tela alterado'; if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action]; const text = String(action || '').toLowerCase().replace(/_/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); }
 function auditBadge(action) { return `<span class="badge audit-action-badge">${escapeHtml(auditActionLabel(action))}</span>`; }
@@ -16,7 +16,34 @@ LANGUAGE_TRANSLATIONS.es[CLIENT_ERROR_MESSAGE] = 'No se pudo completar esta oper
 LANGUAGE_TRANSLATIONS.en['E-mail ou senha inválidos.'] = 'Invalid email or password.';
 LANGUAGE_TRANSLATIONS.es['E-mail ou senha inválidos.'] = 'Correo electrónico o contraseña no válidos.';
 const preloadedRequestCache = new Map();
-function clearPreloadedRequestCache() { preloadedRequestCache.clear(); }
+const playlistListViewSnapshots = new Map();
+function clearPreloadedRequestCache() { preloadedRequestCache.clear(); playlistListViewSnapshots.clear(); }
+function playlistListViewKey(path) { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', path || ''].join(':'); }
+function rememberPlaylistListView() {
+  const content = document.getElementById('content');
+  const view = content?.querySelector(':scope > [data-playlist-list-view]');
+  const key = view?.dataset.playlistListKey;
+  if (!key) return;
+  playlistListViewSnapshots.delete(key);
+  playlistListViewSnapshots.set(key, { nodes: [...content.childNodes].map((node) => node.cloneNode(true)), savedAt: Date.now() });
+  while (playlistListViewSnapshots.size > 5) playlistListViewSnapshots.delete(playlistListViewSnapshots.keys().next().value);
+}
+function restorePlaylistListView() {
+  if (state.view !== 'playlists' || state.playlistId || state.playlistSection !== 'playlists') return false;
+  const content = document.getElementById('content');
+  const current = content?.querySelector(':scope > [data-playlist-list-view]');
+  const key = current?.dataset.playlistListKey || playlistListViewKey(state.user?.role === 'SUPER_ADMIN' ? `/api/admin/playlists?organizationId=${encodeURIComponent(selectedOperationsCompany()?.id || '')}` : '/api/org/playlists');
+  const snapshot = playlistListViewSnapshots.get(key);
+  if (!content || !snapshot) return false;
+  content.replaceChildren(...snapshot.nodes.map((node) => node.cloneNode(true)));
+  content.querySelectorAll('[data-playlist-carousel]').forEach((carousel) => { delete carousel.dataset.carouselBound; });
+  content.querySelectorAll('[data-video-thumbnail]').forEach((video) => { delete video.dataset.thumbnailState; delete video.dataset.thumbnailCaptureAttempts; });
+  bindPlaylistCarousels?.(content);
+  bindVideoThumbnails?.(content);
+  applyPlaylistSearch?.();
+  finishViewTransition();
+  return true;
+}
 function requestCached(path) {
   const key = scopedNewsUrl(String(path || ''));
   if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
@@ -81,6 +108,7 @@ function prepareViewTransition(message = 'Carregando...') {
 }
 function activeViewDataScope() { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', state.organizationId || ''].join(':'); }
 function beginViewTransition(message = 'Carregando...') {
+  rememberPlaylistListView();
   const content = document.getElementById('content');
   if (!content) return;
   content.setAttribute('aria-busy', 'true');
@@ -459,6 +487,10 @@ function clearMainNavPlaylistContext() {
   state.mediaFolderId = '';
 }
 function prepareMainNavView(view) {
+  if (view === 'overview' && state.view !== 'overview') {
+    dashboardMapViewState = { center: null, zoom: null };
+    dashboardMapShouldFit = true;
+  }
   resetWhiteLabelLogoDraft();
   whiteLabelBuildToken += 1;
   state.organizationTab = 'summary';
@@ -469,8 +501,15 @@ function prepareMainNavView(view) {
 }
 function renderMainNavRoute(intent, message = 'Carregando... ', scrollSection = '') {
   if (intent !== mainNavRouteIntent) return Promise.resolve();
+  if (state.view === 'playlists' && state.user?.role === 'SUPER_ADMIN') {
+    const company = selectedOperationsCompany();
+    state.organizationId = company?.id || null;
+    state.organizationName = company?.name || '';
+    state.playlistOrganizationId = company?.id || null;
+  }
   setHeader();
   renderNav();
+  if (restorePlaylistListView()) return Promise.resolve();
   return renderViewQueued(message.trim()).then(() => {
     if (intent === mainNavRouteIntent && scrollSection && state.view === 'playlists') syncProgrammingScroll(scrollSection);
   }).catch((error) => {
@@ -1016,7 +1055,7 @@ function applyFavicon(branding = {}) {
     if (size === 32) sizedLink.id = 'siteFavicon';
     document.head.appendChild(sizedLink);
   });
-  document.title = branding.site_title || 'TecPlay';
+  document.title = branding.site_title || 'Sistema';
 }
 function applyPublicLoginBranding(branding, { updateTabIdentity = true, organizationId = '' } = {}) {
   studioBrandingData = branding || {};
@@ -1223,7 +1262,7 @@ function studioBackgroundCard(branding, previewExtra = '') {
   const imageStatus = branding.login_background_has_image ? 'Imagem salva; escolha outra para substituir.' : 'Nenhuma imagem selecionada.';
   const backgroundImageUrl = brandingPreviewUrl(background.image_url);
   const previewStyle = `${studioBackgroundStyle(background)}--studio-preview-card-color:${escapeHtml(cardColor)};--studio-preview-card-text:${studioContrastColor(cardColor)};`;
-  const previewLanguages = branding.show_login_language_picker === false ? '' : '<div class="studio-login-preview-languages" aria-label="Idiomas disponíveis"><span class="language-flag flag-pt" title="Português"></span><span class="language-flag flag-en" title="English"></span><span class="language-flag flag-es" title="Español"></span></div>';
+  const previewLanguages = `<div class="studio-login-preview-languages" aria-label="Idiomas disponíveis" ${branding.show_login_language_picker === false ? 'hidden' : ''}><span class="language-flag flag-pt" title="Português"></span><span class="language-flag flag-en" title="English"></span><span class="language-flag flag-es" title="Español"></span></div>`;
   const previewCard = `<div class="studio-login-preview-card" data-studio-preview-card>${previewLanguages}<div class="studio-login-preview-brand">${logo}</div><h4>Entre na sua conta</h4><p ${loginMessageForDisplay(branding.login_message) ? '' : 'hidden'}>${escapeHtml(loginMessageForDisplay(branding.login_message))}</p><label>E-mail</label><span class="studio-login-preview-input">seuemail@empresa.com</span><label>Senha</label><span class="studio-login-preview-input"></span><b class="studio-login-preview-submit">↪&nbsp; Entrar</b><div class="studio-login-preview-divider"><span>ou</span></div><span class="studio-login-preview-google"><strong>G</strong> Continuar com Google</span><small class="studio-login-preview-social-note">Entre ou crie sua conta com Google.</small><a class="studio-login-preview-forgot">Esqueci minha senha</a><footer>Não tem uma conta? <strong>Criar conta</strong></footer></div>`;
   const preview = device => `<div class="studio-login-device studio-login-device-${device}"><strong>${device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><div class="studio-login-preview-screen" data-studio-login-preview data-studio-preview-zoom="${device}" role="button" tabindex="0" aria-label="${escapeHtml(translateText('Abrir prévia ampliada'))}" data-login-card-mode="${cardMode}" data-image-url="${escapeHtml(backgroundImageUrl)}" style="${previewStyle}">${previewCard}</div></div>`;
   return `<div class="studio-login-customization"><article class="panel studio-branding-card studio-background-card" data-studio-background-card><div class="panel-header"><div><h3>Personalização da tela de login</h3><small>Configure a aparência do cartão de acesso sem depender do tema interno do sistema.</small></div><span class="badge">${cardMode === 'TRANSPARENT' ? 'Transparente' : 'Cor personalizada'}</span></div><div class="studio-login-editor-layout"><div class="studio-login-editor-controls"><section class="studio-login-card-settings"><h4>Cartão de login</h4><label class="studio-login-transparent-toggle"><input type="checkbox" data-studio-login-card-transparent ${cardMode === 'TRANSPARENT' ? 'checked' : ''}><span><strong>Fundo transparente</strong><small>Usar o efeito de vidro do tema escuro, independente do tema escolhido no sistema.</small></span></label></section><section class="studio-login-background-settings"><h4>Fundo da tela</h4><div class="field"><label for="studio-background-mode">Tipo de fundo</label><select id="studio-background-mode" data-studio-background-mode><option value="SOLID" ${mode === 'SOLID' ? 'selected' : ''}>Cor sólida</option><option value="IMAGE" ${mode === 'IMAGE' ? 'selected' : ''}>Imagem</option><option value="IMAGE_GRADIENT" ${mode === 'IMAGE_GRADIENT' ? 'selected' : ''}>Imagem + degradê</option></select></div><div class="studio-background-image-field"><div class="field"><label>Imagem de fundo</label><div class="studio-background-image-actions"><label class="btn btn-secondary studio-background-upload"><span data-studio-background-upload-label>${branding.login_background_has_image ? 'Trocar imagem' : 'Selecionar imagem'}</span><input type="file" data-studio-background-upload accept="image/png,image/jpeg,image/webp" hidden></label>${branding.login_background_has_image ? '<button class="btn btn-danger" type="button" data-action="studio-background-remove">Excluir imagem</button>' : ''}</div><small class="muted-copy" data-studio-background-file-name>${imageStatus}</small><small class="muted-copy">Imagens grandes são ajustadas automaticamente sem distorção.</small></div></div><section class="studio-login-colors"><h4>Cores</h4><div class="studio-login-color-grid" data-studio-login-color-grid><div class="studio-background-fields" data-studio-background-fields="SOLID IMAGE IMAGE_GRADIENT"><div class="field"><label for="studio-background-color">Cor do fundo do login</label><div class="wl-color-control"><input id="studio-background-color" type="color" data-studio-background-color value="${escapeHtml(color)}"><input class="wl-hex-input" type="text" data-studio-background-hex value="${escapeHtml(color)}" maxlength="7" inputmode="text" aria-label="HEX do fundo do login"></div></div></div><div class="field studio-login-card-color-field" data-studio-login-card-color-fields><label for="studio-login-card-color">Cor do cartão</label><div class="wl-color-control"><input id="studio-login-card-color" type="color" data-studio-login-card-color value="${escapeHtml(cardColor)}"><input class="wl-hex-input" type="text" data-studio-login-card-hex value="${escapeHtml(cardColor)}" maxlength="7" inputmode="text" aria-label="HEX da cor do cartão de login"></div></div></div></section><div class="studio-background-fields" data-studio-background-fields="IMAGE_GRADIENT"><div class="split-grid"><div class="field"><label for="studio-background-color2">Cor do degradê</label><div class="wl-color-control"><input id="studio-background-color2" type="color" data-studio-background-color2 value="${escapeHtml(color2)}"><input class="wl-hex-input" type="text" data-studio-background-hex2 value="${escapeHtml(color2)}" maxlength="7" inputmode="text" aria-label="HEX da cor do degradê"></div></div><div class="field"><label for="studio-background-direction">Direção</label><select id="studio-background-direction" data-studio-background-direction>${[{ value: 'to right', label: 'Esquerda → direita' }, { value: 'to left', label: 'Direita → esquerda' }, { value: 'to bottom', label: 'Cima → baixo' }, { value: 'to top', label: 'Baixo → cima' }, { value: '45deg', label: 'Diagonal ↘' }, { value: '135deg', label: 'Diagonal ↙' }, { value: '90deg', label: 'Vertical' }, { value: '180deg', label: 'Vertical invertido' }].map(option => `<option value="${option.value}" ${direction === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div></div><div class="field"><label for="studio-background-opacity">Intensidade: <output data-studio-background-opacity-value>${Math.round(opacity * 100)}%</output></label><input id="studio-background-opacity" type="range" min="0" max="1" step="0.05" value="${escapeHtml(opacity)}" data-studio-background-opacity></div></div></section></div><section class="studio-login-preview-column" tabindex="0" aria-label="Pré-visualização e identidade do sistema"><div class="studio-login-preview-heading"><div><h4>Pré-visualização</h4><p>A imagem de fundo, a logo e a opção do cartão aparecem como no login.</p></div></div><div class="studio-login-device-previews">${preview('desktop')}${preview('mobile')}</div>${previewExtra}</section></div></article><footer class="studio-login-save-footer"><div class="studio-background-state muted-copy" data-studio-background-dirty-state>Sem alterações não salvas.</div><div class="actions studio-branding-actions"><button class="btn btn-primary" type="button" data-action="studio-background-save" disabled>Salvar personalização</button></div></footer></div>`;
@@ -1281,12 +1320,28 @@ function preloadDashboardMapStyle() {
     .finally(() => window.clearTimeout(timeout));
   return dashboardMapStyleWarmup;
 }
-function dashboardMapWarmupTarget(points = [], preferredCenter = null) {
-  const validPoints = (points || []).filter((point) => point.latitude != null && point.longitude != null && Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)));
-  const firstPoint = validPoints[0];
-  const center = preferredCenter?.length === 2 ? [Number(preferredCenter[0]), Number(preferredCenter[1])] : firstPoint ? [Number(firstPoint.longitude), Number(firstPoint.latitude)] : dashboardMapDefaultCenter;
-  const zoom = validPoints.length > 1 ? 4 : validPoints.length === 1 ? 14 : 3.15;
-  return { center, zoom, key: `${center[0].toFixed(4)}:${center[1].toFixed(4)}:${zoom}` };
+function dashboardMapCamera(points = []) {
+  const valid = points.filter(p => p.latitude != null && p.longitude != null &&
+    Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)) &&
+    Math.abs(Number(p.latitude)) <= 90 && Math.abs(Number(p.longitude)) <= 180);
+  const brazil = { center: dashboardMapDefaultCenter, zoom: 3.15, bounds: [[-74.2, -34.1], [-34.6, 5.5]], maxZoom: 5 };
+  if (!valid.length) return brazil;
+  const states = new Set(valid.map(p => p.location_state_code).filter(Boolean));
+  const cities = new Set(valid.map(p => p.location_city_code).filter(Boolean));
+  const lngs = valid.map(p => Number(p.longitude)), lats = valid.map(p => Number(p.latitude));
+  const west = Math.min(...lngs), east = Math.max(...lngs), south = Math.min(...lats), north = Math.max(...lats);
+  if (states.size > 1 || (states.size && valid.some(p => !p.location_state_code))) return brazil;
+  // City-scale framing is based on the spread of the registered points.
+  const lat = (south + north) / 2, lng = (west + east) / 2;
+  const spreadKm = Math.hypot((east - west) * 111.32 * Math.cos(lat * Math.PI / 180), (north - south) * 111.32);
+  if (!states.size && spreadKm > 35) return brazil;
+  const city = cities.size === 1 && valid.every(p => p.location_city_code) || (!cities.size && spreadKm <= 35);
+  return { center: [lng, lat], zoom: city ? 12 : 7, bounds: [[west, south], [east, north]], maxZoom: city ? 12 : 8 };
+}
+function dashboardMapWarmupTarget(points = []) {
+  const camera = dashboardMapCamera(points);
+  const { center, zoom } = camera;
+  return { center, zoom, key: JSON.stringify([camera.bounds, camera.maxZoom]) };
 }
 function preloadDashboardMap(points = [], preferredCenter = null) {
   const { center, zoom, key } = dashboardMapWarmupTarget(points, preferredCenter);
@@ -1314,8 +1369,9 @@ function preloadDashboardMap(points = [], preferredCenter = null) {
       resolve(loaded);
     };
     try {
-      map = new window.maplibregl.Map({ container: host, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, interactive: false, attributionControl: false });
-      map.once('idle', () => finish(true));
+      map = new window.maplibregl.Map({ container: host, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, interactive: false, attributionControl: true });
+      map.fitBounds(dashboardMapCamera(points).bounds, { padding: 44, maxZoom: dashboardMapCamera(points).maxZoom, duration: 0 });
+      map.once('load', () => finish(true));
       window.setTimeout(() => finish(false), 6000);
     } catch (_) {
       finish(false);
@@ -1341,7 +1397,58 @@ function preloadLoginMap() {
     .then(([, , map]) => preloadDashboardMap(map?.terminals || []))
     .catch(() => false);
 }
-function disposeDashboardMap() { try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
+let dashboardTerminalMarkers = [];
+function clearDashboardTerminalMarkers() {
+  dashboardTerminalMarkers.forEach(marker => marker.remove());
+  dashboardTerminalMarkers = [];
+}
+function renderDashboardTerminalMarkers(map, points) {
+  clearDashboardTerminalMarkers();
+  // Group nearby pins in screen space, keeping each pin at its real coordinates.
+  const groups = [];
+  const grid = new Map();
+  const size = 36;
+  const ordered = points.filter(p => p.latitude != null && p.longitude != null && Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))).sort((a, b) => String(a.id || a.name).localeCompare(String(b.id || b.name)));
+  ordered.forEach(point => {
+    const lng = Number(point.longitude), lat = Number(point.latitude);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    const pos = map.project([lng, lat]);
+    const gx = Math.floor(pos.x / size), gy = Math.floor(pos.y / size);
+    let group;
+    for (let x = gx - 1; x <= gx + 1 && !group; x++) for (let y = gy - 1; y <= gy + 1 && !group; y++) {
+      group = (grid.get(x + ':' + y) || []).find(g => Math.hypot(g.pos.x - pos.x, g.pos.y - pos.y) < size);
+    }
+    if (!group) {
+      group = { pos, points: [] };
+      groups.push(group);
+      const key = gx + ':' + gy;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(group);
+    }
+    group.points.push(point);
+  });
+  groups.forEach(group => group.points.forEach((point, index) => {
+    const online = point.connection_status === 'ONLINE';
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'dashboard-terminal-marker' + (online ? ' is-online' : ' is-offline') +
+      (point.location_precision === 'REFERENCE' ? ' is-reference' : '');
+    element.title = point.name;
+    element.setAttribute('aria-label', point.name);
+    element.innerHTML = `<svg viewBox="0 0 32 42" aria-hidden="true" focusable="false"><path d="M16 40C13 34 2 23 2 15a14 14 0 1 1 28 0c0 8-11 19-14 25Z" fill="currentColor" stroke="#162332" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="15" r="6" fill="#fff" stroke="#162332" stroke-width="1.2"/></svg>`;
+    const label = point.location_precision === 'REFERENCE' && point.device_location_method === 'IP' ? translateText('Localização aproximada pela rede') : point.location_label || translateText('Localização do player');
+    const html = '<strong>' + escapeHtml(point.name) + '</strong><br>' + escapeHtml(point.organization_name || '') +
+      '<br>' + escapeHtml(label) + '<br>' + escapeHtml(translateText(online ? 'Online' : 'Offline'));
+    const count = group.points.length;
+    const angle = count === 2 ? index * Math.PI : 2 * Math.PI * index / count;
+    const radius = count === 2 ? 19 : Math.max(24, 36 * count / (2 * Math.PI));
+    const offset = count > 1 ? [Math.round(Math.cos(angle) * radius), Math.round(Math.sin(angle) * radius)] : [0, 0];
+    dashboardTerminalMarkers.push(new window.maplibregl.Marker({ element, anchor: 'bottom', offset })
+      .setLngLat([Number(point.longitude), Number(point.latitude)])
+      .setPopup(new window.maplibregl.Popup({ offset: 36 }).setHTML(html)).addTo(map));
+  }));
+}
+function disposeDashboardMap() { clearDashboardTerminalMarkers(); try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
 function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
 function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?.dragPan?.enable?.(); map?.doubleClickZoom?.enable?.(); map?.touchZoomRotate?.enable?.(); }
@@ -1366,12 +1473,25 @@ window.setInterval(async () => {
     const fresh = await request(endpoint, { cache: 'no-store' });
     if (state.view !== 'overview' || state.organizationId !== scope || !dashboardWidgetData.map ||
         JSON.stringify(fresh) === JSON.stringify(dashboardWidgetData.map)) return;
+    const positions = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.latitude, p.longitude]));
+    const samePositions = positions(fresh) === positions(dashboardWidgetData.map);
+    const markerData = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.name, p.organization_name, p.location_label, p.location_precision, p.device_location_method, p.connection_status]));
+    const sameMarkers = markerData(fresh) === markerData(dashboardWidgetData.map);
     dashboardWidgetData.map = fresh;
+    if (samePositions && dashboardMapInstance && window.maplibregl) {
+      if (!sameMarkers) renderDashboardTerminalMarkers(dashboardMapInstance, fresh.terminals || []);
+      return;
+    }
     disposeDashboardMap();
     dashboardMapShouldFit = !dashboardMapViewState.center;
+    const panel = document.getElementById('terminalMap')?.closest('.dashboard-map-card');
+    if (panel) {
+      const total = Number(dashboardWidgetData.analytics?.summary?.terminals ?? dashboardWidgetData.analytics?.summary?.total_terminals ?? fresh.terminals.length);
+      panel.outerHTML = dashboardMapPanel(fresh, total);
+    }
     initDashboardWidgets();
   } catch (_) {} finally { dashboardMapPollInFlight = false; }
-}, 30000);
+}, 10000);
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
@@ -1465,7 +1585,7 @@ function ensureDashboardMapLibrary() {
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const root = document.getElementById('terminalMap'); if (!root) return;
-  if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
+  if (dashboardMapRoot && dashboardMapInstance && !dashboardWidgetData.mapNeedsRefresh) {
     if (root !== dashboardMapRoot) root.replaceWith(dashboardMapRoot);
     window.requestAnimationFrame(() => dashboardMapInstance?.resize?.());
     return;
@@ -1481,8 +1601,9 @@ function initDashboardWidgets() {
   }
   try {
     const savedView = dashboardMapViewState.center && !dashboardMapShouldFit ? dashboardMapViewState : null;
-    const center = savedView?.center || (points.length ? [Number(points[0].longitude), Number(points[0].latitude)] : dashboardMapDefaultCenter);
-    const zoom = savedView?.zoom || (points.length > 1 ? 4 : points.length === 1 ? 14 : 3.15);
+    const camera = dashboardMapCamera(points);
+    const center = savedView?.center || camera.center;
+    const zoom = savedView?.zoom || camera.zoom;
     const preloaded = !savedView ? takeDashboardMapWarmup(points) : null;
     let map;
     if (preloaded) {
@@ -1502,16 +1623,9 @@ function initDashboardWidgets() {
     dashboardMapInstance = map;
     enableDashboardMapInteractions(map);
     const mapContainer = preloaded?.root || root;
-    const mapLoading = preloaded ? null : document.createElement('div');
-    if (mapLoading) {
-      mapLoading.className = 'map-loading';
-      mapLoading.setAttribute('aria-label', 'Carregando mapa');
-      mapContainer.appendChild(mapLoading);
-      const hideMapLoading = () => mapLoading.remove();
-      window.setTimeout(hideMapLoading, 8000);
-      map.once('idle', hideMapLoading);
-    }
-    map.on('moveend', () => { const current = map.getCenter(); dashboardMapViewState = { center: [current.lng, current.lat], zoom: map.getZoom() }; });
+    // Pins remain visible while the base map loads.
+    if (camera.maxZoom !== 5) mapContainer.style.backgroundImage = 'none';
+    map.on('moveend', (event) => { if (!event.originalEvent) return; const current = map.getCenter(); dashboardMapViewState = { center: [current.lng, current.lat], zoom: map.getZoom() }; });
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
@@ -1519,23 +1633,23 @@ function initDashboardWidgets() {
       overlayDescription.textContent = translateText('Nenhuma tela com localização cadastrada.');
       emptyOverlay.replaceChildren(overlayDescription);
       mapContainer.appendChild(emptyOverlay);
-      if (!savedView) {
-        const fitBrazil = () => {
-          if (dashboardMapInstance !== map) return;
-          map.fitBounds(new window.maplibregl.LngLatBounds([-74.2, -34.1], [-34.6, 5.5]), {
-            padding: { top: 56, right: 56, bottom: 56, left: 56 },
-            maxZoom: 3.15,
-            duration: 0
-          });
-        };
-        if (map.loaded()) fitBrazil(); else map.once('load', fitBrazil);
-      }
     }
+    if (!savedView) {
+      const fitLocations = () => {
+        if (dashboardMapInstance !== map) return;
+        map.resize();
+        map.fitBounds(camera.bounds, {
+          padding: { top: 44, right: 44, bottom: 44, left: 44 }, maxZoom: camera.maxZoom, duration: 0
+        });
+      };
+      window.requestAnimationFrame(fitLocations);
+    }
+    const refreshPins = () => renderDashboardTerminalMarkers(map, dashboardWidgetData.map?.terminals || []);
+    map.on('zoomend', refreshPins);
+    map.on('resize', refreshPins);
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
-    const bounds = new window.maplibregl.LngLatBounds();
-    const addTerminalLayers = () => { if (!points.length || map.getSource('tecplay-terminals')) return; const features = points.map((point) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(point.longitude), Number(point.latitude)] }, properties: { name: point.name, organization: point.organization_name || '', playlist: point.playlist_name || 'Nenhuma playlist', label: point.location_label || '', connection: point.connection_status || 'NEVER' } })); map.addSource('tecplay-terminals', { type: 'geojson', data: { type: 'FeatureCollection', features }, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 }); map.addLayer({ id: 'terminal-clusters', type: 'circle', source: 'tecplay-terminals', filter: ['has', 'point_count'], paint: { 'circle-color': '#2bd576', 'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 30, 29], 'circle-opacity': .88, 'circle-stroke-width': 2, 'circle-stroke-color': '#f4fff8' } }); map.addLayer({ id: 'terminal-cluster-count', type: 'symbol', source: 'tecplay-terminals', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#06120b' } }); map.addLayer({ id: 'terminal-point', type: 'circle', source: 'tecplay-terminals', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['match', ['get', 'connection'], 'ONLINE', '#2bd576', '#ef5350'], 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#07111e' } }); map.on('click', 'terminal-clusters', (event) => map.getSource('tecplay-terminals').getClusterExpansionZoom(event.features[0].properties.cluster_id, (error, zoom) => { if (!error) map.easeTo({ center: event.features[0].geometry.coordinates, zoom }); })); map.on('click', 'terminal-point', (event) => { const point = event.features[0]; const p = point.properties; new window.maplibregl.Popup({ offset: 12 }).setLngLat(point.geometry.coordinates).setHTML(`<strong>${escapeHtml(p.name)}</strong><br>${escapeHtml(p.organization)}<br>${escapeHtml(p.playlist)}<br>${escapeHtml(p.label)}<br>${escapeHtml(p.connection)}`).addTo(map); }); points.forEach((point) => bounds.extend([Number(point.longitude), Number(point.latitude)])); if (!savedView && points.length > 1) map.fitBounds(bounds, { padding: 64, maxZoom: 14 }); };
-    if (map.isStyleLoaded?.()) addTerminalLayers(); else map.once('load', addTerminalLayers);
+    renderDashboardTerminalMarkers(map, points);
     if (map.isStyleLoaded?.()) dashboardMapShouldFit = false; else map.once('load', () => { dashboardMapShouldFit = false; });
   } catch (_) { dashboardMapInstance = null; fallback(); }
 }

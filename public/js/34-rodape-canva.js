@@ -87,15 +87,13 @@
       return `<span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${dayNum}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(month)}</small></span>`;
     }
     if (layer.type === 'weather') {
-      const tomorrow = new Date(now.getTime() + 86400000);
-      const tomorrowDay = fmt(locale, { weekday: 'long' }).replace('-feira', '').replace(/^./, (c) => c.toUpperCase());
-      const nextDay = (() => { try { return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: tz }).format(tomorrow).replace('-feira', '').replace(/^./, (c) => c.toUpperCase()); } catch (_) { return tomorrowDay; } })();
-      const sunSvg = '<svg class="fc-weather-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      const cloudSvg = '<svg class="fc-weather-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 18.5h11a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 7.3 9.2 3.5 3.5 0 0 0 6.5 18.5z"/></svg>';
-      return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">23°</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(state.weatherLabel || tempWord)}</small></span><span class="fc-layer-stack">${sunSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(weekday)}</small></span><span class="fc-layer-stack">${cloudSvg}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(nextDay)}</small></span></span>`;
+      const weather = footerWeatherDisplay(state, locale);
+      return `<span class="fc-layer-weather-row"><span class="fc-layer-stack"><b style="font-size:calc(19cqh * ${fs})">${weather.temp}</b><small style="font-size:calc(8.5cqh * ${fs})">${tempWord}</small></span>${weather.days.map(d => `<span class="fc-layer-stack">${d.icon}<small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(footerForecastCaption(d))}</small></span>`).join('')}</span>`;
     }
     if (layer.type === 'quotes') {
-      return `<span class="fc-layer-stack"><b style="font-size:calc(16cqh * ${fs})">R$ 5,74</b><small style="font-size:calc(8.5cqh * ${fs})">USD/BRL</small></span>`;
+      const values = { 'USD/BRL': 'R$ 5,74', 'EUR/BRL': 'R$ 6,20', 'GBP/BRL': 'R$ 7,30' };
+      const pairs = Array.isArray(state.currencyPairs) ? state.currencyPairs : ['USD/BRL', 'EUR/BRL'];
+      return `<span class="fc-layer-weather-row">${pairs.filter(pair => values[pair]).map(pair => `<span class="fc-layer-stack"><b style="font-size:calc(16cqh * ${fs})">${values[pair]}</b><small style="font-size:calc(8.5cqh * ${fs})">${escapeHtml(pair)}</small></span>`).join('')}</span>`;
     }
     if (layer.type === 'qrcode') {
       return `<span class="fc-layer-qr"><span class="fc-layer-qr-box">${QR_SVG}</span>${layer.text ? `<small style="font-size:calc(8cqh * ${fs})">${escapeHtml(layer.text)}</small>` : ''}</span>`;
@@ -272,7 +270,8 @@
     const weatherSelect = modal.querySelector('[name="footerWeather"]');
     const weatherLabel = weatherSelect?.value ? (weatherSelect.selectedOptions?.[0]?.textContent || '') : '';
     const logoSelect = modal.querySelector('[name="footerLogo"]');
-    const logoThumbUrl = studio.dataset.logoThumbUrl || (logoSelect?.value ? (modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '');
+    const logoThumbUrl = logoSelect?.value ? (studio.dataset.logoThumbUrl || modal.querySelector('.tvbar-logo img, .tvbar-logo-rising img')?.getAttribute('src') || '') : '';
+    const currencyPairs = [...modal.querySelectorAll('[name="currencyPair"]:checked')].map(input => input.value);
     const stage = studio.querySelector('[data-fc-stage]');
     if (stage) {
       stage.style.background = bg;
@@ -280,7 +279,7 @@
       stage.innerHTML = sorted.map((layer) => {
         const sel = layer.id === selectedId;
         const handles = sel ? ['nw', 'ne', 'sw', 'se'].map((dir) => `<i class="fc-handle fc-handle--${dir}" data-fc-resize="${dir}"></i>`).join('') : '';
-        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, logoThumbUrl })}${handles}</div>`;
+        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, weatherForecast: modal._footerWeatherForecast, logoThumbUrl, currencyPairs })}${handles}</div>`;
       }).join('') || '<div class="fc-stage-empty">Clique em "+ Forma", "+ Texto", "+ Relógio" ou escolha um modelo base para começar.</div>';
     }
     const list = studio.querySelector('[data-fc-layers-list]');
@@ -326,6 +325,22 @@
         </div>`;
     }
   }
+
+  window.ensureFooterCanvasLayer = function ensureFooterCanvasLayer(scope, type) {
+    const studio = scope?.querySelector('[data-footer-canvas-studio]');
+    if (!studio || studio.hidden || !['logo', 'weather', 'quotes'].includes(type)) return;
+    const layers = getLayers(studio);
+    if (layers.some(layer => layer.type === type)) return;
+    const layer = defaultLayer(type, layers.length);
+    const positions = { logo: 3, weather: 35, quotes: 60 };
+    layer.x = positions[type];
+    layer.y = 16;
+    layer.width = type === 'logo' ? 18 : 24;
+    layer.height = 68;
+    layer.zIndex = Math.max(0, ...layers.map(item => Number(item.zIndex) || 0)) + 1;
+    layers.push(layer);
+    saveLayers(studio, layers, false);
+  };
 
   window.syncFooterCanvasStudio = function syncFooterCanvasStudio(scope) {
     const studio = scope?.querySelector('[data-footer-canvas-studio]');

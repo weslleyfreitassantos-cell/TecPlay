@@ -99,23 +99,8 @@ function enhancePlaylistEditorProductivity() {
 async function enhanceLibraryProductivity(root) {
   if (!root || state.view !== 'contents' || state.contentSection !== 'files') return;
   const grid = root.querySelector('.media-library-grid');
-  if (!grid || root.querySelector('[data-ops-media-filter-bar]')) return;
-  const t = (text) => escapeHtml(translateText(text));
-
-  const bar = document.createElement('div');
-  bar.className = 'ops-filter-bar';
-  bar.dataset.opsMediaFilterBar = 'true';
-  const filters = [['all', 'Todos'], ['in-use', 'Em uso'], ['unused', 'Sem uso'], ['templates', 'Templates']];
-  bar.innerHTML = filters.map(([key, label]) => `<button type="button" class="btn ${opsMediaUsageFilter === key ? 'btn-primary' : 'btn-ghost'} ops-chip-btn" data-ops-media-filter="${key}" aria-pressed="${opsMediaUsageFilter === key}">${t(label)}</button>`).join('');
-  const orientation = document.createElement('div');
-  orientation.className = 'ops-orientation-filters';
-  orientation.setAttribute('role', 'group');
-  orientation.setAttribute('aria-label', translateText('Filtrar por orientação'));
-  orientation.innerHTML = [['HORIZONTAL','Horizontal'], ['VERTICAL','Vertical']].map(([key,label]) =>
-    `<button type="button" class="btn btn-ghost ops-chip-btn" data-ops-orientation="${key}" aria-pressed="false">${t(label)}</button>`).join('');
-  bar.append(orientation);
-  grid.parentElement?.insertBefore(bar, grid);
-  applyOpsMediaFilter(root);
+  if (!grid) return;
+  root.querySelectorAll('[data-ops-media-filter-bar]').forEach(bar => bar.remove());
 
   try {
     const targetOrg = state.organizationId || (state.user?.role === 'SUPER_ADMIN' ? state.platformAdminOrganizationId : null);
@@ -139,7 +124,6 @@ async function enhanceLibraryProductivity(root) {
         body.prepend(usageRow);
       }
     });
-    applyOpsMediaFilter(root);
   } catch (_) {}
 }
 
@@ -207,18 +191,8 @@ async function enhanceDashboardOnboardingChecklist(root) {
         String(state.organizationId || state.user?.organizationId || '') !== String(orgId) ||
         (data?.organization_id && String(data.organization_id) !== String(orgId)) || !data?.steps?.length) return;
     const steps = data.steps.slice();
-    const screenIndex = steps.findIndex((step) => step.key === 'screens');
-    steps.splice(screenIndex < 0 ? steps.length : screenIndex + 1, 0, {
-      key: 'connected', label: 'Conecte a tela ao TecPlay',
-      done: Number(slot.dataset.onlineTerminals) > 0, view: 'terminals'
-    });
-    const publishedIndex = steps.findIndex((step) => step.key === 'published');
-    steps.splice(publishedIndex < 0 ? steps.length : publishedIndex, 0, {
-      key: 'playlist', label: 'Crie sua primeira playlist',
-      done: Number(slot.dataset.playlists) > 0, view: 'playlists'
-    });
     const completed = steps.filter((step) => step.done).length;
-    if (completed >= steps.length) {
+    if (data.onboarding_complete || completed >= steps.length) {
       slot.dataset.loaded = 'true';
       slot.replaceChildren();
       slot.hidden = true;

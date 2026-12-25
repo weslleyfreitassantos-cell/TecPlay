@@ -31,7 +31,7 @@ function searchFixture(query, type = 'ALL', orientation = 'ALL') {
 
 test('busca mantém correspondências na biblioteca e na playlist após aplicar orientação', () => {
   assert.deepEqual(searchFixture('TT'), [true, true, false, true, false]);
-  assert.deepEqual(searchFixture('tt', 'VIDEO', 'VERTICAL'), [false, true, false, false, false]);
+  assert.deepEqual(searchFixture('tt', 'VIDEO', 'VERTICAL'), [false, true, false, true, false]);
   assert.deepEqual(searchFixture('inexistente'), [false, false, false, false, false]);
   assert.deepEqual(searchFixture(''), [true, true, true, true, true]);
 });

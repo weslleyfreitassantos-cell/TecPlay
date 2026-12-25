@@ -168,7 +168,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
 
   if (name === 'get_screen_detail') {
     const screenId = safeId(args.screen_id) || fail('INVALID_ID');
-    const t = await get(db, `SELECT t.*, d.device_uuid, d.manufacturer, d.model, d.app_version, d.last_seen_at, d.last_ip_address,
+    const t = await get(db, `SELECT t.*, d.device_uuid, d.manufacturer, d.model, d.app_version, d.last_seen_at, d.last_ip_address, d.local_ip_address,
       l.license_number AS license_code, l.status AS license_status, l.valid_until AS license_expires_at
       FROM terminals t
       LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED'
@@ -185,7 +185,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
     ]);
     const online = Boolean(t.last_seen_at && t.last_seen_at >= onlineCutoff);
     return {
-      screen: { id: t.id, name: t.name, status: t.status, connection: online ? 'ONLINE' : 'OFFLINE', location: t.location_label || null, last_seen_at: t.last_seen_at || null, ip: t.last_ip_address || null },
+      screen: { id: t.id, name: t.name, status: t.status, connection: online ? 'ONLINE' : 'OFFLINE', location: t.location_label || null, last_seen_at: t.last_seen_at || null, ip: t.local_ip_address || null, observedIp: t.last_ip_address || null },
       device: { manufacturer: t.manufacturer || null, model: t.model || null, app_version: t.app_version || null },
       license: { code: t.license_code || null, status: t.license_status || null, expires_at: t.license_expires_at || null },
       playlist: assignment || null,

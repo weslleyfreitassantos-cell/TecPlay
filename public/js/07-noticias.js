@@ -1292,7 +1292,7 @@ function openTvPreviewModalData(options = {}) {
           logoThumbUrl: footerLogoSrc,
           language: footer.language || state.language || 'pt'
         });
-        return `<div class="tv-preview-zone tv-preview-zone--footer is-rich-tvbar" style="${style}"><div class="tvbar-frame tv-preview-footer-frame">${footerBar}</div></div>`;
+        return `<div class="tv-preview-zone tv-preview-zone--footer is-rich-tvbar" style="${style}"><div class="tvbar-frame tv-preview-footer-frame">${footerBar}</div>${cleanStage ? '' : `<span class="tv-preview-zone-badge"><strong>${escapeHtml(zone.label || 'Rodapé')}</strong><small title="${escapeHtml(translateText('Largura × altura recomendadas'))}">${frameZonePixelText(zone, orientation)}</small></span>`}</div>`;
       }
       const bg = footer.backgroundColor || '#0F172A';
       const tx = footer.textColor || '#FFFFFF';
@@ -1312,6 +1312,24 @@ function openTvPreviewModalData(options = {}) {
     modal.querySelector('.modal-footer')?.remove();
   }
   if (typeof fitTvBars === 'function') window.requestAnimationFrame(() => fitTvBars(modal));
+  // Resolve the selected city's forecast in the playlist's company.
+  if (footer.weatherResourceId && typeof footerTvBarMarkup === 'function') {
+    const weatherId = String(footer.weatherResourceId);
+    const refreshFooterWeather = (item) => {
+      if (!modal.isConnected) return;
+      const weatherForecast = footerWeatherPreview(item, modal, () => refreshFooterWeather(item), mediaBase);
+      const frame = modal.querySelector('.tv-preview-footer-frame');
+      if (!frame) return;
+      frame.innerHTML = footerTvBarMarkup({
+        ...footer, widgets: footerWidgets, logoPill: pillPref, logoThumbUrl: footerLogoSrc,
+        language: footer.language || state.language || 'pt', weatherForecast,
+        weatherLabel: item.config?.city || item.identifier || item.name || 'Temperatura'
+      });
+      window.requestAnimationFrame(() => fitTvBars(modal));
+    };
+    requestCached(mediaBase + '/techplay/modules/weather/resources/' + encodeURIComponent(weatherId))
+      .then(({ resource }) => { if (resource) refreshFooterWeather(resource); }).catch(() => {});
+  }
   // A prévia usa o mesmo enquadramento por área enviado ao player Android.
   let zoneFits = options.zoneFits || {};
   let zonePositions = options.zonePositions || {};
@@ -1319,9 +1337,11 @@ function openTvPreviewModalData(options = {}) {
     const media = slot.querySelector(':scope > img, :scope > video');
     if (!media) return;
     const draft = editor ? getZoneFramingDrafts(editor).get(id) : null;
-    const fit = draft?.fit || zoneFits[id] || (cleanStage ? 'fill' : 'contain');
+    // O manifesto do player usa contain quando a área não tem ajuste salvo.
+    // Assim a primeira pintura preserva a mídia inteira e segue o mesmo padrão.
+    const fit = draft?.fit || zoneFits[id] || 'contain';
     const position = draft?.position || zonePositions[id] || { x: 50, y: 50 };
-    media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'cover';
+    media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'contain';
     media.style.objectPosition = `${position.x}% ${position.y}%`;
     syncFramingBackdrop(media, fit);
   };
@@ -1525,10 +1545,8 @@ loadMediaLibrary = async function loadMediaLibraryWithFilters() {
   filterBar.innerHTML = '<label class="media-library-search"><span>Pesquisar arquivo</span><input type="search" data-media-library-search placeholder="Nome do arquivo" aria-label="Pesquisar arquivo" value="' + escapeHtml(state.mediaSearch) + '"></label><label class="media-library-sort"><span>Ordenar por envio</span><select data-media-library-sort aria-label="Ordenar arquivos por data de envio"><option value="recent" ' + (state.mediaLibrarySort === 'recent' ? 'selected' : '') + '>Mais recentes</option><option value="oldest" ' + (state.mediaLibrarySort === 'oldest' ? 'selected' : '') + '>Mais antigos</option></select></label><div class="media-library-type-filters" role="group" aria-label="Filtrar arquivos">' + MEDIA_LIBRARY_FILTERS.map((filter) => '<button type="button" class="media-library-type-filter" data-action="media-type-filter" data-media-type-filter="' + filter.value + '" aria-pressed="false">' + filter.label + '</button>').join('') + '</div>';
   panelHeader?.after(filterBar);
   const typeFilters = filterBar.querySelector('.media-library-type-filters');
-  if (state.mediaFolderId) {
-    state.mediaTypeFilter = 'ALL';
-    typeFilters?.remove();
-  }
+  state.mediaTypeFilter = 'ALL';
+  typeFilters?.remove();
   const viewModes = panel.querySelector('.media-view-modes');
   const panelTools = panelHeader?.querySelector('.media-library-panel-tools');
   const controlRow = document.createElement('div');

@@ -75,6 +75,10 @@ async function loadReports() { const admin = state.user.role === 'SUPER_ADMIN'; 
 async function loadAudit() { const customers = state.user.role === 'SUPER_ADMIN' ? (await requestCached('/api/admin/customers')).customers : []; const query = new URLSearchParams(); if (state.auditFilters.customerId) query.set('customerId', state.auditFilters.customerId); if (state.auditFilters.actionGroup) query.set('actionGroup', state.auditFilters.actionGroup); if (state.auditFilters.action) query.set('action', state.auditFilters.action); const data = await request(`/api/admin/audit${query.toString() ? `?${query}` : ''}`); const t = (text) => escapeHtml(translateText(text)); const auditItems = data.audit || []; const actions = [...new Set(auditItems.map((item) => item.action))].sort(); const filters = `<div class="rpt-filterbar-grid audit-filters"><label class="rpt-field"><span>${t('Empresa')}</span><select data-audit-filter="customerId"><option value="">${t('Todas as empresas')}</option>${customers.map((c) => `<option value="${c.id}" ${state.auditFilters.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></label><label class="rpt-field"><span>${t('Categoria')}</span><select data-audit-filter="actionGroup"><option value="">${t('Todas as ações')}</option>${Object.entries(AUDIT_GROUP_LABELS).map(([value, label]) => `<option value="${value}" ${state.auditFilters.actionGroup === value ? 'selected' : ''}>${escapeHtml(translateText(label))}</option>`).join('')}</select></label><label class="rpt-field"><span>${t('Ação')}</span><select data-audit-filter="action" ${actions.length ? '' : 'disabled'}><option value="">${t('Ação específica')}</option>${actions.map((a) => `<option value="${escapeHtml(a)}" ${state.auditFilters.action === a ? 'selected' : ''}>${escapeHtml(auditActionLabel(a))}</option>`).join('')}</select></label></div>`; const auditRows = auditItems.map((a) => `<tr><td class="report-time-cell rpt-num">${date(a.created_at)}</td><td>${auditBadge(a.action)}</td><td>${escapeHtml(a.customer_name || '—')}</td><td><strong>${escapeHtml(a.actor_name || 'Player')}</strong></td><td>${escapeHtml(a.reason || '—')}</td></tr>`); return `<div class="rpt-page"><div class="view-header"><div><h2>${t('Auditoria')}</h2><p>${t('Registro das ações administrativas')}</p></div></div><section class="panel rpt-filterbar">${filters}</section><section class="panel rpt-card"><div class="panel-header"><div><h3>${t('Eventos')}</h3><small class="muted">${t('Filtre por empresa, categoria ou ação específica')}</small></div><span class="rpt-stat-chip">${escapeHtml(countLabel(auditItems.length, 'registro', 'registros'))}</span></div>${auditRows.length ? pagedTableHtml({ id: 'audit-events', tableClass: 'report-table', head: `<th>${t('Data')}</th><th>${t('Ação')}</th><th>${t('Empresa')}</th><th>${t('Responsável')}</th><th>${t('Motivo')}</th>`, rows: auditRows }) : `<div class="rpt-empty-state">${icon('reports')}<p>${t('Nenhuma ação registrada para este filtro.')}</p></div>`}</section></div>`; }
 
 async function renderView() {
+  if (state.view !== 'overview') {
+    dashboardMapViewState = { center: null, zoom: null };
+    dashboardMapShouldFit = true;
+  }
   const renderGeneration = activeRenderGeneration;
   if (state.view === 'organization-settings' && state.user?.role === 'TENANT_ADMIN' && state.user?.organizationRole !== 'ADMIN') {
     state.view = 'overview';
@@ -528,10 +532,24 @@ function resetGoogleLoginFeedback(button) {
   button.disabled = false;
 }
 document.getElementById('googleLoginButton')?.addEventListener('click', event => startGoogleLoginFeedback(event.currentTarget));
+let googleAvailabilityRequest = null;
+function refreshGoogleLoginAvailability() {
+  const button = document.getElementById('googleLoginButton');
+  if (!button || googleAvailabilityRequest) return;
+  googleAvailabilityRequest = request('/api/auth/google/status').then(availability => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.disabled = !availability.enabled;
+    if (availability.enabled) button.removeAttribute('title');
+    else button.title = translateText('Acesso com Google ainda não conectado');
+  }).catch(() => {
+    // Keep the availability rendered by the server when the status request fails.
+  }).finally(() => { googleAvailabilityRequest = null; });
+}
+refreshGoogleLoginAvailability();
 window.addEventListener('pageshow', event => { if (event.persisted) resetGoogleLoginFeedback(document.getElementById('googleLoginButton')); });
 document.getElementById('loginPassword').addEventListener('focus', preloadLoginMap, { once: true });
 document.getElementById('loginPassword').addEventListener('input', preloadLoginMap, { once: true });
-document.getElementById('loginForm').addEventListener('submit', async (event) => { if (event.currentTarget.dataset.authMode && event.currentTarget.dataset.authMode !== 'login') return; event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); await showApp(); window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
+document.getElementById('loginForm').addEventListener('submit', async (event) => { if (event.currentTarget.dataset.authMode && event.currentTarget.dataset.authMode !== 'login') return; event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const error = document.getElementById('loginError'); error.textContent = ''; if (submit) submit.disabled = true; try { const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPassword').value }) }); resetDashboardMapState(); state.user = await restoreTenantOrganizationPreference(data.user); state.view = 'overview'; state.organizationId = null; state.organizationName = ''; state.organizationTab = 'summary'; state.playlistId = null; try { localStorage.removeItem(VIEW_STATE_STORAGE_KEY); } catch (_) {} window.scrollTo({ top: 0, behavior: 'instant' }); try { await showApp(); } catch (_) { location.reload(); return; } window.scrollTo({ top: 0, behavior: 'instant' }); } catch (err) { error.textContent = translateText(err.status === 401 ? 'E-mail ou senha inválidos.' : err.code === 'ORGANIZATION_SUSPENDED' ? err.message : CLIENT_ERROR_MESSAGE); } finally { if (submit) submit.disabled = false; } });
 document.getElementById('logoutBtn').addEventListener('click', async () => { saveTenantOrganizationPreference(state.user); const logoutUserId = state.user?.id; clearAccountView(); state.user = null; await request('/api/auth/logout', { method: 'POST' }).catch(() => {}); clearRememberedCompanyAvatars(logoutUserId); clearSystemPaletteOverrides(); activeSystemPalette = structuredClone(DEFAULT_SYSTEM_PALETTE); systemPaletteDraft = structuredClone(DEFAULT_SYSTEM_PALETTE); resetDashboardMapState(); resetWhiteLabelLogoDraft(); whiteLabelBuildToken += 1; state.user=null; state.organizationId=null; state.organizationName=''; state.organizationTab='summary'; state.organizationReturnView=null; state.organizationListScrollY=0; state.playlistId=null; state.lastPlaylistId=null; state.lastPlaylistOrganizationId=null; state.programmingExpanded=false; state.contentsExpanded=false; state.youtubeSubnavExpanded=false; state.youtubeMode='lives'; state.tiktokSubnavExpanded=false; state.tiktokMode='accounts'; state.view='overview'; showLogin(); });
 document.getElementById('content').addEventListener('change', (event) => { const licenseFilter = event.target.closest('[data-license-filter]'); if (licenseFilter) { state.licenseCustomerId = licenseFilter.value; renderView(); return; } const filter = event.target.closest('[data-audit-filter]'); if (filter) { state.auditFilters[filter.dataset.auditFilter] = filter.value; if (filter.dataset.auditFilter === 'actionGroup') state.auditFilters.action = ''; renderView(); return; } const reportOrganization = event.target.closest('[data-report-organization]'); if (reportOrganization) { state.reportOrganizationId = reportOrganization.value; state.reportAssetId = ''; renderView(); return; } const reportAsset = event.target.closest('[data-report-asset]'); if (reportAsset) { state.reportAssetId = reportAsset.value; renderView(); return; } const reportFormat = event.target.closest('[data-report-format]'); if (reportFormat) { state.reportExportFormat = reportFormat.value === 'csv' ? 'csv' : 'pdf'; const generateButton = document.querySelector('[data-action="reports-generate"]'); const labelNode = [...(generateButton?.childNodes || [])].find((node) => node.nodeType === Node.TEXT_NODE); if (labelNode) labelNode.nodeValue = 'Gerar'; } });
 document.getElementById('content').addEventListener('input', (event) => { const playlistSearch = event.target.closest('[data-playlist-search]'); if (playlistSearch) { state.playlistSearch = playlistSearch.value; applyPlaylistSearch(); return; } const playlistLibrarySearch = event.target.closest('[data-playlist-library-search]'); if (playlistLibrarySearch) { state.playlistLibrarySearch = playlistLibrarySearch.value; applyPlaylistLibrarySearch(); return; } const search = event.target.closest('[data-license-search]'); if (search) { state.licenseSearch = search.value; applyLicenseSearch(); return; } const reportFilter = event.target.closest('[data-report-filter]'); if (reportFilter) state.reportFilters[reportFilter.dataset.reportFilter] = reportFilter.value; });
@@ -1023,11 +1041,7 @@ async function showLogin() {
   const googleButton = document.getElementById('googleLoginButton');
   if (googleButton) {
     resetGoogleLoginFeedback(googleButton);
-    googleButton.disabled = true;
-    void request('/api/auth/google/status').then(availability => {
-      googleButton.disabled = !availability.enabled;
-      if (availability.enabled) googleButton.removeAttribute('title');
-    }).catch(() => { /* fail closed */ });
+    refreshGoogleLoginAvailability();
   }
   const oauthResult = new URLSearchParams(location.search).get('google_login');
   if (oauthResult === 'signup') {
@@ -1260,11 +1274,16 @@ queueMicrotask(() => {
     const current = builds.find(job => job.is_current);
     const disabled = Boolean(active || whiteLabelBuildInFlight || current?.status === 'SUCCESS');
     const label = active || whiteLabelBuildInFlight ? 'Criando versão…' : current?.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
-    const progressPercent = active ? Math.max(0, Math.min(100, Number(active.progress_percent) || 0)) : whiteLabelBuildInFlight ? 0 : null;
-    const progressPhase = active?.progress_phase || (active?.status === 'QUEUED' ? 'Aguardando início' : 'Preparando o projeto');
-    const progressMarkup = progressPercent === null ? '' : `<div class="wl-build-progress" aria-label="Progresso da criação da versão"><div class="wl-build-progress-meta"><span>${escapeHtml(progressPhase)}</span><strong>${progressPercent}%</strong></div><div class="wl-build-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}"><span style="width:${progressPercent}%"></span></div></div>`;
+    const displayedJob = active || (current?.status === 'SUCCESS' || current?.status === 'FAILED' ? current : null);
+    const progressPercent = displayedJob?.status === 'SUCCESS' ? 100 : displayedJob ? Math.max(0, Math.min(99, Number(displayedJob.progress_percent) || 0)) : whiteLabelBuildInFlight ? 0 : null;
+    const progressPhase = displayedJob?.progress_phase || (active?.status === 'QUEUED' ? 'Aguardando início' : 'Preparando o projeto');
+    const progressMarkup = `<div class="wl-build-progress" data-wl-progress ${progressPercent === null ? 'hidden' : ''} aria-live="polite"><div class="wl-build-progress-meta"><span data-wl-progress-phase>${escapeHtml(progressPhase)}</span><strong data-wl-progress-percent>${progressPercent ?? 0}%</strong></div><div class="wl-build-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent ?? 0}"><span style="width:${progressPercent ?? 0}%"></span></div></div>`;
     const field = key => escapeHtml(readField(key));
-    const buildCard = `<section class="panel wl-build-card"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${whiteLabelLogoDirty ? '' : 'disabled'}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
+    if (active) setTimeout(() => {
+      if (document.querySelector('.wl-build-card')?.dataset.wlJob === active.id)
+        pollWhiteLabelBuild(active.id).catch(() => {});
+    }, 0);
+    const buildCard = `<section class="panel wl-build-card" data-wl-job="${escapeHtml(displayedJob?.id || '')}"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-download" data-wl-download ${displayedJob?.status === 'SUCCESS' ? '' : 'hidden'}>${displayedJob?.status === 'SUCCESS' ? wlBuildDownloadLink(displayedJob.id) : ''}</div><div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${whiteLabelLogoDirty ? '' : 'disabled'}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
     const historyStart = Math.max(
       html.lastIndexOf('<section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3>'),
       html.lastIndexOf('<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Histórico de builds</h3>')
@@ -1299,6 +1318,7 @@ queueMicrotask(() => {
     whiteLabelBuildBlocked = false;
     target.disabled = true;
     target.textContent = 'Criando versão…';
+    wlPaintBuildProgress({ status: 'QUEUED', progress_percent: 0, progress_phase: 'Aguardando início' });
     try {
       const queued = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`, { method: 'POST', body: JSON.stringify({ regenerate: target.dataset.regenerate === 'true' }) });
       await refreshWhiteLabelViewPreservingScroll();
@@ -1306,7 +1326,7 @@ queueMicrotask(() => {
         const job = await pollWhiteLabelBuild(queued.job.id);
         whiteLabelBuildInFlight = false;
         whiteLabelBuildBlocked = job?.status === 'SUCCESS';
-        await refreshWhiteLabelViewPreservingScroll();
+        wlSyncDirtyState();
       } else {
         whiteLabelBuildInFlight = false;
         await refreshWhiteLabelViewPreservingScroll();

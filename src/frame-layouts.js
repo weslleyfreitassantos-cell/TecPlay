@@ -362,6 +362,7 @@ function normalizedFooter(value, zones) {
     bannerMessages,
     bannerAlign,
     bannerMode,
+    bannerFont: ['system', 'sans', 'condensed', 'serif', 'mono'].includes(value.bannerFont) ? value.bannerFont : 'system',
     bannerBackgroundColor: color(value.bannerBackgroundColor, '#12395B'),
     bannerTextColor: color(value.bannerTextColor, '#FFFFFF'),
     bannerRotationSeconds,

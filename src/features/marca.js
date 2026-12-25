@@ -221,12 +221,13 @@ module.exports = function create(ctx) {
       : null;
   }
 
-  function brandingSiteTitle(hostname, fallback = 'Tec Player', customTitle = '') {
+  function brandingSiteTitle(hostname, fallback = 'Sistema', customTitle = '') {
     const savedTitle = ctx.clean(customTitle, 80);
     if (savedTitle) return savedTitle;
     const normalized = ctx.normalizeDomainHostname(hostname);
     const label = normalized?.split('.')[0] || String(fallback || '').trim();
-    return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Tec Player';
+    if (/^tech?[-_ ]?player$/i.test(label) || /^tec[-_ ]?play$/i.test(label)) return 'Sistema';
+    return label.split(/[-_\s]+/).filter(Boolean).map(part => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1)).join(' ') || 'Sistema';
   }
 
   async function tintedBrandingImage(filePath, color, version = '') {
@@ -338,6 +339,23 @@ module.exports = function create(ctx) {
       currentOrganization = source;
     }
     return { organization: originalOrganization, branding: await ensureOrganizationBranding(originalOrganization) };
+  }
+
+  // URLs pequenas, autorizadas pelos mesmos endpoints de identidade visual.
+  async function companyDirectoryAvatars(organizations, admin = false) {
+    return Promise.all(organizations.map(async organization => {
+      if (organization.status !== 'ACTIVE') return organization;
+      try {
+        const resolved = await resolveOrganizationBranding(organization.id);
+        if (!resolved.branding || !resolved.organization) return organization;
+        const kind = ['studio', 'login'].find(k => organizationBrandingActivePath(resolved.branding, k, resolved.organization.id));
+        if (!kind) return organization;
+        const id = encodeURIComponent(organization.id);
+        const version = resolved.branding.updated_at || '1';
+        const base = admin ? `/api/admin/organizations/${id}/studio-branding/assets` : `/api/org/branding/${id}/assets`;
+        return { ...organization, avatar_url: `${base}/${kind}?avatar=1&v=${encodeURIComponent(version)}`, avatar_version: version };
+      } catch (_) { return organization; }
+    }));
   }
 
   async function requireOwnOrganizationBranding(req, res, org) {
@@ -736,17 +754,29 @@ module.exports = function create(ctx) {
       .png().toBuffer();
   }
 
-  async function writeDerivedFromLogo(base, dir, current, stamp) { const paths={}; if(current.icon_kind!=='CUSTOM'){paths.icon=ctx.path.join(dir,`${stamp}-icon.png`);await ctx.fs.promises.writeFile(paths.icon,await composeDerivedIcon(base,current.background_color));} if(current.tv_banner_kind!=='CUSTOM'){paths.banner=ctx.path.join(dir,`${stamp}-banner.png`);await ctx.sharp({create:{width:320,height:180,channels:4,background:current.background_color||'#101114'}}).composite([{input:await ctx.sharp(base).resize(260,140,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.banner);} if(current.splash_kind!=='CUSTOM'){paths.splash=ctx.path.join(dir,`${stamp}-splash.png`);await ctx.sharp({create:{width:1080,height:1920,channels:4,background:current.background_color||'#101114'}}).composite([{input:await ctx.sharp(base).resize(700,700,{fit:'contain'}).png().toBuffer(),gravity:'center'}]).png().toFile(paths.splash);} return paths; }
+  async function writeDerivedFromLogo(base, dir, current, stamp) {
+    const { renderWhiteLabelArtwork } = require('../shared/white-label-images');
+    const paths = {};
+    if (current.icon_kind !== 'CUSTOM') {
+      paths.icon = ctx.path.join(dir, `${stamp}-icon.png`);
+      await ctx.fs.promises.writeFile(paths.icon, await composeDerivedIcon(base, current.background_color));
+    }
+    for (const [key, kind, suffix] of [['banner', 'tv_banner_kind', 'banner'], ['splash', 'splash_kind', 'splash']]) {
+      if (current[kind] === 'CUSTOM') continue;
+      paths[key] = ctx.path.join(dir, `${stamp}-${suffix}.png`);
+      await ctx.fs.promises.writeFile(paths[key], await renderWhiteLabelArtwork(base, key, current.background_color));
+    }
+    return paths;
+  }
 
   async function regenerateColorDependentDerived(profile, organizationId, backgroundColor) {
+    const { renderWhiteLabelArtwork } = require('../shared/white-label-images');
     const base = ctx.whiteLabelAssetPath(profile?.logo_path, organizationId);
     if (!base || !ctx.fs.existsSync(base)) return {};
     const dir = ctx.path.dirname(base), stamp = `${Date.now()}-${ctx.crypto.randomUUID()}`, updates = {};
     if (profile.tv_banner_kind !== 'CUSTOM') {
       const output = ctx.path.join(dir, `${stamp}-banner.png`);
-      await ctx.sharp({ create: { width: 320, height: 180, channels: 4, background: backgroundColor || '#101114' } })
-        .composite([{ input: await ctx.sharp(base).resize(260, 140, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
-        .png().toFile(output);
+      await ctx.fs.promises.writeFile(output, await renderWhiteLabelArtwork(base, 'banner', backgroundColor));
       updates.tv_banner_path = output;
     }
     if (profile.icon_kind !== 'CUSTOM') {
@@ -756,9 +786,7 @@ module.exports = function create(ctx) {
     }
     if (profile.splash_kind !== 'CUSTOM') {
       const output = ctx.path.join(dir, `${stamp}-splash.png`);
-      await ctx.sharp({ create: { width: 1080, height: 1920, channels: 4, background: backgroundColor || '#101114' } })
-        .composite([{ input: await ctx.sharp(base).resize(700, 700, { fit: 'contain' }).png().toBuffer(), gravity: 'center' }])
-        .png().toFile(output);
+      await ctx.fs.promises.writeFile(output, await renderWhiteLabelArtwork(base, 'splash', backgroundColor));
       updates.splash_path = output;
     }
     return updates;
@@ -783,5 +811,5 @@ module.exports = function create(ctx) {
      return ctx.ok(res, { available: result.status === 'REMOVABLE', nativeAlpha: result.status === 'NATIVE', status: result.status, confidence: result.confidence, profile: await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]) });
    }
 
-  return { resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo };
+  return { companyDirectoryAvatars, resolveLoginSession, studioBrandingRoot, studioBrandingActivePath, studioBrandingUrl, safeStudioColor, defaultStudioSystemPalette, studioSystemPalette, requestedStudioSystemPalette, studioBackgroundConfig, publicLoginTexts, loginTextColumns, saveLoginTexts, publicStudioBranding, adminStudioBranding, organizationBrandingRoot, organizationBrandingActivePath, organizationBrandingUrl, organizationAdminBrandingUrl, brandingSiteTitle, tintedBrandingImage, requestedFaviconSize, organizationBackgroundConfig, publicOrganizationBranding, adminOrganizationBranding, ensureOrganizationBranding, resolveOrganizationBranding, requireOwnOrganizationBranding, organizationBrandingInheritanceInfo, saveOrganizationBrandingInheritance, verifiedOrganizationBrandingForHostname, transparentCandidate, setStudioBrandingVariant, saveStudioLoginBackground, saveStudioLoginBackgroundConfig, setOrganizationBrandingVariant, saveOrganizationLoginBackground, saveOrganizationLoginBackgroundConfig, switchableOrganizationForBranding, composeDerivedIcon, writeDerivedFromLogo, regenerateColorDependentDerived, applyLogoSource, analyzeTenantLogo };
 };

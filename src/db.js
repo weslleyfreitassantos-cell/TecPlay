@@ -99,10 +99,16 @@ CREATE TABLE IF NOT EXISTS devices (
   status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','AUTHORIZED','REVOKED','OFFLINE')),
   last_seen_at TEXT,
   last_ip_address TEXT,
+  local_ip_address TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS device_screen_captures (
+  device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  jpeg BLOB NOT NULL,
+  captured_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS remote_device_settings (
   terminal_id TEXT PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
   enabled INTEGER NOT NULL DEFAULT 0,
@@ -176,6 +182,12 @@ CREATE TABLE IF NOT EXISTS organizations (
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CANCELLED')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS organization_onboarding_progress (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  first_connected_at TEXT,
+  completed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS template_distribution_plans (
@@ -344,7 +356,7 @@ CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
 CREATE TABLE IF NOT EXISTS white_label_profiles (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
-  display_name TEXT NOT NULL DEFAULT 'TecPlay',
+  display_name TEXT NOT NULL DEFAULT 'Aplicativo',
   slug TEXT NOT NULL,
   application_id TEXT NOT NULL UNIQUE,
   application_id_locked_at TEXT,
@@ -473,6 +485,14 @@ CREATE TABLE IF NOT EXISTS android_build_jobs (
   artifact_sha256 TEXT,
   build_log_path TEXT,
   error_summary TEXT,
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS android_apk_shares (
+  token_hash TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  build_id TEXT NOT NULL REFERENCES android_build_jobs(id) ON DELETE CASCADE,
   created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL
 );
@@ -673,6 +693,9 @@ async function migrateLegacy(db) {
   await addColumn('devices', 'secret_hash', 'TEXT');
   await addColumn('devices', 'secret_confirmed_at', 'TEXT');
   await addColumn('devices', 'last_ip_address', 'TEXT');
+  await addColumn('devices', 'local_ip_address', 'TEXT');
+  await addColumn('devices', 'screen_power_state', 'TEXT');
+  await addColumn('devices', 'screen_power_at', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS mcp_campaign_versions (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -687,6 +710,8 @@ async function migrateLegacy(db) {
   await addColumn('terminals', 'location_updated_at', 'TEXT');
   await addColumn('terminals', 'location_source', 'TEXT');
   await addColumn('terminals', 'device_location_at', 'TEXT');
+  await addColumn('terminals', 'device_location_method', 'TEXT');
+  await addColumn('terminals', 'device_location_accuracy_m', 'REAL');
   await addColumn('white_label_profiles', 'logo_kind', "TEXT NOT NULL DEFAULT 'DEFAULT'");
   await addColumn('white_label_profiles', 'logo_original_path', 'TEXT');
   await addColumn('white_label_profiles', 'logo_transparent_path', 'TEXT');
@@ -843,6 +868,7 @@ async function migrateLegacy(db) {
   )`);
   await addColumn('playlist_items', 'drive_folder_instance_id', 'TEXT');
   await addColumn('playlist_items', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('playlist_items', 'volume_percent', 'INTEGER NOT NULL DEFAULT 100');
   await addColumn('playlist_items', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");
   await addColumn('playlist_items', 'schedule_json', 'TEXT');
   await addColumn('playlist_google_drive_instances', 'schedule_json', 'TEXT');
@@ -1275,7 +1301,7 @@ async function migrateLegacy(db) {
   await run(db, `CREATE TABLE IF NOT EXISTS queue_subscriptions (
     organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'SUSPENDED' CHECK (status IN ('ACTIVE','SUSPENDED','EXPIRED')),
-    plan_name TEXT NOT NULL DEFAULT 'TecPlay Filas',
+    plan_name TEXT NOT NULL DEFAULT 'Filas',
     max_units INTEGER NOT NULL DEFAULT 1 CHECK (max_units >= 1),
     max_desks INTEGER NOT NULL DEFAULT 5 CHECK (max_desks >= 1),
     max_operators INTEGER NOT NULL DEFAULT 10 CHECK (max_operators >= 1),

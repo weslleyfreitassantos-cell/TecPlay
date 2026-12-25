@@ -22,8 +22,10 @@ savePlaylistEditor = async function savePlaylistEditorInOrder(options = {}) {
     if (!editor.isConnected) return;
     try {
       await persistPlaylistEditor({ refresh: false });
+      await saveZoneFramingDrafts(editor);
     } catch (error) {
       playlistDraftDirty = true;
+      setPlaylistSaveStatus('error');
       throw error;
     }
     if (revision === playlistDraftRevision) {

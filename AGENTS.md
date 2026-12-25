@@ -135,3 +135,7 @@ Base: `origin/main` @ `16ff1fd` (PR #89). Tudo abaixo existe só localmente até
 **Corrigido em relação à produção**
 - A produção grava a diagramação com `footer.enabled: false` ao editar blocos e desliga o rodapé; aqui o estado é mantido.
 - A produção não envia o rodapé à TV quando a playlist usa blocos em sequência; aqui envia.
+
+## Paridade dos players de teste
+
+- Manter o Aquarius e o tablet Lenovo na mesma versão do APK, com o mesmo versionName e versionCode. Após gerar uma versão, verificar ambos via ADB, instalar a mesma versão nos dois e confirmar os números instalados. Se um estiver inacessível, informar a pendência e concluir a atualização quando a conexão estiver disponível.
