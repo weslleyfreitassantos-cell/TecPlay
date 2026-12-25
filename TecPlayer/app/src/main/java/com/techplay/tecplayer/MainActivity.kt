@@ -654,7 +654,7 @@ class MainActivity : Activity() {
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 activationCode = code
                 showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no sistema.")
+                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código na central.")
             }
             "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED", "LICENSE_REVOKED" -> {
                 forgetPlaylist()
