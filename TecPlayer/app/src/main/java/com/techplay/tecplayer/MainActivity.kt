@@ -233,6 +233,10 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 701) startDeviceLocation()
+        if (requestCode == 702) {
+            prefs.edit().putBoolean("guard_suspended", false).apply()
+            mainHandler.postDelayed({ if (hasWindowFocus()) playerSetup.show() }, 500L)
+        }
     }
     private fun deviceLocationPayload(): JSONObject? {
         val location = lastPreciseLocation ?: return null
@@ -273,6 +277,42 @@ class MainActivity : Activity() {
     private var leavingPlayer = false
     private var settingsOpened = false
     private var activationCode: String? = null
+    private val playerSetup by lazy { PlayerSetup(this) }
+    private var returnToSetup = false
+    fun openSetupSettings(intent: Intent) {
+        returnToSetup = true
+        prefs.edit().putBoolean("guard_suspended", true).apply()
+        try { startActivityForResult(intent, 703) }
+        catch (error: Exception) {
+            returnToSetup = false
+            prefs.edit().putBoolean("guard_suspended", false).apply()
+            Log.w("TecPlayer", "Setup settings unavailable", error)
+            android.widget.Toast.makeText(this, "Configuração indisponível neste aparelho", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    @Deprecated("Android activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 703) {
+            returnToSetup = true
+            prefs.edit().putBoolean("guard_suspended", false).apply()
+        }
+    }
+    fun requestSetupLocation() {
+        prefs.edit().putBoolean("guard_suspended", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 702)
+    }
+    fun requestScreenPinning() {
+        val manager = getSystemService(android.app.ActivityManager::class.java)
+        if (manager.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE) return
+        try {
+            // Android displays its own confirmation for an unmanaged device.
+            startLockTask()
+        } catch (error: Exception) {
+            Log.w("TecPlayer", "Screen pinning unavailable", error)
+            android.widget.Toast.makeText(this, "Fixação indisponível neste aparelho", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     private var activationDialog: InactivityDialog? = null
     private val remoteMenu by lazy {
         RemoteMenu(this, { activeLocalIp() }, { openSystemSettings() }, { showActivationEnrollment() }, {
@@ -281,7 +321,7 @@ class MainActivity : Activity() {
             releaseManagedLock()
             returnToSystemLauncher()
             finishAndRemoveTask()
-        })
+        }, { playerSetup.show() })
     }
 
     // When selected as the Home app, exit explicitly opens the device's other launcher.
@@ -536,14 +576,21 @@ class MainActivity : Activity() {
         showStatus("Conectando ao servidor…")
         restoreOfflinePlaylist()
         registerDevice()
-        askAutoStartPermission()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveMode()
-            mainHandler.postDelayed({ if (!isFinishing && !isDestroyed) offerAccessibilityGuard() }, 800L)
+            mainHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && hasWindowFocus()) {
+                    if (returnToSetup || !prefs.getBoolean("guided_setup_offered", false)) {
+                        returnToSetup = false
+                        prefs.edit().putBoolean("guided_setup_offered", true).putBoolean("guard_suspended", false).apply()
+                        playerSetup.show()
+                    }
+                }
+            }, 800L)
         }
     }
 
@@ -551,6 +598,7 @@ class MainActivity : Activity() {
         unregisterReceiver(displayReceiver)
         activationDialog?.dismiss()
         activationDialog = null
+        playerSetup.close()
         remoteMenu.close()
         playbackGeneration++
         mainHandler.removeCallbacksAndMessages(null)
