@@ -67,7 +67,7 @@ module.exports = function create(ctx) {
     if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return ctx.fail(res, 400, 'INVALID_LOCATION', 'Latitude e longitude inválidas.');
     const normalizedLatitude = latitude === null ? null : Number(latitude.toFixed(6));
     const normalizedLongitude = longitude === null ? null : Number(longitude.toFixed(6));
-    const stamp = ctx.nowIso(); await ctx.run(ctx.db, 'UPDATE terminals SET location_label=?,latitude=?,longitude=?,location_updated_at=?,location_source=?,device_location_at=NULL,device_location_method=NULL,updated_at=? WHERE id=? AND organization_id=?', [label, normalizedLatitude, normalizedLongitude, normalizedLatitude === null ? null : stamp, normalizedLatitude === null ? null : 'MANUAL', stamp, terminalId, orgId]);
+    const stamp = ctx.nowIso(); await ctx.run(ctx.db, 'UPDATE terminals SET location_label=?,latitude=?,longitude=?,location_updated_at=?,location_source=?,device_location_at=NULL,device_location_method=NULL,device_location_accuracy_m=NULL,updated_at=? WHERE id=? AND organization_id=?', [label, normalizedLatitude, normalizedLongitude, normalizedLatitude === null ? null : stamp, normalizedLatitude === null ? null : 'MANUAL', stamp, terminalId, orgId]);
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminalId, 'TERMINAL_LOCATION_UPDATED', null, { organizationId: orgId, latitude: normalizedLatitude, longitude: normalizedLongitude, label });
     return ctx.ok(res, { terminal: await ctx.get(ctx.db, 'SELECT * FROM terminals WHERE id=?', [terminalId]) });
   }
@@ -91,7 +91,7 @@ module.exports = function create(ctx) {
       LEFT JOIN devices d ON d.terminal_id=t.id AND d.status='AUTHORIZED'
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id
-      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) ${condition} ORDER BY t.name COLLATE NOCASE`, params);
+      WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) AND (t.location_source='MANUAL' OR (t.device_location_method='GPS' AND t.device_location_accuracy_m > 0 AND t.device_location_accuracy_m <= 50)) ${condition} ORDER BY t.name COLLATE NOCASE`, params);
     return require('../shared/http').addConnectionStatus(rows);
   }
 
