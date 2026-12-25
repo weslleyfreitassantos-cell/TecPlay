@@ -38,12 +38,16 @@ class PlayerSetup(private val activity: MainActivity) {
         )
         dialog = AlertDialog.Builder(activity)
             .setTitle("Configurar player")
-            .setMessage("Configure o aplicativo inicial e as permissões no Android. A fixação exige confirmação do sistema. Para bloqueio completo, configure o aparelho como dispositivo gerenciado.")
             .setItems(rows) { _, index ->
                 when (index) {
                     0 -> chooseHome()
                     1 -> activity.requestSetupLocation()
-                    2 -> activity.requestScreenPinning()
+                    2 -> AlertDialog.Builder(activity)
+                        .setTitle("Fixação de tela")
+                        .setMessage("O Android pedirá confirmação. A fixação pode ser encerrada pelos controles do sistema. Para bloquear a saída de forma administrada, configure o aparelho como dispositivo gerenciado.")
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton("Continuar") { _, _ -> activity.requestScreenPinning() }
+                        .show()
                     3 -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     4 -> open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName)))
                 }
