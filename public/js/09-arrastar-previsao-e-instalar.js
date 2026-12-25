@@ -286,7 +286,7 @@ async function loadInstallAppView(platform = 'android') {
           : `<div class="install-app-notice ${latestFailure ? 'is-warning' : ''}"><strong>${latestFailure ? 'A última compilação não foi concluída.' : 'Ainda não há um APK pronto para esta empresa.'}</strong><span>${latestFailure ? escapeHtml(latestFailure.error_summary || 'Revise o aplicativo personalizado e gere uma nova versão.') : 'Configure o Aplicativo Personalizado da empresa e gere uma versão Android para disponibilizar o download.'}</span></div>`;
   const card = selected === 'windows'
     ? `<section class="panel install-app-card"><div class="panel-header"><div><h3>Player Windows</h3><small>Aplicativo para computadores Windows.</small></div>${status}</div><div class="install-app-body">${notice}</div></section>`
-    : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o aplicativo</strong><span>A TV exibirá um código para vincular a tela à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${apkPath ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
+    : `<section class="panel install-app-card"><div class="panel-header"><div><h3>Android TV / Google TV</h3><small>Instalador Android gerado para o aplicativo da empresa.</small></div>${status}</div><div class="install-app-body">${notice}<ol class="install-app-steps"><li><strong>Instale o APK</strong><span>Transfira o arquivo para a TV Box e autorize a instalação quando solicitado.</span></li><li><strong>Abra o aplicativo</strong><span>A TV exibirá um código para vincular a tela à empresa.</span></li><li><strong>Ative a tela</strong><span>Conclua a ativação em Telas para começar a reproduzir a playlist.</span></li></ol></div>${apkPath ? `<div class="install-app-actions"><a class="btn btn-primary" href="${apkPath}">${icon('download')}Baixar APK</a><button class="btn btn-secondary" type="button" data-action="install-app-copy-link" data-url="${escapeHtml(apkPath)}" data-share-url="${currentBuild ? (admin ? `/api/admin/organizations/${encodeURIComponent(state.organizationId)}/install-app/android/share` : '/api/studio/install-app/android/share') : ''}">${icon('link')}Copiar link do APK</button></div>` : ''}</section>`;
   return html.replace(/<section class="panel install-app-card">[\s\S]*?<\/section>/, card);
 }
 async function renderInstallAppContent(platform = 'android') { const content = document.getElementById('content'); content.innerHTML = await loadInstallAppView(platform); translateRenderedUi(content); }
@@ -301,8 +301,24 @@ document.getElementById('content').addEventListener('click', async (event) => {
   } else if (target.dataset.action === 'install-app-refresh') {
     await renderInstallAppContent(window.__tecPlayInstallPlatform || 'android');
   } else {
-    try { await navigator.clipboard.writeText(new URL(target.dataset.url, location.href).href); toast('Link do APK copiado.'); }
-    catch { toast('Não foi possível copiar o link neste navegador.', true); }
+    if (target.disabled) return;
+    const original = target.copyOriginalHtml || target.innerHTML;
+    target.copyOriginalHtml = original;
+    clearTimeout(target.copyResetTimer);
+    target.disabled = true;
+    try {
+      const path = target.dataset.shareUrl
+        ? (await request(target.dataset.shareUrl, { method: 'POST', body: '{}' })).path
+        : target.dataset.url;
+      const url = new URL(path, location.origin);
+      if (url.origin !== location.origin) throw new Error('Invalid share origin');
+      await navigator.clipboard.writeText(url.href);
+      target.textContent = translateText('Copiado');
+      target.setAttribute('aria-live', 'polite');
+      clearTimeout(target.copyResetTimer);
+      target.copyResetTimer = setTimeout(() => { target.innerHTML = original; delete target.copyOriginalHtml; }, 1000);
+    } catch { target.innerHTML = original; delete target.copyOriginalHtml; toast('Não foi possível copiar o link neste navegador.', true); }
+    finally { target.disabled = false; }
   }
 });
 async function openScreenActivationWizard(selectedOrgId = '', activationCode = '') {
