@@ -42,12 +42,12 @@ class PlayerSetup(private val activity: MainActivity) {
                 when (index) {
                     0 -> chooseHome()
                     1 -> activity.requestSetupLocation()
-'                    2 -> AlertDialog.Builder(activity)
+                    2 -> AlertDialog.Builder(activity)
                         .setTitle("Fixação de tela")
                         .setMessage("O Android pedirá confirmação. A fixação pode ser encerrada pelos controles do sistema. Para bloquear a saída de forma administrada, configure o aparelho como dispositivo gerenciado.")
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton("Continuar") { _, _ -> activity.requestScreenPinning() }
-                        .show()'
+                        .show()
                     3 -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     4 -> open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName)))
                 }
