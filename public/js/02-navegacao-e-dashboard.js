@@ -1320,10 +1320,28 @@ function preloadDashboardMapStyle() {
     .finally(() => window.clearTimeout(timeout));
   return dashboardMapStyleWarmup;
 }
-function dashboardMapWarmupTarget() {
-  const center = dashboardMapDefaultCenter;
-  const zoom = 3.15;
-  return { center, zoom, key: `${center[0].toFixed(4)}:${center[1].toFixed(4)}:${zoom}` };
+function dashboardMapCamera(points = []) {
+  const valid = points.filter(p => p.latitude != null && p.longitude != null &&
+    Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)) &&
+    Math.abs(Number(p.latitude)) <= 90 && Math.abs(Number(p.longitude)) <= 180);
+  const brazil = { center: dashboardMapDefaultCenter, zoom: 3.15, bounds: [[-74.2, -34.1], [-34.6, 5.5]], maxZoom: 5 };
+  if (!valid.length) return brazil;
+  const states = new Set(valid.map(p => p.location_state_code).filter(Boolean));
+  const cities = new Set(valid.map(p => p.location_city_code).filter(Boolean));
+  const lngs = valid.map(p => Number(p.longitude)), lats = valid.map(p => Number(p.latitude));
+  const west = Math.min(...lngs), east = Math.max(...lngs), south = Math.min(...lats), north = Math.max(...lats);
+  if (states.size > 1 || (states.size && valid.some(p => !p.location_state_code))) return brazil;
+  // City-scale framing is based on the spread of the registered points.
+  const lat = (south + north) / 2, lng = (west + east) / 2;
+  const spreadKm = Math.hypot((east - west) * 111.32 * Math.cos(lat * Math.PI / 180), (north - south) * 111.32);
+  if (!states.size && spreadKm > 35) return brazil;
+  const city = cities.size === 1 && valid.every(p => p.location_city_code) || (!cities.size && spreadKm <= 35);
+  return { center: [lng, lat], zoom: city ? 12 : 7, bounds: [[west, south], [east, north]], maxZoom: city ? 12 : 8 };
+}
+function dashboardMapWarmupTarget(points = []) {
+  const camera = dashboardMapCamera(points);
+  const { center, zoom } = camera;
+  return { center, zoom, key: JSON.stringify([camera.bounds, camera.maxZoom]) };
 }
 function preloadDashboardMap(points = [], preferredCenter = null) {
   const { center, zoom, key } = dashboardMapWarmupTarget(points, preferredCenter);
@@ -1351,8 +1369,9 @@ function preloadDashboardMap(points = [], preferredCenter = null) {
       resolve(loaded);
     };
     try {
-      map = new window.maplibregl.Map({ container: host, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, interactive: false, attributionControl: false });
-      map.once('idle', () => finish(true));
+      map = new window.maplibregl.Map({ container: host, style: dashboardMapStyleUrl(), center, zoom, minZoom: 2, maxZoom: 18, interactive: false, attributionControl: true });
+      map.fitBounds(dashboardMapCamera(points).bounds, { padding: 44, maxZoom: dashboardMapCamera(points).maxZoom, duration: 0 });
+      map.once('load', () => finish(true));
       window.setTimeout(() => finish(false), 6000);
     } catch (_) {
       finish(false);
@@ -1385,37 +1404,49 @@ function clearDashboardTerminalMarkers() {
 }
 function renderDashboardTerminalMarkers(map, points) {
   clearDashboardTerminalMarkers();
-  const groups = new Map();
-  points.forEach(point => {
-    const key = Number(point.latitude).toFixed(6) + ':' + Number(point.longitude).toFixed(6);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(point);
+  // Group nearby pins in screen space, keeping each pin at its real coordinates.
+  const groups = [];
+  const grid = new Map();
+  const size = 36;
+  const ordered = points.filter(p => p.latitude != null && p.longitude != null && Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))).sort((a, b) => String(a.id || a.name).localeCompare(String(b.id || b.name)));
+  ordered.forEach(point => {
+    const lng = Number(point.longitude), lat = Number(point.latitude);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    const pos = map.project([lng, lat]);
+    const gx = Math.floor(pos.x / size), gy = Math.floor(pos.y / size);
+    let group;
+    for (let x = gx - 1; x <= gx + 1 && !group; x++) for (let y = gy - 1; y <= gy + 1 && !group; y++) {
+      group = (grid.get(x + ':' + y) || []).find(g => Math.hypot(g.pos.x - pos.x, g.pos.y - pos.y) < size);
+    }
+    if (!group) {
+      group = { pos, points: [] };
+      groups.push(group);
+      const key = gx + ':' + gy;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(group);
+    }
+    group.points.push(point);
   });
-  let markerIndex = 0;
-  groups.forEach(group => {
-    const point = group[0];
-    const hasOnline = group.some(p => p.connection_status === 'ONLINE');
-    const hasOffline = group.some(p => p.connection_status !== 'ONLINE');
+  groups.forEach(group => group.points.forEach((point, index) => {
+    const online = point.connection_status === 'ONLINE';
     const element = document.createElement('button');
     element.type = 'button';
-    element.className = 'dashboard-terminal-marker' + (hasOnline && hasOffline ? ' is-mixed' : hasOnline ? ' is-online' : ' is-offline') +
-      (group.some(p => p.location_precision === 'REFERENCE') ? ' is-reference' : '');
-    element.title = group.map(p => p.name).join(' · ');
-    element.setAttribute('aria-label', element.title);
-    const gradient = 'dashboard-pin-mixed-' + markerIndex++;
-    const fill = hasOnline && hasOffline ? 'url(#' + gradient + ')' : 'currentColor';
-    element.innerHTML = `<svg viewBox="0 0 32 42" aria-hidden="true" focusable="false"><defs><linearGradient id="${gradient}"><stop offset="50%" stop-color="#20c878"/><stop offset="50%" stop-color="#ef5350"/></linearGradient></defs><path d="M16 40C13 34 2 23 2 15a14 14 0 1 1 28 0c0 8-11 19-14 25Z" fill="${fill}" stroke="#162332" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="15" r="6" fill="#fff" stroke="#162332" stroke-width="1.2"/></svg>`;
-    const html = group.map(p => {
-      const online = p.connection_status === 'ONLINE';
-      const label = p.location_precision === 'REFERENCE' && p.device_location_method === 'IP'
-        ? translateText('Localização aproximada pela rede') : p.location_label || translateText('Localização do player');
-      return '<strong>' + escapeHtml(p.name) + '</strong><br>' + escapeHtml(p.organization_name || '') +
-        '<br>' + escapeHtml(label) + '<br>' + escapeHtml(translateText(online ? 'Online' : 'Offline'));
-    }).join('<hr>');
-    const popup = new window.maplibregl.Popup({ offset: 36 }).setHTML(html);
-    dashboardTerminalMarkers.push(new window.maplibregl.Marker({ element, anchor: 'bottom' })
-      .setLngLat([Number(point.longitude), Number(point.latitude)]).setPopup(popup).addTo(map));
-  });
+    element.className = 'dashboard-terminal-marker' + (online ? ' is-online' : ' is-offline') +
+      (point.location_precision === 'REFERENCE' ? ' is-reference' : '');
+    element.title = point.name;
+    element.setAttribute('aria-label', point.name);
+    element.innerHTML = `<svg viewBox="0 0 32 42" aria-hidden="true" focusable="false"><path d="M16 40C13 34 2 23 2 15a14 14 0 1 1 28 0c0 8-11 19-14 25Z" fill="currentColor" stroke="#162332" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="15" r="6" fill="#fff" stroke="#162332" stroke-width="1.2"/></svg>`;
+    const label = point.location_precision === 'REFERENCE' && point.device_location_method === 'IP' ? translateText('Localização aproximada pela rede') : point.location_label || translateText('Localização do player');
+    const html = '<strong>' + escapeHtml(point.name) + '</strong><br>' + escapeHtml(point.organization_name || '') +
+      '<br>' + escapeHtml(label) + '<br>' + escapeHtml(translateText(online ? 'Online' : 'Offline'));
+    const count = group.points.length;
+    const angle = count === 2 ? index * Math.PI : 2 * Math.PI * index / count;
+    const radius = count === 2 ? 19 : Math.max(24, 36 * count / (2 * Math.PI));
+    const offset = count > 1 ? [Math.round(Math.cos(angle) * radius), Math.round(Math.sin(angle) * radius)] : [0, 0];
+    dashboardTerminalMarkers.push(new window.maplibregl.Marker({ element, anchor: 'bottom', offset })
+      .setLngLat([Number(point.longitude), Number(point.latitude)])
+      .setPopup(new window.maplibregl.Popup({ offset: 36 }).setHTML(html)).addTo(map));
+  }));
 }
 function disposeDashboardMap() { clearDashboardTerminalMarkers(); try { dashboardMapInstance?.remove(); } catch (_) {} dashboardMapInstance = null; dashboardMapRoot = null; }
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
@@ -1554,7 +1585,7 @@ function ensureDashboardMapLibrary() {
 function initDashboardWidgets() {
   if (state.view !== 'overview') return;
   const root = document.getElementById('terminalMap'); if (!root) return;
-  if (dashboardMapRoot && !dashboardWidgetData.mapNeedsRefresh) {
+  if (dashboardMapRoot && dashboardMapInstance && !dashboardWidgetData.mapNeedsRefresh) {
     if (root !== dashboardMapRoot) root.replaceWith(dashboardMapRoot);
     window.requestAnimationFrame(() => dashboardMapInstance?.resize?.());
     return;
@@ -1570,8 +1601,9 @@ function initDashboardWidgets() {
   }
   try {
     const savedView = dashboardMapViewState.center && !dashboardMapShouldFit ? dashboardMapViewState : null;
-    const center = savedView?.center || dashboardMapDefaultCenter;
-    const zoom = savedView?.zoom || 3.15;
+    const camera = dashboardMapCamera(points);
+    const center = savedView?.center || camera.center;
+    const zoom = savedView?.zoom || camera.zoom;
     const preloaded = !savedView ? takeDashboardMapWarmup(points) : null;
     let map;
     if (preloaded) {
@@ -1591,16 +1623,9 @@ function initDashboardWidgets() {
     dashboardMapInstance = map;
     enableDashboardMapInteractions(map);
     const mapContainer = preloaded?.root || root;
-    const mapLoading = preloaded ? null : document.createElement('div');
-    if (mapLoading) {
-      mapLoading.className = 'map-loading';
-      mapLoading.setAttribute('aria-label', 'Carregando mapa');
-      mapContainer.appendChild(mapLoading);
-      const hideMapLoading = () => mapLoading.remove();
-      window.setTimeout(hideMapLoading, 8000);
-      map.once('idle', hideMapLoading);
-    }
-    map.on('moveend', () => { const current = map.getCenter(); dashboardMapViewState = { center: [current.lng, current.lat], zoom: map.getZoom() }; });
+    // Pins remain visible while the base map loads.
+    if (camera.maxZoom !== 5) mapContainer.style.backgroundImage = 'none';
+    map.on('moveend', (event) => { if (!event.originalEvent) return; const current = map.getCenter(); dashboardMapViewState = { center: [current.lng, current.lat], zoom: map.getZoom() }; });
     if (!points.length) {
       const emptyOverlay = document.createElement('div');
       emptyOverlay.className = 'map-empty-overlay';
@@ -1610,17 +1635,18 @@ function initDashboardWidgets() {
       mapContainer.appendChild(emptyOverlay);
     }
     if (!savedView) {
-      const fitBrazil = () => {
+      const fitLocations = () => {
         if (dashboardMapInstance !== map) return;
         map.resize();
-        map.fitBounds(new window.maplibregl.LngLatBounds([-74.2, -34.1], [-34.6, 5.5]), {
-          padding: { top: 38, right: 38, bottom: 38, left: 38 }, maxZoom: 5, duration: 0
+        map.fitBounds(camera.bounds, {
+          padding: { top: 44, right: 44, bottom: 44, left: 44 }, maxZoom: camera.maxZoom, duration: 0
         });
       };
-      if (preloaded) window.requestAnimationFrame(fitBrazil);
-      else if (map.isStyleLoaded()) fitBrazil();
-      else map.once('load', fitBrazil);
+      window.requestAnimationFrame(fitLocations);
     }
+    const refreshPins = () => renderDashboardTerminalMarkers(map, dashboardWidgetData.map?.terminals || []);
+    map.on('zoomend', refreshPins);
+    map.on('resize', refreshPins);
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     if (window.maplibregl.FullscreenControl) map.addControl(new window.maplibregl.FullscreenControl(), 'top-right');
     renderDashboardTerminalMarkers(map, points);

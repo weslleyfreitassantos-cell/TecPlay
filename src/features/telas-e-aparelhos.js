@@ -92,8 +92,11 @@ module.exports = function create(ctx) {
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id
       WHERE t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND (t.latitude != 0 OR t.longitude != 0) AND t.latitude BETWEEN -90 AND 90 AND t.longitude BETWEEN -180 AND 180 ${condition} ORDER BY t.name COLLATE NOCASE`, params);
+    const { brazilLocationCodes } = require('../shared/brazil-location');
+    const locationCodes = row => { const codes = brazilLocationCodes(row.latitude, row.longitude); return { location_state_code: codes.state, location_city_code: codes.city }; };
     return require('../shared/http').addConnectionStatus(rows).map(row => ({
       ...row,
+      ...locationCodes(row),
       location_precision: row.location_source === 'MANUAL' ? 'MANUAL'
         : row.device_location_method === 'GPS' && row.device_location_accuracy_m > 0 && row.device_location_accuracy_m <= 50 ? 'GPS' : 'REFERENCE'
     }));
