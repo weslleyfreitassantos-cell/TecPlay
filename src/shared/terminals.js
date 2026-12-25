@@ -177,7 +177,7 @@ async function getTerminalDetail(db, terminalId) {
   const terminal = await get(db, `SELECT t.*, c.name AS customer_name, c.slug AS customer_slug, c.status AS customer_status,
     l.license_number, l.status AS license_status, l.valid_from, l.valid_until,
     d.id AS device_id, d.device_uuid, d.manufacturer, d.model, d.android_version,
-    d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, p.id AS playlist_id, p.name AS playlist_name
+    d.app_version, d.status AS device_status, d.last_seen_at, d.last_ip_address, d.local_ip_address, p.id AS playlist_id, p.name AS playlist_name
     FROM terminals t JOIN customers c ON c.id = t.customer_id
     JOIN licenses l ON l.id = t.license_id
     LEFT JOIN devices d ON d.terminal_id = t.id

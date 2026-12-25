@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS devices (
   status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','AUTHORIZED','REVOKED','OFFLINE')),
   last_seen_at TEXT,
   last_ip_address TEXT,
+  local_ip_address TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -684,6 +685,7 @@ async function migrateLegacy(db) {
   await addColumn('devices', 'secret_hash', 'TEXT');
   await addColumn('devices', 'secret_confirmed_at', 'TEXT');
   await addColumn('devices', 'last_ip_address', 'TEXT');
+  await addColumn('devices', 'local_ip_address', 'TEXT');
   await addColumn('devices', 'screen_power_state', 'TEXT');
   await addColumn('devices', 'screen_power_at', 'TEXT');
   await run(db, `CREATE TABLE IF NOT EXISTS mcp_campaign_versions (

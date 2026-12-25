@@ -37,7 +37,7 @@ module.exports = function register(ctx) {
   });
   ctx.app.get('/api/studio/terminals', ctx.requireTenant, async (req, res) => {
     const terminals = ctx.addConnectionStatus(await ctx.all(ctx.db, `SELECT t.*, l.license_number,
-    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.screen_power_state, d.screen_power_at, d.status AS device_status, d.last_seen_at, d.last_ip_address,
+    d.device_uuid, d.manufacturer, d.model, d.android_version, d.app_version, d.screen_power_state, d.screen_power_at, d.status AS device_status, d.last_seen_at, d.last_ip_address, d.local_ip_address,
     p.id AS playlist_id, p.name AS playlist_name, ${ctx.terminalPreviewFields()}
     FROM terminals t JOIN licenses l ON l.id = t.license_id LEFT JOIN devices d ON d.terminal_id = t.id
     LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1

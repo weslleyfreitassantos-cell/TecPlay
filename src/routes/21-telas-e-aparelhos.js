@@ -110,6 +110,10 @@ module.exports = function register(ctx) {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
     if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
+    if (ctx.deviceAuth.hasDeviceCredential(req, device) && Object.hasOwn(req.body, 'localIpAddress')) {
+      const localIp = require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress);
+      await ctx.run(ctx.db, 'UPDATE devices SET local_ip_address=? WHERE id=?', [localIp, device.id]);
+    }
     const fix = require('../shared/device-location').deviceLocationFix(req.body.location);
     if (fix && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id) {
       const capturedAt = new Date(fix.capturedAt).toISOString();
