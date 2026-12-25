@@ -2110,3 +2110,6 @@ function companyDisplayInitial(value) {
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
   return (display.match(/[\p{L}\p{N}]/u)?.[0] || name.match(/[\p{L}\p{N}]/u)?.[0] || '').toLocaleUpperCase();
 }
+
+LANGUAGE_TRANSLATIONS.en['Tela desligada'] = 'Screen off';
+LANGUAGE_TRANSLATIONS.es['Tela desligada'] = 'Pantalla apagada';

@@ -2,6 +2,7 @@
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
   const { livePreview } = require('../shared/device-live-preview');
+  const { deviceDisplayState } = require('../shared/device-display-state');
   async function liveDevice(req) {
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
     return device && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id ? device : null;
@@ -70,6 +71,14 @@ module.exports = function register(ctx) {
     if (!state) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
     return ctx.ok(res, { state });
   });
+  ctx.app.post('/api/player/display-status/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
+    const device = await liveDevice(req);
+    if (!device) return ctx.fail(res, 403, 'DEVICE_FORBIDDEN', 'Aparelho não autorizado.');
+    const state = deviceDisplayState(req.body.screenPowerState);
+    if (!state) return ctx.fail(res, 400, 'INVALID_DISPLAY_STATE', 'Estado da tela inválido.');
+    await ctx.run(ctx.db, 'UPDATE devices SET screen_power_state=?,screen_power_at=? WHERE id=?', [state, ctx.nowIso(), device.id]);
+    return ctx.ok(res, {});
+  });
   ctx.app.post('/api/player/capture/:deviceUuid', ctx.deviceAuth.requireDevice, async (req, res) => {
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
     if (!device || !ctx.deviceAuth.hasDeviceCredential(req, device) || device.status !== 'AUTHORIZED' || !device.terminal_id)
@@ -111,6 +120,12 @@ module.exports = function register(ctx) {
         AND location_source IS NOT 'MANUAL' AND (device_location_method IS NOT 'GPS' OR location_updated_at IS NULL OR location_updated_at < ?)`,
         [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, ctx.nowIso(),
           device.terminal_id, device.organization_id, capturedAt]);
+    }
+    const screenPowerState = deviceDisplayState(req.body.screenPowerState);
+    if (device.status === 'AUTHORIZED' && ctx.deviceAuth.hasDeviceCredential(req, device) &&
+        screenPowerState) {
+      await ctx.run(ctx.db, 'UPDATE devices SET screen_power_state=?,screen_power_at=? WHERE id=?',
+        [screenPowerState, ctx.nowIso(), device.id]);
     }
     await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);

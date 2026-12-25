@@ -278,7 +278,7 @@ if (typeof document !== 'undefined') {
     img.removeAttribute('src');
   };
   const start = (img) => {
-    if (!img.isConnected || document.hidden || img.hasAttribute('src')) return;
+    if (!img.isConnected || document.hidden || img.hasAttribute('src') || img.closest('[data-screen-off="1"]')) return;
     img.onload = () => { if (img.hasAttribute('src')) img.classList.add('is-ready'); };
     img.onerror = () => {
       stop(img);
@@ -309,6 +309,12 @@ if (typeof document !== 'undefined') {
     record.addedNodes.forEach((node) => visit(node, true));
   })).observe(document.documentElement, { childList: true, subtree: true });
   document.querySelectorAll(selector).forEach((img) => observer ? observer.observe(img) : start(img));
+  document.addEventListener('terminal-display-change', (event) => {
+    const img = event.target.querySelector(selector);
+    if (!img) return;
+    if (event.target.dataset.screenOff === '1') stop(img);
+    else if (img.dataset.liveVisible === '1') start(img);
+  });
   document.addEventListener('visibilitychange', () => document.querySelectorAll(selector).forEach((img) => {
     if (document.hidden) stop(img);
     else if (img.dataset.liveVisible === '1') start(img);
@@ -318,10 +324,20 @@ function terminalPreview(t) {
   const url = t.capture_at ? terminalCaptureUrl(t.id, t.capture_at) : '';
   const media = url ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="Captura do equipamento" loading="lazy">' :
     '<div class="terminal-preview-empty">' + icon('terminals') + '</div>';
-  return '<div class="terminal-preview"><button type="button" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
+  const off = t.screen_power_state === 'OFF';
+  return '<div class="terminal-preview"><button type="button" data-screen-off="' + (off ? '1' : '0') + '" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
     '" data-action="terminal-capture" data-terminal-id="' + escapeHtml(t.id) + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') +
     '" data-capture-at="' + escapeHtml(t.capture_at || '') + '" title="' + escapeHtml(translateText('Ver tela ao vivo')) + '">' + media + terminalLiveImage(t.id) +
+    '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span>' +
     '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button></div>';
+}
+function refreshTerminalDisplayState(row, terminal) {
+  const button = row.querySelector('[data-action="terminal-capture"]');
+  if (!button) return;
+  const value = terminal.screen_power_state === 'OFF' ? '1' : '0';
+  if (button.dataset.screenOff === value) return;
+  button.dataset.screenOff = value;
+  button.dispatchEvent(new CustomEvent('terminal-display-change', { bubbles: true }));
 }
 function refreshTerminalCapture(row, terminal) {
   const button = row.querySelector('[data-action="terminal-capture"]');
@@ -364,6 +380,7 @@ async function refreshTerminalConnectivity() {
       const terminal = byId.get(row.dataset.terminalRow);
       const status = row.querySelector('.terminal-connection-status');
       if (!terminal || !status) continue;
+      refreshTerminalDisplayState(row, terminal);
       refreshTerminalCapture(row, terminal);
       const isOnline = terminal.connection_status === 'ONLINE';
       if (isOnline) online++;
