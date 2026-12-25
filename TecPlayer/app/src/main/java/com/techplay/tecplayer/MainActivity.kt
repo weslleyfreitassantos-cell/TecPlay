@@ -654,7 +654,7 @@ class MainActivity : Activity() {
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 activationCode = code
                 showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no TecPlay.")
+                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código no sistema.")
             }
             "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED", "LICENSE_REVOKED" -> {
                 forgetPlaylist()
@@ -664,9 +664,9 @@ class MainActivity : Activity() {
             "REVOKED" -> {
                 forgetPlaylist()
                 clearPlaybackEvents()
-                showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no TecPlay.")
+                showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no sistema.")
             }
-            else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao TecPlay…")
+            else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao sistema…")
         }
     }
 

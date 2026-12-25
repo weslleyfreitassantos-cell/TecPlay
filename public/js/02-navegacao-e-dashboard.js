@@ -1055,7 +1055,7 @@ function applyFavicon(branding = {}) {
     if (size === 32) sizedLink.id = 'siteFavicon';
     document.head.appendChild(sizedLink);
   });
-  document.title = branding.site_title || 'TecPlay';
+  document.title = branding.site_title || 'Sistema';
 }
 function applyPublicLoginBranding(branding, { updateTabIdentity = true, organizationId = '' } = {}) {
   studioBrandingData = branding || {};

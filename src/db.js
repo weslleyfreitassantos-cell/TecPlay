@@ -355,7 +355,7 @@ CREATE TABLE IF NOT EXISTS terminal_playlist_assignments (
 CREATE TABLE IF NOT EXISTS white_label_profiles (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
-  display_name TEXT NOT NULL DEFAULT 'TecPlay',
+  display_name TEXT NOT NULL DEFAULT 'Aplicativo',
   slug TEXT NOT NULL,
   application_id TEXT NOT NULL UNIQUE,
   application_id_locked_at TEXT,

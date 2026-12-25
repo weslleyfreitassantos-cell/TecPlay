@@ -26,7 +26,7 @@ module.exports = function create(ctx) {
     let branding = null;
     let logoPath = null;
     let backgroundPath = null;
-    let brandName = 'Tec Play';
+    let brandName = 'Sistema';
     let accentColor = '#2B83DB';
     if (user.organization_id) {
       const org = await ctx.get(ctx.db, "SELECT id,name,status FROM organizations WHERE id=? AND status='ACTIVE'", [user.organization_id]);
@@ -37,7 +37,7 @@ module.exports = function create(ctx) {
         branding = ctx.publicOrganizationBranding(brandingRow, brandOrgId);
         logoPath = ctx.organizationBrandingActivePath(brandingRow, 'studio', brandOrgId) || ctx.organizationBrandingActivePath(brandingRow, 'login', brandOrgId);
         backgroundPath = ctx.organizationBrandingActivePath(brandingRow, 'login-background', brandOrgId);
-        brandName = org.name || 'Tec Play';
+        brandName = org.name || 'Sistema';
         accentColor = ctx.safeStudioColor(brandingRow?.studio_primary_color, '#2B83DB');
       }
     }
@@ -46,7 +46,7 @@ module.exports = function create(ctx) {
       branding = ctx.publicStudioBranding(brandingRow);
       logoPath = ctx.studioBrandingActivePath(brandingRow, 'login');
       backgroundPath = ctx.studioBrandingActivePath(brandingRow, 'login-background');
-      brandName = 'Tec Play';
+      brandName = 'Sistema';
       accentColor = ctx.safeStudioColor(brandingRow?.studio_primary_color, '#2B83DB');
     }
     branding.login_logo_url = logoPath ? assetUrl('login') : '/techplay-favicon.png';

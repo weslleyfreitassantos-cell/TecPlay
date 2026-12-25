@@ -341,7 +341,7 @@ test('página Instalar o app traduz os estados Android e Windows', () => {
   `;
   vm.runInNewContext(translationRuntime, sandbox);
   assert.equal(sandbox.translate('Instalar o app'), 'Install the app');
-  assert.equal(sandbox.translate('O app Tec Play roda nas suas telas e exibe os conteúdos dos seus canais.'), 'The Tec Play app runs on your screens and displays content from your channels.');
+  assert.equal(sandbox.translate('O app Tec Play roda nas suas telas e exibe os conteúdos dos seus canais.'), 'The app runs on your screens and displays content from your channels.');
   assert.equal(sandbox.translate('Em breve'), 'Coming soon');
   assert.equal(sandbox.translate('Instalador Android gerado para o aplicativo da empresa.'), 'Android installer generated for the company app.');
   assert.equal(sandbox.translate('APK não disponível'), 'APK unavailable');
@@ -429,11 +429,11 @@ test('Identidade do aplicativo traduz a descrição nos três idiomas', () => {
   `;
   vm.runInNewContext(translationRuntime, sandbox);
   const source = 'Envie uma logo e o Tec Play cuida do resto. O sistema gera automaticamente o ícone, o banner para Android TV e a tela de abertura.';
-  assert.equal(sandbox.translate(source), 'Upload a logo and Tec Play will take care of the rest. The system automatically generates the app icon, Android TV banner, and splash screen.');
+  assert.equal(sandbox.translate(source), 'Upload a logo and the system will take care of the rest. The system automatically generates the app icon, Android TV banner, and splash screen.');
   sandbox.setLanguage('es');
-  assert.equal(sandbox.translate(source), 'Sube un logo y Tec Play se encarga del resto. El sistema genera automáticamente el icono, el banner para Android TV y la pantalla de inicio.');
+  assert.equal(sandbox.translate(source), 'Sube un logo y el sistema se encarga del resto. El sistema genera automáticamente el icono, el banner para Android TV y la pantalla de inicio.');
   sandbox.setLanguage('pt');
-  assert.equal(sandbox.translate(source), source);
+  assert.equal(sandbox.translate(source), source.replace('o Tec Play', 'o sistema'));
 });
 
 test('Studio não exibe ferramentas de desenvolvimento e preserva o heartbeat real', () => {
@@ -1062,7 +1062,7 @@ test('Tech Player reaproveita ações e telas específicas dos módulos do Tech 
   assert.match(appSource, /data-action="techplay-reference-open/);
   assert.match(stylesSource, /\.techplay-reference-quick-actions/);
   assert.match(stylesSource, /\.techplay-reference-modal/);
-  assert.match(indexSource, /TecPlay/);
+  assert.match(indexSource, /<title>Sistema<\/title>/);
 });
 
 test('Atalho de campeonatos abre o assistente de layout, orientação e RSS', () => {

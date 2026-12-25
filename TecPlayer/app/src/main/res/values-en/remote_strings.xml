@@ -16,9 +16,9 @@
     <string name="player_exit">Exit application</string>
     <string name="player_already_active">This screen is already activated.</string>
     <string name="player_activation_loading">Generating activation code…</string>
-    <string name="player_activation_code">Activation code\n\n%1$s\n\nEnter this code in TecPlay. Playback resumes after 30 seconds of inactivity.</string>
+    <string name="player_activation_code">Activation code\n\n%1$s\n\nEnter this code in the system. Playback resumes after 30 seconds of inactivity.</string>
     <string name="player_activation_error">Unable to get the code. Check the connection and try again.</string>
     <string name="player_guard_title">Exit protection</string>
-    <string name="player_guard_description">Enable TecPlay accessibility to return to the player when another screen opens. You can disable protection in accessibility settings.</string>
+    <string name="player_guard_description">Enable application accessibility to return to the player when another screen opens. You can disable protection in accessibility settings.</string>
     <string name="player_guard_enable">Open settings</string>
 </resources>

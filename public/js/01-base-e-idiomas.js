@@ -1408,7 +1408,27 @@ LANGUAGE_TRANSLATIONS.en["Não foi possível carregar as licenças."] = "Could n
 LANGUAGE_TRANSLATIONS.es["Não foi possível carregar as licenças."] = "No se pudieron cargar las licencias.";
 LANGUAGE_TRANSLATIONS.en["Carregando…"] = "Loading…";
 LANGUAGE_TRANSLATIONS.es["Carregando…"] = "Cargando…";
-function translateText(value) {
+function registerNeutralTranslation(pt, en, es) {
+  LANGUAGE_TRANSLATIONS.en[pt] = en;
+  LANGUAGE_TRANSLATIONS.es[pt] = es;
+}
+registerNeutralTranslation('O app roda nas suas telas e exibe os conteúdos dos seus canais.',
+  'The app runs on your screens and displays content from your channels.',
+  'La aplicación funciona en tus pantallas y muestra el contenido de tus canales.');
+registerNeutralTranslation('Abra o aplicativo', 'Open the application', 'Abre la aplicación');
+registerNeutralTranslation('Sistema', 'System', 'Sistema');
+registerNeutralTranslation('SISTEMA · VISÃO DA PLATAFORMA', 'SYSTEM · PLATFORM OVERVIEW', 'SISTEMA · VISTA DE LA PLATAFORMA');
+registerNeutralTranslation('O sistema ainda não tem um fluxo auditável para conceder ou revogar Super Admin pela interface. Esta lista é somente para consulta; não altere o papel de uma conta nesta tela.',
+  'The system does not yet have an auditable interface workflow to grant or revoke Super Admin. This list is for reference only; do not change an account role on this screen.',
+  'El sistema aún no tiene un flujo auditable en la interfaz para conceder o revocar Super Admin. Esta lista es solo de consulta; no cambies el rol de una cuenta en esta pantalla.');
+registerNeutralTranslation('Abra o aplicativo na TV. O aplicativo mostrará um código de 6 números.',
+  'Open the application on the TV. It will show a 6-digit code.',
+  'Abre la aplicación en el televisor. Mostrará un código de 6 números.');
+registerNeutralTranslation('APK padrão pronto para instalar.', 'Default APK ready to install.', 'APK predeterminado listo para instalar.');
+registerNeutralTranslation('Confirme seu nome e informe o nome da empresa para criar sua conta Google no sistema.',
+  'Confirm your name and enter your company name to create your Google account in the system.',
+  'Confirma tu nombre e indica el nombre de la empresa para crear tu cuenta de Google en el sistema.');
+function translateTextWithCatalog(value) {
   const text = interfaceSource(value);
   const lang = currentLanguage();
   if (lang === 'pt') return text;
@@ -1571,6 +1591,53 @@ function translateText(value) {
   match = trimmed.match(/^(.+) · identidade do aplicativo$/);
   if (match) return text.replace(trimmed, match[1] + (lang === 'en' ? ' · app identity' : ' · identidad de la aplicación'));
   return text;
+}
+// Interface copy only. Technical identifiers, URLs and customer data stay unchanged.
+function neutralPlatformWording(value, language = 'pt') {
+  const brand = '(?:Tec ?Play(?:er)?|Tech ?Play(?:er)?|Tec Player|Tech Player)';
+  const replace = (text, pattern, replacement) => text.replace(new RegExp(pattern, 'g'), replacement);
+  let text = String(value ?? '');
+  if (!new RegExp('\\b' + brand + '\\b').test(text)) return text;
+  const rules = [
+    [brand + ' Filas', language === 'en' ? 'Queues' : 'Filas'],
+    [brand + ' Queues', 'Queues'],
+    [brand + ' Analytics', 'Analytics'],
+    [brand + ' Audience', 'Audience'],
+    [brand + ' Ads', 'Ads'],
+    ['O app ' + brand, 'O app'],
+    ['o app ' + brand, 'o app'],
+    ['The ' + brand + ' app', 'The app'],
+    ['La app (?:de )?' + brand, 'La app'],
+    ['Abra o ' + brand, 'Abra o aplicativo'],
+    ['Open ' + brand, 'Open the application'],
+    ['Abrir ' + brand, 'Abrir la aplicación'],
+    ['Abre ' + brand, 'Abre la aplicación'],
+    ['and ' + brand, 'and the system'],
+    ['y ' + brand, 'y el sistema'],
+    ['y el ' + brand, 'y el sistema'],
+    ['Padrão ' + brand, 'Padrão do sistema'],
+    ['padrão ' + brand, 'padrão do sistema'],
+    ['Padrón ' + brand, 'Sistema'],
+    ['Conecte a tela ao ' + brand, 'Conecte a tela ao aplicativo'],
+    ['Conecte sua televisão ' + brand, 'Conecte sua televisão ao aplicativo'],
+    ['Connect a screen to ' + brand, 'Connect a screen to the application'],
+    ['Connect your TV to ' + brand, 'Connect your TV to the application'],
+    ['Conecta una pantalla a ' + brand, 'Conecta una pantalla a la aplicación'],
+    ['Conecta tu televisor a ' + brand, 'Conecta tu televisor a la aplicación'],
+    ['(?:no|ao|do) ' + brand, match => match.split(' ')[0] + ' sistema'],
+    ['(?:o|O) ' + brand, match => match.startsWith('O') ? 'O sistema' : 'o sistema'],
+    ['(?:the|The) ' + brand, match => match.startsWith('The') ? 'The system' : 'the system'],
+    ['(?:to|in|from) ' + brand, match => match.split(' ')[0] + ' the system'],
+    ['de ' + brand, language === 'es' ? 'del sistema' : 'do sistema'],
+    ['(?:en|a) ' + brand, match => match.split(' ')[0] + (language === 'es' ? ' el sistema' : ' sistema')],
+    [brand, language === 'en' ? 'System' : 'Sistema']
+  ];
+  for (const [pattern, replacement] of rules) text = replace(text, pattern, replacement);
+  return text;
+}
+
+function translateText(value) {
+  return neutralPlatformWording(translateTextWithCatalog(value), currentLanguage());
 }
 function translateRenderedUi(root = document) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
