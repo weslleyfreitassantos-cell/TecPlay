@@ -275,12 +275,26 @@ class MainActivity : Activity() {
     private var activationCode: String? = null
     private var activationDialog: InactivityDialog? = null
     private val remoteMenu by lazy {
-        RemoteMenu(this, { openSystemSettings() }, { showActivationEnrollment() }, {
+        RemoteMenu(this, { activeLocalIp() }, { openSystemSettings() }, { showActivationEnrollment() }, {
             leavingPlayer = true
             prefs.edit().putBoolean("guard_armed", false).putBoolean("guard_suspended", false).apply()
             releaseManagedLock()
+            returnToSystemLauncher()
             finishAndRemoveTask()
         })
+    }
+
+    // When selected as the Home app, exit explicitly opens the device's other launcher.
+    private fun returnToSystemLauncher() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val candidates = packageManager.queryIntentActivities(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.packageName != packageName && it.activityInfo.exported }
+            .sortedByDescending { (it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 }
+        val launcher = candidates.firstOrNull()?.activityInfo ?: return
+        try {
+            startActivity(Intent(home).setComponent(android.content.ComponentName(launcher.packageName, launcher.name))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (error: Exception) { Log.w("TecPlayer", "System launcher unavailable", error) }
     }
 
     private fun enterManagedLock() {
