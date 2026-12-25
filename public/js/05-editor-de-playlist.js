@@ -68,7 +68,85 @@ function wlColorValues() { const values=wlCurrentValues(); return { primary_colo
 function wlSyncDirtyState() { const current=wlCurrentValues(); const colors=wlColorValues(); const dirty=Object.keys(whiteLabelBaseValues).some(key=>String(current[key] ?? '')!==String(whiteLabelBaseValues[key] ?? '')); const colorsDirty=colors.primary_color!==String(whiteLabelBaseValues.primary_color || '').toUpperCase()||colors.background_color!==String(whiteLabelBaseValues.background_color || '').toUpperCase(); const anyDirty=dirty||whiteLabelLogoDirty; const marker=document.getElementById('wl-dirty-state'); if(marker){ marker.classList.toggle('hidden',!anyDirty); marker.textContent=anyDirty?'Alterações não salvas':'Tudo salvo'; } document.querySelectorAll('[data-action="wl-save"]').forEach(save=>{save.disabled=!anyDirty;save.classList.toggle('wl-save-dirty',anyDirty);}); document.querySelectorAll('[data-action="wl-save-colors"]').forEach(save=>{save.disabled=!colorsDirty;save.classList.toggle('wl-save-dirty',colorsDirty);}); document.querySelectorAll('[data-action="wl-save-logo"]').forEach(save=>{save.disabled=!whiteLabelLogoDirty;save.classList.toggle('wl-save-dirty',whiteLabelLogoDirty);}); document.querySelectorAll('[data-wl-build]').forEach(build=>{const blocked=anyDirty||whiteLabelBuildInFlight||build.dataset.status==='SUCCESS';build.disabled=blocked;const hint=document.querySelector('[data-wl-build-hint]');if(hint){hint.hidden=!blocked;hint.textContent=build.dataset.status==='SUCCESS'?'Esta versão já foi gerada.':anyDirty?'Salve as alterações antes de gerar uma nova versão.':'';}}); return anyDirty; }
 function wlSyncLocalPreview() { const primary=document.querySelector('[data-wl-field="primary_color"]')?.value || '#E31B23'; const background=document.querySelector('[data-wl-field="background_color"]')?.value || '#101114'; document.querySelectorAll('[data-wl-preview-bg]').forEach(node=>{node.style.backgroundColor=background;node.style.setProperty('--wl-background',background);}); document.querySelectorAll('[data-wl-loading-line]').forEach(node=>{node.style.setProperty('--wl-accent',primary);}); document.querySelectorAll('[data-wl-preview-primary]').forEach(node=>{node.style.setProperty('--wl-accent',primary);node.style.borderColor=primary;}); }
 async function refreshWhiteLabelViewPreservingScroll() { const scrollY = window.scrollY || document.documentElement.scrollTop || 0; document.getElementById('content').innerHTML = await loadWhiteLabelView(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
-async function pollWhiteLabelBuild(jobId) { const token=++whiteLabelBuildToken; const terminal = new Set(['SUCCESS','FAILED']); for (;;) { const result = await wlJson(`/api/admin/android-builds/${jobId}`); const status = result.job?.status; if (terminal.has(status)) { if(token!==whiteLabelBuildToken || state.organizationTab!=='white-label' || !state.organizationId)return result.job; if (status === 'FAILED') toast('Não foi possível gerar o APK. Tente novamente.', true); await refreshWhiteLabelViewPreservingScroll(); return result.job; } if (token!==whiteLabelBuildToken || state.organizationTab!=='white-label' || !state.organizationId) return result.job; await refreshWhiteLabelViewPreservingScroll(); await new Promise(resolve => setTimeout(resolve, 1500)); } }
+function wlBuildDownloadLink(jobId) {
+  const endpoint = canAccessTenantCustomApp() ? '/api/studio/android-builds/' : '/api/admin/android-builds/';
+  return `<a class="btn btn-primary" href="${escapeHtml(tabUrl(endpoint + encodeURIComponent(jobId) + '/download'))}">Download APK</a>`;
+}
+function wlPaintBuildProgress(job) {
+  const card = document.querySelector('.wl-build-card');
+  if (!card || (job.id && card.dataset.wlJob && card.dataset.wlJob !== job.id)) return;
+  if (job.id) card.dataset.wlJob = job.id;
+  const progress = card.querySelector('[data-wl-progress]');
+  if (!progress) return;
+  const percent = job.status === 'SUCCESS' ? 100 : Math.max(0, Math.min(99, Number(job.progress_percent) || 0));
+  progress.hidden = false;
+  progress.querySelector('[data-wl-progress-phase]').textContent = job.status === 'SUCCESS' ? 'APK disponível para download' : job.progress_phase || 'Aguardando início';
+  progress.querySelector('[data-wl-progress-percent]').textContent = percent + '%';
+  const track = progress.querySelector('[role="progressbar"]');
+  track.setAttribute('aria-valuenow', String(percent));
+  track.firstElementChild.style.width = percent + '%';
+  if (['SUCCESS', 'FAILED'].includes(job.status)) {
+    const button = card.querySelector('[data-wl-build]');
+    if (button) {
+      button.dataset.status = job.status;
+      button.textContent = job.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
+      button.disabled = job.status === 'SUCCESS';
+    }
+  }
+  const download = card.querySelector('[data-wl-download]');
+  if (download && job.status === 'SUCCESS' && job.id) {
+    download.innerHTML = wlBuildDownloadLink(job.id);
+    download.hidden = false;
+    const hint = card.querySelector('[data-wl-build-hint]');
+    if (hint) { hint.hidden = false; hint.textContent = 'Versão criada com sucesso.'; }
+  }
+  if (job.status === 'FAILED') {
+    const hint = card.querySelector('[data-wl-build-hint]');
+    if (hint) { hint.hidden = false; hint.textContent = job.error_summary || 'Falha ao gerar o APK.'; }
+  }
+}
+const whiteLabelActivePolls = new Map();
+function pollWhiteLabelBuild(jobId) {
+  const token = whiteLabelBuildToken;
+  const key = token + ':' + jobId;
+  if (whiteLabelActivePolls.has(key)) return whiteLabelActivePolls.get(key);
+  const isCurrent = () => token === whiteLabelBuildToken && state.organizationTab === 'white-label' && Boolean(state.organizationId);
+  const task = (async () => {
+    while (isCurrent()) {
+      let job;
+      try {
+        const result = await wlJson(`/api/admin/android-builds/${encodeURIComponent(jobId)}`);
+        job = result.job;
+      } catch (_) {
+        if (!isCurrent()) return null;
+        const phase = document.querySelector('.wl-build-card [data-wl-progress-phase]');
+        if (phase) phase.textContent = 'Reconectando ao acompanhamento…';
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        continue;
+      }
+      if (!isCurrent() || !job) return job;
+      wlPaintBuildProgress(job);
+      if (['SUCCESS', 'FAILED'].includes(job.status)) {
+        if (job.status === 'FAILED') toast('Não foi possível gerar o APK. Tente novamente.', true);
+        // Update just the history so unsaved form fields are preserved.
+        try {
+          const html = await loadWhiteLabelView();
+          if (isCurrent()) {
+            const parsed = new DOMParser().parseFromString(html, 'text/html');
+            const history = parsed.querySelector('.wl-build-history-panel');
+            const current = document.querySelector('.wl-build-history-panel');
+            if (history && current) current.replaceWith(history);
+          }
+        } catch (_) { /* the download remains available in the build card */ }
+        return job;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+    return null;
+  })().finally(() => whiteLabelActivePolls.delete(key));
+  whiteLabelActivePolls.set(key, task);
+  return task;
+}
 function wlAssetCard(label, key, profile) {
   const field=key==='tv_banner'?'tv_banner':key; const routeKey=key==='tv_banner'?'banner':key;
   const path=profile[field+'_path']; const kind=profile[field+'_kind']||'DEFAULT'; const derived=key!=='logo';
