@@ -124,7 +124,9 @@
     if (!contentEl || isMutating) return;
     const isStandardizedTab = state.view === 'contents' && state.contentSection && state.contentSection !== 'files';
     contentEl.classList.toggle('is-lib-module-std', Boolean(isStandardizedTab));
-    if (typeof revealActiveContentSourceTab === 'function') revealActiveContentSourceTab(contentEl);
+    if (typeof revealActiveContentSourceTab === 'function' && !contentEl.querySelector('[data-playlist-more-sources][open]')) {
+      revealActiveContentSourceTab(contentEl);
+    }
     if (!isStandardizedTab) return;
 
     // Remove cabeçalho interno redundante quando repete exatamente o título do .view-header

@@ -210,6 +210,19 @@ function syncPlaylistSourceOverflow(nav) {
   const more = nav?.querySelector('[data-playlist-more-sources]');
   const menu = nav?.querySelector('[data-playlist-more-menu]');
   if (!list || !more || !menu) return;
+  const navWidth = Math.round(nav.getBoundingClientRect().width || nav.clientWidth || 0);
+  const totalTabs = list.children.length + menu.children.length;
+  const sig = `${navWidth}:${totalTabs}`;
+  if (nav.dataset.overflowSig === sig && (more.hasAttribute('open') || menu.children.length > 0)) {
+    const activeMenuTab = menu.querySelector('.content-source-tab.active');
+    const activeTag = more.querySelector('[data-playlist-more-active]');
+    if (activeTag) {
+      activeTag.textContent = activeMenuTab?.querySelector('span')?.textContent?.trim() || '';
+      activeTag.hidden = !activeMenuTab;
+    }
+    return;
+  }
+  const wasOpen = more.hasAttribute('open');
 
   // Recompute from the full source order so widening the editor restores tabs in place.
   while (menu.firstElementChild) list.append(menu.firstElementChild);
@@ -220,7 +233,9 @@ function syncPlaylistSourceOverflow(nav) {
     while (list.lastElementChild && list.scrollWidth > list.clientWidth + 1) {
       menu.insertBefore(list.lastElementChild, menu.firstElementChild);
     }
+    if (wasOpen && menu.children.length > 0) more.setAttribute('open', '');
   }
+  nav.dataset.overflowSig = sig;
 
   const activeMenuTab = menu.querySelector('.content-source-tab.active');
   const activeTag = more.querySelector('[data-playlist-more-active]');
