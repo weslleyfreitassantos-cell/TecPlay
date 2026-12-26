@@ -87,6 +87,8 @@ class MainActivity : Activity() {
         val displays = getSystemService(DISPLAY_SERVICE) as DisplayManager
         val isTvDevice = packageManager.hasSystemFeature("android.hardware.type.television") ||
             packageManager.hasSystemFeature("android.software.leanback")
+        val defaultState = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state
+        if (defaultState == Display.STATE_OFF) return "OFF"
         if (isTvDevice) {
             // A running TV box does not establish the power state of the connected TV.
             // Only report an external display when Android exposes its state separately.

@@ -734,12 +734,14 @@ document.getElementById('content').addEventListener('click', async (event) => {
               name: item.original_filename || 'Mídia',
               zoneId: item.zone_id || defaultZoneId,
               thumb: fileUrl,
+              showProgressBar: item.show_progress_bar,
               youtubeShowcase: item.youtube_showcase || null
             };
           });
           openTvPreviewModalData({
             title: [terminalName, playlist?.name || playlistName || mediaName].filter(Boolean).join(' · '),
             frameConfig,
+            showProgressBar: playlist?.show_progress_bar,
             frameId: playlist?.frame?.resource_id || playlist?.frame?.id || '',
             entries,
             zoneFits: playlist?.zone_fit || {},

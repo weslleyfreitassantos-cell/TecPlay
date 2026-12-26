@@ -1205,6 +1205,10 @@ function createTvPreviewClock(seconds, advance, clock = {
   return { pause, resume, dispose() { disposed = true; pause(); } };
 }
 
+function tvPreviewProgressEnabled(itemValue, playlistValue) {
+  const enabled = value => value === true || value === 1 || value === '1';
+  return itemValue === null || itemValue === undefined || itemValue === '' ? enabled(playlistValue) : enabled(itemValue);
+}
 function setTvPreviewVideoAudio(video, enabled, resume = false) {
   video.defaultMuted = !enabled;
   video.muted = !enabled;
@@ -1232,13 +1236,14 @@ function openPlaylistTvPreviewModal(editor) {
     const duration = rawDuration === undefined || rawDuration === '' ? (mediaType === 'VIDEO' ? -1 : 10) : Number(rawDuration);
     const name = row.querySelector('.playlist-item-main strong')?.textContent || 'Mídia';
     const zoneId = row.dataset.zoneId || configuredZones.find((z) => z.id !== 'footer')?.id || 'main';
-    return { url, mediaType, duration, name, zoneId, thumb: img?.getAttribute('src') || url };
+    return { url, mediaType, duration, name, zoneId, showProgressBar: row.dataset.showProgressBar === '1' ? true : row.dataset.showProgressBar === '0' ? false : null, thumb: img?.getAttribute('src') || url };
   });
   openTvPreviewModalData({
     title: 'Prévia na TV',
     frameConfig,
     frameId: currentPlaylistFrameResource?.id || '',
     entries,
+    showProgressBar: editor.dataset.playlistProgressBar === '1',
     orgId: editor.dataset.orgId || '',
     playlistId: editor.dataset.playlistId || '',
     mediaBase: playlistBase(editor.dataset.orgId),
@@ -1425,7 +1430,7 @@ function openTvPreviewModalData(options = {}) {
       const progressFill = document.createElement('i');
       if (durSec > 0) progressFill.style.animationDuration = `${durSec}s`;
       progressBar.append(progressFill);
-      slot.append(progressBar);
+      if (tvPreviewProgressEnabled(item.showProgressBar, options.showProgressBar)) slot.append(progressBar);
       const clock = createTvPreviewClock(durSec, () => advanceZone(zone));
       clocks.set(zone.id, clock);
       const video = slot.querySelector(':scope > video');
