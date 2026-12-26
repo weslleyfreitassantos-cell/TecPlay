@@ -203,32 +203,9 @@ module.exports = function register(ctx) {
 
   ctx.app.post('/api/admin/organizations/:orgId/android-builds', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
-    if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo é gerenciado pela empresa principal.');
-    const profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
-    if (!profile) return ctx.fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
-    const versionCode = Number(profile.version_code);
-    if (!Number.isInteger(versionCode) || versionCode < 1) return ctx.fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
-    const applicationId = ctx.clean(profile.application_id, 160);
-    if (!ctx.validApplicationId(applicationId)) return ctx.fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
-    try {
-      const job = await ctx.serializeBuildCreation(() => ctx.withTransaction(ctx.db, async () => {
-        const regenerate = req.body?.regenerate === true;
-        const active = await ctx.get(ctx.db, "SELECT id FROM android_build_jobs WHERE application_id=? AND version_code=? AND status IN ('QUEUED','BUILDING')", [applicationId, versionCode]);
-        if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
-        const completed = await ctx.all(ctx.db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
-        if (!regenerate && completed.some(job => ctx.buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
-        const snapshot = ctx.whiteLabelBuildSnapshot(org, profile, req.session.user.id);
-        const jobId = ctx.id(), createdAt = ctx.nowIso();
-        await ctx.run(ctx.db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
-        await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });
-        return ctx.get(ctx.db, 'SELECT * FROM android_build_jobs WHERE id=?', [jobId]);
-      }));
-      if (ctx.app.locals.buildWorker) ctx.app.locals.buildWorker.pump();
-      return ctx.ok(res, { job });
-    } catch (error) {
-      if (error.statusCode) return ctx.fail(res, error.statusCode, error.code, error.message);
-      return ctx.fail(res, 500, 'BUILD_CREATE_FAILED', 'Não foi possível criar a versão do aplicativo.');
-    }
+    if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo e gerenciado pela empresa principal.');
+    req.whiteLabelOrganization = org;
+    return ctx.queueTenantAndroidBuild(req, res);
   });
   ctx.app.delete('/api/admin/organizations/:orgId/android-builds/:buildId', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;

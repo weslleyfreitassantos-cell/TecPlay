@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const sharp = require('sharp');
 const { renderWhiteLabelArtwork } = require('./shared/white-label-images');
 const { get, nowIso, run } = require('./db');
+const { failReservedBuilds } = require('./shared/android-build-quota');
 
 const safe = value => String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 100) || 'build';
 const officialFingerprint = '5233c9cda476b344dd6795fe188692641a5a54d787bdddee0a7dfe318b70825c';
@@ -258,7 +259,8 @@ function createBuildWorker(db) {
   }
 
   async function fail(job, error, logPath) {
-    await run(db, "UPDATE android_build_jobs SET status='FAILED',finished_at=?,error_summary=?,build_log_path=?,progress_phase=? WHERE id=?", [nowIso(), publicBuildError(error), logPath, 'Falha ao gerar a versão', job.id]);
+    await failReservedBuilds(db, "id=? AND status IN ('QUEUED','BUILDING')", [job.id], publicBuildError(error), 'Falha ao gerar a versão');
+    await run(db, 'UPDATE android_build_jobs SET build_log_path=? WHERE id=?', [logPath, job.id]);
   }
 
   async function processJob(job) {
@@ -369,7 +371,7 @@ function createBuildWorker(db) {
   }
 
   async function start() {
-    await run(db, "UPDATE android_build_jobs SET status='FAILED',finished_at=?,error_summary=?,progress_phase=? WHERE status='BUILDING'", [nowIso(), 'Build interrompido por reinício do Studio.', 'Build interrompido']);
+    await failReservedBuilds(db, "status='BUILDING'", [], 'Build interrompido por reinício do Studio.', 'Build interrompido');
     try {
       const workRoot = path.join(artifacts, '.work');
       if (fs.existsSync(workRoot)) {

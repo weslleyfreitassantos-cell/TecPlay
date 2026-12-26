@@ -1,6 +1,7 @@
 // Rotas: aplicativo android (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
+  const { buildPermission } = require('../shared/android-build-quota');
   const { latestPublishedApk, resolveAppOwner } = require('../shared/installed-app');
   const rateLimit = require('express-rate-limit');
   const tokenHash = token => ctx.crypto.createHash('sha256').update(token).digest('hex');
@@ -59,7 +60,20 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/studio/android-builds', ctx.requireTenantOrganizationAdmin, async (req, res) => {
     const org = req.whiteLabelOrganization, profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
     const builds = await ctx.all(ctx.db, 'SELECT * FROM android_build_jobs WHERE organization_id=? ORDER BY created_at DESC', [org.id]);
-    return ctx.ok(res, { builds: builds.map(job => ({ ...job, is_current: ctx.buildMatchesProfile(job, org, profile), error_summary: ctx.publicBuildErrorSummary(job.error_summary) })) });
+    return ctx.ok(res, { permission: await buildPermission(ctx.db, org.id), builds: builds.map(job => ({ ...job, is_current: ctx.buildMatchesProfile(job, org, profile), error_summary: ctx.publicBuildErrorSummary(job.error_summary) })) });
+  });
+  ctx.app.get('/api/admin/organizations/:orgId/android-builds/permission', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    return ctx.ok(res, { permission: await buildPermission(ctx.db, org.id) });
+  });
+  ctx.app.put('/api/admin/organizations/:orgId/android-builds/permission', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const org = await ctx.whiteLabelOrganization(req, res); if (!org || res.headersSent) return;
+    if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo é gerenciado pela empresa principal.');
+    const remaining = req.body?.remaining;
+    if (![0, 1, -1].includes(remaining)) return ctx.fail(res, 400, 'INVALID_BUILD_PERMISSION', 'Permissão inválida.');
+    await ctx.run(ctx.db, 'INSERT INTO android_build_permissions(organization_id,remaining,updated_at) VALUES(?,?,?) ON CONFLICT(organization_id) DO UPDATE SET remaining=excluded.remaining,revision=android_build_permissions.revision+1,updated_at=excluded.updated_at', [org.id, remaining, ctx.nowIso()]);
+    await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_PERMISSION_UPDATED', null, { remaining });
+    return ctx.ok(res, { permission: await buildPermission(ctx.db, org.id) });
   });
   ctx.app.post('/api/studio/android-builds', ctx.requireTenantOrganizationAdmin, ctx.queueTenantAndroidBuild);
   ctx.app.delete('/api/studio/android-builds/:buildId', ctx.requireTenantOrganizationAdmin, async (req, res) => {
