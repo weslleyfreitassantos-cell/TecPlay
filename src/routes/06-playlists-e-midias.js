@@ -12,6 +12,13 @@ module.exports = function register(ctx) {
   ctx.app.delete(`${ctx.currentPlaylistPrefix}/playlist-groupings/:groupingId`, ctx.playlistManager, async (req, res) => ctx.deletePlaylistGrouping(req, res, ctx.organizationId(req), req.params.groupingId));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/playlists`, ctx.playlistManager, async (req, res) => ctx.createPlaylistForOrganization(req, res, ctx.organizationId(req)));
   ctx.app.post(`${ctx.currentPlaylistPrefix}/playlists/:playlistId/groupings`, ctx.playlistManager, async (req, res) => ctx.attachPlaylistGrouping(req, res, ctx.organizationId(req), req.params.playlistId));
+  const playlistRevision = async (res, orgId, playlistId) => {
+    res.set('Cache-Control', 'no-store');
+    const row = await ctx.get(ctx.db, 'SELECT version FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+    return row ? ctx.ok(res, { version: Number(row.version) }) : ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
+  };
+  ctx.app.get(`${ctx.currentPlaylistPrefix}/playlists/:playlistId/revision`, ctx.playlistViewer, async (req, res) => playlistRevision(res, ctx.organizationId(req), req.params.playlistId));
+  ctx.app.get('/api/organizations/:orgId/playlists/:playlistId/revision', ctx.organizationPathMiddleware(), async (req, res) => playlistRevision(res, req.params.orgId, req.params.playlistId));
   ctx.app.get(`${ctx.currentPlaylistPrefix}/playlists/:playlistId`, ctx.playlistViewer, async (req, res) => { const playlist = await ctx.playlistDetail(ctx.organizationId(req), req.params.playlistId); return playlist ? ctx.ok(res, { playlist }) : ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.'); });
   ctx.app.put(`${ctx.currentPlaylistPrefix}/playlists/:playlistId`, ctx.playlistManager, async (req, res) => ctx.updatePlaylistForOrganization(req, res, ctx.organizationId(req), req.params.playlistId));
   ctx.app.delete(`${ctx.currentPlaylistPrefix}/playlists/:playlistId/contents`, ctx.playlistManager, async (req, res) => ctx.clearPlaylistContents(req, res, ctx.organizationId(req), req.params.playlistId));

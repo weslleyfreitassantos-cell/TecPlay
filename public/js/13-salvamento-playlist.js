@@ -77,3 +77,49 @@ document.getElementById('content').addEventListener('click', (event) => {
   }
   playlistDraftDirty = false;
 }, true);
+
+
+// Detect changes made by MCP and other sessions while the editor is open.
+let playlistRevisionCheckPending = false;
+function showPlaylistExternalChange(editor) {
+  if (editor.querySelector('[data-playlist-external-change]')) return;
+  const notice = document.createElement('div');
+  notice.dataset.playlistExternalChange = '';
+  notice.className = 'playlist-legacy-footer-notice';
+  notice.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = 'Esta playlist foi alterada em outra sessão. Recarregue para ver a versão atual.';
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'btn btn-secondary';
+  reload.textContent = 'Recarregar';
+  reload.addEventListener('click', async () => {
+    if (playlistDraftDirty && !window.confirm('Descartar as alterações locais e carregar a versão atual?')) return;
+    playlistDraftDirty = false;
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor();
+  });
+  notice.append(text, reload);
+  editor.prepend(notice);
+}
+async function checkPlaylistExternalChanges() {
+  const editor = document.querySelector('[data-playlist-editor]');
+  if (!editor || document.hidden || playlistRevisionCheckPending || !editor.dataset.playlistVersion) return;
+  if (editor.querySelector('.is-dragging') || editor.querySelector('[data-playlist-save-status].is-saving')) return;
+  playlistRevisionCheckPending = true;
+  try {
+    const base = playlistBase(editor.dataset.orgId);
+    const result = await request(`${base}/playlists/${encodeURIComponent(editor.dataset.playlistId)}/revision`, { cache: 'no-store' });
+    if (!editor.isConnected || Number(result.version) === Number(editor.dataset.playlistVersion)) return;
+    if (playlistDraftDirty) { showPlaylistExternalChange(editor); return; }
+    const selected = editor.querySelector('[data-action="playlist-region-select"][aria-pressed="true"]')?.dataset.zoneId;
+    const revision = playlistDraftRevision;
+    clearPreloadedRequestCache();
+    await refreshPlaylistEditor({ guard: true, revision });
+    if (selected) document.querySelector(`[data-playlist-editor] [data-action="playlist-region-select"][data-zone-id="${CSS.escape(selected)}"]`)?.click();
+  } catch (_) {
+    // Network interruptions are retried on the next check.
+  } finally { playlistRevisionCheckPending = false; }
+}
+window.setInterval(checkPlaylistExternalChanges, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkPlaylistExternalChanges(); });

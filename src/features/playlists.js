@@ -544,6 +544,12 @@ module.exports = function create(ctx) {
         : (Number(current.show_progress_bar) === 1 ? 1 : 0);
       const stamp = ctx.nowIso();
       await ctx.withTransaction(ctx.db, async () => {
+        if (req.body.expectedVersion !== undefined) {
+          const latest = await ctx.get(ctx.db, 'SELECT version FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+          if (!latest || Number(latest.version) !== Number(req.body.expectedVersion)) {
+            throw Object.assign(new Error('A playlist foi alterada em outra sessão. Recarregue antes de salvar.'), { statusCode: 409, code: 'PLAYLIST_VERSION_CONFLICT' });
+          }
+        }
         await ctx.run(ctx.db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,show_progress_bar=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.clean(req.body.description ?? current.description, 500) || null, playbackMode, showProgressBar, stamp, playlistId, orgId]);
         if (req.body.items !== undefined) {
           const retainedIds = [];
