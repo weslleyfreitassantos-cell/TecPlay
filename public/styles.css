@@ -9505,6 +9505,10 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .wl-build-progress[hidden], .wl-build-download[hidden] { display: none; }
 .wl-build-download { padding: 14px 18px 0; }
 
+.terminal-preview-inactive { flex-direction: column; gap: 4px; background: var(--surface); color: var(--text); }
+.terminal-preview-inactive img { width: 65%; height: 48%; object-fit: contain; }
+.terminal-preview-inactive span { font-size: calc(10px * var(--font-scale)); }
+
 /* === UI-KIT PRIMITIVES (Onda 1) === */
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .ui-toolbar-search { flex: 1 1 220px; min-width: 180px; }
@@ -9901,6 +9905,4 @@ button.icon-btn:has(svg.trash-icon):hover {
   background: color-mix(in srgb, var(--red) 15%, var(--surface)) !important;
 }
 
-.terminal-preview-inactive { flex-direction: column; gap: 4px; background: #101114; color: #fff; }
-.terminal-preview-inactive img { width: 65%; height: 48%; object-fit: contain; }
-.terminal-preview-inactive span { font-size: calc(10px * var(--font-scale)); }
+
