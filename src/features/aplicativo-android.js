@@ -134,18 +134,30 @@ module.exports = function create(ctx) {
   async function queueTenantAndroidBuild(req, res) {
     const org = req.whiteLabelOrganization;
     if (org.type !== 'CUSTOMER' || org.parent_organization_id) return ctx.fail(res, 403, 'APP_MANAGED_BY_PARENT', 'O aplicativo é gerenciado pela empresa principal.');
-    const profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
+    let profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id = ?', [org.id]);
     if (!profile) return ctx.fail(res, 409, 'WHITE_LABEL_REQUIRED', 'Salve o perfil White Label antes de gerar o APK.');
-    const versionCode = Number(profile.version_code), applicationId = ctx.clean(profile.application_id, 160);
+    let versionCode = Number(profile.version_code);
+    const applicationId = ctx.clean(profile.application_id, 160);
     if (!Number.isInteger(versionCode) || versionCode < 1) return ctx.fail(res, 400, 'INVALID_VERSION_CODE', 'Version code inválido.');
     if (!ctx.validApplicationId(applicationId)) return ctx.fail(res, 400, 'INVALID_APPLICATION_ID', 'Application ID inválido.');
     try {
       const job = await serializeBuildCreation(() => ctx.withTransaction(ctx.db, async () => {
+        profile = await ctx.get(ctx.db, 'SELECT * FROM white_label_profiles WHERE organization_id=?', [org.id]);
+        versionCode = Number(profile.version_code);
+        if (profile.application_id !== applicationId) throw Object.assign(new Error('A configuração mudou. Recarregue antes de gerar.'), { statusCode: 409, code: 'PROFILE_CHANGED' });
         const regenerate = req.body?.regenerate === true;
         const active = await ctx.get(ctx.db, "SELECT id FROM android_build_jobs WHERE application_id=? AND version_code=? AND status IN ('QUEUED','BUILDING')", [applicationId, versionCode]);
         if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
         const completed = await ctx.all(ctx.db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
         if (!regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
+        if (regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) {
+          const latest = await ctx.get(ctx.db, 'SELECT MAX(version_code) AS max_code FROM android_build_jobs WHERE organization_id=? AND application_id=?', [org.id, applicationId]);
+          versionCode = Math.max(versionCode, Number(latest?.max_code) || 0) + 1;
+          const parts = String(profile.version_name || '').match(/^(.*?)(\d+)$/);
+          const versionName = parts ? parts[1] + (Number(parts[2]) + 1) : String(versionCode);
+          await ctx.run(ctx.db, 'UPDATE white_label_profiles SET version_name=?,version_code=?,updated_at=? WHERE id=?', [versionName, versionCode, ctx.nowIso(), profile.id]);
+          profile = { ...profile, version_name: versionName, version_code: versionCode };
+        }
         const snapshot = whiteLabelBuildSnapshot(org, profile, req.session.user.id), jobId = ctx.id(), createdAt = ctx.nowIso();
         await ctx.run(ctx.db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
         await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });

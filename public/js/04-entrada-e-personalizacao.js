@@ -1267,23 +1267,26 @@ queueMicrotask(() => {
     let html = await baseBuildView();
     const buildsPayload = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`);
     const builds = buildsPayload.builds || [];
+    wlBuildEtaSamples = builds.filter(job => job.status === 'SUCCESS')
+      .map(job => (Date.parse(job.finished_at) - Date.parse(job.started_at)) / 1000)
+      .filter(seconds => Number.isFinite(seconds) && seconds > 0).slice(0, 10);
     const readField = key => html.match(new RegExp(`data-wl-field="${key}"[^>]*value="([^"]*)"`))?.[1] || '—';
     const applicationId = readField('application_id');
     const versionCode = Number(readField('version_code'));
     const active = builds.find(job => job.application_id === applicationId && Number(job.version_code) === versionCode && ['QUEUED', 'BUILDING'].includes(job.status));
     const current = builds.find(job => job.is_current);
-    const disabled = Boolean(active || whiteLabelBuildInFlight || current?.status === 'SUCCESS');
+    const disabled = Boolean(active || whiteLabelBuildInFlight);
     const label = active || whiteLabelBuildInFlight ? 'Criando versão…' : current?.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
-    const displayedJob = active || (current?.status === 'SUCCESS' || current?.status === 'FAILED' ? current : null);
+    const displayedJob = active || null;
     const progressPercent = displayedJob?.status === 'SUCCESS' ? 100 : displayedJob ? Math.max(0, Math.min(99, Number(displayedJob.progress_percent) || 0)) : whiteLabelBuildInFlight ? 0 : null;
     const progressPhase = displayedJob?.progress_phase || (active?.status === 'QUEUED' ? 'Aguardando início' : 'Preparando o projeto');
-    const progressMarkup = `<div class="wl-build-progress" data-wl-progress ${progressPercent === null ? 'hidden' : ''} aria-live="polite"><div class="wl-build-progress-meta"><span data-wl-progress-phase>${escapeHtml(progressPhase)}</span><strong data-wl-progress-percent>${progressPercent ?? 0}%</strong></div><div class="wl-build-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent ?? 0}"><span style="width:${progressPercent ?? 0}%"></span></div></div>`;
+    const progressMarkup = `<div class="wl-build-progress" data-wl-progress ${progressPercent === null ? 'hidden' : ''} aria-live="polite"><div class="wl-build-progress-meta"><span data-wl-progress-phase>${escapeHtml(progressPhase)}</span><strong data-wl-progress-percent>${progressPercent ?? 0}%</strong></div><div class="wl-build-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent ?? 0}"><span style="width:${progressPercent ?? 0}%"></span></div><small data-wl-progress-eta></small></div>`;
     const field = key => escapeHtml(readField(key));
     if (active) setTimeout(() => {
       if (document.querySelector('.wl-build-card')?.dataset.wlJob === active.id)
         pollWhiteLabelBuild(active.id).catch(() => {});
     }, 0);
-    const buildCard = `<section class="panel wl-build-card" data-wl-job="${escapeHtml(displayedJob?.id || '')}"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-download" data-wl-download ${displayedJob?.status === 'SUCCESS' ? '' : 'hidden'}>${displayedJob?.status === 'SUCCESS' ? wlBuildDownloadLink(displayedJob.id) : ''}</div><div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${whiteLabelLogoDirty ? '' : 'disabled'}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
+    const buildCard = `<section class="panel wl-build-card" data-wl-job="${escapeHtml(displayedJob?.id || '')}"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-download" data-wl-download hidden></div><div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${disabled ? 'disabled' : ''}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(active?.status || current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
     const historyStart = Math.max(
       html.lastIndexOf('<section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3>'),
       html.lastIndexOf('<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Histórico de builds</h3>')
@@ -1325,7 +1328,7 @@ queueMicrotask(() => {
       if (queued.job?.id) {
         const job = await pollWhiteLabelBuild(queued.job.id);
         whiteLabelBuildInFlight = false;
-        whiteLabelBuildBlocked = job?.status === 'SUCCESS';
+        whiteLabelBuildBlocked = false;
         wlSyncDirtyState();
       } else {
         whiteLabelBuildInFlight = false;

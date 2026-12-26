@@ -64,12 +64,30 @@ async function wlJson(url, options={}) { return request(url, options); }
 function wlFieldValue(input) { const key=input.dataset.wlField; const value=input.type==='number' ? Number(input.value) : input.value; return key.endsWith('_color') ? String(value || '').toUpperCase() : String(value ?? ''); }
 function wlCurrentValues() { const values={}; document.querySelectorAll('[data-wl-field]').forEach(input=>{ values[input.dataset.wlField]=wlFieldValue(input); }); return values; }
 function wlColorValues() { const values=wlCurrentValues(); return { primary_color: String(values.primary_color || '').toUpperCase(), background_color: String(values.background_color || '').toUpperCase() }; }
-function wlSyncDirtyState() { const current=wlCurrentValues(); const colors=wlColorValues(); const dirty=Object.keys(whiteLabelBaseValues).some(key=>String(current[key] ?? '')!==String(whiteLabelBaseValues[key] ?? '')); const colorsDirty=colors.primary_color!==String(whiteLabelBaseValues.primary_color || '').toUpperCase()||colors.background_color!==String(whiteLabelBaseValues.background_color || '').toUpperCase(); const anyDirty=dirty||whiteLabelLogoDirty; const marker=document.getElementById('wl-dirty-state'); if(marker){ marker.classList.toggle('hidden',!anyDirty); marker.textContent=anyDirty?'Alterações não salvas':'Tudo salvo'; } document.querySelectorAll('[data-action="wl-save"]').forEach(save=>{save.disabled=!anyDirty;save.classList.toggle('wl-save-dirty',anyDirty);}); document.querySelectorAll('[data-action="wl-save-colors"]').forEach(save=>{save.disabled=!colorsDirty;save.classList.toggle('wl-save-dirty',colorsDirty);}); document.querySelectorAll('[data-action="wl-save-logo"]').forEach(save=>{save.disabled=!whiteLabelLogoDirty;save.classList.toggle('wl-save-dirty',whiteLabelLogoDirty);}); document.querySelectorAll('[data-wl-build]').forEach(build=>{const blocked=anyDirty||whiteLabelBuildInFlight||build.dataset.status==='SUCCESS';build.disabled=blocked;const hint=document.querySelector('[data-wl-build-hint]');if(hint){hint.hidden=!blocked;hint.textContent=build.dataset.status==='SUCCESS'?'Esta versão já foi gerada.':anyDirty?'Salve as alterações antes de gerar uma nova versão.':'';}}); return anyDirty; }
+function wlSyncDirtyState() { const current=wlCurrentValues(); const colors=wlColorValues(); const dirty=Object.keys(whiteLabelBaseValues).some(key=>String(current[key] ?? '')!==String(whiteLabelBaseValues[key] ?? '')); const colorsDirty=colors.primary_color!==String(whiteLabelBaseValues.primary_color || '').toUpperCase()||colors.background_color!==String(whiteLabelBaseValues.background_color || '').toUpperCase(); const anyDirty=dirty||whiteLabelLogoDirty; const marker=document.getElementById('wl-dirty-state'); if(marker){ marker.classList.toggle('hidden',!anyDirty); marker.textContent=anyDirty?'Alterações não salvas':'Tudo salvo'; } document.querySelectorAll('[data-action="wl-save"]').forEach(save=>{save.disabled=!anyDirty && !save.closest('.wl-build-card');save.classList.toggle('wl-save-dirty',anyDirty);}); document.querySelectorAll('[data-action="wl-save-colors"]').forEach(save=>{save.disabled=!colorsDirty;save.classList.toggle('wl-save-dirty',colorsDirty);}); document.querySelectorAll('[data-action="wl-save-logo"]').forEach(save=>{save.disabled=!whiteLabelLogoDirty;save.classList.toggle('wl-save-dirty',whiteLabelLogoDirty);}); document.querySelectorAll('[data-wl-build]').forEach(build=>{const blocked=anyDirty||whiteLabelBuildInFlight||['QUEUED','BUILDING'].includes(build.dataset.status);build.disabled=blocked;const hint=document.querySelector('[data-wl-build-hint]');if(hint){hint.hidden=!blocked;hint.textContent=anyDirty?'Salve as alterações antes de gerar uma nova versão.':blocked?'Uma versão já está sendo criada.':'';}}); return anyDirty; }
 function wlSyncLocalPreview() { const primary=document.querySelector('[data-wl-field="primary_color"]')?.value || '#E31B23'; const background=document.querySelector('[data-wl-field="background_color"]')?.value || '#101114'; document.querySelectorAll('[data-wl-preview-bg]').forEach(node=>{node.style.backgroundColor=background;node.style.setProperty('--wl-background',background);}); document.querySelectorAll('[data-wl-loading-line]').forEach(node=>{node.style.setProperty('--wl-accent',primary);}); document.querySelectorAll('[data-wl-preview-primary]').forEach(node=>{node.style.setProperty('--wl-accent',primary);node.style.borderColor=primary;}); }
 async function refreshWhiteLabelViewPreservingScroll() { const scrollY = window.scrollY || document.documentElement.scrollTop || 0; document.getElementById('content').innerHTML = await loadWhiteLabelView(); window.requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })); }
 function wlBuildDownloadLink(jobId) {
   const endpoint = canAccessTenantCustomApp() ? '/api/studio/android-builds/' : '/api/admin/android-builds/';
   return `<a class="btn btn-primary" href="${escapeHtml(tabUrl(endpoint + encodeURIComponent(jobId) + '/download'))}">Download APK</a>`;
+}
+let wlBuildEtaTimer = null;
+let wlBuildEtaSamples = [];
+function wlBuildEtaText(job, now = Date.now()) {
+  const start = Date.parse(job.started_at || job.created_at || '');
+  if (!Number.isFinite(start) || job.status === 'QUEUED') return 'Estimando término…';
+  const elapsed = Math.max(0, (now - start) / 1000);
+  const percent = Math.max(0, Math.min(99, Number(job.progress_percent) || 0));
+  const samples = wlBuildEtaSamples.filter(n => Number.isFinite(n) && n > 0).sort((a,b) => a-b);
+  const historical = samples.length ? samples[Math.floor(samples.length / 2)] : null;
+  const projected = percent >= 10 && elapsed >= 5 ? elapsed * 100 / percent : null;
+  if (!historical && !projected) return 'Estimando término…';
+  const total = historical && projected ? historical * 0.65 + projected * 0.35 : historical || projected;
+  const remaining = Math.max(1, Math.ceil(total - elapsed));
+  const minutes = Math.floor(remaining / 60);
+  const seconds = String(remaining % 60).padStart(2, '0');
+  const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(now + remaining * 1000));
+  return `Término estimado às ${time} · restante ${minutes}:${seconds}`;
 }
 function wlPaintBuildProgress(job) {
   const card = document.querySelector('.wl-build-card');
@@ -77,31 +95,41 @@ function wlPaintBuildProgress(job) {
   if (job.id) card.dataset.wlJob = job.id;
   const progress = card.querySelector('[data-wl-progress]');
   if (!progress) return;
-  const percent = job.status === 'SUCCESS' ? 100 : Math.max(0, Math.min(99, Number(job.progress_percent) || 0));
+  const terminal = ['SUCCESS','FAILED'].includes(job.status);
+  const button = card.querySelector('[data-wl-build]');
+  if (button) {
+    button.dataset.status = job.status;
+    button.dataset.regenerate = String(job.status === 'SUCCESS');
+    button.textContent = terminal ? (job.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK') : 'Criando versão…';
+    button.disabled = !terminal;
+  }
+  clearInterval(wlBuildEtaTimer);
+  if (terminal) {
+    progress.hidden = true;
+    const download = card.querySelector('[data-wl-download]');
+    if (download) download.hidden = true;
+    const hint = card.querySelector('[data-wl-build-hint]');
+    if (hint) {
+      hint.hidden = job.status !== 'FAILED';
+      hint.textContent = job.status === 'FAILED' ? job.error_summary || 'Falha ao gerar o APK.' : '';
+    }
+    return;
+  }
+  const percent = Math.max(0, Math.min(99, Number(job.progress_percent) || 0));
   progress.hidden = false;
-  progress.querySelector('[data-wl-progress-phase]').textContent = job.status === 'SUCCESS' ? 'APK disponível para download' : job.progress_phase || 'Aguardando início';
+  progress.querySelector('[data-wl-progress-phase]').textContent = job.progress_phase || 'Aguardando início';
   progress.querySelector('[data-wl-progress-percent]').textContent = percent + '%';
   const track = progress.querySelector('[role="progressbar"]');
   track.setAttribute('aria-valuenow', String(percent));
   track.firstElementChild.style.width = percent + '%';
-  if (['SUCCESS', 'FAILED'].includes(job.status)) {
-    const button = card.querySelector('[data-wl-build]');
-    if (button) {
-      button.dataset.status = job.status;
-      button.textContent = job.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
-      button.disabled = job.status === 'SUCCESS';
-    }
-  }
-  const download = card.querySelector('[data-wl-download]');
-  if (download && job.status === 'SUCCESS' && job.id) {
-    download.innerHTML = wlBuildDownloadLink(job.id);
-    download.hidden = false;
-    const hint = card.querySelector('[data-wl-build-hint]');
-    if (hint) { hint.hidden = false; hint.textContent = 'Versão criada com sucesso.'; }
-  }
-  if (job.status === 'FAILED') {
-    const hint = card.querySelector('[data-wl-build-hint]');
-    if (hint) { hint.hidden = false; hint.textContent = job.error_summary || 'Falha ao gerar o APK.'; }
+  const eta = progress.querySelector('[data-wl-progress-eta]');
+  if (eta) {
+    const tick = () => {
+      if (!card.isConnected) { clearInterval(wlBuildEtaTimer); return; }
+      eta.textContent = wlBuildEtaText(job);
+    };
+    tick();
+    wlBuildEtaTimer = setInterval(tick, 1000);
   }
 }
 const whiteLabelActivePolls = new Map();
