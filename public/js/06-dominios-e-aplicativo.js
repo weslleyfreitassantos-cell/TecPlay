@@ -221,7 +221,9 @@ function renderTenantDomainLocally() {
     ? renderTenantDomainWizard(target)
     : domain.hostname
       ? renderTenantDomainCurrent(domain, target)
-      : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
+      : state.user?.role === 'SUPER_ADMIN' && tenantOrganizationDomains.some(item => String(item.organization_id || item.id) === activeTenantDomainOrganizationId())
+        ? ''
+        : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
   document.getElementById('content').innerHTML = `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da empresa e configure o endereço da empresa ativa.</p></div></div>${renderTenantOrganizationDomains()}${content}`;
 }
 async function loadTenantDomainView() {
@@ -247,7 +249,9 @@ async function loadTenantDomainView() {
     ? renderTenantDomainWizard(target)
     : domain.hostname
       ? renderTenantDomainCurrent(domain, target)
-      : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
+      : state.user?.role === 'SUPER_ADMIN' && tenantOrganizationDomains.some(item => String(item.organization_id || item.id) === activeTenantDomainOrganizationId())
+        ? ''
+        : `<section class="panel tenant-domain-empty"><span class="tenant-domain-empty-icon">◎</span><h3>Nenhum domínio cadastrado</h3><p>Adicione um endereço próprio para apresentar a marca da empresa aos seus clientes.</p><button class="btn btn-primary" type="button" data-action="tenant-domain-start">Adicionar domínio</button></section>`;
   return `<div class="view-header"><div><h2>Domínio</h2><p>Consulte os domínios da empresa e configure o endereço da empresa ativa.</p></div></div>${renderTenantOrganizationDomains()}${content}`;
 }
 function tenantBrandingCard(kind, label, description, branding) {
