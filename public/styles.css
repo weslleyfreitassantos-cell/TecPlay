@@ -9554,6 +9554,41 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   font-size: calc(10px * var(--font-scale)); pointer-events: none;
 }
 
+/* Programming calendar filters and bulk actions. */
+#content .prog-cal-controls {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end;
+  gap: 16px 24px;
+}
+#content .prog-cal-filters {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end;
+  gap: 8px; min-width: 0;
+}
+#content .prog-cal-filters .rpt-field { width: 170px; max-width: 100%; }
+#content .prog-cal-filters .rpt-filterbar-actions { padding: 0; }
+#content .prog-cal-controls .icon-btn {
+  width: 40px; min-width: 40px; height: 40px; padding: 8px;
+}
+#content .prog-cal-controls .rpt-filterbar-bottom {
+  display: grid; gap: 5px; justify-items: end; border: 0; padding: 0; min-width: 0;
+}
+#content .prog-cal-controls .rpt-filterbar-bottom > strong {
+  color: var(--muted); font-size: calc(11.5px * var(--font-scale)); font-weight: 600;
+}
+.prog-cal-bulk-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  max-width: 100%;
+}
+.prog-cal-bulk-actions select { width: 190px; max-width: 100%; min-height: 40px; }
+.prog-cal-bulk-actions > .btn { min-height: 40px; }
+.prog-cal-bulk-actions [aria-pressed="true"] { color: var(--brand-primary); border-color: var(--brand-primary); }
+@media (max-width: 650px) {
+  #content .prog-cal-controls { align-items: stretch; }
+  #content .prog-cal-filters, #content .prog-cal-controls .rpt-filterbar-bottom { width: 100%; }
+  #content .prog-cal-filters .rpt-field { flex: 1 1 125px; width: auto; }
+  .prog-cal-bulk-actions { width: 100%; }
+  .prog-cal-bulk-actions select { flex: 1 1 140px; }
+}
+
 /* === UI-KIT PRIMITIVES (Onda 1) === */
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .ui-toolbar-search { flex: 1 1 220px; min-width: 180px; }
