@@ -662,6 +662,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showStatus("Conectando ao servidor…")
         installCrashRecoveryHandler()
         migrateLegacyPlaybackEvents()
         val displayFilter = IntentFilter().apply {
@@ -676,7 +677,6 @@ class MainActivity : Activity() {
         window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("local_brightness", -1f) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        showStatus("Conectando ao servidor…")
         restoreOfflinePlaylist()
         registerDevice()
         mainHandler.postDelayed(watchdogTask, WATCHDOG_INTERVAL_MS)

@@ -151,6 +151,10 @@ async function copyAsset(snapshot, key, work, organizationId) {
     const launchDir = path.join(work, 'app', 'src', 'main', 'res', 'drawable-nodpi');
     fs.mkdirSync(launchDir, { recursive: true });
     fs.rmSync(path.join(drawable, 'player_splash_logo.xml'), { force: true });
+    fs.rmSync(path.join(drawable, 'player_launch_art.xml'), { force: true });
+    await sharp(resolved).rotate().ensureAlpha()
+      .resize({ width: 640, height: 320, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png().toFile(path.join(drawable, 'player_launch_art.png'));
     await sharp(resolved).rotate().ensureAlpha()
       .resize({ width: 1200, height: 720, fit: 'inside', withoutEnlargement: true })
       .png().toFile(path.join(launchDir, 'player_splash_logo.png'));
