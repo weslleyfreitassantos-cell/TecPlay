@@ -9621,8 +9621,10 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .lib-std-search {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
+  width: 260px;
   min-width: 240px;
+  max-width: 100%;
   padding: 0 12px;
   height: 38px;
   min-height: 38px;
@@ -9632,6 +9634,14 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   border: 1.5px solid var(--line-strong) !important;
   color: var(--muted);
   transition: border-color .15s ease, box-shadow .15s ease;
+}
+.footer-lib-search > svg,
+.footer-lib-search > .icon,
+.lib-std-search > svg,
+.lib-std-search > .icon {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px;
 }
 .footer-lib-search:focus-within,
 .lib-std-search:focus-within {
