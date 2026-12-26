@@ -10116,3 +10116,11 @@ button.icon-btn:has(svg.trash-icon):hover {
 
 #content .terminal-table td[data-label="Tela"] .terminal-android-version { display:flex; align-items:center; justify-content:center; gap:4px; margin-top:3px; }
 #content .terminal-android-version .icon { width:13px; height:13px; }
+
+/* Shared framing: contain fills unused space with a softened copy. */
+.preview-framed-media { position: absolute; inset: 0; display: block; overflow: hidden; isolation: isolate; }
+.preview-framed-media > .preview-framed-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: blur(14px) brightness(.65); transform: scale(1.15); pointer-events: none; }
+.preview-framed-media > .preview-framed-foreground { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.playlist-carousel-slide, .playlist-carousel-slide.is-active { transform: none; }
+.preview-framed-media > .preview-framed-foreground { object-fit: var(--preview-fit, contain) !important; object-position: var(--preview-position, center) !important; }
+.playlist-list-panel .playlist-card-preview .preview-framed-backdrop { object-fit: cover !important; object-position: center !important; }

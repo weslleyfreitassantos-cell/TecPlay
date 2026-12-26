@@ -145,9 +145,7 @@ async function terminalSimulationRender(stage) {
       } else media.alt = '';
       const fit = playlist.zone_fit?.[zoneId] || 'contain';
       const framing = playlist.zone_positions?.[zoneId] || { x: 50, y: 50 };
-      media.style.objectFit = ({ fill: 'cover', contain: 'contain', stretch: 'fill' })[fit] || 'contain';
-      media.style.objectPosition = `${Number(framing.x) || 0}% ${Number(framing.y) || 0}%`;
-      zone.slot.replaceChildren(media);
+      mountPreviewFraming(zone.slot, media, fit, framing);
       zone.itemId = item.id;
     }
   }
