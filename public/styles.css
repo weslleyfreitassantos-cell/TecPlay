@@ -9555,3 +9555,37 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .tpl-section { margin-top: var(--space-2); }
 .weather-resource-list { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 440px)); }
 .weather-resource-card .weather-preview { aspect-ratio: 16 / 9; min-height: 0; }
+/* Unificação visual: filtros Todos | Horizontal | Vertical seguem exatamente o padrão .rpt-pills */
+[data-orientation-filter-group] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+[data-orientation-filter-group] button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+[data-orientation-filter-group] button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+[data-orientation-filter-group] button.is-active,
+[data-orientation-filter-group] button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--brand-contrast);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+}
