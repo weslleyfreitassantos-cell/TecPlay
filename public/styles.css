@@ -9509,6 +9509,44 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .terminal-preview-inactive img { width: 65%; height: 48%; object-fit: contain; }
 .terminal-preview-inactive span { font-size: calc(10px * var(--font-scale)); }
 
+/* Keep module icon actions together beside the orientation controls. */
+#content .techplay-reference-heading {
+  align-items: center;
+}
+#content .techplay-reference-heading > .techplay-reference-quick-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+  margin-left: auto;
+}
+#content .techplay-reference-heading .techplay-reference-quick-actions > .btn {
+  box-sizing: border-box;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#content .techplay-reference-heading > .content-orientation-filter {
+  align-self: center;
+}
+@media (max-width: 760px) {
+  #content .techplay-reference-heading > .techplay-reference-quick-actions {
+    margin-left: 0;
+  }
+}
+
 /* === UI-KIT PRIMITIVES (Onda 1) === */
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .ui-toolbar-search { flex: 1 1 220px; min-width: 180px; }
