@@ -709,14 +709,35 @@ module.exports = function create(ctx) {
     Object.assign(active, terminal);
     const playlistItemId = ctx.clean(payload.playlistItemId || payload.playlist_item_id, 100);
     const mediaAssetId = ctx.clean(payload.mediaAssetId || payload.media_asset_id, 100);
+    let campaignId = ctx.clean(payload.campaignId || payload.campaign_id, 100) || null;
+    if (!campaignId && playlistItemId.startsWith('ad:')) {
+      const parts = playlistItemId.split(':');
+      if (parts.length >= 3 && parts[1]) campaignId = parts[1];
+    }
     let item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
     if (!item && mediaAssetId) item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id]);
+    // Suporte a inserções DOOH por SOV: valida se o criativo pertence a uma campanha ativa/aprovada da empresa.
+    if (!item && campaignId && mediaAssetId) {
+      const adMat = await ctx.get(ctx.db, `SELECT m.id, m.media_asset_id, ma.media_type, ma.original_filename, ma.organization_id
+        FROM ad_campaign_materials m
+        JOIN ad_campaigns ac ON ac.id=m.campaign_id AND ac.organization_id=m.organization_id
+        JOIN media_assets ma ON ma.id=m.media_asset_id AND ma.organization_id=m.organization_id
+        WHERE m.campaign_id=? AND m.organization_id=? AND m.media_asset_id=? AND m.status='APPROVED' AND ac.status IN ('ACTIVE','COMPLETED','PAUSED')
+        LIMIT 1`, [campaignId, active.organization_id, mediaAssetId]);
+      if (adMat) {
+        item = { id: playlistItemId || `ad:${campaignId}:${adMat.id}`, media_asset_id: adMat.media_asset_id, media_type: adMat.media_type, original_filename: adMat.original_filename, organization_id: adMat.organization_id };
+      }
+    }
     if (!item) return { ok: true, event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST', clientEventId };
     if (item.media_asset_id !== mediaAssetId) return { ok: false, status: 400, code: 'PLAYBACK_ITEM_INVALID', message: 'Conteúdo fora da playlist ativa.', clientEventId };
+    if (campaignId) {
+      const validCamp = await ctx.get(ctx.db, 'SELECT id FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, active.organization_id]);
+      if (!validCamp) campaignId = null;
+    }
     const requestedDuration = payload.durationSeconds ?? payload.duration_seconds;
     const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? null : Number(requestedDuration);
     if (duration !== null && (!Number.isFinite(duration) || (duration !== -1 && duration < 0) || duration > 86400)) {
@@ -724,7 +745,7 @@ module.exports = function create(ctx) {
     }
     const eventId = ctx.id();
     try {
-      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, parsed.toISOString(), duration, ctx.nowIso()]);
+      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,campaign_id,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, campaignId, parsed.toISOString(), duration, ctx.nowIso()]);
     } catch (error) {
       if (String(error.message || '').includes('UNIQUE') && clientEventId) {
         const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [active.organization_id, active.terminal_id, deviceUuid, clientEventId]);

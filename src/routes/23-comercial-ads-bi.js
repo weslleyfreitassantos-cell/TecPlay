@@ -60,6 +60,11 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/org/commercial/campaigns/:campaignId/materials', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.submitCampaignMaterial(req, res, orgId, req.params.campaignId)));
   ctx.app.post('/api/org/commercial/campaigns/:campaignId/materials/:materialId/review', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.reviewCampaignMaterial(req, res, orgId, req.params.campaignId, req.params.materialId)));
   ctx.app.post('/api/org/commercial/campaigns/:campaignId/change-requests', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.requestCampaignChange(req, res, orgId, req.params.campaignId)));
+  ctx.app.get('/api/org/commercial/campaigns/:campaignId/pop-report', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.getCampaignPopReport(req, res, orgId, req.params.campaignId)));
+  ctx.app.post('/api/org/commercial/campaigns/:campaignId/pop-link', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.manageCampaignPopLink(req, res, orgId, req.params.campaignId)));
+  const popRateLimit = require('express-rate-limit').rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: true, legacyHeaders: false });
+  ctx.app.get('/api/public/pop/:token', popRateLimit, (req, res) => commercial.publicCampaignPopJson(req, res));
+  ctx.app.get('/pop/:token', popRateLimit, (req, res) => commercial.publicCampaignPopHtml(req, res));
   ctx.app.get('/api/org/commercial/notifications', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.listCommercialNotifications(req, res, orgId)));
   ctx.app.get('/api/org/commercial/partner-summary', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.partnerCommercialSummary(req, res, orgId)));
 

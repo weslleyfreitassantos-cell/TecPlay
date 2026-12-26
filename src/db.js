@@ -1401,6 +1401,15 @@ async function migrateLegacy(db) {
   // Link público (somente leitura) do painel de chamada da unidade, para abrir em TV/navegador sem login.
   await addColumn('queue_units', 'panel_token', 'TEXT');
   await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_units_panel_token ON queue_units(panel_token) WHERE panel_token IS NOT NULL');
+  // Motor DOOH (Fase 2): SOV/frequência, auto-pausa por meta, campaign_id no PoP e link público PoP.
+  await addColumn('playback_events', 'campaign_id', 'TEXT');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_campaign_played ON playback_events(campaign_id, played_at DESC) WHERE campaign_id IS NOT NULL');
+  await addColumn('ad_campaigns', 'sov_percent', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('ad_campaigns', 'insert_every_n', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('ad_campaigns', 'auto_pause_on_goal', 'INTEGER NOT NULL DEFAULT 1');
+  await addColumn('ad_campaigns', 'pop_share_token', 'TEXT');
+  await addColumn('ad_campaigns', 'pop_share_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_ad_campaigns_pop_token ON ad_campaigns(pop_share_token) WHERE pop_share_token IS NOT NULL');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_location ON terminals(organization_id, latitude, longitude)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_folders_org_parent ON media_folders(organization_id, parent_id, name COLLATE NOCASE)');

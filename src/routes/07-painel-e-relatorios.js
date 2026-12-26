@@ -146,6 +146,88 @@ module.exports = function register(ctx) {
       const ytShowcase = ytShowcaseByAsset.get(item.media_id) || null;
       manifestItems.push({ ...item, schedule: androidSchedule(item.schedule), ...(ytShowcase ? { youtube_showcase: ytShowcase } : {}), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
     }
+    // Motor DOOH (Fase 2): injeção automática por SOV / frequência sem destruir a playlist editorial da tela.
+    if (row.organization_id && row.terminal_id && manifestItems.length) {
+      const sovCampaigns = await ctx.all(ctx.db, `SELECT id, name, start_date, end_date, target_plays, terminal_ids_json, sov_percent, insert_every_n, auto_pause_on_goal
+        FROM ad_campaigns
+        WHERE organization_id=? AND status='ACTIVE' AND (COALESCE(sov_percent,0) > 0 OR COALESCE(insert_every_n,0) > 0)
+        ORDER BY updated_at ASC`, [row.organization_id]);
+      for (const camp of sovCampaigns) {
+        if (camp.start_date && camp.start_date > localDate) continue;
+        if (camp.end_date && camp.end_date < localDate) continue;
+        let targets = [];
+        try { targets = JSON.parse(camp.terminal_ids_json || '[]'); } catch (_) { targets = []; }
+        if (Array.isArray(targets) && targets.length && !targets.includes(row.terminal_id)) continue;
+        if (Number(camp.auto_pause_on_goal ?? 1) !== 0 && Number(camp.target_plays || 0) > 0) {
+          const delivered = await ctx.get(ctx.db, 'SELECT COUNT(*) AS cnt FROM playback_events WHERE organization_id=? AND campaign_id=?', [row.organization_id, camp.id]);
+          if (Number(delivered?.cnt || 0) >= Number(camp.target_plays)) continue;
+        }
+        const mats = await ctx.all(ctx.db, `SELECT m.id AS material_id, ma.id AS media_id, ma.media_type AS type, ma.original_filename AS name,
+          COALESCE(ma.duration, 15) AS duration, ma.sha256, ma.mime_type
+          FROM ad_campaign_materials m
+          JOIN media_assets ma ON ma.id=m.media_asset_id AND ma.organization_id=m.organization_id
+          WHERE m.campaign_id=? AND m.organization_id=? AND m.status='APPROVED'
+          ORDER BY m.created_at ASC`, [camp.id, row.organization_id]);
+        if (!mats.length) continue;
+        const sov = Math.min(50, Math.max(0, Number(camp.sov_percent || 0)));
+        const step = Number(camp.insert_every_n || 0) > 0
+          ? Math.max(1, Math.round(Number(camp.insert_every_n)))
+          : Math.max(1, Math.round((100 - sov) / Math.max(1, sov)));
+        const interleaved = [];
+        let editorialCount = 0;
+        let adCursor = 0;
+        for (const existing of manifestItems) {
+          interleaved.push(existing);
+          if (!existing.is_ad_insertion && String(existing.zone_id || 'main') === 'main') {
+            editorialCount += 1;
+            if (editorialCount % step === 0) {
+              const mat = mats[adCursor % mats.length];
+              adCursor += 1;
+              interleaved.push({
+                playlist_item_id: `ad:${camp.id}:${mat.material_id}`,
+                media_id: mat.media_id,
+                type: mat.type,
+                name: mat.name,
+                duration: Number(mat.duration) > 0 ? Number(mat.duration) : 15,
+                item_muted: 0,
+                volume_percent: 100,
+                muted: 0,
+                zone_id: 'main',
+                sha256: mat.sha256,
+                mime_type: mat.mime_type,
+                schedule: null,
+                campaign_id: camp.id,
+                campaign_name: camp.name,
+                is_ad_insertion: true,
+                url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(mat.media_id)}`
+              });
+            }
+          }
+        }
+        if (adCursor === 0) {
+          const mat = mats[0];
+          interleaved.push({
+            playlist_item_id: `ad:${camp.id}:${mat.material_id}`,
+            media_id: mat.media_id,
+            type: mat.type,
+            name: mat.name,
+            duration: Number(mat.duration) > 0 ? Number(mat.duration) : 15,
+            item_muted: 0,
+            volume_percent: 100,
+            muted: 0,
+            zone_id: 'main',
+            sha256: mat.sha256,
+            mime_type: mat.mime_type,
+            schedule: null,
+            campaign_id: camp.id,
+            campaign_name: camp.name,
+            is_ad_insertion: true,
+            url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(mat.media_id)}`
+          });
+        }
+        manifestItems = interleaved;
+      }
+    }
     const frameResource = row.playlist_id ? await ctx.get(ctx.db, `SELECT r.config_json FROM playlist_techplay_module_resources pmr JOIN techplay_module_resources r ON r.id=pmr.resource_id WHERE pmr.playlist_id=? AND pmr.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE' LIMIT 1`, [row.playlist_id, row.organization_id]) : null;
     let frame = null;
     if (frameResource) {
@@ -220,5 +302,16 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/player/playback/batch', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => {
     try { return await ctx.recordPlaybackBatch(req, res); } catch (error) { return ctx.fail(res, 500, 'PLAYBACK_BATCH_FAILED', 'Não foi possível registrar o lote de reproduções.'); }
   });
-  ctx.app.get('/api/player/media/:deviceUuid/:assetId', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => { const asset = await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)]) || await ctx.footerLogoAsset(ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
+  ctx.app.get('/api/player/media/:deviceUuid/:assetId', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => {
+    const devUuid = ctx.clean(req.params.deviceUuid, 100);
+    const reqAssetId = ctx.clean(req.params.assetId, 100);
+    const asset = await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [devUuid, reqAssetId])
+      || await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN ad_campaign_materials m ON m.media_asset_id=ma.id AND m.status='APPROVED' JOIN ad_campaigns ac ON ac.id=m.campaign_id AND ac.status='ACTIVE' JOIN devices d ON d.organization_id=ac.organization_id WHERE d.device_uuid=? AND ma.id=? LIMIT 1`, [devUuid, reqAssetId])
+      || await ctx.footerLogoAsset(devUuid, reqAssetId);
+    if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id);
+    const file = ctx.mediaStoragePath(asset.storage_key);
+    if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.');
+    return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) });
+  });
 };

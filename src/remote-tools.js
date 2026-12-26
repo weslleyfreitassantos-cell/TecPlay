@@ -228,7 +228,7 @@ function registerRemoteTools(ctx) {
     }
     for (const t of managementTools.definitions) {
       if (superAdminOnlyTools.has(t.name) && !cap.isSuperAdmin) continue;
-      if (t.scope === 'read' && (!cap.isCommercial || ['get_whoami', 'get_commercial_overview'].includes(t.name))) allowed.add(t.name);
+      if (t.scope === 'read' && (!cap.isCommercial || ['get_whoami', 'get_commercial_overview', 'list_ad_campaigns', 'get_campaign_pop_report'].includes(t.name))) allowed.add(t.name);
       else if (t.scope === 'write' && cap.canWrite) allowed.add(t.name);
       else if (t.scope === 'publish' && cap.canPublish) allowed.add(t.name);
     }
@@ -398,7 +398,7 @@ function registerRemoteTools(ctx) {
         (t.scope === 'insights' && scopes.includes('insights:read') && !isCommercial))
         .map(({ scope, ...definition }) => definition),
       ...managementTools.definitions.filter(t => (!superAdminOnlyTools.has(t.name) || (global && user.role === 'SUPER_ADMIN')) && (
-        (t.scope === 'read' && (!isCommercial || ['get_whoami', 'get_commercial_overview'].includes(t.name))) ||
+        (t.scope === 'read' && (!isCommercial || ['get_whoami', 'get_commercial_overview', 'list_ad_campaigns', 'get_campaign_pop_report'].includes(t.name))) ||
         (t.scope === 'write' && canWrite) ||
         (t.scope === 'publish' && canPublish)))
         .map(({ scope, accountLevel, ...definition }) => definition)
@@ -467,7 +467,7 @@ function registerRemoteTools(ctx) {
         ['list_media','search_media','get_media_usage','list_footers','list_templates'].includes(name) ? 'content.view' :
         name === 'update_media' ? 'content.edit' : name === 'delete_media' ? 'content.delete' :
         ['upload_media','begin_media_upload','upload_media_part','finish_media_upload','cancel_media_upload'].includes(name) ? 'content.create' :
-        ['playback_report','list_audit_events','get_commercial_overview'].includes(name) ? 'reports.view' : (operation?.scope === 'insights' ? 'terminals.view' :
+        ['playback_report','list_audit_events','get_commercial_overview','list_ad_campaigns','get_campaign_pop_report'].includes(name) ? 'reports.view' : (operation?.scope === 'insights' ? 'terminals.view' :
           (readTools.includes(name) || operation?.scope === 'read' || mgmtTool?.scope === 'read' ? 'playlists.view' : 'playlists.manage'));
       if (permissionKey && !await mcpAccess.permission(db, role, target, permissionKey))
         return error(-32602, 'Organization permission required');

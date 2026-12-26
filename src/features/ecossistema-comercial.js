@@ -280,17 +280,27 @@ module.exports = function create(ctx) {
     const toIso = campaign.end_date ? ctx.reportBoundary(campaign.end_date, true) : null;
     if (fromIso) { clauses.push('pe.played_at>=?'); params.push(fromIso); }
     if (toIso) { clauses.push('pe.played_at<=?'); params.push(toIso); }
-    if (campaign.playlist_id) { clauses.push('pe.playlist_id=?'); params.push(campaign.playlist_id); }
-    if (terminalIds.length) {
-      clauses.push(`pe.terminal_id IN (${terminalIds.map(() => '?').join(',')})`);
-      params.push(...terminalIds);
-    }
-    let stats = { reported_plays: 0, reported_duration_seconds: 0, active_screens_reporting: 0 };
-    if (campaign.playlist_id || terminalIds.length) {
+    const directCountRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS reported_plays,
+      COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS reported_duration_seconds,
+      COUNT(DISTINCT pe.terminal_id) AS active_screens_reporting
+      FROM playback_events pe WHERE ${clauses.join(' AND ')} AND pe.campaign_id=?`, [...params, campaign.id]);
+    let stats = {
+      reported_plays: Number(directCountRow?.reported_plays || 0),
+      reported_duration_seconds: Number(directCountRow?.reported_duration_seconds || 0),
+      active_screens_reporting: Number(directCountRow?.active_screens_reporting || 0)
+    };
+    if (stats.reported_plays === 0 && (campaign.playlist_id || terminalIds.length)) {
+      const legacyClauses = [...clauses];
+      const legacyParams = [...params];
+      if (campaign.playlist_id) { legacyClauses.push('pe.playlist_id=?'); legacyParams.push(campaign.playlist_id); }
+      if (terminalIds.length) {
+        legacyClauses.push(`pe.terminal_id IN (${terminalIds.map(() => '?').join(',')})`);
+        legacyParams.push(...terminalIds);
+      }
       const row = await ctx.get(ctx.db, `SELECT COUNT(*) AS reported_plays,
         COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS reported_duration_seconds,
         COUNT(DISTINCT pe.terminal_id) AS active_screens_reporting
-        FROM playback_events pe WHERE ${clauses.join(' AND ')}`, params);
+        FROM playback_events pe WHERE ${legacyClauses.join(' AND ')}`, legacyParams);
       stats = {
         reported_plays: Number(row?.reported_plays || 0),
         reported_duration_seconds: Number(row?.reported_duration_seconds || 0),
@@ -362,6 +372,12 @@ module.exports = function create(ctx) {
       notes: campaign.notes || '',
       pending_materials: pendingMaterials,
       approved_materials: Number(campaign.approved_materials || 0),
+      sov_percent: Number(campaign.sov_percent || 0),
+      insert_every_n: Number(campaign.insert_every_n || 0),
+      auto_pause_on_goal: Number(campaign.auto_pause_on_goal ?? 1) !== 0,
+      goal_reached: targetPlays > 0 && stats.reported_plays >= targetPlays,
+      pop_share_enabled: Boolean(campaign.pop_share_enabled && campaign.pop_share_token),
+      pop_share_url: campaign.pop_share_enabled && campaign.pop_share_token ? `/pop/${campaign.pop_share_token}` : null,
       created_at: campaign.created_at,
       updated_at: campaign.updated_at
     };
@@ -439,6 +455,9 @@ module.exports = function create(ctx) {
       return ctx.fail(res, 400, 'CAMPAIGN_PERIOD_INVALID', 'A data inicial deve ser anterior ou igual à data final.');
     }
     const targetPlays = Math.max(0, Math.round(Number(body.targetPlays ?? body.target_plays ?? 0) || 0));
+    const sovPercent = Math.max(0, Math.min(50, Math.round(Number(body.sovPercent ?? body.sov_percent ?? 0) || 0)));
+    const insertEveryN = Math.max(0, Math.min(50, Math.round(Number(body.insertEveryN ?? body.insert_every_n ?? 0) || 0)));
+    const autoPauseOnGoal = body.autoPauseOnGoal === false || body.auto_pause_on_goal === false || Number(body.auto_pause_on_goal) === 0 ? 0 : 1;
     const terminalIds = safeJsonArray(body.terminalIds || body.terminal_ids);
     const schedule = safeJsonObject(body.schedule);
     const campaignId = ctx.id();
@@ -447,9 +466,9 @@ module.exports = function create(ctx) {
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
-        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,created_by,created_at,updated_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [campaignId, orgId, advertiserId, partnerId, name, ctx.clean(body.commercialOwner || body.commercial_owner, 100) || null, ctx.clean(body.objective, 200) || null, status, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel || body.region_label, 100) || null, JSON.stringify(schedule), ctx.clean(body.notes, 500) || null, user.id, stamp, stamp]
+        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,sov_percent,insert_every_n,auto_pause_on_goal,created_by,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [campaignId, orgId, advertiserId, partnerId, name, ctx.clean(body.commercialOwner || body.commercial_owner, 100) || null, ctx.clean(body.objective, 200) || null, status, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel || body.region_label, 100) || null, JSON.stringify(schedule), ctx.clean(body.notes, 500) || null, sovPercent, insertEveryN, autoPauseOnGoal, user.id, stamp, stamp]
       );
       await ctx.run(
         ctx.db,
@@ -476,6 +495,15 @@ module.exports = function create(ctx) {
     const endDate = body.endDate !== undefined ? (ctx.clean(body.endDate, 10) || null) : existing.end_date;
     if (startDate && endDate && startDate > endDate) return ctx.fail(res, 400, 'CAMPAIGN_PERIOD_INVALID', 'Período inválido.');
     const targetPlays = body.targetPlays !== undefined ? Math.max(0, Math.round(Number(body.targetPlays) || 0)) : existing.target_plays;
+    const sovPercent = (body.sovPercent !== undefined || body.sov_percent !== undefined)
+      ? Math.max(0, Math.min(50, Math.round(Number(body.sovPercent ?? body.sov_percent) || 0)))
+      : Number(existing.sov_percent || 0);
+    const insertEveryN = (body.insertEveryN !== undefined || body.insert_every_n !== undefined)
+      ? Math.max(0, Math.min(50, Math.round(Number(body.insertEveryN ?? body.insert_every_n) || 0)))
+      : Number(existing.insert_every_n || 0);
+    const autoPauseOnGoal = (body.autoPauseOnGoal !== undefined || body.auto_pause_on_goal !== undefined)
+      ? ((body.autoPauseOnGoal === false || body.auto_pause_on_goal === false || Number(body.auto_pause_on_goal) === 0) ? 0 : 1)
+      : Number(existing.auto_pause_on_goal ?? 1);
     let terminalIds = body.terminalIds !== undefined ? safeJsonArray(body.terminalIds) : safeJsonArray(existing.terminal_ids_json);
     if (body.terminalIds !== undefined && terminalIds.length) {
       const owned = await ctx.all(ctx.db, `SELECT id FROM terminals WHERE organization_id=? AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
@@ -501,8 +529,8 @@ module.exports = function create(ctx) {
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
-        `UPDATE ad_campaigns SET name=?, advertiser_profile_id=?, partner_profile_id=?, commercial_owner=?, objective=?, start_date=?, end_date=?, target_plays=?, playlist_id=?, terminal_ids_json=?, region_label=?, notes=?, updated_at=? WHERE id=? AND organization_id=?`,
-        [name, advertiserProfileId, partnerProfileId, ctx.clean(body.commercialOwner ?? existing.commercial_owner, 100) || null, ctx.clean(body.objective ?? existing.objective, 200) || null, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel ?? existing.region_label, 100) || null, ctx.clean(body.notes ?? existing.notes, 500) || null, stamp, campaignId, orgId]
+        `UPDATE ad_campaigns SET name=?, advertiser_profile_id=?, partner_profile_id=?, commercial_owner=?, objective=?, start_date=?, end_date=?, target_plays=?, playlist_id=?, terminal_ids_json=?, region_label=?, notes=?, sov_percent=?, insert_every_n=?, auto_pause_on_goal=?, updated_at=? WHERE id=? AND organization_id=?`,
+        [name, advertiserProfileId, partnerProfileId, ctx.clean(body.commercialOwner ?? existing.commercial_owner, 100) || null, ctx.clean(body.objective ?? existing.objective, 200) || null, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel ?? existing.region_label, 100) || null, ctx.clean(body.notes ?? existing.notes, 500) || null, sovPercent, insertEveryN, autoPauseOnGoal, stamp, campaignId, orgId]
       );
       await ctx.run(
         ctx.db,
@@ -935,12 +963,26 @@ module.exports = function create(ctx) {
       const operatingSlots = Math.floor(theoretical24h * (operatingHoursPerDay / 24));
       let committed = 0;
       let campaignsOnScreen = 0;
+      const windowStartMs = Date.parse(`${from}T00:00:00Z`);
+      const windowEndMs = Date.parse(`${to}T00:00:00Z`);
       for (const camp of overlappingCampaigns) {
         const targets = safeJsonArray(camp.terminal_ids_json);
         if (!targets.length || targets.includes(sc.terminal_id)) {
           campaignsOnScreen += 1;
           const denom = targets.length || Math.max(1, capacity.screens.length);
-          committed += Math.round(Number(camp.target_plays || 0) / denom);
+          let ratio = 1;
+          if (camp.start_date && camp.end_date && Number.isFinite(windowStartMs) && Number.isFinite(windowEndMs)) {
+            const cStart = Date.parse(`${camp.start_date}T00:00:00Z`);
+            const cEnd = Date.parse(`${camp.end_date}T00:00:00Z`);
+            if (Number.isFinite(cStart) && Number.isFinite(cEnd) && cEnd >= cStart) {
+              const campDays = Math.max(1, Math.round((cEnd - cStart) / 86400_000) + 1);
+              const ovStart = Math.max(cStart, windowStartMs);
+              const ovEnd = Math.min(cEnd, windowEndMs);
+              const overlapDays = ovEnd >= ovStart ? Math.round((ovEnd - ovStart) / 86400_000) + 1 : 0;
+              ratio = Math.min(1, overlapDays / campDays);
+            }
+          }
+          committed += Math.round((Number(camp.target_plays || 0) * ratio) / denom);
         }
       }
       const remaining = Math.max(0, operatingSlots - committed);
@@ -1094,6 +1136,137 @@ module.exports = function create(ctx) {
     });
   }
 
+  async function buildCampaignPopReport(orgId, campaignId) {
+    const row = await ctx.get(ctx.db, `SELECT ac.*, adv.display_name AS advertiser_name, par.display_name AS partner_name, p.name AS playlist_name, o.name AS organization_name
+      FROM ad_campaigns ac
+      LEFT JOIN commercial_profiles adv ON adv.id=ac.advertiser_profile_id
+      LEFT JOIN commercial_profiles par ON par.id=ac.partner_profile_id
+      LEFT JOIN playlists p ON p.id=ac.playlist_id
+      LEFT JOIN organizations o ON o.id=ac.organization_id
+      WHERE ac.id=? ${orgId ? 'AND ac.organization_id=?' : ''}`, orgId ? [campaignId, orgId] : [campaignId]);
+    if (!row) return null;
+    const enriched = await enrichCampaignMetrics(row);
+    const terminalIds = safeJsonArray(row.terminal_ids_json);
+    const fromIso = row.start_date ? ctx.reportBoundary(row.start_date) : null;
+    const toIso = row.end_date ? ctx.reportBoundary(row.end_date, true) : null;
+    const baseClauses = ['pe.organization_id=?'];
+    const baseParams = [row.organization_id];
+    if (fromIso) { baseClauses.push('pe.played_at>=?'); baseParams.push(fromIso); }
+    if (toIso) { baseClauses.push('pe.played_at<=?'); baseParams.push(toIso); }
+
+    const directRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events pe WHERE ${baseClauses.join(' AND ')} AND pe.campaign_id=?`, [...baseParams, row.id]);
+    const useDirect = Number(directRow?.cnt || 0) > 0;
+    const whereClauses = [...baseClauses];
+    const whereParams = [...baseParams];
+    if (useDirect) {
+      whereClauses.push('pe.campaign_id=?');
+      whereParams.push(row.id);
+    } else if (row.playlist_id || terminalIds.length) {
+      if (row.playlist_id) { whereClauses.push('pe.playlist_id=?'); whereParams.push(row.playlist_id); }
+      if (terminalIds.length) {
+        whereClauses.push(`pe.terminal_id IN (${terminalIds.map(() => '?').join(',')})`);
+        whereParams.push(...terminalIds);
+      }
+    } else {
+      whereClauses.push('1=0');
+    }
+    const whereSql = whereClauses.join(' AND ');
+    const [byScreen, byDay, byCreative] = await Promise.all([
+      ctx.all(ctx.db, `SELECT pe.terminal_id, COALESCE(t.name, pe.terminal_id) AS terminal_name, COALESCE(t.location_label, '') AS location_label,
+        COUNT(*) AS plays, COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds,
+        MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
+        FROM playback_events pe LEFT JOIN terminals t ON t.id=pe.terminal_id
+        WHERE ${whereSql} GROUP BY pe.terminal_id ORDER BY plays DESC LIMIT 100`, whereParams),
+      ctx.all(ctx.db, `SELECT DATE(datetime(pe.played_at, '-3 hours')) AS day, COUNT(*) AS plays,
+        COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds
+        FROM playback_events pe WHERE ${whereSql} GROUP BY day ORDER BY day ASC LIMIT 120`, whereParams),
+      ctx.all(ctx.db, `SELECT pe.media_asset_id, COALESCE(ma.original_filename, pe.media_original_filename, pe.media_asset_id) AS name,
+        COALESCE(ma.media_type, pe.media_type, 'IMAGE') AS media_type, COUNT(*) AS plays
+        FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id
+        WHERE ${whereSql} GROUP BY pe.media_asset_id ORDER BY plays DESC LIMIT 50`, whereParams)
+    ]);
+
+    const generatedAt = ctx.nowIso();
+    const canonicalPayload = {
+      campaign_id: enriched.id,
+      campaign_name: enriched.name,
+      organization_name: row.organization_name || 'TecPlay',
+      advertiser_name: enriched.advertiser_name || 'Anunciante',
+      status: enriched.status,
+      period: { start_date: enriched.start_date, end_date: enriched.end_date },
+      sov_percent: enriched.sov_percent,
+      target_plays: enriched.target_plays,
+      reported_plays: enriched.reported_plays,
+      attainment_pct: enriched.attainment_pct,
+      reported_duration_seconds: enriched.reported_duration_seconds,
+      active_screens_reporting: enriched.active_screens_reporting,
+      measurement_mode: useDirect ? 'CAMPAIGN_ID_AUDITED' : 'PLAYLIST_TERMINAL_SCOPED',
+      by_screen: byScreen,
+      by_day: byDay,
+      by_creative: byCreative
+    };
+    const integritySha256 = ctx.crypto.createHash('sha256').update(JSON.stringify(canonicalPayload)).digest('hex');
+    return {
+      ...canonicalPayload,
+      generated_at: generatedAt,
+      integrity_sha256: integritySha256,
+      methodology: 'Comprovante de Exibição (Proof-of-Play) gerado a partir de eventos concluídos reportados pelo Player Android com deduplicação por client_event_id.'
+    };
+  }
+
+  async function getCampaignPopReport(req, res, orgId, campaignId) {
+    const existing = await ctx.get(ctx.db, 'SELECT * FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, orgId]);
+    if (!existing) return ctx.fail(res, 404, 'CAMPAIGN_NOT_FOUND', 'Campanha não encontrada.');
+    if (!(await campaignVisibleToUser(req.session.user, orgId, existing))) return ctx.fail(res, 403, 'CAMPAIGN_FORBIDDEN', 'Sem acesso a esta campanha.');
+    const report = await buildCampaignPopReport(orgId, campaignId);
+    return ctx.ok(res, { report });
+  }
+
+  async function manageCampaignPopLink(req, res, orgId, campaignId) {
+    const user = req.session.user;
+    if (!isCommercialManager(user)) return ctx.fail(res, 403, 'COMMERCIAL_FORBIDDEN', 'Somente gestores podem gerar ou revogar links de Prova de Exibição.');
+    const existing = await ctx.get(ctx.db, 'SELECT * FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, orgId]);
+    if (!existing) return ctx.fail(res, 404, 'CAMPAIGN_NOT_FOUND', 'Campanha não encontrada.');
+    const revoke = req.body?.revoke === true;
+    const stamp = ctx.nowIso();
+    if (revoke) {
+      await ctx.run(ctx.db, 'UPDATE ad_campaigns SET pop_share_token=NULL, pop_share_enabled=0, updated_at=? WHERE id=? AND organization_id=?', [stamp, campaignId, orgId]);
+      await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_POP_LINK_REVOKED', null, { organizationId: orgId, campaignId });
+      return ctx.ok(res, { enabled: false, token: null, public_url: null, api_url: null });
+    }
+    const token = ctx.crypto.randomBytes(24).toString('hex');
+    await ctx.run(ctx.db, 'UPDATE ad_campaigns SET pop_share_token=?, pop_share_enabled=1, updated_at=? WHERE id=? AND organization_id=?', [token, stamp, campaignId, orgId]);
+    await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_POP_LINK_GENERATED', null, { organizationId: orgId, campaignId });
+    return ctx.ok(res, { enabled: true, token, public_url: `/pop/${token}`, api_url: `/api/public/pop/${token}` });
+  }
+
+  async function publicCampaignPopJson(req, res) {
+    const token = ctx.clean(req.params.token, 120);
+    if (!/^[a-f0-9]{32,96}$/i.test(token)) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante de exibição não encontrado ou revogado.');
+    const camp = await ctx.get(ctx.db, 'SELECT id, organization_id FROM ad_campaigns WHERE pop_share_token=? AND pop_share_enabled=1', [token]);
+    if (!camp) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante de exibição não encontrado ou revogado.');
+    const report = await buildCampaignPopReport(camp.organization_id, camp.id);
+    if (!report) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante não encontrado.');
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { report });
+  }
+
+  async function publicCampaignPopHtml(req, res) {
+    const token = ctx.clean(req.params.token, 120);
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    if (!/^[a-f0-9]{32,96}$/i.test(token)) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado ou revogado.</h1>');
+    const camp = await ctx.get(ctx.db, 'SELECT id, organization_id FROM ad_campaigns WHERE pop_share_token=? AND pop_share_enabled=1', [token]);
+    if (!camp) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado ou revogado.</h1>');
+    const r = await buildCampaignPopReport(camp.organization_id, camp.id);
+    if (!r) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado.</h1>');
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    const screenRows = (r.by_screen || []).map((s) => `<tr><td>${esc(s.terminal_name)}</td><td>${esc(s.location_label || '—')}</td><td style="text-align:right">${Number(s.plays || 0).toLocaleString('pt-BR')}</td><td style="text-align:right">${Math.round(Number(s.duration_seconds || 0)).toLocaleString('pt-BR')}s</td></tr>`).join('') || '<tr><td colspan="4">Nenhuma exibição reportada neste período.</td></tr>';
+    const dayRows = (r.by_day || []).map((d) => `<tr><td>${esc(d.day)}</td><td style="text-align:right">${Number(d.plays || 0).toLocaleString('pt-BR')}</td><td style="text-align:right">${Math.round(Number(d.duration_seconds || 0)).toLocaleString('pt-BR')}s</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>';
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprovante de Exibição (PoP) · ${esc(r.campaign_name)}</title><style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fb;color:#0f172a;margin:0;padding:24px}.sheet{max-width:920px;margin:0 auto;background:#fff;border:1px solid #dbe5f0;border-radius:14px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.06)}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #e2e8f0;padding-bottom:16px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:20px 0}.kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px}.kpi span{display:block;font-size:12px;color:#475569}.kpi strong{font-size:22px;color:#0f172a}table{width:100%;border-collapse:collapse;margin:12px 0 22px}th,td{padding:9px 10px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:left}th{background:#f8fafc;color:#475569;font-weight:700}.seal{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:12px 14px;font-size:12px;word-break:break-all}.btn{background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}@media print{body{background:#fff;padding:0}.sheet{box-shadow:none;border:0}.no-print{display:none}}</style></head><body><article class="sheet"><header class="head"><div><div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase">${esc(r.organization_name)} · Proof-of-Play Auditado</div><h1 style="margin:6px 0 4px;font-size:22px">${esc(r.campaign_name)}</h1><div style="font-size:13px;color:#475569">Anunciante: <strong>${esc(r.advertiser_name)}</strong> · Período: ${esc(r.period.start_date || '—')} até ${esc(r.period.end_date || '—')}</div></div><button class="btn no-print" onclick="window.print()">Imprimir / Salvar PDF</button></header><section class="kpis"><div class="kpi"><span>Exibições reportadas</span><strong>${Number(r.reported_plays || 0).toLocaleString('pt-BR')}</strong></div><div class="kpi"><span>Meta contratada</span><strong>${Number(r.target_plays || 0).toLocaleString('pt-BR')}</strong></div><div class="kpi"><span>Atingimento</span><strong>${r.attainment_pct != null ? `${r.attainment_pct}%` : '—'}</strong></div><div class="kpi"><span>Telas exibindo</span><strong>${Number(r.active_screens_reporting || 0)}</strong></div></section><h3>Entregas por Tela</h3><table><thead><tr><th>Tela</th><th>Local</th><th style="text-align:right">Exibições</th><th style="text-align:right">Tempo total</th></tr></thead><tbody>${screenRows}</tbody></table><h3>Entregas por Dia</h3><table><thead><tr><th>Data</th><th style="text-align:right">Exibições</th><th style="text-align:right">Tempo total</th></tr></thead><tbody>${dayRows}</tbody></table><div class="seal"><strong>Selo de Integridade SHA-256:</strong> ${esc(r.integrity_sha256)}<br>Gerado em: ${esc(r.generated_at)} · Modo: ${esc(r.measurement_mode)}<br>${esc(r.methodology)}</div></article></body></html>`;
+    return res.status(200).type('text/html; charset=utf-8').send(html);
+  }
+
   return {
     listCommercialProfiles,
     createCommercialProfile,
@@ -1112,6 +1285,11 @@ module.exports = function create(ctx) {
     submitCampaignMaterial,
     reviewCampaignMaterial,
     requestCampaignChange,
-    adInventoryOverview
+    adInventoryOverview,
+    buildCampaignPopReport,
+    getCampaignPopReport,
+    manageCampaignPopLink,
+    publicCampaignPopJson,
+    publicCampaignPopHtml
   };
 };

@@ -185,7 +185,15 @@ module.exports = function create(ctx) {
       prevDuration = Number(prevRow?.duration_seconds || 0);
     }
 
-    const totalPlays = filteredEvents.length;
+    // Agregação SQL exata quando não há filtro horário (elimina distorção do LIMIT 8000 no delta %).
+    let totalPlays = filteredEvents.length;
+    if (hourFrom === null && hourTo === null) {
+      const exactRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS plays, COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds FROM playback_events pe WHERE ${cur.where}`, cur.params);
+      if (exactRow) {
+        totalPlays = Number(exactRow.plays || 0);
+        totalDuration = Number(exactRow.duration_seconds || 0);
+      }
+    }
     const pctDelta = (nowVal, oldVal) => (oldVal > 0 ? Math.round(((nowVal - oldVal) / oldVal) * 1000) / 10 : (nowVal > 0 ? 100 : 0));
 
     // Operational fleet & licenses (hidden for Advertiser)

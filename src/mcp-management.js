@@ -91,7 +91,26 @@ const definitions = [
     usage_id: str,
     decision: { type: 'string', enum: ['APPROVE', 'REJECT'] },
     confirm: yes
-  }, ['usage_id', 'decision', 'confirm'], 'write', true)
+  }, ['usage_id', 'decision', 'confirm'], 'write', true),
+  // Lote 4 — Motor DOOH & Prova de Exibição (PoP)
+  tool('list_ad_campaigns', 'Lista campanhas publicitárias DOOH da empresa (com SOV, meta, entregas reportadas, status de aprovação e link PoP). Respeita isolamento comercial de anunciantes e credenciados.', {
+    status: str
+  }, [], 'read', false),
+  tool('get_campaign_pop_report', 'Gera o relatório auditado de Prova de Exibição (Proof-of-Play) de uma campanha DOOH com entrega por tela, por dia e selo criptográfico SHA-256.', {
+    campaign_id: str
+  }, ['campaign_id'], 'read', false),
+  tool('generate_campaign_pop_link', 'Gera/rotaciona (ou revoga) um link público somente leitura de Prova de Exibição (/pop/<token>) para enviar ao anunciante. Requer confirmação explícita.', {
+    campaign_id: str,
+    revoke: { type: 'boolean' },
+    confirm: yes
+  }, ['campaign_id', 'confirm'], 'write', false),
+  tool('review_ad_material', 'Aprova (APPROVED), solicita ajustes (CHANGES_REQUESTED) ou rejeita (REJECTED) um criativo enviado para uma campanha DOOH. Requer confirmação explícita.', {
+    campaign_id: str,
+    material_id: str,
+    decision: { type: 'string', enum: ['APPROVED', 'CHANGES_REQUESTED', 'REJECTED'] },
+    note: str,
+    confirm: yes
+  }, ['campaign_id', 'material_id', 'decision', 'confirm'], 'write', false)
 ];
 
 const safeId = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : null);
@@ -628,6 +647,89 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
     await run(db, 'UPDATE platform_shared_content_usages SET status=?,validated_by=?,validated_at=?,updated_at=? WHERE id=?', [nextStatus, actor.id, stamp, stamp, usageId]);
     await ctx.audit(db, actor.id, actor.customerId, 'PLATFORM_SHARED_CONTENT', shared.id, decision === 'APPROVE' ? 'PLATFORM_SHARED_USAGE_APPROVED' : 'PLATFORM_SHARED_USAGE_REJECTED', null, { usageId, organizationId: usage.organization_id, playlistId: usage.playlist_id, attachedCount, via: 'mcp' });
     return { usage_id: usageId, status: nextStatus, attached_count: attachedCount };
+  }
+
+  if (name === 'list_ad_campaigns') {
+    const cp = user?.commercialProfile || null;
+    const statusFilter = typeof args.status === 'string' && args.status.trim() ? args.status.trim().toUpperCase() : null;
+    const clauses = ['ac.organization_id=?'];
+    const params = [orgId];
+    if (statusFilter) { clauses.push('ac.status=?'); params.push(statusFilter); }
+    if (cp) {
+      const col = cp.profile_type === 'PARTNER' ? 'partner_profile_id' : 'advertiser_profile_id';
+      clauses.push(`ac.${col}=?`);
+      params.push(cp.id);
+    }
+    const rows = await all(db, `SELECT ac.id, ac.name, ac.status, ac.start_date, ac.end_date, ac.target_plays,
+      COALESCE(ac.sov_percent,0) AS sov_percent, COALESCE(ac.insert_every_n,0) AS insert_every_n,
+      ac.pop_share_enabled, ac.pop_share_token, adv.display_name AS advertiser_name,
+      (SELECT COUNT(*) FROM playback_events pe WHERE pe.campaign_id=ac.id AND pe.organization_id=ac.organization_id) AS reported_plays,
+      (SELECT COUNT(*) FROM ad_campaign_materials m WHERE m.campaign_id=ac.id AND m.status='PENDING_REVIEW') AS pending_materials,
+      (SELECT COUNT(*) FROM ad_campaign_materials m WHERE m.campaign_id=ac.id AND m.status='APPROVED') AS approved_materials
+      FROM ad_campaigns ac LEFT JOIN commercial_profiles adv ON adv.id=ac.advertiser_profile_id
+      WHERE ${clauses.join(' AND ')} ORDER BY ac.updated_at DESC LIMIT 50`, params);
+    return {
+      organization_id: orgId,
+      total: rows.length,
+      campaigns: rows.map((r) => ({
+        id: r.id, name: r.name, status: r.status, advertiser_name: r.advertiser_name || null,
+        start_date: r.start_date || null, end_date: r.end_date || null,
+        target_plays: Number(r.target_plays || 0), reported_plays: Number(r.reported_plays || 0),
+        sov_percent: Number(r.sov_percent || 0), insert_every_n: Number(r.insert_every_n || 0),
+        pending_materials: Number(r.pending_materials || 0), approved_materials: Number(r.approved_materials || 0),
+        pop_share_url: r.pop_share_enabled && r.pop_share_token ? `/pop/${r.pop_share_token}` : null
+      }))
+    };
+  }
+
+  if (name === 'get_campaign_pop_report') {
+    const campaignId = safeId(args.campaign_id) || fail('INVALID_ID');
+    const camp = await get(db, 'SELECT * FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, orgId]);
+    if (!camp) fail('CAMPAIGN_NOT_FOUND');
+    const cp = user?.commercialProfile || null;
+    if (cp) {
+      const col = cp.profile_type === 'PARTNER' ? 'partner_profile_id' : 'advertiser_profile_id';
+      if (camp[col] !== cp.id) fail('CAMPAIGN_FORBIDDEN');
+    }
+    const commercial = require('./features/ecossistema-comercial')(ctx);
+    const report = await commercial.buildCampaignPopReport(orgId, campaignId);
+    if (!report) fail('CAMPAIGN_NOT_FOUND');
+    return { report };
+  }
+
+  if (name === 'generate_campaign_pop_link') {
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
+    if (user?.commercialProfile) fail('FORBIDDEN');
+    const campaignId = safeId(args.campaign_id) || fail('INVALID_ID');
+    const camp = await get(db, 'SELECT id FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, orgId]);
+    if (!camp) fail('CAMPAIGN_NOT_FOUND');
+    const revoke = args.revoke === true;
+    const stamp = nowIso();
+    if (revoke) {
+      await run(db, 'UPDATE ad_campaigns SET pop_share_token=NULL, pop_share_enabled=0, updated_at=? WHERE id=? AND organization_id=?', [stamp, campaignId, orgId]);
+      await ctx.audit(db, actor.id, actor.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_POP_LINK_REVOKED', null, { organizationId: orgId, campaignId, via: 'mcp' });
+      return { campaign_id: campaignId, enabled: false, public_url: null };
+    }
+    const token = crypto.randomBytes(24).toString('hex');
+    await run(db, 'UPDATE ad_campaigns SET pop_share_token=?, pop_share_enabled=1, updated_at=? WHERE id=? AND organization_id=?', [token, stamp, campaignId, orgId]);
+    await ctx.audit(db, actor.id, actor.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_POP_LINK_GENERATED', null, { organizationId: orgId, campaignId, via: 'mcp' });
+    return { campaign_id: campaignId, enabled: true, token, public_url: `/pop/${token}`, api_url: `/api/public/pop/${token}` };
+  }
+
+  if (name === 'review_ad_material') {
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
+    if (user?.commercialProfile) fail('FORBIDDEN');
+    const campaignId = safeId(args.campaign_id) || fail('INVALID_ID');
+    const materialId = safeId(args.material_id) || fail('INVALID_ID');
+    const decision = String(args.decision || '').toUpperCase();
+    if (!['APPROVED', 'CHANGES_REQUESTED', 'REJECTED'].includes(decision)) fail('INVALID_DECISION');
+    const mat = await get(db, 'SELECT * FROM ad_campaign_materials WHERE id=? AND campaign_id=? AND organization_id=?', [materialId, campaignId, orgId]);
+    if (!mat) fail('MATERIAL_NOT_FOUND');
+    const stamp = nowIso();
+    const note = typeof args.note === 'string' ? args.note.trim().slice(0, 300) : null;
+    await run(db, 'UPDATE ad_campaign_materials SET status=?, reviewer_user_id=?, review_note=?, updated_at=? WHERE id=?', [decision, actor.id, note, stamp, materialId]);
+    await ctx.audit(db, actor.id, actor.customerId, 'ORGANIZATION', orgId, 'AD_MATERIAL_REVIEWED', null, { organizationId: orgId, campaignId, materialId, decision, via: 'mcp' });
+    return { campaign_id: campaignId, material_id: materialId, status: decision, note };
   }
 
   fail('UNKNOWN_TOOL');

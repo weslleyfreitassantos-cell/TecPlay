@@ -99,6 +99,14 @@ localizedText("Visão diária", "Daily view", "Vista diaria");
 localizedText("Visão semanal", "Weekly view", "Vista semanal");
 localizedText("Alertas de sobreposição / capacidade", "Overlap / capacity alerts", "Alertas de superposición / capacidad");
 localizedText("Comparativo de campanhas no período", "Campaign comparison in period", "Comparativo de campañas en el período");
+localizedText("Frequência SOV (%)", "SOV Frequency (%)", "Frecuencia SOV (%)");
+localizedText("Link PoP do anunciante", "Advertiser PoP link", "Enlace PoP del anunciante");
+localizedText("Abrir comprovante PoP", "Open PoP proof", "Abrir comprobante PoP");
+localizedText("Revogar link PoP", "Revoke PoP link", "Revocar enlace PoP");
+localizedText("Link de Prova de Exibição copiado.", "Proof-of-Play link copied.", "Enlace de Prueba de Emisión copiado.");
+localizedText("Link de Prova de Exibição revogado.", "Proof-of-Play link revoked.", "Enlace de Prueba de Emisión revocado.");
+localizedText("Auto-injeção SOV", "SOV auto-injection", "Autoinyección SOV");
+localizedText("Meta atingida", "Goal reached", "Meta alcanzada");
 localizedText("Participação na capacidade", "Capacity share", "Participación en capacidad");
 
 const COMMERCIAL_STATUS_LABELS = {
@@ -505,13 +513,16 @@ async function openNewCampaignModal() {
     </div>
     <div class="tpl-editor-row">
       <div class="field"><label>${t('Meta de exibições')}</label><input type="number" name="targetPlays" min="0" value="500"></div>
-      <div class="field"><label>Playlist</label><select name="playlistId"><option value="">—</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>${t('Frequência SOV (%)')}</label><input type="number" name="sovPercent" min="0" max="50" value="0" placeholder="0–50%"></div>
     </div>
     <div class="tpl-editor-row">
+      <div class="field"><label>Playlist</label><select name="playlistId"><option value="">—</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Região / Praça')}</label><input name="regionLabel" maxlength="100" placeholder="Centro / Zona Sul"></div>
-      <div class="field"><label>${t('Responsável comercial')}</label><input name="commercialOwner" maxlength="100"></div>
     </div>
-    <div class="field"><label>${t('Objetivo')}</label><input name="objective" maxlength="200"></div>
+    <div class="tpl-editor-row">
+      <div class="field"><label>${t('Responsável comercial')}</label><input name="commercialOwner" maxlength="100"></div>
+      <div class="field"><label>${t('Objetivo')}</label><input name="objective" maxlength="200"></div>
+    </div>
   </div>`;
 
   openModal(translateText('Nova campanha'), body, translateText('Salvar'), async (form) => {
@@ -524,6 +535,7 @@ async function openNewCampaignModal() {
         startDate: String(form.get('startDate') || ''),
         endDate: String(form.get('endDate') || ''),
         targetPlays: Number(form.get('targetPlays') || 0),
+        sovPercent: Number(form.get('sovPercent') || 0),
         playlistId: String(form.get('playlistId') || ''),
         regionLabel: String(form.get('regionLabel') || '').trim(),
         commercialOwner: String(form.get('commercialOwner') || '').trim(),
@@ -604,7 +616,8 @@ async function openCampaignDetailModal(campaignId) {
       <div><strong>${t('Anunciante')}:</strong> ${escapeHtml(c.advertiser_name || '—')}</div>
       <div><strong>Status:</strong> ${t(COMMERCIAL_STATUS_LABELS[c.status] || c.status)}</div>
       <div><strong>${t('Período')}:</strong> ${escapeHtml(formatPeriod(c.start_date, c.end_date))}</div>
-      <div><strong>${t('Meta vs. Reportado')}:</strong> ${Number(c.reported_plays || 0).toLocaleString()} / ${Number(c.target_plays || 0).toLocaleString()}${c.attainment_pct != null ? ` (${c.attainment_pct}%)` : ''}</div>
+      <div><strong>${t('Meta vs. Reportado')}:</strong> ${Number(c.reported_plays || 0).toLocaleString()} / ${Number(c.target_plays || 0).toLocaleString()}${c.attainment_pct != null ? ` (${c.attainment_pct}%)` : ''}${c.goal_reached ? ` · <span class="badge active">${t('Meta atingida')}</span>` : ''}</div>
+      ${Number(c.sov_percent || 0) > 0 ? `<div><strong>${t('Auto-injeção SOV')}:</strong> ${Number(c.sov_percent)}%</div>` : ''}
       ${c.expected_pace_pct != null ? `<div><strong>${t('Ritmo esperado do período')}:</strong> ${c.expected_pace_pct}%</div>` : ''}
       ${c.commercial_owner ? `<div><strong>${t('Responsável comercial')}:</strong> ${escapeHtml(c.commercial_owner)}</div>` : ''}
     </div>
@@ -612,6 +625,9 @@ async function openCampaignDetailModal(campaignId) {
     ${statusControls}
     <div class="actions">
       <button type="button" class="btn btn-ghost ops-chip-btn" data-comm-open-report-center>${icon('reports')}${t('Relatório da campanha')}</button>
+      ${isManager ? `<button type="button" class="btn btn-secondary ops-chip-btn" data-comm-pop-link="${escapeHtml(c.id)}">${icon('share')}${t('Link PoP do anunciante')}</button>` : ''}
+      ${c.pop_share_url ? `<a class="btn btn-ghost ops-chip-btn" href="${escapeHtml(c.pop_share_url)}" target="_blank" rel="noopener noreferrer">${icon('eye')}${t('Abrir comprovante PoP')}</a>` : ''}
+      ${isManager && c.pop_share_url ? `<button type="button" class="btn btn-ghost ops-chip-btn" data-comm-pop-revoke="${escapeHtml(c.id)}">${t('Revogar link PoP')}</button>` : ''}
     </div>
     <h4>${t('Locais e telas autorizadas')} (${screens.length})</h4>
     ${screensHtml}
@@ -951,6 +967,30 @@ document.addEventListener('click', async (event) => {
       });
       toast(translateText('Solicitação enviada.'));
       await openCampaignDetailModal(sendCh.dataset.commSendChange);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const popLinkBtn = event.target.closest('[data-comm-pop-link]');
+  if (popLinkBtn) {
+    try {
+      const res = await request(commercialApiUrl(`/api/org/commercial/campaigns/${encodeURIComponent(popLinkBtn.dataset.commPopLink)}/pop-link`), {
+        method: 'POST', body: JSON.stringify({})
+      });
+      const fullUrl = res.public_url ? `${window.location.origin}${res.public_url}` : '';
+      if (fullUrl && navigator.clipboard?.writeText) await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      toast(translateText('Link de Prova de Exibição copiado.'));
+      await openCampaignDetailModal(popLinkBtn.dataset.commPopLink);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const popRevokeBtn = event.target.closest('[data-comm-pop-revoke]');
+  if (popRevokeBtn) {
+    try {
+      await request(commercialApiUrl(`/api/org/commercial/campaigns/${encodeURIComponent(popRevokeBtn.dataset.commPopRevoke)}/pop-link`), {
+        method: 'POST', body: JSON.stringify({ revoke: true })
+      });
+      toast(translateText('Link de Prova de Exibição revogado.'));
+      await openCampaignDetailModal(popRevokeBtn.dataset.commPopRevoke);
     } catch (err) { toast(err.message, true); }
     return;
   }

@@ -45,7 +45,46 @@ async function dashboardAlerts(db, { organizationId = null, screens = true, lice
       reason: row.status === 'EXPIRED' || end <= now ? 'EXPIRED' : 'EXPIRING' }];
   }).sort((a,b) => (a.reason === 'EXPIRED' ? 0 : 1) - (b.reason === 'EXPIRED' ? 0 : 1)
     || (a.expiresAt || '').localeCompare(b.expiresAt || '') || a.number.localeCompare(b.number));
-  return { screens: screenAlerts, licenses: licenseAlerts, permissions: { screens, licenses } };
+
+  // Alertas proativos comerciais DOOH (campanhas vencidas/abaixo da meta ou com materiais aguardando aprovação)
+  const campScope = organizationId ? 'AND ac.organization_id=?' : '';
+  const campRows = await all(db, `SELECT ac.id, ac.name, ac.status, ac.organization_id, o.name AS organization_name,
+      ac.start_date, ac.end_date, ac.target_plays,
+      (SELECT COUNT(*) FROM ad_campaign_materials m WHERE m.campaign_id=ac.id AND m.status='PENDING_REVIEW') AS pending_materials,
+      (SELECT COUNT(*) FROM playback_events pe WHERE pe.campaign_id=ac.id AND pe.organization_id=ac.organization_id) AS reported_plays
+    FROM ad_campaigns ac JOIN organizations o ON o.id=ac.organization_id
+    WHERE ac.status IN ('ACTIVE','AWAITING_APPROVAL') ${campScope}
+    ORDER BY ac.updated_at DESC LIMIT 30`, organizationId ? [organizationId] : []).catch(() => []);
+  const todayStr = new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
+  const nowDayMs = Date.parse(`${todayStr}T00:00:00Z`);
+  const campaignAlerts = [];
+  for (const c of campRows) {
+    const pending = Number(c.pending_materials || 0);
+    const target = Number(c.target_plays || 0);
+    const reported = Number(c.reported_plays || 0);
+    let reason = null;
+    if (pending > 0) reason = 'PENDING_APPROVAL';
+    else if (c.status === 'ACTIVE' && c.end_date && c.end_date < todayStr) reason = 'EXPIRED_ACTIVE';
+    else if (c.status === 'ACTIVE' && target > 0 && c.start_date && c.end_date) {
+      const sMs = Date.parse(`${c.start_date}T00:00:00Z`);
+      const eMs = Date.parse(`${c.end_date}T00:00:00Z`);
+      if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs >= sMs) {
+        const totalDays = Math.max(1, Math.round((eMs - sMs) / 86400_000) + 1);
+        const elapsedDays = Math.max(0, Math.min(totalDays, Math.round((nowDayMs - sMs) / 86400_000) + 1));
+        const expectedPct = (elapsedDays / totalDays) * 100;
+        const actualPct = (reported / target) * 100;
+        if (expectedPct >= 30 && actualPct < expectedPct * 0.5) reason = 'UNDER_DELIVERING';
+      }
+    }
+    if (reason) {
+      campaignAlerts.push({
+        id: c.id, name: c.name, organizationId: c.organization_id, organizationName: c.organization_name,
+        status: c.status, reason, pendingMaterials: pending, targetPlays: target, reportedPlays: reported,
+        endDate: c.end_date || null
+      });
+    }
+  }
+  return { screens: screenAlerts, licenses: licenseAlerts, campaigns: campaignAlerts.slice(0, 8), permissions: { screens, licenses } };
 }
 
 async function dashboardAlertPermissions(db, organizationId) {

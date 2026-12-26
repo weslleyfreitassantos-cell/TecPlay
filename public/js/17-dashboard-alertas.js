@@ -18,6 +18,11 @@ localizedText('Abrir tela','Open screen','Abrir pantalla');
 localizedText('Abrir licenças','Open licenses','Abrir licencias');
 localizedText('Mais alertas de licença','More license alerts','Más alertas de licencia');
 localizedText('Nenhum alerta disponível para suas permissões.','No alerts available for your permissions.','No hay alertas disponibles para tus permisos.');
+localizedText('Campanhas em atenção','Campaigns needing attention','Campañas que requieren atención');
+localizedText('Material aguardando aprovação','Creative awaiting approval','Material pendiente de aprobación');
+localizedText('Campanha vencida ainda ativa','Expired campaign still active','Campaña vencida aún activa');
+localizedText('Ritmo abaixo da meta','Delivery behind target','Ritmo por debajo de la meta');
+localizedText('Abrir campanha','Open campaign','Abrir campaña');
 
 let dashboardAlertState = { status:'loading', scope:'', data:null };
 let dashboardAlertRequest = 0;
@@ -39,7 +44,7 @@ function dashboardAlertsMarkup() {
   const current = dashboardAlertState.scope === activeViewDataScope() ? dashboardAlertState : { status:'loading' };
   if (current.status === 'loading') return '<p class="dashboard-alert-message">' + t('Carregando alertas…') + '</p>';
   if (current.status === 'error') return '<p class="dashboard-alert-message">' + t('Não foi possível carregar os alertas.') + ' <button type="button" class="btn btn-ghost" data-dashboard-alert-retry>' + t('Tentar novamente') + '</button></p>';
-  const { screens, licenses, permissions } = current.data;
+  const { screens, licenses, campaigns = [], permissions } = current.data;
   const screenRows = screens.filter(item => item.connection !== 'ONLINE').map(item => {
     const reason = item.reason === 'SUSPENDED' ? 'Tela suspensa' : item.reason === 'NEVER' ? 'Nunca conectou' : item.reason === 'UNAUTHORIZED' ? 'Sem aparelho autorizado' : 'Sem contato na janela de conexão';
     return '<li><button type="button" data-dashboard-alert-kind="screen" data-dashboard-alert-id="' + escapeHtml(item.id) + '" title="' + t('Abrir tela') + '"><span class="dashboard-alert-icon">' + icon('wifiOff') + '</span><span><strong>' + escapeHtml(item.name) + '</strong><small>' + t(item.status === 'SUSPENDED' ? 'Suspenso' : 'Ativo') + ' · ' + t(reason) + '</small><small>' + t('Último contato') + ': ' + dashboardAlertTime(item.lastSeenAt, true) + '</small>' + (state.user?.role === 'SUPER_ADMIN' ? '<small>' + escapeHtml(item.organizationName) + '</small>' : '') + '</span></button></li>';
@@ -47,10 +52,16 @@ function dashboardAlertsMarkup() {
   const licenseRow = item => '<li><button type="button" data-dashboard-alert-kind="license" data-dashboard-alert-id="' + escapeHtml(item.id) + '" title="' + t('Abrir licenças') + '"><span class="dashboard-alert-icon">' + icon('licenses') + '</span><span><strong>' + escapeHtml(item.number) + '</strong><small>' + t(item.reason === 'EXPIRED' ? 'Licença vencida' : 'Vence em até 7 dias') + '</small><small>' + dashboardAlertTime(item.expiresAt) + '</small><small>' + escapeHtml([item.organizationName, item.terminalName].filter(Boolean).join(' · ')) + '</small></span></button></li>';
   const licenseRows = licenses.slice(0,5).map(licenseRow).join('');
   const more = licenses.length > 5 ? '<details><summary>' + t('Mais alertas de licença') + ' (' + (licenses.length - 5) + ')</summary><ul>' + licenses.slice(5).map(licenseRow).join('') + '</ul></details>' : '';
+  const campaignRows = campaigns.slice(0, 5).map(item => {
+    const reason = item.reason === 'PENDING_APPROVAL' ? 'Material aguardando aprovação' : item.reason === 'EXPIRED_ACTIVE' ? 'Campanha vencida ainda ativa' : 'Ritmo abaixo da meta';
+    const meta = item.targetPlays > 0 ? `${Number(item.reportedPlays || 0).toLocaleString()} / ${Number(item.targetPlays || 0).toLocaleString()}` : '';
+    return '<li><button type="button" data-dashboard-alert-kind="campaign" data-dashboard-alert-id="' + escapeHtml(item.id) + '" title="' + t('Abrir campanha') + '"><span class="dashboard-alert-icon">' + icon('reports') + '</span><span><strong>' + escapeHtml(item.name) + '</strong><small>' + t(reason) + (meta ? ' · ' + escapeHtml(meta) : '') + '</small>' + (state.user?.role === 'SUPER_ADMIN' ? '<small>' + escapeHtml(item.organizationName) + '</small>' : '') + '</span></button></li>';
+  }).join('');
   return '<div class="dashboard-alerts">' +
     (permissions.screens ? '<section><h4>' + t('Telas que precisam de atenção') + '</h4>' + (screenRows ? '<ul>' + screenRows + '</ul>' : '<p>' + t('Nenhuma tela precisa de atenção.') + '</p>') + '</section>' : '') +
     (permissions.licenses ? '<section><h4>' + t('Licenças em atenção') + '</h4>' + (licenseRows ? '<ul>' + licenseRows + '</ul>' + more : '<p>' + t('Nenhuma licença vencida ou próxima do vencimento.') + '</p>') + '</section>' : '') +
-    (!permissions.screens && !permissions.licenses ? '<p>' + t('Nenhum alerta disponível para suas permissões.') + '</p>' : '') + '</div>';
+    (campaignRows ? '<section><h4>' + t('Campanhas em atenção') + '</h4><ul>' + campaignRows + '</ul></section>' : '') +
+    (!permissions.screens && !permissions.licenses && !campaignRows ? '<p>' + t('Nenhum alerta disponível para suas permissões.') + '</p>' : '') + '</div>';
 }
 function startDashboardAlerts(admin, query = '') {
   dashboardLicenseFocus = null;
@@ -83,7 +94,8 @@ document.addEventListener('click', async event => {
     return;
   }
   const kind = button.dataset.dashboardAlertKind;
-  const item = dashboardAlertState.data?.[kind === 'screen' ? 'screens' : 'licenses']?.find(row => row.id === button.dataset.dashboardAlertId);
+  const bucket = kind === 'screen' ? 'screens' : kind === 'campaign' ? 'campaigns' : 'licenses';
+  const item = dashboardAlertState.data?.[bucket]?.find(row => row.id === button.dataset.dashboardAlertId);
   if (!item) return;
   if (state.user.role === 'SUPER_ADMIN' && item.organizationId) {
     state.organizationId = item.organizationId; state.organizationName = item.organizationName || '';
@@ -91,7 +103,7 @@ document.addEventListener('click', async event => {
     try { localStorage.setItem('tecplay-scoped-organization-' + state.user.id, JSON.stringify({ id:item.organizationId, name:state.organizationName })); } catch (_) {}
   }
   dashboardLicenseFocus = kind === 'license' ? { item, userId:state.user.id, organizationId:state.user.organizationId } : null;
-  prepareMainNavView(kind === 'screen' ? 'terminals' : 'licenses');
+  prepareMainNavView(kind === 'screen' ? 'terminals' : kind === 'campaign' ? 'commercial-campaigns' : 'licenses');
   await renderViewQueued();
   if (kind === 'screen' && state.view === 'terminals') {
     const row = [...document.querySelectorAll('[data-terminal-id]')].find(el => el.dataset.terminalId === item.id);
