@@ -1,5 +1,7 @@
 // Rotas: telas e aparelhos (7 rotas). Registradas na mesma ordem de antes em createApp.
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
+const rateLimit = require('express-rate-limit');
+
 module.exports = function register(ctx) {
   const { livePreview } = require('../shared/device-live-preview');
   const { deviceDisplayState } = require('../shared/device-display-state');
@@ -40,7 +42,17 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/studio/terminals/:id/replace-device', ctx.requireTenant, ctx.activationLimit, ctx.replaceDeviceHandler);
   ctx.app.post('/api/admin/terminals/:id/replace-device', ctx.requireRole('SUPER_ADMIN'), ctx.replaceDeviceHandler);
 
-  ctx.app.post('/api/player/register', async (req, res) => {
+  // Cada aparelho novo cria linhas no banco sem login: limita a criação por endereço. TVs já conhecidas não contam,
+  // porque uma loja inteira pode sair pelo mesmo IP e registrar de novo a cada queda de energia.
+  const newDeviceLimit = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false,
+    skip: async (req) => {
+      const uuid = ctx.clean(req.body?.deviceUuid, 80);
+      return Boolean(uuid && await ctx.get(ctx.db, 'SELECT id FROM devices WHERE device_uuid=?', [uuid]));
+    },
+    handler: (req, res) => ctx.fail(res, 429, 'PLAYER_REGISTER_RATE_LIMITED', 'Muitos aparelhos novos neste endereço. Aguarde alguns minutos e tente novamente.')
+  });
+  ctx.app.post('/api/player/register', newDeviceLimit, async (req, res) => {
     const manufacturer = ctx.clean(req.body.manufacturer || 'Genérico', 80);
     const model = ctx.clean(req.body.model || 'Dispositivo local', 100);
     const androidVersion = ctx.clean(req.body.androidVersion || '14', 30);
@@ -223,8 +235,14 @@ module.exports = function register(ctx) {
   });
 
   // Mobilidade: cercas geográficas (geofencing) e histórico de trajetórias GPS (#223)
-  const withMobilityOrg = (handler) => async (req, res) => {
+  // Perfis externos (anunciante/credenciado) ficam de fora; alterar cercas exige administrador ou editor.
+  const withMobilityOrg = (handler, { write = false } = {}) => async (req, res) => {
     try {
+      const user = req.session.user;
+      const role = user?.organizationRole || (user?.role === 'TENANT_ADMIN' ? 'ADMIN' : null);
+      if (user?.commercialProfile || (write && user?.role !== 'SUPER_ADMIN' && !['ADMIN', 'EDITOR'].includes(role))) {
+        return ctx.fail(res, 403, 'MOBILITY_FORBIDDEN', 'Seu perfil não tem acesso à mobilidade desta empresa.');
+      }
       let orgId = ctx.organizationId(req);
       if (req.session.user?.role === 'SUPER_ADMIN') {
         const reqOrg = ctx.clean(req.query.organizationId || req.body?.organizationId, 100);
@@ -240,8 +258,8 @@ module.exports = function register(ctx) {
     }
   };
   ctx.app.get('/api/org/mobility/geofences', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.listGeofences(req, res, orgId)));
-  ctx.app.post('/api/org/mobility/geofences', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.createGeofence(req, res, orgId)));
-  ctx.app.patch('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.updateGeofence(req, res, orgId, req.params.geofenceId)));
-  ctx.app.delete('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.deleteGeofence(req, res, orgId, req.params.geofenceId)));
+  ctx.app.post('/api/org/mobility/geofences', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.createGeofence(req, res, orgId), { write: true }));
+  ctx.app.patch('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.updateGeofence(req, res, orgId, req.params.geofenceId), { write: true }));
+  ctx.app.delete('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.deleteGeofence(req, res, orgId, req.params.geofenceId), { write: true }));
   ctx.app.get('/api/org/mobility/terminals/:terminalId/history', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.terminalMobilityHistory(req, res, orgId, req.params.terminalId)));
 };

@@ -1,11 +1,9 @@
 // TecPlay Analytics (BI Integrado) e Central de Relatórios.
 // Cross-filtering, comparação entre períodos, mapa de calor 7x24 em America/Sao_Paulo, views salvas e exportação unificada.
 // Segue estritamente o contrato de src/features/*.js: não lê propriedades de ctx na criação e exporta apenas funções.
-module.exports = function create(ctx) {
-  function safeArray(raw) {
-    try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
-  }
+const { campaignPlaysScope } = require('../shared/campaign-plays');
 
+module.exports = function create(ctx) {
   function escapeCsvCellBi(value) {
     const text = String(value ?? '');
     const safe = typeof value === 'string' && (/^[\s\u0000-\u001f]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text))
@@ -41,7 +39,6 @@ module.exports = function create(ctx) {
     const campaignId = ctx.clean(query.campaignId, 100) || '';
     const partnerId = user?.commercialProfile?.profileType === 'PARTNER' ? user.commercialProfile.id : ctx.clean(query.partnerId, 100);
 
-    let scopedPlaylistIds = null;
     let scopedTerminalIds = null;
     const campClauses = ['ac.organization_id=?'];
     const campParams = [orgId];
@@ -59,13 +56,21 @@ module.exports = function create(ctx) {
       WHERE ${campClauses.join(' AND ')} ORDER BY ac.updated_at DESC`, campParams);
 
     if (advertiserId || campaignId || partnerId) {
-      scopedPlaylistIds = [...new Set(campaigns.map((c) => c.playlist_id).filter(Boolean))];
-      scopedTerminalIds = [...new Set(campaigns.flatMap((c) => safeArray(c.terminal_ids_json)))];
-      if (user?.commercialProfile?.profileType === 'PARTNER' && Array.isArray(user.commercialProfile.scopeTerminalIds)) {
-        scopedTerminalIds = [...new Set([...scopedTerminalIds, ...user.commercialProfile.scopeTerminalIds])];
-      }
+      if (user?.commercialProfile?.profileType === 'PARTNER') scopedTerminalIds = [...new Set(user.commercialProfile.scopeTerminalIds || [])];
     }
-    return { campaigns, advertiserId, campaignId, partnerId, scopedPlaylistIds, scopedTerminalIds };
+    for (const campaign of campaigns) campaign.plays = await campaignPlaysScope(ctx.db, campaign);
+    return { campaigns, advertiserId, campaignId, partnerId, scopedTerminalIds };
+  }
+
+  // Eventos que o recorte atual pode ver: os das campanhas dele e, para o credenciado, os das próprias telas.
+  function visibleEvents(scope) {
+    const parts = scope.campaigns.map((campaign) => campaign.plays.where);
+    const params = scope.campaigns.flatMap((campaign) => campaign.plays.params);
+    if (scope.scopedTerminalIds?.length) {
+      parts.push(`pe.terminal_id IN (${scope.scopedTerminalIds.map(() => '?').join(',')})`);
+      params.push(...scope.scopedTerminalIds);
+    }
+    return { where: parts.length ? `(${parts.join(' OR ')})` : '1=0', params };
   }
 
   async function biAnalyticsDashboard(req, res, orgId) {
@@ -79,7 +84,7 @@ module.exports = function create(ctx) {
 
     const scope = orgId
       ? await resolveScopedCampaignConstraints(orgId, user, req.query)
-      : { campaigns: [], advertiserId: '', campaignId: '', partnerId: '', scopedPlaylistIds: null, scopedTerminalIds: null };
+      : { campaigns: [], advertiserId: '', campaignId: '', partnerId: '', scopedTerminalIds: null };
 
     const buildEventWhere = (startIso, endIso) => {
       const clauses = ['1=1'];
@@ -95,19 +100,9 @@ module.exports = function create(ctx) {
       if (terminalId) { clauses.push('pe.terminal_id=?'); params.push(terminalId); }
 
       if (scope.advertiserId || scope.campaignId || scope.partnerId) {
-        const subClauses = [];
-        if (scope.scopedPlaylistIds?.length) {
-          subClauses.push(`pe.playlist_id IN (${scope.scopedPlaylistIds.map(() => '?').join(',')})`);
-          params.push(...scope.scopedPlaylistIds);
-        }
-        if (scope.scopedTerminalIds?.length) {
-          subClauses.push(`pe.terminal_id IN (${scope.scopedTerminalIds.map(() => '?').join(',')})`);
-          params.push(...scope.scopedTerminalIds);
-        }
-        if (subClauses.length) {
-          const isAdvScoped = user?.commercialProfile?.profileType === 'ADVERTISER' || Boolean(scope.advertiserId);
-          clauses.push(`(${subClauses.join(isAdvScoped ? ' AND ' : ' OR ')})`);
-        } else clauses.push('1=0');
+        const visible = visibleEvents(scope);
+        clauses.push(visible.where);
+        params.push(...visible.params);
       }
       return { where: clauses.join(' AND '), params };
     };
@@ -120,7 +115,7 @@ module.exports = function create(ctx) {
       COALESCE(ma.original_filename, pe.media_original_filename, pe.media_asset_id) AS original_filename,
       COALESCE(ma.media_type, pe.media_type, 'UNKNOWN') AS media_type,
       pe.playlist_id, COALESCE(p.name, pe.playlist_name, pe.playlist_id) AS playlist_name,
-      pe.terminal_id, t.name AS terminal_name, t.location_label, t.latitude, t.longitude
+      pe.terminal_id, pe.campaign_id, t.name AS terminal_name, t.location_label, t.latitude, t.longitude
       FROM playback_events pe
       LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id
       LEFT JOIN playlists p ON p.id=pe.playlist_id
@@ -198,11 +193,13 @@ module.exports = function create(ctx) {
 
     // Operational fleet & licenses (hidden for Advertiser)
     const isAdv = user?.commercialProfile?.profileType === 'ADVERTISER';
+    const isPartner = user?.commercialProfile?.profileType === 'PARTNER';
+    const partnerScreens = new Set(isPartner ? (user.commercialProfile.scopeTerminalIds || []) : []);
     let fleetKpis = { active_screens: 0, online_screens: 0, uptime_pct: 0, licenses_total: 0, licenses_used: 0, license_utilization_pct: 0 };
     if (!isAdv) {
       const fWhere = orgId ? 't.organization_id=?' : '1=1';
       const fParams = orgId ? [orgId] : [];
-      const fRows = await ctx.all(ctx.db, `SELECT t.id, t.status, d.last_seen_at FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id WHERE ${fWhere} AND t.status='ACTIVE'`, fParams);
+      const fRows = (await ctx.all(ctx.db, `SELECT t.id, t.status, d.last_seen_at FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id WHERE ${fWhere} AND t.status='ACTIVE'`, fParams)).filter((row) => !isPartner || partnerScreens.has(row.id));
       const onlineCutoff = Date.now() - ctx.CONNECTION_WINDOW_MS;
       const onlineCount = fRows.filter((r) => r.last_seen_at && Date.parse(r.last_seen_at) > onlineCutoff).length;
       const lWhere = orgId ? 'allocated_organization_id=?' : '1=1';
@@ -221,12 +218,7 @@ module.exports = function create(ctx) {
 
     // Campaign goals progress (planned vs reported)
     const campaignProgress = scope.campaigns.slice(0, 15).map((c) => {
-      const termSet = new Set(safeArray(c.terminal_ids_json));
-      const matched = filteredEvents.filter((ev) => {
-        if (c.playlist_id && ev.playlist_id !== c.playlist_id) return false;
-        if (termSet.size && !termSet.has(ev.terminal_id)) return false;
-        return true;
-      }).length;
+      const matched = filteredEvents.filter(c.plays.matches).length;
       const target = Number(c.target_plays || 0);
       return {
         id: c.id,
@@ -258,10 +250,10 @@ module.exports = function create(ctx) {
 
     // Filter options
     const filterTerminals = orgId && !isAdv
-      ? await ctx.all(ctx.db, "SELECT id, name FROM terminals WHERE organization_id=? AND status='ACTIVE' ORDER BY name COLLATE NOCASE", [orgId])
+      ? (await ctx.all(ctx.db, "SELECT id, name FROM terminals WHERE organization_id=? AND status='ACTIVE' ORDER BY name COLLATE NOCASE", [orgId])).filter((row) => !isPartner || partnerScreens.has(row.id))
       : [...terminalMap.values()].map((t) => ({ id: t.terminal_id, name: t.name }));
     const filterAdvertisers = orgId && !isAdv
-      ? await ctx.all(ctx.db, "SELECT id, display_name AS name FROM commercial_profiles WHERE organization_id=? AND profile_type='ADVERTISER' ORDER BY display_name COLLATE NOCASE", [orgId])
+      ? await ctx.all(ctx.db, `SELECT id, display_name AS name FROM commercial_profiles WHERE organization_id=? AND profile_type='ADVERTISER'${isPartner ? ' AND parent_partner_id=?' : ''} ORDER BY display_name COLLATE NOCASE`, isPartner ? [orgId, user.commercialProfile.id] : [orgId])
       : [];
 
     return ctx.ok(res, {
@@ -389,16 +381,13 @@ module.exports = function create(ctx) {
 
     if (category === 'playback') {
       if (isAdv || isPartner) {
-        const allowedPl = scope.scopedPlaylistIds || [];
-        const allowedTerm = scope.scopedTerminalIds || [];
         const where = ['pe.organization_id=?'];
         const params = [orgId];
         if (from) { where.push('pe.played_at>=?'); params.push(ctx.reportBoundary(from)); }
         if (to) { where.push('pe.played_at<=?'); params.push(ctx.reportBoundary(to, true)); }
-        const sub = [];
-        if (allowedPl.length) { sub.push(`pe.playlist_id IN (${allowedPl.map(() => '?').join(',')})`); params.push(...allowedPl); }
-        if (allowedTerm.length) { sub.push(`pe.terminal_id IN (${allowedTerm.map(() => '?').join(',')})`); params.push(...allowedTerm); }
-        where.push(sub.length ? `(${sub.join(isAdv ? ' AND ' : ' OR ')})` : '1=0');
+        const visible = visibleEvents(scope);
+        where.push(visible.where);
+        params.push(...visible.params);
         const scopedRows = await ctx.all(ctx.db, `SELECT pe.media_asset_id, COALESCE(ma.original_filename, pe.media_original_filename, pe.media_asset_id) AS original_filename,
           COALESCE(ma.media_type, pe.media_type, 'IMAGE') AS media_type, COUNT(*) AS play_count, COUNT(DISTINCT pe.terminal_id) AS terminal_count,
           COALESCE(SUM(pe.duration_seconds), 0) AS total_duration_seconds
@@ -452,16 +441,8 @@ module.exports = function create(ctx) {
       let totalTarget = 0;
       let totalReported = 0;
       for (const c of scope.campaigns) {
-        const termIds = safeArray(c.terminal_ids_json);
-        let reported = 0;
-        if (c.playlist_id || termIds.length) {
-          const w = ['organization_id=?', 'played_at>=?', 'played_at<=?'];
-          const p = [orgId, fromIso, toIso];
-          if (c.playlist_id) { w.push('playlist_id=?'); p.push(c.playlist_id); }
-          if (termIds.length) { w.push(`terminal_id IN (${termIds.map(() => '?').join(',')})`); p.push(...termIds); }
-          const r = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events WHERE ${w.join(' AND ')}`, p);
-          reported = Number(r?.cnt || 0);
-        }
+        const counted = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events pe WHERE pe.organization_id=? AND pe.played_at>=? AND pe.played_at<=? AND ${c.plays.where}`, [orgId, fromIso, toIso, ...c.plays.params]);
+        const reported = Number(counted?.cnt || 0);
         const target = Number(c.target_plays || 0);
         totalTarget += target;
         totalReported += reported;

@@ -1405,6 +1405,9 @@ async function migrateLegacy(db) {
   await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_units_panel_token ON queue_units(panel_token) WHERE panel_token IS NOT NULL');
   // Motor DOOH (Fase 2): SOV/frequência, auto-pausa por meta, campaign_id no PoP e link público PoP.
   await addColumn('playback_events', 'campaign_id', 'TEXT');
+  // Exibição real que chegou depois de a grade mudar (item retirado, playlist trocada ou excluída, campanha cancelada).
+  await addColumn('playback_events', 'off_schedule', 'INTEGER NOT NULL DEFAULT 0');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_campaign_org ON playback_events(campaign_id, organization_id) WHERE campaign_id IS NOT NULL');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_campaign_played ON playback_events(campaign_id, played_at DESC) WHERE campaign_id IS NOT NULL');
   await addColumn('ad_campaigns', 'sov_percent', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('ad_campaigns', 'insert_every_n', 'INTEGER NOT NULL DEFAULT 0');
@@ -1486,6 +1489,7 @@ async function migrateLegacy(db) {
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_memberships_org_role ON memberships(organization_id, role)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_licenses_alloc_status ON licenses(allocated_organization_id, status)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminal_playlist_playlist_active ON terminal_playlist_assignments(playlist_id, active)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_id, action)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_news_items_rendered_asset ON news_items(rendered_asset_id)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminal_playlist_org_active ON terminal_playlist_assignments(organization_id, terminal_id, active)');

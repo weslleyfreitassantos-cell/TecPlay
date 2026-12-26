@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { startCampaignSchedule } = require('./shared/campaign-schedule');
 const session = require('express-session');
 const SQLiteStore = require('connect-sqlite3')(session);
 const os = require('node:os');
@@ -951,6 +952,7 @@ async function createApp(options = {}) {
     dynamicTemplatesTimer = setInterval(() => void runDynamicTemplatesAutoRefresh({ maxAgeMs: refreshIntervalMs }), refreshIntervalMs);
     dynamicTemplatesTimer.unref?.();
   }
+  const campaignSchedule = startCampaignSchedule(db, { automatic: options.dbPath !== ':memory:' });
   opsController.registerRoutes(app);
   opsController.startTimers();
   return {
@@ -958,8 +960,10 @@ async function createApp(options = {}) {
     db,
     refreshDynamicContentTemplates: runDynamicTemplatesAutoRefresh,
     runOpsMaintenance: opsController.runMaintenance,
+    activateDueCampaigns: campaignSchedule.check,
     close: async () => {
       opsController.stopTimers();
+      await campaignSchedule.stop();
       if (domainVerificationTimer) clearInterval(domainVerificationTimer);
       if (dynamicTemplatesTimer) clearInterval(dynamicTemplatesTimer);
       if (typeof app.locals.buildWorker?.stop === 'function') app.locals.buildWorker.stop();

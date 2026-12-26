@@ -268,7 +268,7 @@ test('playlist updates retain item ids and accept queued playback for retained m
   }
 });
 
-test('sincroniza reprodução anterior à troca sem aceitar playlist fora do período atribuído', async () => {
+test('sincroniza reprodução da playlist anterior, marca a feita depois da troca e recusa playlist nunca atribuída', async () => {
   const env = await fixture();
   try {
     const jar = {};
@@ -292,7 +292,10 @@ test('sincroniza reprodução anterior à troca sem aceitar playlist fora do per
     assert.equal(replay.status, 200);
     assert.equal(replay.body.event.playlist_id, first.id);
     assert.equal((await send(first, assignment.assigned_at, 'history-event')).body.duplicate, true);
-    assert.equal((await send(first, ended.unassigned_at, 'outside-window')).status, 400);
+    assert.equal(replay.body.event.off_schedule, 0);
+    // A TV toca a playlist antiga até sincronizar: a exibição aconteceu e entra marcada como fora da grade.
+    const late = await send(first, ended.unassigned_at, 'outside-window');
+    assert.deepEqual([late.status, late.body.event.off_schedule], [200, 1]);
     assert.equal((await send(never, assignment.assigned_at, 'not-assigned')).status, 400);
     const otherLicense = await get(env.runtime.db, "SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
     const otherDevice = 'history-playback-other';
