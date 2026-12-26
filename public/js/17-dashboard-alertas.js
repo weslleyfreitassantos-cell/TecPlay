@@ -16,6 +16,8 @@ localizedText('Vence em até 7 dias','Expires within 7 days','Vence en 7 días o
 localizedText('Data indisponível','Date unavailable','Fecha no disponible');
 localizedText('Abrir tela','Open screen','Abrir pantalla');
 localizedText('Abrir licenças','Open licenses','Abrir licencias');
+localizedText('Carregando distribuição de licenças…','Loading license distribution…','Cargando distribución de licencias…');
+localizedText('Não foi possível carregar a distribuição de licenças.','Could not load license distribution.','No se pudo cargar la distribución de licencias.');
 localizedText('Mais alertas de licença','More license alerts','Más alertas de licencia');
 localizedText('Nenhum alerta disponível para suas permissões.','No alerts available for your permissions.','No hay alertas disponibles para tus permisos.');
 localizedText('Campanhas em atenção','Campaigns needing attention','Campañas que requieren atención');

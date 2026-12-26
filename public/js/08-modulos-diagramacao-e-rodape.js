@@ -766,10 +766,14 @@ if (typeof document !== 'undefined') document.addEventListener('click', event =>
   }
   document.body.append(popup);
   const rect = button.getBoundingClientRect();
-  const height = Math.min(popup.scrollHeight, Math.max(80, rect.top - 12), window.innerHeight * .55);
-  popup.style.width = Math.max(160, rect.width) + 'px';
-  popup.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - Math.max(160, rect.width) - 4)) + 'px';
-  popup.style.top = Math.max(4, rect.top - height - 4) + 'px';
+  const width = Math.min(Math.max(180, rect.width), window.innerWidth - 8);
+  popup.style.width = width + 'px';
+  const above = Math.max(0, rect.top - 8);
+  const below = Math.max(0, window.innerHeight - rect.bottom - 8);
+  const openAbove = above >= Math.min(popup.scrollHeight, below);
+  const height = Math.min(popup.scrollHeight, openAbove ? above : below);
+  popup.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - width - 4)) + 'px';
+  popup.style.top = (openAbove ? Math.max(4, rect.top - height - 4) : rect.bottom + 4) + 'px';
   popup.style.maxHeight = height + 'px';
   footerFontPopup = { button, element: popup };
   button.setAttribute('aria-expanded', 'true');

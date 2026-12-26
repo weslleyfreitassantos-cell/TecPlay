@@ -3,6 +3,7 @@
 module.exports = function register(ctx) {
   const { buildPermission } = require('../shared/android-build-quota');
   const { latestPublishedApk, resolveAppOwner } = require('../shared/installed-app');
+  const { publicShareUrl } = require('../shared/public-share-url');
   const rateLimit = require('express-rate-limit');
   const tokenHash = token => ctx.crypto.createHash('sha256').update(token).digest('hex');
   const artifactRoot = ctx.path.join(ctx.__dirname, '..', 'artifacts', 'android');
@@ -26,12 +27,14 @@ module.exports = function register(ctx) {
     const result = await latestPublishedApk(ctx.db, ctx.get, org, artifactRoot);
     if (!result) return ctx.fail(res, 404, 'ARTIFACT_NOT_AVAILABLE', 'APK não disponível.');
     const token = ctx.crypto.randomBytes(32).toString('base64url');
+    const path = '/d/' + token;
+    const url = publicShareUrl(path);
     await ctx.run(ctx.db, 'INSERT INTO android_apk_shares (token_hash, organization_id, build_id, created_by_user_id, created_at) VALUES (?,?,?,?,?)',
       [tokenHash(token), org.id, result.job.id, req.session.user.id, ctx.nowIso()]);
     await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', result.job.organization_id,
       'ANDROID_APK_LINK_CREATED', null, { jobId: result.job.id, requestedOrganizationId: org.id });
     res.set('Cache-Control', 'no-store');
-    return ctx.ok(res, { path: '/d/' + token });
+    return ctx.ok(res, { path, url });
   }
   ctx.app.post('/api/studio/install-app/android/share', ctx.requireTenantOrganizationAdmin, (req, res) => shareApk(req, res, false));
   ctx.app.post('/api/admin/organizations/:orgId/install-app/android/share', ctx.requireRole('SUPER_ADMIN'), (req, res) => shareApk(req, res, true));

@@ -15,6 +15,22 @@ module.exports = function create(ctx) {
     return root;
   }
   const countFields = "COUNT(l.id) AS total, COUNT(CASE WHEN l.status='ACTIVE' THEN 1 END) AS used, COUNT(CASE WHEN l.status='AVAILABLE' AND (l.valid_from IS NULL OR l.valid_from<=?) AND (l.valid_until IS NULL OR l.valid_until>?) AND (l.expires_at IS NULL OR l.expires_at>?) THEN 1 END) AS available";
+  // Dashboard summary only. The administrative account check also protects descendants.
+  ctx.app.get('/api/studio/dashboard-license-distribution', ctx.requireTenant, async (req, res) => {
+    const root = await account(req, res);
+    if (!root) return;
+    if (ctx.organizationId(req) !== root.id) return ctx.fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Conta fora do escopo administrativo.');
+    const now = ctx.nowIso();
+    const companies = await ctx.all(ctx.db, `WITH RECURSIVE tree(id) AS (
+      SELECT id FROM organizations WHERE id=?
+      UNION ALL SELECT o.id FROM organizations o JOIN tree t ON o.parent_organization_id=t.id
+    ) SELECT o.id,o.name,o.status,` + countFields + `
+      FROM organizations o JOIN tree t ON t.id=o.id
+      LEFT JOIN licenses l ON l.allocated_organization_id=o.id AND l.owner_organization_id=?
+      GROUP BY o.id ORDER BY CASE WHEN o.id=? THEN 0 ELSE 1 END,o.name COLLATE NOCASE`,
+      [root.id, now, now, now, root.id, root.id]);
+    return ctx.ok(res, { companies });
+  });
   async function moveSelected(req,res,root) {
     const fromId=ctx.clean(req.body.fromId,100), toId=ctx.clean(req.body.toId,100);
     const ids=Array.isArray(req.body.licenseIds) ? [...new Set(req.body.licenseIds.map(id=>ctx.clean(id,100)).filter(Boolean))] : [];

@@ -28,6 +28,14 @@ test('distribution balances, reversals, audit and scope',async()=>{
     let data=(await call(parent,'/api/license-distribution')).body;
     assert.equal(data.companies.find(c=>c.id===rootId).total,before-2);
     assert.equal(data.companies.find(c=>c.id===childId).total,2);
+    const dashboard = await call(parent,'/api/studio/dashboard-license-distribution');
+    assert.equal(dashboard.status,200);
+    assert.equal(dashboard.body.companies.find(c=>c.id===childId).total,2);
+    assert.equal(dashboard.body.companies.find(c=>c.id===rootId).total,before-2);
+    const otherDashboard = await call(other,'/api/studio/dashboard-license-distribution');
+    assert.equal(otherDashboard.status,200);
+    assert.ok(otherDashboard.body.companies.every(c=>c.id!==rootId && c.id!==childId));
+    assert.equal((await call(other,'/api/studio/dashboard-license-distribution?organizationId='+rootId)).status,403);
     const summary = (await call(parent,'/api/studio/summary')).body.summary;
     const rootBalance = data.companies.find(c=>c.id===rootId);
     assert.equal(summary.total_licenses,before-2);

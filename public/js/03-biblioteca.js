@@ -983,7 +983,7 @@ async function loadMediaLibrary() {
   let pathFolder = activeFolder;
   while (pathFolder && !seenFolderIds.has(pathFolder.id)) { folderPath.unshift(pathFolder); seenFolderIds.add(pathFolder.id); pathFolder = folderById.get(pathFolder.parent_id) || null; }
   const visibleFolders = folders.filter((folder) => state.mediaFolderId ? folder.parent_id === state.mediaFolderId : !folder.parent_id);
-  void preloadMediaLibraryThumbnails(assets);
+  // As miniaturas visíveis são carregadas pelos elementos img com loading=lazy.
   // Visible previews load on demand; do not download the entire library when opening it.
   const organizationPicker = '';
   const uploadButton = `<button class="btn btn-primary media-library-upload-button" type="button" data-action="media-open-upload" title="${allOrganizations ? 'Selecione uma empresa para enviar arquivos.' : 'Enviar arquivos'}" aria-label="Enviar arquivos" ${allOrganizations ? 'disabled' : ''}>${icon('upload')}<span>Enviar arquivos</span></button><input type="file" data-media-library-upload data-org-id="${escapeHtml(orgId)}" accept="${MEDIA_LIBRARY_ACCEPT}" multiple hidden>`;
@@ -1029,47 +1029,19 @@ function preloadPlaylistLibraryThumbnails(assets) {
     if (imageIndex++ < 16) void preloadDriveImage(url, 'high');
   });
 }
-function preloadMediaLibraryThumbnails(assets) {
-  const entries = [];
-  const critical = [];
-  (assets || []).forEach((asset) => {
-    if (asset.media_type !== 'IMAGE') return;
-    const thumbnailUrl = asset.thumbnail_url || asset.url;
-    if (!thumbnailUrl || entries.length >= 64) return;
-    entries.push({ thumbnailUrl, fullUrl: asset.url || thumbnailUrl });
-  });
-  const criticalCount = Math.min(8, entries.length);
-  if (!criticalCount) return Promise.resolve([]);
-  let cursor = 0;
-  let criticalCompleted = 0;
-  let resolveCritical;
-  const criticalReady = new Promise((resolve) => { resolveCritical = resolve; });
-  const worker = async () => {
-    while (cursor < entries.length) {
-      const index = cursor++;
-      const entry = entries[index];
-      let loaded = await preloadDriveImage(entry.thumbnailUrl, index < criticalCount ? 'high' : 'low');
-      if (!loaded && entry.fullUrl && entry.fullUrl !== entry.thumbnailUrl) loaded = await preloadDriveImage(entry.fullUrl, 'low');
-      if (index < criticalCount) {
-        critical[index] = loaded;
-        criticalCompleted += 1;
-        if (criticalCompleted === criticalCount) resolveCritical(critical);
-      }
-    }
-  };
-  const workerCount = Math.min(3, entries.length);
-  void Promise.all(Array.from({ length: workerCount }, () => worker())).catch(() => {});
-  return criticalReady;
-}
 function preloadPlaylistPreviewImages(playlists) {
-  (playlists || []).forEach((playlist) => {
-    (playlist.preview_items || []).forEach((item) => {
-      if (item.media_type !== 'IMAGE') return;
+  // Limita a antecipação às primeiras playlists; as demais usam as imagens do cartão.
+  let remaining = 8;
+  for (const playlist of (playlists || []).slice(0, 4)) {
+    for (const item of (playlist.preview_items || [])) {
+      if (!remaining) return;
+      if (item.media_type !== 'IMAGE') continue;
       const url = playlistAssetPreviewUrl(playlist, item);
-      if (url) void preloadDriveImage(url, 'low');
-    });
-  });
+      if (url) { remaining--; void preloadDriveImage(url, 'low'); }
+    }
+  }
 }
+
 function mediaPreviewButton(url, mediaType, name, thumbnailUrl = url, options = {}) {
   url = tabUrl(url);
   thumbnailUrl = tabUrl(thumbnailUrl);

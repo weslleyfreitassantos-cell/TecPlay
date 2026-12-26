@@ -443,11 +443,13 @@ document.getElementById('content').addEventListener('click', async (event) => {
     clearTimeout(target.copyResetTimer);
     target.disabled = true;
     try {
-      const path = target.dataset.shareUrl
-        ? (await request(target.dataset.shareUrl, { method: 'POST', body: '{}' })).path
-        : target.dataset.url;
-      const url = new URL(path, location.origin);
-      if (url.origin !== location.origin) throw new Error('Invalid share origin');
+      const share = target.dataset.shareUrl
+        ? await request(target.dataset.shareUrl, { method: 'POST', body: '{}' })
+        : null;
+      const url = new URL(share?.url || share?.path || target.dataset.url, location.origin);
+      if (share?.url) {
+        if (url.protocol !== 'https:' || !/^\/d\/[A-Za-z0-9_-]{43}$/.test(url.pathname) || url.search || url.hash || url.username || url.password) throw new Error('Invalid share URL');
+      } else if (url.origin !== location.origin) throw new Error('Invalid share origin');
       await navigator.clipboard.writeText(url.href);
       target.textContent = translateText('Copiado');
       target.setAttribute('aria-live', 'polite');

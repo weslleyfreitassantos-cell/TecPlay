@@ -58,27 +58,6 @@ module.exports = function create(ctx) {
     const metadata = await probes.get(key);
     if (metadata) Object.assign(asset, { width: metadata.width, height: metadata.height, duration: metadata.duration || asset.duration, video_metadata_version: 1 });
   }
-  // Include logos referenced by a playlist's frame, counting each playlist once.
-  const mediaUsageCte = `WITH footer_links AS (
-    SELECT pmr.playlist_id, pmr.organization_id,
-      CASE WHEN r.module_key='frame' THEN json_extract(r.config_json,'$.footer')
-           ELSE r.config_json END AS cfg
-    FROM playlist_techplay_module_resources pmr
-    JOIN techplay_module_resources r ON r.id=pmr.resource_id AND r.organization_id=pmr.organization_id
-    WHERE r.module_key IN ('frame','footer') AND r.status='ACTIVE' AND json_valid(r.config_json)
-  ), usage AS (
-    SELECT pi.media_asset_id AS asset_id, pi.playlist_id, 0 AS via_footer FROM playlist_items pi
-    UNION
-    SELECT json_extract(cfg,'$.logoAssetId'), playlist_id, 1 FROM footer_links
-    WHERE json_valid(cfg) AND json_extract(cfg,'$.enabled') IN (1,'true')
-      AND json_extract(cfg,'$.logoAssetId') IS NOT NULL
-      AND (
-        (json_extract(cfg,'$.layoutStyle')='canvas' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.canvasLayers') WHERE json_extract(value,'$.type')='logo'))
-        OR (json_extract(cfg,'$.layoutStyle')='modular' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.blocks') WHERE json_extract(value,'$.type')='logo'))
-        OR (COALESCE(json_extract(cfg,'$.layoutStyle'),'classic') NOT IN ('canvas','modular')
-          AND EXISTS (SELECT 1 FROM json_each(cfg,'$.widgets') WHERE value='logo'))
-      )
-  )`;
   async function mediaRows(orgId, folderId = null, includeFolders = false, mediaType = null) {
     const params = [];
     const clauses = [];
@@ -86,16 +65,47 @@ module.exports = function create(ctx) {
     if (orgId) { clauses.push('ma.organization_id=?'); params.push(orgId); }
     if (folderId) { clauses.push('ma.folder_id=?'); params.push(folderId); }
     else if (!includeFolders) clauses.push('ma.folder_id IS NULL');
-    clauses.push(`NOT EXISTS (SELECT 1 FROM news_items generated_news WHERE generated_news.rendered_asset_id=ma.id)`);
-    const assets = await ctx.all(ctx.db, `${mediaUsageCte} SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
-      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_references,
-      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_count,
-      (SELECT GROUP_CONCAT(DISTINCT p.name) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND p.organization_id=ma.organization_id) AS playlist_names,
-      (SELECT COUNT(DISTINCT u.playlist_id) FROM usage u JOIN playlists p ON p.id=u.playlist_id WHERE u.asset_id=ma.id AND u.via_footer=1 AND p.organization_id=ma.organization_id) AS footer_playlist_count,
-      CASE WHEN EXISTS (SELECT 1 FROM techplay_module_resources tr WHERE tr.organization_id=ma.organization_id AND tr.module_key='template' AND json_extract(tr.config_json,'$.renderedAssetId')=ma.id) THEN 1 ELSE 0 END AS is_template
-      FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id LEFT JOIN media_folders mf ON mf.id=ma.folder_id
-      ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY ma.created_at DESC, ma.id DESC`, params);
-    // Retorna as dimensões recuperadas na mesma resposta que alimenta os filtros.
+    clauses.push('NOT EXISTS (SELECT 1 FROM news_items generated_news WHERE generated_news.rendered_asset_id=ma.id)');
+    // Aggregate once per asset and restrict all usage branches to the requested organization.
+    const scope = orgId ? 'WHERE p.organization_id=?' : '';
+    const footerScope = orgId ? 'AND pmr.organization_id=?' : '';
+    const usageParams = orgId ? [orgId, orgId] : [];
+    const assets = await ctx.all(ctx.db, `WITH footer_links AS (
+      SELECT pmr.playlist_id, pmr.organization_id,
+        CASE WHEN r.module_key='frame' THEN json_extract(r.config_json,'$.footer') ELSE r.config_json END AS cfg
+      FROM playlist_techplay_module_resources pmr
+      JOIN techplay_module_resources r ON r.id=pmr.resource_id AND r.organization_id=pmr.organization_id
+      WHERE r.module_key IN ('frame','footer') AND r.status='ACTIVE' AND json_valid(r.config_json) ${footerScope}
+    ), usage AS (
+      SELECT pi.media_asset_id AS asset_id, p.id AS playlist_id, p.name, 0 AS via_footer, p.organization_id
+      FROM playlist_items pi JOIN playlists p ON p.id=pi.playlist_id ${scope}
+      UNION ALL
+      SELECT json_extract(cfg,'$.logoAssetId'), p.id, p.name, 1, p.organization_id
+      FROM footer_links f JOIN playlists p ON p.id=f.playlist_id AND p.organization_id=f.organization_id
+      WHERE json_valid(cfg) AND json_extract(cfg,'$.enabled') IN (1,'true')
+        AND json_extract(cfg,'$.logoAssetId') IS NOT NULL AND (
+          (json_extract(cfg,'$.layoutStyle')='canvas' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.canvasLayers') WHERE json_extract(value,'$.type')='logo'))
+          OR (json_extract(cfg,'$.layoutStyle')='modular' AND EXISTS (SELECT 1 FROM json_each(cfg,'$.blocks') WHERE json_extract(value,'$.type')='logo'))
+          OR (COALESCE(json_extract(cfg,'$.layoutStyle'),'classic') NOT IN ('canvas','modular')
+            AND EXISTS (SELECT 1 FROM json_each(cfg,'$.widgets') WHERE value='logo'))
+        )
+    ), usage_totals AS (
+      SELECT asset_id, organization_id, COUNT(DISTINCT playlist_id) AS playlist_count,
+        GROUP_CONCAT(DISTINCT name) AS playlist_names,
+        COUNT(DISTINCT CASE WHEN via_footer=1 THEN playlist_id END) AS footer_playlist_count
+      FROM usage GROUP BY asset_id, organization_id
+    ), templates AS (
+      SELECT DISTINCT json_extract(CASE WHEN json_valid(config_json) THEN config_json ELSE '{}' END,'$.renderedAssetId') AS asset_id
+      FROM techplay_module_resources WHERE module_key='template' ${orgId ? 'AND organization_id=?' : ''}
+    ) SELECT ma.*, mf.name AS folder_name, o.name AS organization_name,
+      COALESCE(u.playlist_count,0) AS playlist_references, COALESCE(u.playlist_count,0) AS playlist_count,
+      u.playlist_names, COALESCE(u.footer_playlist_count,0) AS footer_playlist_count,
+      CASE WHEN t.asset_id IS NULL THEN 0 ELSE 1 END AS is_template
+      FROM media_assets ma JOIN organizations o ON o.id=ma.organization_id
+      LEFT JOIN media_folders mf ON mf.id=ma.folder_id
+      LEFT JOIN usage_totals u ON u.asset_id=ma.id AND u.organization_id=ma.organization_id LEFT JOIN templates t ON t.asset_id=ma.id
+      WHERE ${clauses.join(' AND ')} ORDER BY ma.created_at DESC, ma.id DESC`,
+      [...usageParams, ...(orgId ? [orgId] : []), ...params]);
     await Promise.all(assets.map(hydrateVideoMetadata));
     return assets;
   }

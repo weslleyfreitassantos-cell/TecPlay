@@ -1,0 +1,8 @@
+<resources>
+    <string name="recovery_title">Connection recovery</string>
+    <string name="recovery_disabled">Disabled</string>
+    <string name="recovery_30">Restart after 30 minutes</string>
+    <string name="recovery_60">Restart after 60 minutes</string>
+    <string name="recovery_description">If the connection remains unavailable, the player will try to reconnect Wi-Fi and restart the device after the selected period. Automatic restarts are at least six hours apart.</string>
+    <string name="recovery_owner_required">Automatic restart requires the app to be the Android device owner. Configure device management before enabling this feature.</string>
+</resources>

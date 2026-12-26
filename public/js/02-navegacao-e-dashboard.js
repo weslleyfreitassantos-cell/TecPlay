@@ -559,10 +559,8 @@ function renderMainNavRoute(intent, message = 'Carregando... ', scrollSection = 
     state.organizationName = company?.name || '';
     state.playlistOrganizationId = company?.id || null;
   }
-  setHeader();
-  renderNav();
   schedulePrimaryNavigationWarmup();
-  if (restorePlaylistListView()) return Promise.resolve();
+  if (restorePlaylistListView()) { setHeader(); renderNav(); return Promise.resolve(); }
   return renderViewQueued(message.trim()).then(() => {
     if (intent === mainNavRouteIntent && scrollSection && state.view === 'playlists') syncProgrammingScroll(scrollSection);
   }).catch((error) => {
@@ -1593,17 +1591,60 @@ function renderDashboard(data, analytics, map, admin) {
     ? `${dashboardMetricCard('Empresas ativas', Number(data.summary?.active_customers || 0), 'green', 'customers', `${Number(data.summary?.suspended_customers || 0)} ${Number(data.summary?.suspended_customers || 0) === 1 ? 'suspenso' : 'suspensos'}`)}${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'usedLicenses', 'Em telas ativas')}${dashboardMetricCard('Telas online', onlineTerminals, 'amber', 'terminals', `${totalTerminals} ${totalTerminals === 1 ? 'cadastrada' : 'cadastradas'}`)}`
     : `${dashboardMetricCard('Licenças contratadas', licenses, 'blue', 'licenses', `${availableLicenses} disponíveis`)}${dashboardMetricCard('Licenças utilizadas', usedLicenses, 'purple', 'usedLicenses', 'Em telas ativas')}${dashboardMetricCard('Telas online', onlineTerminals, 'green', 'terminals', `${totalTerminals} ${totalTerminals === 1 ? 'cadastrada' : 'cadastradas'}`)}${dashboardMetricCard('Playlists', playlists, 'amber', 'playlists', 'Prontas para editar e publicar')}`;
   const chartOrganizations = analytics?.organizations?.length ? analytics.organizations : [{ name: data.customer?.name || 'Minha empresa', licenses, used_licenses: usedLicenses }];
-  const adminChart = chartOrganizations.length > 1 ? dashboardLicenseComparison(chartOrganizations) : '';
+  const adminChart = admin && chartOrganizations.length > 1 ? dashboardLicenseComparison(chartOrganizations) : '';
+  const accountChart = !admin && canAccessTecPlayStore()
+    ? `<div data-dashboard-license-comparison>${dashboardLicenseDistributionStatus(dashboardScopeSnapshot(dashboardScopeKey()))}</div>` : '';
   const rail = `${dashboardStoragePanel(data.summary, admin)}${dashboardFleetPanel(analytics)}${dashboardQuickActions(admin)}`;
-  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div>${dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTerminals })}<div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}`;
+  return `<div class="view-header dashboard-overview-header"><div><h2>Visão Geral</h2><p>${subtitle}</p></div></div><div class="cards dashboard-cards ${admin ? 'dashboard-cards-admin' : 'dashboard-cards-tenant'}">${cards}</div>${dashboardSetupChecklist({ admin, playlists, totalTerminals, onlineTerminals })}<div class="dashboard-stack">${dashboardMapPanel(map, totalTerminals)}<aside class="dashboard-overview-rail">${rail}</aside></div>${adminChart}${accountChart}`;
 }
+function dashboardLicenseDistributionMarkup(companies) {
+  if (!Array.isArray(companies) || !companies.length) return '';
+  return dashboardLicenseComparison(companies.map(company => ({
+    name: company.name, licenses: Number(company.total || 0), used_licenses: Number(company.used || 0),
+    available_licenses: Number(company.available || 0)
+  })));
+}
+function dashboardLicenseDistributionStatus(snapshot) {
+  if (snapshot.licenseCompanies?.length) return dashboardLicenseDistributionMarkup(snapshot.licenseCompanies);
+  const text = value => escapeHtml(translateText(value));
+  return snapshot.licenseError
+    ? `<section class="panel"><p>${text('Não foi possível carregar a distribuição de licenças.')}</p><button type="button" class="btn btn-ghost" data-dashboard-license-retry>${text('Tentar novamente')}</button></section>`
+    : `<section class="panel"><p>${text('Carregando distribuição de licenças…')}</p></section>`;
+}
+function refreshDashboardLicenseDistribution(scope, snapshot) {
+  if (!canAccessTecPlayStore() || snapshot.licensePending || Date.now() - (snapshot.licenseUpdatedAt || 0) < 15000) return;
+  snapshot.licensePending = true;
+  void request('/api/studio/dashboard-license-distribution', { cache: 'no-store' }).then(data => {
+    snapshot.licenseCompanies = data.companies || [];
+    snapshot.licenseError = false;
+    snapshot.licenseUpdatedAt = Date.now();
+    if (state.view !== 'overview' || scope !== dashboardScopeKey() || !canAccessTecPlayStore()) return;
+    const root = document.querySelector('[data-dashboard-license-comparison]');
+    if (root) root.innerHTML = dashboardLicenseDistributionMarkup(snapshot.licenseCompanies);
+  }).catch(() => {
+    snapshot.licenseError = true;
+    if (scope === dashboardScopeKey() && state.view === 'overview') {
+      const root = document.querySelector('[data-dashboard-license-comparison]');
+      if (root) root.innerHTML = dashboardLicenseDistributionStatus(snapshot);
+    }
+  }).finally(() => { snapshot.licensePending = false; });
+}
+document.addEventListener('click', event => {
+  if (!event.target.closest?.('[data-dashboard-license-retry]') || !canAccessTecPlayStore()) return;
+  const scope = dashboardScopeKey(), snapshot = dashboardScopeSnapshot(scope);
+  snapshot.licenseUpdatedAt = 0; snapshot.licenseError = false;
+  const root = document.querySelector('[data-dashboard-license-comparison]');
+  if (root) root.innerHTML = dashboardLicenseDistributionStatus(snapshot);
+  refreshDashboardLicenseDistribution(scope, snapshot);
+});
 function dashboardLicenseComparison(organizations) {
   const rows = organizations.map((item) => {
     const contracted = Math.max(0, Number(item.licenses) || 0);
     const used = Math.max(0, Number(item.used_licenses) || 0);
-    return { name: item.name, contracted, used, available: Math.max(0, contracted - used) };
+    const available = item.available_licenses == null ? Math.max(0, contracted - used) : Math.max(0, Number(item.available_licenses) || 0);
+    return { name: item.name, contracted, used, available };
   });
-  const peak = Math.max(1, ...rows.map((row) => row.used + row.available));
+  const peak = Math.max(1, ...rows.map((row) => Math.max(row.contracted, row.used + row.available)));
   const step = Math.max(1, Math.ceil(peak / 5));
   const maximum = Math.ceil(peak / step) * step;
   const ticks = Array.from({ length: maximum / step + 1 }, (_, index) => index * step);
@@ -1656,6 +1697,7 @@ async function loadOverview() {
   dashboardWidgetData.mapNeedsRefresh = !snapshot.map;
   dashboardWidgetData.analytics = analytics;
   startDashboardAlerts(admin, query);
+  if (!admin) refreshDashboardLicenseDistribution(scope, snapshot);
   const tenantData = admin ? data : { ...data, customer: data.customer };
   const html = admin ? renderAdminOverview(tenantData) : renderTenantOverview(tenantData);
   const renderedMap = snapshot.map || null;

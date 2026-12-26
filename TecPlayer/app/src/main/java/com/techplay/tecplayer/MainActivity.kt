@@ -412,6 +412,7 @@ class MainActivity : Activity() {
         }
     }
     private var activationDialog: InactivityDialog? = null
+    private val connectionRecovery by lazy { ConnectionRecovery(applicationContext) }
     private val remoteMenu by lazy {
         RemoteMenu(this, { activeLocalIp() }, { openSystemSettings() }, { showActivationEnrollment() }, {
             leavingPlayer = true
@@ -670,6 +671,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        connectionRecovery.start()
         showStatus("Conectando ao servidor…")
         installCrashRecoveryHandler()
         migrateLegacyPlaybackEvents()
@@ -742,6 +744,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        connectionRecovery.stop()
         unregisterReceiver(displayReceiver)
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)
         activationDialog?.dismiss()
@@ -1045,6 +1048,7 @@ class MainActivity : Activity() {
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
                 heartbeatFailureCount = 0
+                connectionRecovery.serverConnected()
                 val serverTimeMs = response.optLong("server_time_ms", 0L)
                 if (serverTimeMs > 0L) updateServerClock(serverTimeMs)
                 val state = response.optJSONObject("state") ?: JSONObject()

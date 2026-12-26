@@ -117,7 +117,14 @@ function restoreViewState() {
 function persistViewState() { try { const activeModule = state.view === 'news' || document.querySelector('[data-news-playlist-source]') ? 'news' : state.contentSection === 'weather' || document.querySelector('[data-techplay-module-view][data-module-key="weather"]') ? 'weather' : ''; localStorage.setItem(VIEW_STATE_STORAGE_KEY, JSON.stringify({ view: state.view, playlistId: state.playlistId, playlistSection: activeModule === 'news' && state.playlistId ? 'news' : state.playlistSection, contentSection: state.contentSection, activeModule })); } catch (_) {} }
 restoreViewState();
 window.addEventListener('beforeunload', persistViewState);
-new MutationObserver(() => persistViewState()).observe(document.getElementById('content'), { childList: true, subtree: true });
+let persistViewStateFrame = 0;
+new MutationObserver(() => {
+  if (persistViewStateFrame) return;
+  persistViewStateFrame = window.requestAnimationFrame(() => {
+    persistViewStateFrame = 0;
+    persistViewState();
+  });
+}).observe(document.getElementById('content'), { childList: true, subtree: true });
 let renderViewQueueVersion = 0;
 let renderViewGeneration = 0;
 let activeRenderGeneration = 0;

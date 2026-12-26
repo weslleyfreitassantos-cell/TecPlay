@@ -791,7 +791,6 @@ playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithNews
 const baseRenderNavWithExternalContent = renderNav;
 renderNav = function renderNavWithExternalContent() {
   baseRenderNavWithExternalContent();
-  if (state.programmingExpanded || state.contentsExpanded) window.requestAnimationFrame(() => preloadProgrammingData(state.playlistId || state.lastPlaylistId || ''));
 };
 const baseSetHeaderWithExternalContent = setHeader;
 setHeader = function setHeaderWithExternalContent() {

@@ -1,0 +1,8 @@
+<resources>
+    <string name="recovery_title">Recuperação de conexão</string>
+    <string name="recovery_disabled">Desativada</string>
+    <string name="recovery_30">Reiniciar após 30 minutos</string>
+    <string name="recovery_60">Reiniciar após 60 minutos</string>
+    <string name="recovery_description">Se a conexão continuar indisponível, o player tentará reconectar o Wi-Fi e reiniciará o aparelho após o período escolhido. Há um intervalo mínimo de seis horas entre reinicializações automáticas.</string>
+    <string name="recovery_owner_required">A reinicialização automática exige que o aplicativo seja o proprietário do dispositivo no Android (Device Owner). Configure o gerenciamento do aparelho antes de habilitar este recurso.</string>
+</resources>
