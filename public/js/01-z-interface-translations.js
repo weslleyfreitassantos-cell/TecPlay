@@ -1541,6 +1541,7 @@ localizedText('Rodapé da Biblioteca', 'Library footer', 'Pie de página de la B
 localizedText('Gerenciar na Biblioteca', 'Manage in Library', 'Gestionar en la Biblioteca');
 localizedText('Salvar na biblioteca', 'Save to library', 'Guardar en la biblioteca');
 localizedText('Personalizar', 'Customize', 'Personalizar');
+localizedText('Personalização completa', 'Full customization', 'Personalización completa');
 localizedText('Rodapé da diagramação', 'Layout footer', 'Pie de página de la diagramación');
 localizedText('Edição avançada do rodapé', 'Advanced footer editing', 'Edición avanzada del pie de página');
 localizedText('Fuso horário (horário exibido)', 'Timezone (displayed clock)', 'Zona horaria (hora mostrada)');

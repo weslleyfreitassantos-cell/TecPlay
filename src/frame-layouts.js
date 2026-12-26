@@ -370,6 +370,7 @@ function normalizedFooter(value, zones) {
     qrLabel,
     blocks,
     canvasLayers,
+    footerResourceId: String(value.footerResourceId || '').trim().slice(0, 100) || null,
     logoAssetId: String(value.logoAssetId || '').trim().slice(0, 100) || null,
     logoAccentShape,
     logoPill: logoAccentShape === 'pill',

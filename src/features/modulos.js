@@ -10,7 +10,9 @@ module.exports = function create(ctx) {
     }
     if (moduleKey === 'footer') {
       const normalized = ctx.normalizeFrameConfig({ layoutKey: 'footer', footer: { ...value, enabled: true } });
-      return normalized?.footer || {};
+      if (!normalized?.footer) return {};
+      const { footerResourceId, ...footer } = normalized.footer;
+      return footer;
     }
     if (moduleKey === 'music') return { assetIds: [...new Set((Array.isArray(value.assetIds) ? value.assetIds : []).map((assetId) => ctx.clean(assetId, 100)).filter(Boolean))].slice(0, 100), ...(typeof value.orientation === 'string' && ['landscape', 'portrait', 'horizontal', 'vertical'].includes(value.orientation.toLowerCase()) ? { orientation: value.orientation.toLowerCase() } : {}) };
     const allowed = ['displayMode', 'timezone', 'city', 'country', 'countryCode', 'admin1', 'language', 'limit', 'accountType', 'latitude', 'longitude', 'unit', 'fontFamily', 'fontSize', 'textColor', 'titleColor', 'sourceColor', 'accentColor', 'backgroundUrl', 'iconStyle', 'templateKey', 'layout', 'forecast', 'fetchedAt', 'geocodeLabel', 'orientation', 'leagueCode', 'sourceId', 'sourceName', 'refreshPolicy'];
@@ -64,8 +66,9 @@ module.exports = function create(ctx) {
     if (footerId) {
       const existing = await ctx.get(ctx.db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'", [footerId, orgId]);
       if (existing) {
-        const cleanFooter = { ...footer, enabled: true };
+        const { footerResourceId, ...cleanFooter } = footer;
         await ctx.run(ctx.db, "UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key='footer'", [JSON.stringify(cleanFooter), stamp, footerId, orgId]);
+        await updateLinkedFrameFooters(orgId, footerId, cleanFooter);
         return frameConfig;
       }
       footerId = '';
@@ -74,14 +77,25 @@ module.exports = function create(ctx) {
     const baseLabel = ctx.clean(frameName, 120) || 'Playlist';
     const footerName = baseLabel.toLowerCase().startsWith('rodap') ? baseLabel : `Rodapé · ${baseLabel}`;
     const storedFooter = { ...footer, enabled: true, footerResourceId: newFooterId };
+    const { footerResourceId, ...libraryFooter } = storedFooter;
     await ctx.run(ctx.db, `INSERT INTO techplay_module_resources
       (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [newFooterId, orgId, 'footer', 'footer', footerName.slice(0, 160), null, null, JSON.stringify(storedFooter), 'ACTIVE', stamp, stamp]);
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [newFooterId, orgId, 'footer', 'footer', footerName.slice(0, 160), null, null, JSON.stringify(libraryFooter), 'ACTIVE', stamp, stamp]);
     const updatedFrameConfig = { ...frameConfig, footer: storedFooter };
     if (frameId) {
       await ctx.run(ctx.db, "UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key='frame'", [JSON.stringify(updatedFrameConfig), stamp, frameId, orgId]);
     }
     return updatedFrameConfig;
+  }
+
+  async function updateLinkedFrameFooters(orgId, footerId, footer) {
+    const frames = await ctx.all(ctx.db, "SELECT id,config_json FROM techplay_module_resources WHERE organization_id=? AND module_key='frame' AND status='ACTIVE'", [orgId]);
+    for (const frame of frames) {
+      const config = parseModuleConfig(frame.config_json);
+      if (config.footer?.footerResourceId !== footerId) continue;
+      const next = { ...config, footer: { ...footer, enabled: config.footer.enabled, footerResourceId: footerId } };
+      await ctx.run(ctx.db, "UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=? AND module_key='frame'", [JSON.stringify(next), ctx.nowIso(), frame.id, orgId]);
+    }
   }
 
   async function backfillOrphanFrameFooters(orgId) {
@@ -335,6 +349,9 @@ module.exports = function create(ctx) {
       await ctx.run(ctx.db, `UPDATE techplay_module_resources SET resource_type=?,name=?,url=?,identifier=?,config_json=?,status=?,updated_at=? WHERE id=? AND organization_id=? AND module_key=?`, [type.key, name, resourceUrl, identifier, config, status, ctx.nowIso(), resourceId, orgId, module.key]);
       if (module.key === 'frame' && normalizedConfig?.footer?.enabled) {
         await syncFrameFooterToLibrary(orgId, resourceId, name, normalizedConfig);
+      }
+      if (module.key === 'footer' && normalizedConfig && status === 'ACTIVE') {
+        await updateLinkedFrameFooters(orgId, resourceId, normalizedConfig);
       }
       await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'TECHPLAY_MODULE_RESOURCE', resourceId, 'TECHPLAY_MODULE_RESOURCE_UPDATED', null, { organizationId: orgId, moduleKey: module.key });
       const resource = await moduleResourceRows(orgId, module.key).then((rows) => rows.find((row) => row.id === resourceId));

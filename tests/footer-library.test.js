@@ -88,6 +88,16 @@ test('Biblioteca de Rodapés: CRUD de rodapé reutilizável com fuso EUA/Brasil 
     });
     assert.equal(forbiddenPatch.status, 404);
 
+    const frame = await adminA.req('/api/org/techplay/modules/frame/resources', {
+      method: 'POST',
+      body: {
+        name: 'Diagramação vinculada', resourceType: 'layout',
+        config: { layoutKey: 'footer', footer: { ...created.body.resource.config, footerResourceId: created.body.resource.id } }
+      }
+    });
+    assert.ok([200, 201].includes(frame.status), JSON.stringify(frame.body));
+    assert.equal(frame.body.resource.config.footer.footerResourceId, created.body.resource.id);
+
     // Empresa A atualiza para fuso do Brasil (Manaus)
     const updated = await adminA.req(`/api/org/techplay/modules/footer/resources/${created.body.resource.id}`, {
       method: 'PATCH',
@@ -107,6 +117,11 @@ test('Biblioteca de Rodapés: CRUD de rodapé reutilizável com fuso EUA/Brasil 
     assert.equal(updated.body.resource.name, 'Rodapé Filial Manaus');
     assert.equal(updated.body.resource.config.timezone, 'America/Manaus');
     assert.equal(updated.body.resource.config.layoutStyle, 'ticker-bar');
+    const frames = await adminA.req('/api/org/techplay/modules/frame');
+    const linked = frames.body.resources.find(resource => resource.id === frame.body.resource.id);
+    assert.equal(linked.config.footer.layoutStyle, 'ticker-bar');
+    assert.equal(linked.config.footer.timezone, 'America/Manaus');
+    assert.equal(linked.config.footer.footerResourceId, created.body.resource.id);
 
     // Excluir rodapé
     const deleted = await adminA.req(`/api/org/techplay/modules/footer/resources/${created.body.resource.id}`, {
