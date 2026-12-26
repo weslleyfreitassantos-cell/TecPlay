@@ -94,7 +94,7 @@ module.exports = function create(ctx) {
         ]);
       }
     } else {
-      rows.push(['Conteúdo', 'Tipo', 'Exibições', 'Duração total (s)', 'Duração formatada', 'Telas', 'Primeira exibição (Brasília)', 'Última exibição (Brasília)']);
+      rows.push(['Conteúdo', 'Tipo', 'Exibições', 'Duração total (s)', 'Duração formatada', 'Telas', 'Primeira exibição (Brasília)', 'Última exibição (Brasília)', 'Períodos com exibição (horas)']);
       for (const item of report.content || []) {
         rows.push([
           item.original_filename || item.media_asset_id || '',
@@ -104,7 +104,8 @@ module.exports = function create(ctx) {
           formatDurationSeconds(item.total_duration_seconds),
           Number(item.terminal_count || 0),
           formatReportIsoLocal(item.first_played_at),
-          formatReportIsoLocal(item.last_played_at)
+          formatReportIsoLocal(item.last_played_at),
+          Number(item.period_count || 0)
         ]);
       }
       const dailySeries = (report.day_durations || report.days || []);

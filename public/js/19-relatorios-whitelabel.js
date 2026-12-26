@@ -47,6 +47,24 @@ localizedText("Imprimir / Salvar PDF", "Print / Save PDF", "Imprimir / Guardar P
 localizedText("Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.", "Could not open print window. Check your pop-up blocker.", "No se pudo abrir la ventana de impresión. Verifique el bloqueador de ventanas emergentes.");
 localizedText("eventos sem duração informada", "events without reported duration", "eventos sin duración informada");
 localizedText("Todas as empresas", "All companies", "Todas las empresas");
+localizedText("Logo do relatório", "Report logo", "Logo del informe");
+localizedText("Logo da empresa (automático)", "Company logo (automatic)", "Logo de la empresa (automático)");
+localizedText("Escolher outra logo", "Choose another logo", "Elegir otro logo");
+localizedText("Somente para este relatório", "For this report only", "Solo para este informe");
+localizedText("Formato do relatório", "Report format", "Formato del informe");
+localizedText("Resumo", "Summary", "Resumen");
+localizedText("Detalhado por exibição", "Detailed by play", "Detallado por reproducción");
+localizedText("Períodos com exibição (horas)", "Periods with plays (hours)", "Períodos con reproducciones (horas)");
+localizedText("Cada horário soma as exibições daquela hora nos dias e filtros selecionados. Pizza e distribuição mostram a participação no total.", "Each hour sums plays for that hour across the selected days and filters. Pie and distribution show shares of the total.", "Cada hora suma las reproducciones de esa hora en los días y filtros seleccionados. Pizza y distribución muestran la proporción del total.");
+localizedText("Preparando relatório detalhado…", "Preparing detailed report…", "Preparando informe detallado…");
+localizedText("Não foi possível carregar todos os registros. Tente novamente.", "Could not load all records. Please try again.", "No se pudieron cargar todos los registros. Inténtalo de nuevo.");
+localizedText("Selecione uma imagem PNG, JPEG ou WebP de até 5 MB.", "Select a PNG, JPEG or WebP image up to 5 MB.", "Seleccione una imagen PNG, JPEG o WebP de hasta 5 MB.");
+
+let reportPrintOptions = { scope: '', logo: '', logoName: '', detail: 'summary' };
+function syncReportPrintOptions(data) {
+  const scope = `${accountViewEpoch}:${data.branding?.organization_id || 'all'}`;
+  if (reportPrintOptions.scope !== scope) reportPrintOptions = { scope, logo: '', logoName: '', detail: 'summary' };
+}
 
 let whiteLabelReportPrefsEpoch = -1;
 let whiteLabelReportPrefs = {
@@ -181,6 +199,7 @@ function buildWhiteLabelReportSvgChart(days, accentColor) {
 
 function buildWhiteLabelPrintableReportHtml(data) {
   syncWhiteLabelReportPrefsEpoch();
+  syncReportPrintOptions(data);
   const t = (text) => escapeHtml(translateText(text));
   const branding = data.branding || {};
   const accent = safeReportHexColor(branding.primary_color);
@@ -197,7 +216,7 @@ function buildWhiteLabelPrintableReportHtml(data) {
   const rangeSep = currentLanguage() === 'en' ? 'to' : currentLanguage() === 'es' ? 'hasta' : 'até';
   const periodLabel = `${state.reportFilters?.from || '—'} ${rangeSep} ${state.reportFilters?.to || '—'}`;
   const initials = String(orgName).trim().slice(0, 2).toUpperCase() || 'TP';
-  const logoUrl = branding.logo_url ? new URL(branding.logo_url, window.location.origin).href : '';
+  const logoUrl = reportPrintOptions.logo || (branding.logo_url ? new URL(branding.logo_url, window.location.origin).href : '');
 
   const filterChips = [
     `${translateText('Período')}: ${periodLabel}`,
@@ -216,6 +235,8 @@ function buildWhiteLabelPrintableReportHtml(data) {
     <td class="num">${Number(row.play_count || 0)}</td>
     <td class="num">${escapeHtml(formatReportDuration(row.total_duration_seconds))}</td>
     <td class="num">${Number(row.terminal_count || 0)}</td>
+    <td class="num">${Number(row.period_count || 0)}</td>
+    <td class="num">${Number(row.period_count || 0)}</td>
     <td>${escapeHtml(reportLocalTimestamp(row.last_played_at) || '—')}</td>
   </tr>`).join('');
 
@@ -228,7 +249,7 @@ function buildWhiteLabelPrintableReportHtml(data) {
     <td>${row.unsynced_warning ? t('Pendente de sincronização') : t('Sincronizado')}</td>
   </tr>`).join('');
 
-  const eventRows = events.slice(0, 120).map((row) => `<tr>
+  const eventRows = events.map((row) => `<tr>
     <td>${escapeHtml(reportLocalTimestamp(row.played_at))}</td>
     <td>${escapeHtml(row.original_filename)}</td>
     <td>${escapeHtml(row.playlist_name || '—')}</td>
@@ -312,9 +333,9 @@ function buildWhiteLabelPrintableReportHtml(data) {
         <div class="kpi"><strong>${Number(sync.screens_with_plays || 0)} / ${Number(sync.total_active_screens || 0)}</strong><span>${t('Telas com exibição')}</span></div>
       </div>
       ${whiteLabelReportPrefs.showDailyChart && days.length ? `<section><h2>${t('Exibições por dia (Brasília)')}</h2>${buildWhiteLabelReportSvgChart(days, accent)}</section>` : ''}
-      ${whiteLabelReportPrefs.showRanking ? `<section class="allow-break"><h2>${t('Ranking de conteúdos')} (${content.length})</h2>${rankingRows ? `<table><thead><tr><th>${t('Conteúdo')}</th><th>${t('Tipo')}</th><th class="num">${t('Exibições')}</th><th class="num">${t('Tempo exibido')}</th><th class="num">${t('Players')}</th><th>${t('Última exibição')}</th></tr></thead><tbody>${rankingRows}</tbody></table>` : `<p>${t('Nenhuma exibição no período e filtros escolhidos.')}</p>`}</section>` : ''}
+      ${whiteLabelReportPrefs.showRanking ? `<section class="allow-break"><h2>${t('Ranking de conteúdos')} (${content.length})</h2>${rankingRows ? `<table><thead><tr><th>${t('Conteúdo')}</th><th>${t('Tipo')}</th><th class="num">${t('Exibições')}</th><th class="num">${t('Tempo exibido')}</th><th class="num">${t('Players')}</th><th class="num">${t('Períodos com exibição (horas)')}</th><th>${t('Última exibição')}</th></tr></thead><tbody>${rankingRows}</tbody></table>` : `<p>${t('Nenhuma exibição no período e filtros escolhidos.')}</p>`}</section>` : ''}
       ${whiteLabelReportPrefs.showFleetSync && fleet.length ? `<section class="allow-break"><h2>${t('Status de sincronização das telas')} (${fleet.length})</h2><table><thead><tr><th>${t('Tela')}</th><th>Status</th><th>${t('Versão do Player')}</th><th>${t('Último contato (Brasília)')}</th><th class="num">${t('Exibições')}</th><th>${t('Sincronização da frota')}</th></tr></thead><tbody>${fleetRows}</tbody></table></section>` : ''}
-      ${whiteLabelReportPrefs.showRecentEvents && events.length ? `<section class="allow-break"><h2>${t('Últimas exibições registradas')} (${events.length}${data.events_truncated ? ` / ${Number(summary.total_plays || 0)}` : ''})</h2>${data.events_truncated ? `<div class="warn-box" style="margin-bottom:8px;"><strong>${t('Aviso de truncamento')}:</strong> ${t('Exibindo os eventos mais recentes de um total maior no período. Use CSV (Eventos) para baixar até 5.000 registros.')}</div>` : ''}<table><thead><tr><th>${t('Horário')}</th><th>${t('Conteúdo')}</th><th>Playlist</th><th>${t('Tela')}</th><th class="num">${t('Tempo exibido')}</th></tr></thead><tbody>${eventRows}</tbody></table></section>` : ''}
+  ${reportPrintOptions.detail === 'events' && events.length ? `<section class="allow-break"><h2>${t('Detalhado por exibição')} (${events.length})</h2><table><thead><tr><th>${t('Horário')}</th><th>${t('Conteúdo')}</th><th>Playlist</th><th>${t('Tela')}</th><th class="num">${t('Tempo exibido')}</th></tr></thead><tbody>${eventRows}</tbody></table></section>` : ''}
     </div>
     <footer class="wl-footer">
       <div><strong>${t('Base de medição')}:</strong> ${t('Eventos concluídos reportados pelo aplicativo Player (não substitui auditoria física de audiência ou estado do televisor).')}</div>
@@ -326,7 +347,7 @@ function buildWhiteLabelPrintableReportHtml(data) {
 </html>`;
 }
 
-function openWhiteLabelPrintablePdf(data) {
+function openWhiteLabelPrintablePdf(data, existingPopup = null) {
   const reportData = data || state.reportData;
   if (!reportData) return;
   if (reportData.can_export === false) {
@@ -334,7 +355,7 @@ function openWhiteLabelPrintablePdf(data) {
     return;
   }
   const html = buildWhiteLabelPrintableReportHtml(reportData);
-  const popup = window.open('', '_blank');
+  const popup = existingPopup || window.open('', '_blank');
   if (!popup) {
     // Fallback via Blob HTML download so user always gets UTF-8 white-label report even if pop-ups are blocked
     downloadReportBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `relatorio-whitelabel-${new Date().toISOString().slice(0, 10)}.html`);
@@ -345,6 +366,42 @@ function openWhiteLabelPrintablePdf(data) {
   popup.document.open();
   popup.document.write(html);
   popup.document.close();
+}
+
+async function prepareExposurePrint(button) {
+  const data = state.reportData;
+  if (!data || data.can_export === false) return;
+  syncReportPrintOptions(data);
+  if (reportPrintOptions.detail !== 'events' || !Number(data.summary?.total_plays)) {
+    openWhiteLabelPrintablePdf(data); return;
+  }
+  const popup = window.open('', '_blank');
+  if (!popup) { toast(translateText('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.'), true); return; }
+  popup.document.body.textContent = translateText('Preparando relatório detalhado…');
+  const endpoint = state.user?.role === 'SUPER_ADMIN' ? '/api/admin/reports/playback' : '/api/studio/reports/playback';
+  const query = activeExposureReportQuery({ limit: 5000 });
+  const epoch = accountViewEpoch;
+  const total = Number(data.summary.total_plays);
+  button.disabled = true;
+  try {
+    const events = [];
+    const seen = new Set();
+    while (events.length < total) {
+      query.set('offset', String(events.length));
+      const page = await request(endpoint + '?' + query);
+      if (epoch !== accountViewEpoch || !page.events?.length) throw new Error();
+      for (const row of page.events) {
+        if (seen.has(row.id)) throw new Error();
+        seen.add(row.id); events.push(row);
+      }
+      if (popup.closed) return;
+      popup.document.body.textContent = translateText('Preparando relatório detalhado…') + ' ' + events.length + ' / ' + total;
+    }
+    openWhiteLabelPrintablePdf({ ...data, events, events_truncated: false }, popup);
+  } catch (_) {
+    if (!popup.closed) popup.close();
+    toast(translateText('Não foi possível carregar todos os registros. Tente novamente.'), true);
+  } finally { button.disabled = false; }
 }
 
 function openWhiteLabelReportCustomizeModal() {
@@ -504,6 +561,7 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   const summary = data.summary || {};
   const sync = data.sync_summary || {};
   const branding = data.branding || {};
+  syncReportPrintOptions(data);
   const days = data.days || [];
   const fleet = data.fleet_sync || [];
   const contentList = data.content || [];
@@ -524,7 +582,7 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   }).join('');
 
   const visibleContent = whiteLabelReportPrefs.showAllRanking ? contentList : contentList.slice(0, 10);
-  const rows = visibleContent.map((r) => '<tr><td><strong>' + escapeHtml(r.original_filename) + '</strong></td><td>' + Number(r.play_count || 0).toLocaleString() + '</td><td>' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td>' + Number(r.terminal_count || 0) + '</td></tr>').join('');
+  const rows = visibleContent.map((r) => '<tr><td><strong>' + escapeHtml(r.original_filename) + '</strong></td><td>' + Number(r.play_count || 0).toLocaleString() + '</td><td>' + escapeHtml(formatReportDuration(r.total_duration_seconds)) + '</td><td>' + Number(r.terminal_count || 0) + '</td><td>' + Number(r.period_count || 0) + '</td></tr>').join('');
 
   const unsyncedCount = Number(sync.unsynced_screens || 0);
   const fleetRowsHtml = fleet.map((screen) => '<tr><td><strong>' + escapeHtml(screen.terminal_name) + '</strong></td><td>' + badge(screen.is_online ? 'ONLINE' : 'OFFLINE') + '</td><td>' + escapeHtml(screen.app_version || '—') + '</td><td>' + escapeHtml(screen.last_seen_at ? reportLocalTimestamp(screen.last_seen_at) : translateText('Nunca conectou')) + '</td><td>' + Number(screen.play_count_in_period || 0).toLocaleString() + '</td><td>' + (screen.unsynced_warning ? '<span class="wl-sync-badge is-warn">' + t('Pendente de sincronização') + '</span>' : '<span class="wl-sync-badge is-ok">' + t('Sincronizado') + '</span>') + '</td></tr>').join('');
@@ -567,6 +625,15 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
         select('assetId', 'Conteúdo', options.content || [], 'media_asset_id', 'original_filename') +
         select('playlistId', 'Playlist', options.playlists || [], 'playlist_id', 'playlist_name') +
         '<button class="content-report-clear" type="button" data-exposure-clear>' + t('Limpar filtros') + ' ↻</button>' +
+        '<div class="report-print-options"><strong>' + t('Logo do relatório') + '</strong>' +
+        '<small>' + escapeHtml(reportPrintOptions.logoName || translateText('Logo da empresa (automático)')) + '</small>' +
+        '<button type="button" class="btn btn-secondary" data-report-logo-upload>' + t('Escolher outra logo') + '</button>' +
+        '<input type="file" accept="image/png,image/jpeg,image/webp" data-report-logo-file hidden>' +
+        (reportPrintOptions.logo ? '<button type="button" class="content-report-clear" data-report-logo-reset>' + t('Logo da empresa (automático)') + '</button>' : '') +
+        '<small>' + t('Somente para este relatório') + '</small>' +
+        '<label class="content-report-filter-select"><span>' + t('Formato do relatório') + '</span><select data-report-detail>' +
+        '<option value="summary" ' + (reportPrintOptions.detail === 'summary' ? 'selected' : '') + '>' + t('Resumo') + '</option>' +
+        '<option value="events" ' + (reportPrintOptions.detail === 'events' ? 'selected' : '') + '>' + t('Detalhado por exibição') + '</option></select></label></div>' +
       '</aside>' +
       '<main class="content-report-main">' +
         '<div class="content-report-status"><i></i>' + total.toLocaleString() + ' ' + t('Exibições no período').toLowerCase() + ' · ' + t('Fuso horário: America/Sao_Paulo') + '</div>' +
@@ -582,11 +649,11 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
         '</div>' +
         '<section class="panel content-report-chart">' +
           '<div class="panel-header"><h3>' + icon('chart') + ' ' + t('Exibições por horário (Brasília)') + '</h3><small>' + t('Total por hora no período') + '</small></div>' +
-          exposureHourlyPanel(data.hour_counts, accent) +
+          exposureHourlyPanel(data.hour_counts, accent) + '<p class="report-chart-help">' + t('Cada horário soma as exibições daquela hora nos dias e filtros selecionados. Pizza e distribuição mostram a participação no total.') + '</p>' +
         '</section>' +
         '<section class="panel content-report-ranking">' +
           '<div class="panel-header"><h3>' + icon('list') + ' ' + t('Ranking de conteúdos') + '</h3>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '<small>' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small>') + '</div>' +
-          (rows ? '<div class="table-wrap"><table><thead><tr><th>' + t('Conteúdo') + '</th><th>' + t('Exibições') + '</th><th>' + t('Tempo exibido') + '</th><th>' + t('Players') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="content-report-empty">' + t('Nenhuma exibição no período e filtros escolhidos.') + '</div>') +
+          (rows ? '<div class="table-wrap"><table><thead><tr><th>' + t('Conteúdo') + '</th><th>' + t('Exibições') + '</th><th>' + t('Tempo exibido') + '</th><th>' + t('Telas') + '</th><th>' + t('Períodos com exibição (horas)') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="content-report-empty">' + t('Nenhuma exibição no período e filtros escolhidos.') + '</div>') +
         '</section>' +
         (fleet.length ? '<details class="panel rpt-details" ' + (unsyncedCount > 0 ? 'open' : '') + '><summary><span>' + icon('monitor') + '<strong>' + t('Ver status de sincronização das telas') + '</strong></span><span class="rpt-stat-chip">' + escapeHtml(countLabel(fleet.length, 'tela', 'telas')) + '</span></summary><div class="table-wrap"><table><thead><tr><th>' + t('Tela') + '</th><th>Status</th><th>' + t('Versão do Player') + '</th><th>' + t('Último contato (Brasília)') + '</th><th>' + t('Exibições') + '</th><th>' + t('Sincronização da frota') + '</th></tr></thead><tbody>' + fleetRowsHtml + '</tbody></table></div></details>' : '') +
       '</main>' +
@@ -623,8 +690,14 @@ document.addEventListener('click', async (event) => {
   if (customize) { openWhiteLabelReportCustomizeModal(); return; }
   const csvBtn = event.target.closest('[data-wl-report-csv]');
   if (csvBtn) { await downloadServerReportCsv(csvBtn.dataset.wlReportCsv || 'summary'); return; }
+  const upload = event.target.closest('[data-report-logo-upload]');
+  if (upload) { upload.parentElement.querySelector('[data-report-logo-file]').click(); return; }
+  if (event.target.closest('[data-report-logo-reset]')) {
+    reportPrintOptions.logo = ''; reportPrintOptions.logoName = '';
+    await renderView(); return;
+  }
   const pdfBtn = event.target.closest('[data-wl-report-pdf]');
-  if (pdfBtn) { openWhiteLabelPrintablePdf(state.reportData); return; }
+  if (pdfBtn) { await prepareExposurePrint(pdfBtn); return; }
   const toggleRanking = event.target.closest('[data-wl-toggle-ranking]');
   if (toggleRanking) {
     whiteLabelReportPrefs.showAllRanking = !whiteLabelReportPrefs.showAllRanking;
@@ -648,6 +721,24 @@ document.addEventListener('click', async (event) => {
 
 document.addEventListener('change', async (event) => {
   if (!(event.target instanceof Element)) return;
+  if (event.target.matches('[data-report-detail]')) {
+    reportPrintOptions.detail = event.target.value === 'events' ? 'events' : 'summary'; return;
+  }
+  if (event.target.matches('[data-report-logo-file]')) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      toast(translateText('Selecione uma imagem PNG, JPEG ou WebP de até 5 MB.'), true); return;
+    }
+    const scope = reportPrintOptions.scope;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (scope !== reportPrintOptions.scope) return;
+      reportPrintOptions.logo = String(reader.result); reportPrintOptions.logoName = file.name;
+      await renderView();
+    };
+    reader.readAsDataURL(file); return;
+  }
   const orgSelect = event.target.closest('[data-exposure-org]');
   if (!orgSelect) return;
   state.reportOrganizationId = orgSelect.value || '';

@@ -862,14 +862,16 @@ module.exports = function create(ctx) {
       COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,
       COUNT(*) AS play_count,
       COUNT(DISTINCT pe.terminal_id) AS terminal_count,
+      COUNT(DISTINCT substr(pe.played_at,1,13)) AS period_count,
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
       MIN(pe.played_at) AS first_played_at,
       MAX(pe.played_at) AS last_played_at
       FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
       GROUP BY pe.media_asset_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id),COALESCE(ma.media_type,pe.media_type,'UNKNOWN') ORDER BY play_count DESC,last_played_at DESC`, params);
+    const offset = Math.max(0, Math.floor(Number(query.offset) || 0));
     const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,pe.playlist_id,pe.playlist_item_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,pe.terminal_id,COALESCE(t.name,pe.terminal_id) AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
       FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id LEFT JOIN playlists p ON p.id=pe.playlist_id LEFT JOIN terminals t ON t.id=pe.terminal_id
-      WHERE ${where} ORDER BY pe.played_at DESC LIMIT ?`, [...params, limit]);
+      WHERE ${where} ORDER BY pe.played_at DESC, pe.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
     const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, COALESCE(t.name,pe.terminal_id) AS terminal_name, COUNT(*) AS play_count,
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
       MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
@@ -991,6 +993,7 @@ module.exports = function create(ctx) {
       events,
       events_limit: limit,
       events_returned: events.length,
+      events_offset: offset,
       events_truncated: totalPlays > events.length,
       terminals,
       fleet_sync,

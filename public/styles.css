@@ -9609,6 +9609,10 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 }
 
 /* Hourly exposure visualizations */
+.report-print-options { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+.report-print-options small, .report-chart-help { color: var(--muted); overflow-wrap: anywhere; }
+.report-print-options input[hidden] { display: none; }
+.report-chart-help { font-size: calc(12px * var(--font-scale)); margin: 8px 0 0; }
 .exposure-hour-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin: 8px 0; }
 .exposure-hour-controls button { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--surface); color: var(--muted); cursor: pointer; }
 .exposure-hour-controls button.is-active { background: var(--brand-primary); color: white; border-color: var(--brand-primary); }
