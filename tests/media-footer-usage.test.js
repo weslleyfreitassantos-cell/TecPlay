@@ -27,6 +27,7 @@ test('biblioteca conta playlists distintas que usam a mídia diretamente ou no r
     const assets = await create({ db, all }).mediaRows('o');
     const logo = assets.find(a => a.id === 'logo');
     assert.equal(logo.playlist_count, 2);
+    assert.deepEqual(logo.playlist_names.split(',').sort(), ['Primeira','Segunda']);
     assert.equal(logo.footer_playlist_count, 2);
     assert.equal(logo.playlist_references, 2);
     assert.equal(assets.find(a => a.id === 'unused').playlist_count, 0);
