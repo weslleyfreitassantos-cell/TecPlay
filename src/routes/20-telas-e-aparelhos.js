@@ -29,7 +29,7 @@ module.exports = function register(ctx) {
     return ctx.ok(res, { license, audit: auditLogs });
   });
   ctx.app.get('/api/studio/terminals/connectivity', ctx.requireTenant, async (req, res) => {
-    const rows = await ctx.all(ctx.db, `SELECT t.id,t.location_label,t.latitude,t.longitude,t.device_location_method,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.status,t.location_label,t.latitude,t.longitude,t.device_location_method,d.local_ip_address,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
       LEFT JOIN device_screen_captures c ON c.device_id=(SELECT dx.id FROM devices dx WHERE dx.terminal_id=t.id AND dx.status='AUTHORIZED' LIMIT 1)
       LEFT JOIN devices d ON d.terminal_id=t.id WHERE t.customer_id=? AND t.organization_id=?`, [ctx.tenantId(req), ctx.organizationId(req)]);
     res.set('Cache-Control', 'no-store');

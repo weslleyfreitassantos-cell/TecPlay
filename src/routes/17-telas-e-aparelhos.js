@@ -150,7 +150,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/admin/terminals/connectivity', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
     const org = ctx.clean(req.query.organizationId, 100);
     if (org && !(await ctx.organizationExists(org))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-    const rows = await ctx.all(ctx.db, `SELECT t.id,t.location_label,t.latitude,t.longitude,t.device_location_method,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
+    const rows = await ctx.all(ctx.db, `SELECT t.id,t.status,t.location_label,t.latitude,t.longitude,t.device_location_method,d.local_ip_address,d.last_seen_at,d.app_version,d.screen_power_state,d.screen_power_at,c.captured_at AS capture_at FROM terminals t
       LEFT JOIN device_screen_captures c ON c.device_id=(SELECT dx.id FROM devices dx WHERE dx.terminal_id=t.id AND dx.status='AUTHORIZED' LIMIT 1) LEFT JOIN devices d ON d.terminal_id=t.id
       WHERE (?='' OR COALESCE(t.organization_id,'customer-' || t.customer_id)=?)`, [org, org]);
     res.set('Cache-Control', 'no-store');

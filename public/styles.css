@@ -9900,3 +9900,7 @@ button.icon-btn:has(svg.trash-icon):hover {
   border-color: var(--red) !important;
   background: color-mix(in srgb, var(--red) 15%, var(--surface)) !important;
 }
+
+.terminal-preview-inactive { flex-direction: column; gap: 4px; background: #101114; color: #fff; }
+.terminal-preview-inactive img { width: 65%; height: 48%; object-fit: contain; }
+.terminal-preview-inactive span { font-size: calc(10px * var(--font-scale)); }
