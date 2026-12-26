@@ -9556,19 +9556,29 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .weather-resource-list { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 440px)); }
 .weather-resource-card .weather-preview { aspect-ratio: 16 / 9; min-height: 0; }
 /* Unificação visual: filtros Todos | Horizontal | Vertical seguem exatamente o padrão .rpt-pills */
-[data-orientation-filter-group] {
+#content [data-orientation-filter-group] {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 4px;
+  height: auto !important;
+  min-height: 40px;
+  padding: 4px !important;
+  box-sizing: border-box;
   border-radius: 11px;
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
-[data-orientation-filter-group] button {
+#content [data-orientation-filter-group] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
   min-height: 32px;
-  padding: 5px 12px;
+  line-height: 1;
+  margin: 0;
+  padding: 0 12px;
+  box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -9578,30 +9588,33 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   cursor: pointer;
   transition: background-color .15s, color .15s, border-color .15s;
 }
-[data-orientation-filter-group] button:hover {
+#content [data-orientation-filter-group] button:hover {
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
-[data-orientation-filter-group] button.is-active,
-[data-orientation-filter-group] button[aria-pressed="true"] {
+#content [data-orientation-filter-group] button.is-active,
+#content [data-orientation-filter-group] button[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--brand-contrast);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
 }
-/* Visibilidade e contraste de todas as barras de pesquisa (tema claro e escuro) */
+/* Visibilidade e contraste de todas as barras de pesquisa (tema claro e escuro, sem pílula cinza interna) */
+:root[data-theme="light"] #content input[type="search"],
 #content input[type="search"] {
-  background: var(--surface);
-  border: 1.5px solid var(--line-strong);
-  color: var(--text);
+  background: var(--surface) !important;
+  border: 1.5px solid var(--line-strong) !important;
+  color: var(--text) !important;
   border-radius: var(--r-md);
   min-height: 38px;
   padding: 6px 12px;
+  box-sizing: border-box;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
+:root[data-theme="light"] #content input[type="search"]:focus,
 #content input[type="search"]:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--accent) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .footer-lib-search,
@@ -9611,26 +9624,33 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   gap: var(--space-2);
   min-width: 240px;
   padding: 0 12px;
+  height: 38px;
   min-height: 38px;
+  box-sizing: border-box;
   border-radius: var(--r-md);
-  background: var(--surface);
-  border: 1.5px solid var(--line-strong);
+  background: var(--surface) !important;
+  border: 1.5px solid var(--line-strong) !important;
   color: var(--muted);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 .footer-lib-search:focus-within,
 .lib-std-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--accent) !important;
   color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+:root[data-theme="light"] #content .footer-lib-search input[type="search"],
+:root[data-theme="light"] #content .lib-std-search input[type="search"],
 #content .footer-lib-search input[type="search"],
 #content .lib-std-search input[type="search"] {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
   min-height: 34px;
-  padding: 4px 0;
+  height: 34px;
+  padding: 0 !important;
   flex: 1 1 auto;
   min-width: 0;
 }

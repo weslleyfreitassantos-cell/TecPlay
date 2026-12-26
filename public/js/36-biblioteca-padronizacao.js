@@ -194,7 +194,10 @@
       const wrap = document.createElement('div');
       wrap.className = 'lib-std-tabs-wrap';
       wrap.dataset.libStdTabsWrap = section;
-      const hasHeaderSearch = Boolean(contentEl.querySelector('.view-header input[type="search"]'));
+      // Oculta formulários de busca antigos soltos no .view-header para manter a busca SEMPRE no mesmo lugar (.lib-std-tabs-bar)
+      contentEl.querySelectorAll('.view-header .news-search-form, .view-header .weather-search-form').forEach((form) => {
+        form.hidden = true;
+      });
       const savedQuery = searchBySection.get(section) || '';
       const searchPlaceholder = translateText('Pesquisar') + ' ' + translateText(mapping.mainTab).toLowerCase() + '…';
       wrap.innerHTML = `
@@ -204,7 +207,7 @@
             <button type="button" class="rpt-pill is-active" data-lib-std-tab="main" data-lib-std-section="${escapeHtml(section)}" aria-pressed="true">${t(mapping.mainTab)}</button>
           </div>
           <div class="lib-std-tabs-bar-right">
-            ${!hasHeaderSearch ? `<label class="lib-std-search">${icon('search')}<input type="search" data-lib-std-search="${escapeHtml(section)}" value="${escapeHtml(savedQuery)}" placeholder="${escapeHtml(searchPlaceholder)}" aria-label="${escapeHtml(searchPlaceholder)}"></label>` : ''}
+            <label class="lib-std-search">${icon('search')}<input type="search" data-lib-std-search="${escapeHtml(section)}" value="${escapeHtml(savedQuery)}" placeholder="${escapeHtml(searchPlaceholder)}" aria-label="${escapeHtml(searchPlaceholder)}"></label>
             <button type="button" class="btn btn-ghost btn-sm" data-lib-open-all-templates>${icon('layout')}<span>${t('Ver todos os templates')}</span></button>
           </div>
         </div>
@@ -237,13 +240,27 @@
         card.hidden = Boolean(q && !text.includes(q));
       });
     }
-    if (!['news', 'weather'].includes(section)) {
-      contentEl?.querySelectorAll('.techplay-module-resource, .google-drive-source, .media-card, [data-techplay-module-resource], .techplay-module-page tbody tr').forEach((item) => {
-        if (item.closest('[data-lib-std-tpl-pane]')) return;
-        const text = normalizeSearch(item.textContent || '');
-        item.hidden = Boolean(q && !text.includes(q));
-      });
+    if (section === 'news') {
+      const nativeNews = contentEl?.querySelector('[data-news-search]');
+      if (nativeNews && nativeNews.value !== query) {
+        nativeNews.value = query;
+        nativeNews.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return;
     }
+    if (section === 'weather') {
+      const nativeWeather = contentEl?.querySelector('[data-weather-search]');
+      if (nativeWeather && nativeWeather.value !== query) {
+        nativeWeather.value = query;
+        nativeWeather.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return;
+    }
+    contentEl?.querySelectorAll('.techplay-module-resource, .google-drive-source, .media-card, [data-techplay-module-resource], .techplay-module-page tbody tr').forEach((item) => {
+      if (item.closest('[data-lib-std-tpl-pane]')) return;
+      const text = normalizeSearch(item.textContent || '');
+      item.hidden = Boolean(q && !text.includes(q));
+    });
   }
 
   document.addEventListener('input', (event) => {
