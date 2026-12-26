@@ -8859,15 +8859,43 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-width: 860px) { .fc-lib-topbar { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 .fc-lib-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .fc-lib-field > span { font-size: calc(12px * var(--font-scale)); font-weight: 600; color: var(--muted); }
-.fc-lib-field input, .fc-lib-field select { width: 100%; min-width: 0; }
+.fc-lib-field input:not([type="color"]):not([type="checkbox"]), .fc-lib-field select { width: 100%; min-width: 0; }
 .fc-lib-bg-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
-.fc-lib-bg-row input[type="color"] { flex: 0 0 38px; width: 38px; height: 36px; padding: 2px; border-radius: 8px; cursor: pointer; }
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 32px;
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: 2px solid var(--line-strong);
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]:hover:not(:disabled) {
+  transform: scale(1.08);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 999px; }
+:is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]::-moz-color-swatch { border: 0; border-radius: 999px; }
+.fc-color-hex { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--muted); text-transform: uppercase; }
 .fc-lib-swatch { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 999px; border: 2px solid rgba(148, 163, 184, .45); cursor: pointer; padding: 0; }
 .fc-lib-swatch:hover { transform: scale(1.12); border-color: var(--blue); }
 .footer-library-editor-modal .fc-stage { aspect-ratio: 16 / 3.2; min-height: 210px; border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, .24); }
 .footer-library-editor-modal .fc-bottom-grid { grid-template-columns: 240px minmax(0, 1fr); gap: 16px; }
 .footer-library-editor-modal .fc-insp-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px 14px; }
-.footer-library-editor-modal .fc-insp-grid input, .footer-library-editor-modal .fc-insp-grid select { width: 100%; min-width: 0; }
+.footer-library-editor-modal .fc-insp-grid input:not([type="color"]):not([type="checkbox"]), .footer-library-editor-modal .fc-insp-grid select { width: 100%; min-width: 0; }
 .fc-shape-rising-wedge { clip-path: none !important; overflow: hidden !important; isolation: isolate; border-top-left-radius: 26cqh !important; }
 .fc-shape-rising-wedge::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--fc-wedge-bg, #051322); border-top-left-radius: 26cqh; }
 .fc-layer-weather-row { display: flex; align-items: center; justify-content: space-around; width: 100%; height: 100%; gap: 8cqh; }

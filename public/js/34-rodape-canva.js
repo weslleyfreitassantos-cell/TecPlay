@@ -316,7 +316,7 @@
           <label>Rotação (°)<input type="number" min="-180" max="180" data-fc-prop="rotation" value="${sel.rotation || 0}"></label>
           <label>Opacidade<input type="number" step="0.05" min="0.1" max="1" data-fc-prop="opacity" value="${sel.opacity ?? 1}"></label>
           <label>Fundo<span class="fc-color-row"><input type="color" data-fc-prop="backgroundColor" value="${escapeHtml(sel.backgroundColor || '#12395B')}" ${hasBg ? '' : 'disabled'}><label class="fc-chk"><input type="checkbox" data-fc-bg-transparent ${hasBg ? '' : 'checked'}> Transp.</label></span></label>
-          <label>Cor do texto<input type="color" data-fc-prop="textColor" value="${escapeHtml(sel.textColor || '#FFFFFF')}"></label>
+          <label>Cor do texto<span class="fc-color-row"><input type="color" data-fc-prop="textColor" value="${escapeHtml(sel.textColor || '#FFFFFF')}"><span class="fc-color-hex">${escapeHtml(sel.textColor || '#FFFFFF')}</span></span></label>
           <label>Escala fonte<input type="number" step="0.05" min="0.4" max="3" data-fc-prop="fontSize" value="${sel.fontSize || 1}"></label>
           <label>Peso<select data-fc-prop="fontWeight"><option value="bold" ${sel.fontWeight !== 'normal' ? 'selected' : ''}>Negrito</option><option value="normal" ${sel.fontWeight === 'normal' ? 'selected' : ''}>Normal</option></select></label>
           <label>Alinhamento<select data-fc-prop="align"><option value="left" ${sel.align === 'left' ? 'selected' : ''}>Esquerda</option><option value="center" ${sel.align === 'center' ? 'selected' : ''}>Centro</option><option value="right" ${sel.align === 'right' ? 'selected' : ''}>Direita</option></select></label>
