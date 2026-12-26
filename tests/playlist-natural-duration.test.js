@@ -13,7 +13,7 @@ test('vídeos não exibem o botão Natural e mantêm duração editável', () =>
   const end = source.indexOf('\nfunction playlistItemEditForm', start);
   assert.ok(start >= 0 && end > start);
   const build = new Function('escapeHtml', 'mediaFileFormat', 'mediaFileSize', 'mediaFileResolution', 'mediaPreviewButton', 'icon',
-    'let playlistItemMarkup;\n' + source.slice(start, end) + '\nreturn playlistItemMarkup;');
+    'let playlistItemMarkup;\n' + source.slice(source.indexOf('function playlistVideoLengthLabel'), start) + source.slice(start, end) + '\nreturn playlistItemMarkup;');
   const render = build(String, () => '', () => '', () => '', () => '', () => '');
   for (const duration of [-1, 12]) {
     const html = render({ media_type: 'VIDEO', media_asset_id: 'v1', duration_seconds: duration }, 0);
