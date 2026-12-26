@@ -108,6 +108,19 @@ test('relatórios white-label: duração, sincronização, truncamento, branding
     const deniedCsv = await fetch(`${base}/api/studio/reports/playback/export.csv?mode=summary`, { headers: { Cookie: tenantCookie } });
     assert.equal(deniedCsv.status, 403);
 
+    // Reports and exports must never fall back to a platform-wide query.
+    for (const path of ['/api/admin/reports/playback', '/api/admin/reports/playback/export.csv']) {
+      const missingScope = await fetch(base + path, { headers: { Cookie: adminCookie } });
+      assert.equal(missingScope.status, 400);
+    }
+    // A tenant cannot override its session scope with a query parameter or foreign IDs.
+    const foreign = await (await fetch(base + '/api/studio/reports/playback?organizationId=customer-wl-b&assetId=ma-b', {
+      headers: { Cookie: tenantCookie }
+    })).json();
+    assert.equal(foreign.summary.total_plays, 0);
+    assert.equal(foreign.content.length, 0);
+    assert.ok(!JSON.stringify(foreign).includes('Segredo Empresa B'));
+
     // 5. Super Admin inspecting child organization gets inherited branding from parent Org A
     const childRep = await (await fetch(`${base}/api/admin/reports/playback?organizationId=linked-wl-child`, { headers: { Cookie: adminCookie } })).json();
     assert.equal(childRep.branding.primary_color, '#D92D20');

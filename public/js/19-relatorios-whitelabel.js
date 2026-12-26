@@ -121,7 +121,8 @@ function reportContrastColor(hex) {
 
 function activeExposureReportQuery(extra = {}) {
   const query = new URLSearchParams();
-  if (state.user?.role === 'SUPER_ADMIN' && state.reportOrganizationId) query.set('organizationId', state.reportOrganizationId);
+  const organizationId = state.organizationId || (state.user?.role === 'SUPER_ADMIN' ? selectedOperationsCompany()?.id : '');
+  if (state.user?.role === 'SUPER_ADMIN' && organizationId) query.set('organizationId', organizationId);
   if (state.reportFilters?.from) query.set('from', state.reportFilters.from);
   if (state.reportFilters?.to) query.set('to', state.reportFilters.to);
   if (exposureFilters?.assetId) query.set('assetId', exposureFilters.assetId);
@@ -534,13 +535,19 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   const epoch = accountViewEpoch;
   const t = (value) => escapeHtml(translateText(value));
   const admin = state.user.role === 'SUPER_ADMIN';
-  let customers = [];
   if (admin) {
-    customers = (await requestCached('/api/admin/customers')).customers || [];
-    if (epoch !== accountViewEpoch || !state.user) return '';
-    if (state.reportOrganizationId && !customers.some((c) => `customer-${c.id}` === state.reportOrganizationId)) {
+    const selected = selectedOperationsCompany();
+    const organizationId = state.organizationId || selected?.id || '';
+    if (!organizationId) {
       state.reportOrganizationId = '';
+      state.reportData = null;
+      return companySelectionRequired();
     }
+    if (state.reportOrganizationId !== organizationId) {
+      exposureFilters = { assetId: '', terminalId: '', playlistId: '' };
+      state.reportData = null;
+    }
+    state.reportOrganizationId = organizationId;
   }
   const endpoint = admin ? '/api/admin/reports/playback' : '/api/studio/reports/playback';
   if (!state.reportFilters.from && !state.reportFilters.to) state.reportFilters = exposurePreset('30');
@@ -548,14 +555,14 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   if (admin && state.reportOrganizationId) baseQuery.set('organizationId', state.reportOrganizationId);
   for (const key of ['from', 'to']) if (state.reportFilters[key]) baseQuery.set(key, state.reportFilters[key]);
   const options = await requestCached(endpoint + '?' + baseQuery);
-  if (epoch !== accountViewEpoch || !state.user) return '';
+  if (epoch !== accountViewEpoch || !state.user || (admin && (state.organizationId || selectedOperationsCompany()?.id || '') !== state.reportOrganizationId)) return '';
   for (const [key, rows, id] of [['assetId', options.content, 'media_asset_id'], ['terminalId', options.terminals, 'terminal_id'], ['playlistId', options.playlists, 'playlist_id']]) {
     if (exposureFilters[key] && !(rows || []).some((row) => row[id] === exposureFilters[key])) exposureFilters[key] = '';
   }
   const query = new URLSearchParams(baseQuery);
   for (const [key, value] of Object.entries(exposureFilters)) if (value) query.set(key, value);
   const data = query.toString() === baseQuery.toString() ? options : await requestCached(endpoint + '?' + query);
-  if (epoch !== accountViewEpoch || !state.user) return '';
+  if (epoch !== accountViewEpoch || !state.user || (admin && (state.organizationId || selectedOperationsCompany()?.id || '') !== state.reportOrganizationId)) return '';
   state.reportData = data;
 
   const summary = data.summary || {};
@@ -572,7 +579,7 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
   const orgName = branding.organization_name || branding.site_title || state.user?.organizationName || 'TecPlay';
 
   const select = (key, label, rows, id, name) => '<label class="content-report-filter-select"><span>' + t(label) + '</span><select data-exposure-filter="' + key + '"><option value="">' + t('Todos') + '</option>' + rows.filter((r) => r[id]).map((r) => '<option value="' + escapeHtml(r[id]) + '" ' + (exposureFilters[key] === r[id] ? 'selected' : '') + '>' + escapeHtml(r[name] || r[id]) + '</option>').join('') + '</select></label>';
-  const orgSelect = admin ? '<label class="content-report-filter-select"><span>' + t('Empresa') + '</span><select data-exposure-org><option value="">' + t('Todas as empresas') + '</option>' + customers.map((c) => '<option value="customer-' + escapeHtml(c.id) + '" ' + (state.reportOrganizationId === 'customer-' + c.id ? 'selected' : '') + '>' + escapeHtml(c.name) + '</option>').join('') + '</select></label>' : '';
+  const orgSelect = '';
   const metric = (symbol, value, label, note = '') => '<div class="content-report-metric"><span>' + icon(symbol) + '</span><strong>' + escapeHtml(value) + '</strong><small>' + t(label) + (note ? ' · ' + escapeHtml(note) : '') + '</small></div>';
   const presets = [['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['month', 'Este mês'], ['previous', 'Mês passado']];
   const presetButtons = presets.map(([key, label]) => {
