@@ -9698,6 +9698,30 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   color: #f5f8fc;
 }
 
+/* Readable text on tinted surfaces. Accent colors remain available for borders and icons. */
+:root .dashboard-fleet-panel .eyebrow,
+:root .dashboard-quick-panel .eyebrow,
+:root .dashboard-setup-heading .eyebrow { color: var(--text); }
+:root .dashboard-setup-progress { color: var(--text); }
+:root .dashboard-setup-status { color: var(--text); }
+:root .terminal-status-filter.is-all strong,
+:root .terminal-status-filter.is-offline strong { color: var(--text); }
+:root .terminal-status-filter.is-offline strong { background: var(--red-soft); }
+:root .terminal-status-filter.is-online { color: var(--text); }
+:root .terminal-status-filter.is-online strong { color: var(--text); background: var(--green-soft); }
+:root .btn.btn-secondary,
+:root .install-app-tab.is-active { color: var(--text); }
+:root .studio-login-preview-card > .studio-login-preview-forgot,
+:root .studio-login-preview-card > footer strong { color: color-mix(in srgb, var(--studio-preview-primary-color, var(--studio-primary)) 40%, white); }
+:root .studio-login-preview-google strong { color: #1967d2; }
+:root .palette-mock-secondary { color: var(--sample-ink, #163247); }
+:root .palette-mock-company i { color: #163247; }
+:root .tvbar .tvbar-date em { color: var(--tvbar-text); }
+:root .tvbar .tvbar-weather em { color: var(--tvbar-text); }
+:root .tvbar .tvbar-quotes em { color: var(--tvbar-text); }
+:root .platform-admin-status.is-paused { color: var(--text); }
+:root .tenant-domain-empty-icon { color: var(--text); }
+:root .news-template-date { color: #ffffff; background: #243447; border-radius: 3px; padding: 2px; }
 /* === UI-KIT PRIMITIVES (Onda 1) === */
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .ui-toolbar-search { flex: 1 1 220px; min-width: 180px; }

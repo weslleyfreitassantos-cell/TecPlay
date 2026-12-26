@@ -164,11 +164,21 @@ function applySystemBackgroundForTheme(theme) {
   const dark = theme !== 'light';
   const bases = dark ? ['#081522', '#0E2032', '#132A3E', '#1B3850'] : ['#F2F7FA', '#FFFFFF', '#F5F9FB', '#E8F1F5'];
   const ratios = dark ? [0.68, 0.56, 0.42, 0.28] : [0.28, 0.22, 0.16, 0.12];
-  const [background, surface, surface2, surface3] = bases.map((base, index) => systemSurfaceColor(base, custom, ratios[index]));
-  const [r, g, b] = studioHexToRgb(background);
-  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  const useLightText = studioContrastColor(surface2).toUpperCase() !== studioContrastColor('#FFFFFF').toUpperCase();
-  const values = { '--bg': background, '--surface': surface, '--surface-2': surface2, '--surface-3': surface3, '--text': useLightText ? '#F2F8FC' : '#163247', '--muted': `color-mix(in srgb, ${useLightText ? '#F2F8FC' : '#163247'} 82%, ${background})`, '--line': useLightText ? 'rgba(151,188,211,.2)' : 'rgba(31,70,93,.15)', '--line-strong': useLightText ? 'rgba(151,188,211,.34)' : 'rgba(31,70,93,.27)', '--control-bg': surface };
+  const proposed = bases.map((base, index) => systemSurfaceColor(base, custom, ratios[index]));
+  const text = colorContrastForeground(proposed);
+  const useLightText = colorContrastLuminance(text) > 0.5;
+  const [background, surface, surface2, surface3] = proposed.map(color => {
+    // Keep custom surfaces readable even when a shared color is near mid-luminance.
+    const target = useLightText ? '#000000' : '#FFFFFF';
+    for (let step = 0; step <= 20; step++) {
+      const adjusted = systemSurfaceColor(color, target, step / 20);
+      if (colorContrastRatio(text, adjusted) >= 4.5) return adjusted;
+    }
+    return target;
+  });
+  const muted = systemSurfaceColor(background, text, 0.82);
+  const safeMuted = [background, surface, surface2, surface3].every(bg => colorContrastRatio(muted, bg) >= 4.5) ? muted : text;
+  const values = { '--bg': background, '--surface': surface, '--surface-2': surface2, '--surface-3': surface3, '--text': text, '--muted': safeMuted, '--line': useLightText ? 'rgba(151,188,211,.2)' : 'rgba(31,70,93,.15)', '--line-strong': useLightText ? 'rgba(151,188,211,.34)' : 'rgba(31,70,93,.27)', '--control-bg': surface };
   Object.entries(values).forEach(([name, value]) => root.style.setProperty(name, value));
 }
 function applySystemPaletteForTheme(theme = document.documentElement.dataset.theme) {
@@ -194,20 +204,20 @@ function applySystemPaletteForTheme(theme = document.documentElement.dataset.the
   const menuColor = /^#[0-9A-F]{6}$/i.test(String(activeSystemPalette?.sharedMenu || '')) ? activeSystemPalette.sharedMenu : null;
   const topbar = shell.querySelector('.topbar');
   if (menuColor) {
-    const [r, g, b] = studioHexToRgb(menuColor);
-    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    const menuText = luminance > 0.58 ? '#17324A' : '#F2F8FC';
+    const menuText = colorContrastForeground(menuColor, ['#17324A', '#F2F8FC']);
+    const lightMenuText = colorContrastLuminance(menuText) > 0.5;
     shell.style.setProperty('--sidebar-bg', menuColor);
     shell.style.setProperty('--sidebar-text', menuText);
-    shell.style.setProperty('--sidebar-muted', luminance > 0.58 ? '#526B80' : '#B8CCDC');
-    shell.style.setProperty('--sidebar-search-bg', luminance > 0.58 ? 'rgba(23,50,74,.09)' : 'rgba(255,255,255,.10)');
-    shell.style.setProperty('--sidebar-search-focus-bg', luminance > 0.58 ? 'rgba(23,50,74,.14)' : 'rgba(255,255,255,.16)');
+    const menuSearchBg = systemSurfaceColor(menuColor, lightMenuText ? '#FFFFFF' : '#17324A', 0.10);
+    shell.style.setProperty('--sidebar-muted', colorContrastForeground([menuColor, menuSearchBg], [lightMenuText ? '#B8CCDC' : '#526B80', menuText]));
+    shell.style.setProperty('--sidebar-search-bg', menuSearchBg);
+    shell.style.setProperty('--sidebar-search-focus-bg', lightMenuText ? 'rgba(255,255,255,.16)' : 'rgba(23,50,74,.14)');
     topbar?.style.setProperty('--topbar-bg', menuColor);
     topbar?.style.setProperty('--topbar-text', menuText);
-    topbar?.style.setProperty('--topbar-muted', luminance > 0.58 ? '#526B80' : '#B8CCDC');
-    topbar?.style.setProperty('--topbar-control-bg', luminance > 0.58 ? 'rgba(23,50,74,.08)' : 'rgba(255,255,255,.09)');
-    topbar?.style.setProperty('--topbar-control-border', luminance > 0.58 ? 'rgba(23,50,74,.18)' : 'rgba(255,255,255,.14)');
-    topbar?.style.setProperty('--topbar-control-hover-bg', luminance > 0.58 ? 'rgba(23,50,74,.14)' : 'rgba(255,255,255,.14)');
+    topbar?.style.setProperty('--topbar-muted', colorContrastForeground([menuColor, menuSearchBg], [lightMenuText ? '#B8CCDC' : '#526B80', menuText]));
+    topbar?.style.setProperty('--topbar-control-bg', lightMenuText ? 'rgba(255,255,255,.09)' : 'rgba(23,50,74,.08)');
+    topbar?.style.setProperty('--topbar-control-border', lightMenuText ? 'rgba(255,255,255,.14)' : 'rgba(23,50,74,.18)');
+    topbar?.style.setProperty('--topbar-control-hover-bg', lightMenuText ? 'rgba(255,255,255,.14)' : 'rgba(23,50,74,.14)');
   } else {
     ['--sidebar-bg','--sidebar-text','--sidebar-muted','--sidebar-search-bg','--sidebar-search-focus-bg'].forEach(name => shell.style.removeProperty(name));
     ['--topbar-bg','--topbar-text','--topbar-muted','--topbar-control-bg','--topbar-control-border','--topbar-control-hover-bg'].forEach(name => topbar?.style.removeProperty(name));
