@@ -2197,6 +2197,11 @@ LANGUAGE_TRANSLATIONS.es['Tela desligada'] = 'Pantalla apagada';
 LANGUAGE_TRANSLATIONS.en['Ative sua tela'] = 'Activate your screen';
 LANGUAGE_TRANSLATIONS.es['Ative sua tela'] = 'Active su pantalla';
 
+LANGUAGE_TRANSLATIONS.en['Monitor desligado'] = 'Monitor off';
+LANGUAGE_TRANSLATIONS.es['Monitor desligado'] = 'Monitor apagado';
+LANGUAGE_TRANSLATIONS.en['Estado do monitor indisponível'] = 'Monitor status unavailable';
+LANGUAGE_TRANSLATIONS.es['Estado do monitor indisponível'] = 'Estado del monitor no disponible';
+
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
