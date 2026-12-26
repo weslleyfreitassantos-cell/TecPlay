@@ -886,6 +886,7 @@ document.getElementById('content').addEventListener('drop', async (event) => { c
 document.getElementById('content').addEventListener('dragstart', (event) => { const mediaAsset = event.target.closest('[data-media-library-asset]'); if (mediaAsset) { const payload = { media_asset_id: mediaAsset.dataset.assetId, media_type: mediaAsset.dataset.assetType, original_filename: mediaAsset.dataset.assetName, mime_type: mediaAsset.dataset.assetMime, size_bytes: Number(mediaAsset.dataset.assetSize || 0), width: Number(mediaAsset.dataset.assetWidth || 0) || null, height: Number(mediaAsset.dataset.assetHeight || 0) || null, duration_seconds: mediaAsset.dataset.assetType === 'IMAGE' ? 10 : -1 }; event.dataTransfer.setData('application/x-tecplay-library-asset', JSON.stringify({ assetId: mediaAsset.dataset.assetId, orgId: mediaAsset.dataset.assetOrgId || '', ...payload })); event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copyMove'; mediaAsset.classList.add('is-dragging'); return; } const libraryAsset = event.target.closest('[data-playlist-library-asset]'); if (libraryAsset) { const payload = { media_asset_id: libraryAsset.dataset.assetId, media_type: libraryAsset.dataset.assetType, original_filename: libraryAsset.dataset.assetName, mime_type: libraryAsset.dataset.assetMime, size_bytes: Number(libraryAsset.dataset.assetSize || 0), width: Number(libraryAsset.dataset.assetWidth || 0) || null, height: Number(libraryAsset.dataset.assetHeight || 0) || null, duration_seconds: libraryAsset.dataset.assetType === 'IMAGE' ? 10 : -1, url: libraryAsset.dataset.assetUrl }; event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copy'; libraryAsset.classList.add('is-dragging'); return; } const item = event.target.closest('[data-playlist-item]'); if (item) { item.classList.add('is-dragging'); event.dataTransfer.effectAllowed = 'move'; } });
 document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-playlist-item]')?.classList.remove('is-dragging'); event.target.closest('[data-playlist-library-asset]')?.classList.remove('is-dragging'); event.target.closest('[data-media-library-asset]')?.classList.remove('is-dragging'); clearMediaDropIndicators(); });
 
+let releaseLocationPickerMap = null;
 async function initLocationPickerMap() {
   const body = document.querySelector('#activeModal .modal-body');
   const mapRoot = body?.querySelector('[data-location-picker-map]');
@@ -998,16 +999,20 @@ async function initLocationPickerMap() {
     });
     map.once('load', () => map.resize());
     window.requestAnimationFrame(() => map.resize());
-    const observer = new MutationObserver(() => {
-      if (!mapRoot.isConnected) { observer.disconnect(); clearTimeout(lookupTimer); ++lookupVersion; map.remove(); }
-    });
-    observer.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
+    releaseLocationPickerMap = () => {
+      if (mapRoot.isConnected) return;
+      clearTimeout(lookupTimer);
+      ++lookupVersion;
+      map.remove();
+      releaseLocationPickerMap = null;
+    };
   } catch (error) {
     mapRoot.innerHTML = '<div class="map-picker-fallback">Não foi possível carregar o mapa. Informe latitude e longitude manualmente.</div>';
   }
 }
 
 uiOnModalRender(() => {
+  releaseLocationPickerMap?.();
   const body = document.querySelector('#activeModal .modal-body');
   if (!body || body.dataset.locationPickerSkip === 'true' || body.dataset.locationPickerReady === 'true') return;
   const latitudeInput = body.querySelector('[name="latitude"]');
