@@ -700,11 +700,92 @@ const footerBannerFonts = {
   sans: ['Sem serifa', 'Arial, sans-serif'],
   condensed: ['Condensada', "'Roboto Condensed', 'Arial Narrow', sans-serif"],
   serif: ['Serifada', 'Georgia, serif'],
-  mono: ['Monoespaçada', 'monospace']
+  mono: ['Monoespaçada', 'monospace'],
+  light: ['Leve', "'Helvetica Neue', Arial, sans-serif"],
+  medium: ['Média', "'Segoe UI', Arial, sans-serif"],
+  rounded: ['Arredondada', "ui-rounded, 'Arial Rounded MT Bold', sans-serif"],
+  handwritten: ['Manuscrita', "cursive"],
+  bold: ['Forte', "Arial, sans-serif"]
 };
 function footerBannerFontKey(value) {
   return Object.hasOwn(footerBannerFonts, value) ? value : 'system';
 }
+function footerFontPickerMarkup(value) {
+  localizedText('Leve', 'Light', 'Ligera');
+  localizedText('Média', 'Medium', 'Media');
+  localizedText('Arredondada', 'Rounded', 'Redondeada');
+  localizedText('Manuscrita', 'Handwritten', 'Manuscrita');
+  localizedText('Forte', 'Heavy', 'Fuerte');
+  const key = footerBannerFontKey(value);
+  return `<div class="footer-font-picker"><span>Fonte</span><select name="footerBannerFont" hidden aria-hidden="true">${Object.entries(footerBannerFonts).map(([id, [label]]) => `<option value="${id}" ${id === key ? 'selected' : ''}>${escapeHtml(translateText(label))}</option>`).join('')}</select><button type="button" class="footer-font-trigger" data-footer-font-open aria-haspopup="listbox" aria-expanded="false">${escapeHtml(translateText(footerBannerFonts[key][0]))} ▴</button></div>`;
+}
+function syncFooterFontPickers(scope) {
+  scope?.querySelectorAll('.footer-font-picker').forEach(picker => {
+    const select = picker.querySelector('select');
+    const button = picker.querySelector('[data-footer-font-open]');
+    if (select && button) button.textContent = translateText(footerBannerFonts[footerBannerFontKey(select.value)][0]) + ' ▴';
+  });
+}
+let footerFontPopup = null;
+function closeFooterFontPopup() {
+  if (!footerFontPopup) return;
+  footerFontPopup.button.setAttribute('aria-expanded', 'false');
+  footerFontPopup.element.remove();
+  footerFontPopup = null;
+}
+if (typeof document !== 'undefined') document.addEventListener('click', event => {
+  const button = event.target.closest?.('[data-footer-font-open]');
+  if (!button) {
+    if (!event.target.closest?.('.footer-font-popup')) closeFooterFontPopup();
+    return;
+  }
+  const wasOpen = footerFontPopup?.button === button;
+  closeFooterFontPopup();
+  if (wasOpen) return;
+  const select = button.closest('.footer-font-picker').querySelector('select');
+  const popup = document.createElement('div');
+  popup.className = 'footer-font-popup';
+  popup.setAttribute('role', 'listbox');
+  for (const [key, [label, stack]] of Object.entries(footerBannerFonts)) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(select.value === key));
+    option.style.fontFamily = stack;
+    option.textContent = translateText(label);
+    option.addEventListener('click', () => {
+      select.value = key;
+      syncFooterFontPickers(select.parentElement.parentElement);
+      closeFooterFontPopup();
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      button.focus();
+    });
+    popup.append(option);
+  }
+  document.body.append(popup);
+  const rect = button.getBoundingClientRect();
+  const height = Math.min(popup.scrollHeight, Math.max(80, rect.top - 12), window.innerHeight * .55);
+  popup.style.width = Math.max(160, rect.width) + 'px';
+  popup.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - Math.max(160, rect.width) - 4)) + 'px';
+  popup.style.top = Math.max(4, rect.top - height - 4) + 'px';
+  popup.style.maxHeight = height + 'px';
+  footerFontPopup = { button, element: popup };
+  button.setAttribute('aria-expanded', 'true');
+  popup.querySelector('[aria-selected="true"]')?.focus();
+});
+if (typeof document !== 'undefined') document.addEventListener('keydown', event => {
+  if (!footerFontPopup) return;
+  if (event.key === 'Escape') {
+    const button = footerFontPopup.button;
+    closeFooterFontPopup(); button.focus(); event.stopPropagation();
+  } else if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+    const options = [...footerFontPopup.element.querySelectorAll('button')];
+    const index = options.indexOf(document.activeElement);
+    options[(index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus();
+    event.preventDefault();
+  } else if (event.key === 'Tab') closeFooterFontPopup();
+});
 function footerHasSplitBanner(layoutStyle, bannerMessages = []) {
   return ['split-banner', 'ticker-bar'].includes(layoutStyle) ||
     (layoutStyle === 'classic' && bannerMessages.length > 0);
@@ -749,7 +830,9 @@ function footerTvBarMarkup(state = {}) {
   const qrGlyph = `<span class="tvbar-qr-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm3 0h4v2h-4v-2zm-3 3h3v4h-3v-4zm4 2h3v2h-3v-2z"/></svg></span>`;
   const configuredLogoScale = Number(state.logoScale) || 1;
   const logoScale = Number(Math.min(1.3, Math.max(0.85, configuredLogoScale * 1.1)).toFixed(3));
-  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-banner-font:${footerBannerFonts[footerBannerFontKey(state.bannerFont)][1]};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${logoScale}`;
+  const fontKey = footerBannerFontKey(state.bannerFont);
+  const fontWeight = { light: 300, medium: 500, bold: 800 }[fontKey] || 400;
+  const styleVars = `--tvbar-bg:${escapeHtml(state.backgroundColor || '#0F172A')};--tvbar-text:${escapeHtml(state.textColor || '#FFFFFF')};--tvbar-accent:${escapeHtml(state.accentColor || '#2B6FD6')};--tvbar-sep:${escapeHtml(state.separatorColor || state.accentColor || '#2B6FD6')};--tvbar-banner-bg:${escapeHtml(state.bannerBackgroundColor || '#12395B')};--tvbar-banner-text:${escapeHtml(state.bannerTextColor || '#FFFFFF')};--tvbar-banner-font:${footerBannerFonts[fontKey][1]};--tvbar-normal-weight:${fontWeight};--tvbar-bold-weight:${fontWeight === 800 ? 900 : 700};--tvbar-ts:${Number(state.textScale) || 1};--tvbar-ls:${logoScale}`;
   if (layoutStyle === 'canvas' && typeof window.renderFooterCanvasPreview === 'function') {
     return window.renderFooterCanvasPreview(state);
   }
@@ -860,7 +943,7 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
   const bannerEditorMarkup = `<div class="footer-banner-quick-editor">
     <label class="frame-footer-banner-field"><span>Texto da faixa de avisos</span><textarea name="footerBannerMessages" rows="2" maxlength="1200" placeholder="Digite os avisos que serão exibidos na TV">${escapeHtml(bannerMessagesText)}</textarea></label>
     <label>Exibição<select name="footerBannerMode"><option value="static" ${bannerMode === 'static' ? 'selected' : ''}>Alternar frases</option><option value="ticker" ${bannerMode === 'ticker' ? 'selected' : ''}>Rolagem contínua</option></select></label>
-    <label>Fonte<select name="footerBannerFont">${Object.entries(footerBannerFonts).map(([key, [label]]) => `<option value="${key}" ${footerBannerFontKey(footer.bannerFont) === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    ${footerFontPickerMarkup(footer.bannerFont)}
   </div>`;
   const libraryPicker = standalone ? '' : `<label class="footer-compact-library">Rodapé da Biblioteca<select data-frame-footer-library-pick><option value="">Escolher outro rodapé…</option><optgroup label="Modelos prontos">${(window.FOOTER_LIBRARY_PRESETS || []).map(p => `<option value="preset:${escapeHtml(p.key)}">${escapeHtml(p.name)}</option>`).join('')}</optgroup>${footerResources.length ? `<optgroup label="Meus rodapés">${footerResources.map(r => `<option value="res:${escapeHtml(r.id)}">${escapeHtml(r.name)}</option>`).join('')}</optgroup>` : ''}</select></label>`;
   const footerTuningMarkup = standalone ? '' : `<div class="frame-footer-tuning">
