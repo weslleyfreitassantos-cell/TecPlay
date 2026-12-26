@@ -71,6 +71,7 @@
   });
 
   const activeSubTabBySection = new Map();
+  const searchBySection = new Map();
   let cachedCatalogTemplates = null;
   let catalogPromise = null;
   let isMutating = false;
@@ -191,13 +192,19 @@
       const wrap = document.createElement('div');
       wrap.className = 'lib-std-tabs-wrap';
       wrap.dataset.libStdTabsWrap = section;
+      const hasHeaderSearch = Boolean(contentEl.querySelector('.view-header input[type="search"]'));
+      const savedQuery = searchBySection.get(section) || '';
+      const searchPlaceholder = translateText('Pesquisar') + ' ' + translateText(mapping.mainTab).toLowerCase() + '…';
       wrap.innerHTML = `
         <div class="tpl-tabs-bar lib-std-tabs-bar" data-lib-std-tabs="${escapeHtml(section)}">
           <div class="rpt-pills" role="tablist">
             <button type="button" class="rpt-pill" data-lib-std-tab="templates" data-lib-std-section="${escapeHtml(section)}" aria-pressed="false">${t('Modelos prontos')} (${matched.length})</button>
             <button type="button" class="rpt-pill is-active" data-lib-std-tab="main" data-lib-std-section="${escapeHtml(section)}" aria-pressed="true">${t(mapping.mainTab)}</button>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" data-lib-open-all-templates>${icon('layout')}<span>${t('Ver todos os templates')}</span></button>
+          <div class="lib-std-tabs-bar-right">
+            ${!hasHeaderSearch ? `<label class="lib-std-search">${icon('search')}<input type="search" data-lib-std-search="${escapeHtml(section)}" value="${escapeHtml(savedQuery)}" placeholder="${escapeHtml(searchPlaceholder)}" aria-label="${escapeHtml(searchPlaceholder)}"></label>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-lib-open-all-templates>${icon('layout')}<span>${t('Ver todos os templates')}</span></button>
+          </div>
         </div>
         <section class="panel content-templates-view lib-std-tpl-pane" data-lib-std-tpl-pane="${escapeHtml(section)}" hidden>
           <div class="tpl-section">
@@ -218,6 +225,44 @@
   uiOnContentRender((contentRoot) => {
     if (!isMutating) void syncStandardizedLibraryTab(contentRoot);
   }, { immediate: true });
+
+  function applyStandardizedSearch(contentEl, section, query) {
+    const q = normalizeSearch(query || '');
+    const tplPane = contentEl?.querySelector(`[data-lib-std-tpl-pane="${section}"]`);
+    if (tplPane) {
+      tplPane.querySelectorAll('.lib-cat-tpl-model-card').forEach((card) => {
+        const text = normalizeSearch(card.textContent || '');
+        card.hidden = Boolean(q && !text.includes(q));
+      });
+    }
+    if (!['news', 'weather'].includes(section)) {
+      contentEl?.querySelectorAll('.techplay-module-resource, .google-drive-source, .media-card, [data-techplay-module-resource], .techplay-module-page tbody tr').forEach((item) => {
+        if (item.closest('[data-lib-std-tpl-pane]')) return;
+        const text = normalizeSearch(item.textContent || '');
+        item.hidden = Boolean(q && !text.includes(q));
+      });
+    }
+  }
+
+  document.addEventListener('input', (event) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const contentEl = document.getElementById('content');
+    if (!contentEl) return;
+    const stdSearch = event.target.closest('[data-lib-std-search]');
+    if (stdSearch) {
+      const section = stdSearch.dataset.libStdSearch;
+      searchBySection.set(section, stdSearch.value);
+      applyStandardizedSearch(contentEl, section, stdSearch.value);
+      return;
+    }
+    if (event.target.matches('[data-news-search]') && state.contentSection === 'news') {
+      applyStandardizedSearch(contentEl, 'news', event.target.value);
+      return;
+    }
+    if (event.target.matches('[data-weather-search]') && state.contentSection === 'weather') {
+      applyStandardizedSearch(contentEl, 'weather', event.target.value);
+    }
+  });
 
   document.addEventListener('click', async (event) => {
     if (!(event.target instanceof Element)) return;

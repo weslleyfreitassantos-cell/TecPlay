@@ -192,17 +192,20 @@ function renderContentTemplatesBody(root) {
   const catalog = contentTemplatesState.catalog || { categories: {}, segments: {}, templates: [] };
   const activeCat = contentTemplatesState.category || 'all';
   const activeSeg = contentTemplatesState.segment || 'all';
+  const searchNeedle = String(contentTemplatesState.search || '').trim().toLocaleLowerCase();
   const categories = [['all', 'Todos'], ...Object.entries(catalog.categories || {})];
   const segments = [['all', 'Todos os segmentos'], ...Object.entries(catalog.segments || {})];
   const filteredCatalog = (catalog.templates || []).filter((tpl) => {
     if (activeCat !== 'all' && tpl.category !== activeCat) return false;
     if (activeSeg !== 'all' && !(Array.isArray(tpl.segments) && tpl.segments.includes(activeSeg))) return false;
+    if (searchNeedle && !`${tpl.name || ''} ${tpl.description || ''} ${tpl.key || ''}`.toLocaleLowerCase().includes(searchNeedle)) return false;
     return true;
   });
   const allowedKeys = new Set(filteredCatalog.map((tpl) => tpl.key));
   const filteredItems = contentTemplatesState.items.filter((item) => {
     if (activeCat !== 'all' && item.category !== activeCat) return false;
     if (activeSeg !== 'all' && !allowedKeys.has(item.template_key)) return false;
+    if (searchNeedle && !`${item.name || ''} ${item.template_key || ''}`.toLocaleLowerCase().includes(searchNeedle)) return false;
     return true;
   });
 
@@ -217,7 +220,7 @@ function renderContentTemplatesBody(root) {
       <button type="button" class="btn btn-secondary" data-tpl-use-preset="${escapeHtml(p.id)}">${t('Usar cópia editável')}</button></article>`).join('');
 
   const readyModels = filteredCatalog.filter((spec) => spec.key !== 'editable-canvas');
-  const filtered = activeCat !== 'all' || activeSeg !== 'all';
+  const filtered = activeCat !== 'all' || activeSeg !== 'all' || Boolean(searchNeedle);
   const visibleModels = filtered || contentTemplatesState.showAllModels ? readyModels : readyModels.slice(0, 8);
   const thumbBase = contentTemplatesBasePath();
   const modelCards = visibleModels.map((spec) => {
@@ -283,9 +286,13 @@ function renderContentTemplatesBody(root) {
   const tabNav = !inPlaylist ? `<div class="tpl-tabs-bar">
     <div class="rpt-pills" role="tablist">
       <button type="button" class="rpt-pill${activeTab === 'models' ? ' is-active' : ''}" data-tpl-tab="models" aria-pressed="${activeTab === 'models'}">${t('Modelos prontos')} (${readyModels.length})</button>
-      <button type="button" class="rpt-pill${activeTab === 'mine' ? ' is-active' : ''}" data-tpl-tab="mine" aria-pressed="${activeTab === 'mine'}">${t('Meus templates')} (${contentTemplatesState.items.length})</button>
+      <button type="button" class="rpt-pill${activeTab === 'mine' ? ' is-active' : ''}" data-tpl-tab="mine" aria-pressed="${activeTab === 'mine'}">${t('Meus templates')} (${filteredItems.length})</button>
       ${!state.user?.commercialProfile ? `<button type="button" class="rpt-pill${activeTab === 'appearances' ? ' is-active' : ''}" data-tpl-tab="appearances" aria-pressed="${activeTab === 'appearances'}">${t('Aparências das campanhas da empresa')}</button>` : ''}
     </div>
+    <label class="lib-std-search">
+      ${icon('search')}
+      <input type="search" data-tpl-search value="${escapeHtml(contentTemplatesState.search || '')}" placeholder="${t('Pesquisar template...')}" aria-label="${t('Pesquisar template...')}">
+    </label>
   </div>` : '';
 
   const modelsSection = `<div class="tpl-toolbar">
@@ -637,6 +644,21 @@ uiOnContentRender((rootEl) => {
   });
 });
 
+document.getElementById('content').addEventListener('input', (event) => {
+  const input = event.target?.closest?.('[data-tpl-search]');
+  if (!input) return;
+  const pos = input.selectionStart ?? input.value.length;
+  contentTemplatesState.search = input.value;
+  const root = input.closest('[data-content-templates-view]');
+  if (!root) return;
+  renderContentTemplatesBody(root);
+  const next = root.querySelector('[data-tpl-search]');
+  if (next) {
+    next.focus();
+    try { next.setSelectionRange(pos, pos); } catch (_) {}
+  }
+});
+
 document.getElementById('content').addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;
   const tabBtn = event.target.closest('[data-tpl-tab]');
@@ -783,6 +805,7 @@ document.addEventListener('error', (event) => {
   img.parentElement.classList.add('is-missing');
 }, true);
 localizedText("Modelos prontos", "Ready-made models", "Modelos listos");
+localizedText("Pesquisar template...", "Search template...", "Buscar plantilla...");
 localizedText("Escolha um modelo e personalize textos, cores e logo", "Pick a model and customize text, colors and logo", "Elija un modelo y personalice textos, colores y logo");
 localizedText("Publicados pela administração para a sua empresa", "Published by the administration for your company", "Publicados por la administración para su empresa");
 localizedText("Meus templates", "My templates", "Mis plantillas");
