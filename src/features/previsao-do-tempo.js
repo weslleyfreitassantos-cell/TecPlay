@@ -45,11 +45,39 @@ module.exports = function create(ctx) {
     return match;
   }
 
-  async function weatherReverseGeocode({ latitude, longitude } = {}) {
+  const addressCache = new Map();
+  let addressQueue = Promise.resolve();
+  let lastAddressRequest = 0;
+  async function weatherReverseGeocode({ latitude, longitude, detail = false } = {}) {
+    if (latitude == null || longitude == null || String(latitude).trim() === '' || String(longitude).trim() === '') throw Object.assign(new Error('Coordenadas inválidas.'), { statusCode: 400, code: 'WEATHER_LOCATION_INVALID' });
     const lat = Number(latitude), lon = Number(longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) throw Object.assign(new Error('A localização do navegador é inválida.'), { statusCode: 400, code: 'WEATHER_LOCATION_INVALID' });
-    const params = new URLSearchParams({ format: 'jsonv2', zoom: '10', lat: String(lat), lon: String(lon), 'accept-language': 'pt-BR' });
-    const data = await weatherJson(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`);
+    const params = new URLSearchParams({ format: 'jsonv2', zoom: detail ? '18' : '10', lat: String(lat), lon: String(lon), 'accept-language': 'pt-BR' });
+    const url = `https://nominatim.openstreetmap.org/reverse?${params.toString()}`;
+    let data;
+    if (detail) {
+      const key = lat.toFixed(5) + ',' + lon.toFixed(5);
+      const cached = addressCache.get(key);
+      if (cached && Date.now() - cached.at < 3600000) return cached.value;
+      const lookup = addressQueue.then(async () => {
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, 1100 - (Date.now() - lastAddressRequest))));
+        lastAddressRequest = Date.now();
+        return weatherJson(url);
+      });
+      addressQueue = lookup.catch(() => {});
+      data = await lookup;
+      const address = data?.address || {};
+      const value = {
+        addressLabel: data?.display_name || '',
+        neighborhood: address.suburb || address.neighbourhood || address.quarter || address.city_district || '',
+        city: address.city || address.town || address.village || address.municipality || '',
+        state: address.state || ''
+      };
+      if (addressCache.size >= 256) addressCache.delete(addressCache.keys().next().value);
+      addressCache.set(key, { at: Date.now(), value });
+      return value;
+    }
+    data = await weatherJson(url);
     const address = data?.address || {};
     const location = weatherLocationFromResult({ name: address.city || address.town || address.village || address.municipality, country: address.country, country_code: address.country_code, state: address.state, latitude: data?.lat, longitude: data?.lon });
     if (!location) throw Object.assign(new Error('Não foi possível identificar a cidade da sua localização.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' });

@@ -1542,6 +1542,11 @@ localizedText('Gerenciar na Biblioteca', 'Manage in Library', 'Gestionar en la B
 localizedText('Salvar na biblioteca', 'Save to library', 'Guardar en la biblioteca');
 localizedText('Personalizar', 'Customize', 'Personalizar');
 localizedText('Personalização completa', 'Full customization', 'Personalización completa');
+localizedText('Usar endereço', 'Use address', 'Usar dirección');
+localizedText('Abrir no Google Maps', 'Open in Google Maps', 'Abrir en Google Maps');
+localizedText('Imagem de satélite', 'Satellite imagery', 'Imagen satelital');
+localizedText('Arraste o pino, clique no mapa ou informe as coordenadas. Ao salvar, a posição manual será mantida.', 'Drag the pin, click the map or enter coordinates. Saving keeps the manual position.', 'Arrastra el marcador, pulsa el mapa o introduce coordenadas. Al guardar se conservará la posición manual.');
+localizedText('Endereço não disponível para este ponto.', 'Address unavailable for this point.', 'Dirección no disponible para este punto.');
 localizedText('Rodapé da diagramação', 'Layout footer', 'Pie de página de la diagramación');
 localizedText('Edição avançada do rodapé', 'Advanced footer editing', 'Edición avanzada del pie de página');
 localizedText('Fuso horário (horário exibido)', 'Timezone (displayed clock)', 'Zona horaria (hora mostrada)');
