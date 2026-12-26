@@ -143,39 +143,36 @@ class MainActivity : Activity() {
     }
     private fun hasLocationPermission() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private var lastLocationPollAtMs = 0L
     private fun startDeviceLocation() {
         if (!playerAuthorized || !activityResumed || !hasLocationPermission()) return
-        // Android TV devices often expose neither GPS_PROVIDER nor NETWORK_PROVIDER.
-        // Fused Location can still provide a coarse Wi-Fi/network position, enough
-        // to place the screen in its region on the fleet map.
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val hasRecentFix = lastDeviceLocation != null && locationAge(lastDeviceLocation!!) in 0..LOCATION_REFRESH_INTERVAL_MS
+        if (fusedLocationCallback != null && (hasRecentFix || nowElapsed - lastLocationPollAtMs < LOCATION_REFRESH_INTERVAL_MS)) return
+        lastLocationPollAtMs = nowElapsed
+        // Stationary indoor screens use balanced power accuracy with 30-min / 50m thresholds.
         try {
             fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                 if (location != null && activityResumed) locationListener.onLocationChanged(location)
             }
-            val token = CancellationTokenSource()
-            fusedLocationRequests.add(token)
-            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
-                .addOnSuccessListener { location ->
-                    if (location != null && activityResumed) {
+            if (!hasRecentFix) {
+                val token = CancellationTokenSource()
+                fusedLocationRequests.add(token)
+                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                    .addOnCompleteListener { result ->
                         fusedLocationRequests.remove(token)
-                        locationListener.onLocationChanged(location)
-                    } else if (activityResumed) {
-                        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
-                            .addOnCompleteListener { result ->
-                                fusedLocationRequests.remove(token)
-                                if (result.isSuccessful && activityResumed) result.result?.let(locationListener::onLocationChanged)
-                            }
-                    } else fusedLocationRequests.remove(token)
-                }
-                .addOnFailureListener { fusedLocationRequests.remove(token) }
+                        if (result.isSuccessful && activityResumed) result.result?.let(locationListener::onLocationChanged)
+                    }
+            }
             if (fusedLocationCallback == null) {
                 fusedLocationCallback = object : LocationCallback() {
                     override fun onLocationResult(result: LocationResult) {
                         result.lastLocation?.let { if (activityResumed) locationListener.onLocationChanged(it) }
                     }
                 }
-                val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 60_000L)
-                    .setMinUpdateIntervalMillis(60_000L)
+                val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, LOCATION_REFRESH_INTERVAL_MS)
+                    .setMinUpdateIntervalMillis(LOCATION_REFRESH_INTERVAL_MS)
+                    .setMinUpdateDistanceMeters(50f)
                     .build()
                 val callback = fusedLocationCallback!!
                 fusedLocationClient.requestLocationUpdates(request, callback, mainLooper)
@@ -184,7 +181,7 @@ class MainActivity : Activity() {
                     }
             }
         } catch (_: Exception) {}
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
+        for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
             try {
                 if (!locationManager.isProviderEnabled(provider)) {
                     activeLocationProviders.remove(provider)
@@ -192,15 +189,7 @@ class MainActivity : Activity() {
                 }
                 if (!activeLocationProviders.add(provider)) continue
                 locationManager.getLastKnownLocation(provider)?.let { locationListener.onLocationChanged(it) }
-                locationManager.requestLocationUpdates(provider, 60_000L, 0f, locationListener)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val signal = CancellationSignal()
-                    locationRequests.add(signal)
-                    locationManager.getCurrentLocation(provider, signal, mainExecutor) { location ->
-                        locationRequests.remove(signal)
-                        if (location != null && activityResumed) locationListener.onLocationChanged(location)
-                    }
-                }
+                locationManager.requestLocationUpdates(provider, LOCATION_REFRESH_INTERVAL_MS, 50f, locationListener)
             } catch (_: SecurityException) { activeLocationProviders.remove(provider) }
             catch (_: IllegalArgumentException) { activeLocationProviders.remove(provider) }
         }
@@ -331,6 +320,10 @@ class MainActivity : Activity() {
     private var remoteEnabled = false
     private var remotePollInFlight = false
     private var remoteEndpointRetryAfterMs = 0L
+    private var lastRemotePollAtMs = 0L
+    private var lastManifestHint: String? = null
+    private var heartbeatFailureCount = 0
+    private var lastPlaybackFlushAtMs = 0L
     private var lastManifestEtag: String? = null
     private var batchPlaybackSupported = true
     @Volatile private var lastPlaybackActivityElapsedMs = SystemClock.elapsedRealtime()
@@ -570,7 +563,10 @@ class MainActivity : Activity() {
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
 
     private fun pollRemoteTools() {
-        if (remotePollInFlight || SystemClock.elapsedRealtime() < remoteEndpointRetryAfterMs) return
+        val now = SystemClock.elapsedRealtime()
+        if (remotePollInFlight || now < remoteEndpointRetryAfterMs) return
+        if (lastRemotePollAtMs != 0L && now - lastRemotePollAtMs < REMOTE_POLL_INTERVAL_MS) return
+        lastRemotePollAtMs = now
         remotePollInFlight = true
         val body = JSONObject().put("deviceUuid", deviceUuid)
         if (remoteEnabled) body.put("telemetry", remoteSnapshot())
@@ -1017,6 +1013,7 @@ class MainActivity : Activity() {
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
             onSuccess = { response ->
+                heartbeatFailureCount = 0
                 val serverTimeMs = response.optLong("server_time_ms", 0L)
                 if (serverTimeMs > 0L) updateServerClock(serverTimeMs)
                 val state = response.optJSONObject("state") ?: JSONObject()
@@ -1025,8 +1022,20 @@ class MainActivity : Activity() {
                     startLivePreviewPolling()
                     maybeUploadScreenCapture()
                     pollRemoteTools()
-                    flushPlaybackEvents()
-                    scheduleHeartbeat(5_000)
+                    val hint = response.optString("manifest_hint").takeIf { it.isNotBlank() }
+                    if (hint != null && lastManifestHint != null && hint != lastManifestHint) {
+                        lastManifestHint = hint
+                        refreshManifest()
+                    } else if (hint != null) {
+                        lastManifestHint = hint
+                    }
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (lastPlaybackFlushAtMs == 0L || nowMs - lastPlaybackFlushAtMs >= PLAYBACK_BATCH_FLUSH_INTERVAL_MS) {
+                        lastPlaybackFlushAtMs = nowMs
+                        flushPlaybackEvents()
+                    }
+                    val jitterMs = (-HEARTBEAT_JITTER_MS..HEARTBEAT_JITTER_MS).random()
+                    scheduleHeartbeat(HEARTBEAT_INTERVAL_MS + jitterMs)
                 } else {
                     heartbeatStarted = false
                     handleDeviceState(state)
@@ -1034,7 +1043,9 @@ class MainActivity : Activity() {
             },
             onFailure = {
                 showOfflineNotice()
-                scheduleHeartbeat(3_000)
+                heartbeatFailureCount = (heartbeatFailureCount + 1).coerceAtMost(3)
+                val retryMs = (15_000L * (1L shl (heartbeatFailureCount - 1))).coerceAtMost(60_000L)
+                scheduleHeartbeat(retryMs)
             })
     }
 
@@ -1059,14 +1070,22 @@ class MainActivity : Activity() {
                 if (serverTimeMs > 0L) updateServerClock(serverTimeMs)
                 if (response.optBoolean("_not_modified", false)) {
                     offlineStore.touchManifest()
-                    scheduleRefresh(15_000)
+                    scheduleRefresh(MANIFEST_SYNC_INTERVAL_MS + (-15_000L..15_000L).random())
                     return@apiRequest
                 }
                 response.optString("manifest_etag").takeIf { it.isNotBlank() }?.let { lastManifestEtag = it }
                 val manifest = response.optJSONObject("manifest")
+                if (manifest != null) {
+                    val pid = manifest.optString("playlist_id")
+                    val pver = manifest.optString("playlist_version")
+                    val pupd = manifest.optString("updated_at")
+                    if (pid.isNotBlank()) lastManifestHint = "$pid:$pver:$pupd"
+                } else {
+                    lastManifestHint = "empty"
+                }
                 applyManifest(manifest)
                 keepOfflineCopy(manifest)
-                scheduleRefresh(15_000)
+                scheduleRefresh(MANIFEST_SYNC_INTERVAL_MS + (-15_000L..15_000L).random())
             },
             onFailure = { error ->
                 manifestRequestInFlight = false
@@ -1075,7 +1094,7 @@ class MainActivity : Activity() {
                     showStatus("PLAYER NÃO AUTORIZADO")
                 }
                 if (!isPlayingMedia && currentItems.isEmpty()) showStatus("PLAYER ATIVO\n\nAguardando playlist…")
-                scheduleRefresh(10_000)
+                scheduleRefresh(MANIFEST_RETRY_INTERVAL_MS)
 
             },
             extraHeaders = extraHeaders)
@@ -3822,7 +3841,11 @@ class MainActivity : Activity() {
             flushPlaybackEvents()
             return
         }
-        flushPlaybackEvents()
+        // Accumulate events in the durable store and flush in batches to cut server write load by ~95%.
+        if (playbackEventStore.count() >= PLAYBACK_BATCH_FLUSH_THRESHOLD) {
+            lastPlaybackFlushAtMs = SystemClock.elapsedRealtime()
+            flushPlaybackEvents()
+        }
     }
 
     private fun flushPlaybackEvents() {
@@ -3984,6 +4007,14 @@ class MainActivity : Activity() {
         const val WATCHDOG_STALL_THRESHOLD_MS = 5 * 60_000L
         const val TRANSITION_REVEAL_TIMEOUT_MS = 3_500L
         const val SCREEN_CAPTURE_INTERVAL_MS = 5 * 60_000L
+        const val HEARTBEAT_INTERVAL_MS = 30_000L
+        const val HEARTBEAT_JITTER_MS = 4_000L
+        const val REMOTE_POLL_INTERVAL_MS = 60_000L
+        const val MANIFEST_SYNC_INTERVAL_MS = 5 * 60_000L
+        const val MANIFEST_RETRY_INTERVAL_MS = 45_000L
+        const val PLAYBACK_BATCH_FLUSH_INTERVAL_MS = 60_000L
+        const val PLAYBACK_BATCH_FLUSH_THRESHOLD = 10
+        const val LOCATION_REFRESH_INTERVAL_MS = 30 * 60_000L
         val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
     }
 }

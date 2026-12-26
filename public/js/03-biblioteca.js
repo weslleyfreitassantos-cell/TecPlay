@@ -353,7 +353,7 @@ async function refreshTerminalConnectivity() {
   } catch (_) { /* The next poll retries without interrupting the screen. */ }
   finally { window.clearTimeout(timeout); terminalConnectivityPending = false; }
 }
-window.setInterval(() => void refreshTerminalConnectivity(), 2000);
+window.setInterval(() => void refreshTerminalConnectivity(), 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshTerminalConnectivity(); });
 window.addEventListener('focus', () => void refreshTerminalConnectivity());
 function applyTerminalFilter(filter) {

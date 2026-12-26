@@ -1,7 +1,7 @@
 // Respostas JSON, limpeza de texto, sessão por aba e estado de conexão.
 const crypto = require('node:crypto');
 
-const CONNECTION_WINDOW_MS = 25 * 1000;
+const CONNECTION_WINDOW_MS = 90 * 1000;
 const TAB_SESSION_HEADER = 'x-tecplay-tab';
 const STATUS = {
   CUSTOMER: ['ACTIVE', 'SUSPENDED', 'CANCELLED'],

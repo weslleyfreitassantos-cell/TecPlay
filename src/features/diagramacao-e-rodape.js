@@ -137,14 +137,22 @@ module.exports = function create(ctx) {
     return frame ? ctx.get(ctx.db, "SELECT * FROM media_assets WHERE id=? AND organization_id=? AND media_type='IMAGE'", [assetId, frame.organization_id]) : null;
   }
 
+  const qrDataUrlCache = new Map();
   async function playerFrameFooter(footer, orgId, deviceUuid) {
     if (!footer?.enabled) return null;
     const result = { ...footer };
     const QRCode = require('qrcode');
     const makeQrDataUrl = async (url) => {
       if (!url) return null;
-      try { return await QRCode.toDataURL(url, { width: 240, margin: 1, errorCorrectionLevel: 'M' }); }
-      catch (_) { return null; }
+      const key = String(url);
+      const cached = qrDataUrlCache.get(key);
+      if (cached) return cached;
+      try {
+        const dataUrl = await QRCode.toDataURL(key, { width: 240, margin: 1, errorCorrectionLevel: 'M' });
+        qrDataUrlCache.set(key, dataUrl);
+        if (qrDataUrlCache.size > 500) qrDataUrlCache.delete(qrDataUrlCache.keys().next().value);
+        return dataUrl;
+      } catch (_) { return null; }
     };
     if (footer.qrUrl) result.qr_data_url = await makeQrDataUrl(footer.qrUrl);
     if (Array.isArray(footer.blocks) && footer.blocks.length) {

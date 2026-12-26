@@ -3,6 +3,7 @@
 module.exports = function register(ctx) {
   const { livePreview } = require('../shared/device-live-preview');
   const { deviceDisplayState } = require('../shared/device-display-state');
+  const onboardedOrgIds = new Set();
   async function liveDevice(req) {
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
     return device && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id ? device : null;
@@ -110,38 +111,52 @@ module.exports = function register(ctx) {
     const deviceUuid = ctx.clean(req.body.deviceUuid, 80);
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid = ?', [deviceUuid]);
     if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho não encontrado.');
-    if (ctx.deviceAuth.hasDeviceCredential(req, device) && Object.hasOwn(req.body, 'localIpAddress')) {
-      const localIp = require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress);
-      await ctx.run(ctx.db, 'UPDATE devices SET local_ip_address=? WHERE id=?', [localIp, device.id]);
-    }
+    const hasCredential = ctx.deviceAuth.hasDeviceCredential(req, device);
+    const now = ctx.nowIso();
+    const localIp = hasCredential && Object.hasOwn(req.body, 'localIpAddress')
+      ? require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress)
+      : device.local_ip_address;
+    const screenPowerState = device.status === 'AUTHORIZED' && hasCredential
+      ? deviceDisplayState(req.body.screenPowerState)
+      : null;
+    const nextScreenPowerState = screenPowerState || device.screen_power_state;
+    const nextScreenPowerAt = screenPowerState && screenPowerState !== device.screen_power_state ? now : device.screen_power_at;
+    // Consolidate device telemetry into a single SQLite write per heartbeat.
+    await ctx.run(ctx.db, `UPDATE devices
+      SET app_version = ?, manufacturer = ?, model = ?, android_version = ?,
+          local_ip_address = ?, screen_power_state = ?, screen_power_at = ?,
+          last_seen_at = ?, last_ip_address = ?, updated_at = ?
+      WHERE id = ?`,
+      [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80),
+        ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30),
+        localIp, nextScreenPowerState, nextScreenPowerAt, now, ctx.requestIpAddress(req), now, device.id]);
     const fix = require('../shared/device-location').deviceLocationFix(req.body.location);
-    if (fix && ctx.deviceAuth.hasDeviceCredential(req, device) && device.status === 'AUTHORIZED' && device.terminal_id) {
+    if (fix && hasCredential && device.status === 'AUTHORIZED' && device.terminal_id) {
       const capturedAt = new Date(fix.capturedAt).toISOString();
       // A newer manual correction stays in place until the player obtains a fresh fix.
       await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,device_location_method='GPS', device_location_accuracy_m=?,
         location_updated_at=?,device_location_at=?,updated_at=?
         WHERE id=? AND organization_id=? AND status='ACTIVE'
         AND location_source IS NOT 'MANUAL' AND (device_location_method IS NOT 'GPS' OR location_updated_at IS NULL OR location_updated_at < ?)`,
-        [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, ctx.nowIso(),
+        [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, now,
           device.terminal_id, device.organization_id, capturedAt]);
     }
-    const screenPowerState = deviceDisplayState(req.body.screenPowerState);
-    if (device.status === 'AUTHORIZED' && ctx.deviceAuth.hasDeviceCredential(req, device) &&
-        screenPowerState) {
-      await ctx.run(ctx.db, 'UPDATE devices SET screen_power_state=?,screen_power_at=? WHERE id=?',
-        [screenPowerState, ctx.nowIso(), device.id]);
-    }
-    await ctx.run(ctx.db, `UPDATE devices SET app_version = ?, manufacturer = ?, model = ?, android_version = ?, last_seen_at = ?, last_ip_address = ?, updated_at = ? WHERE device_uuid = ?`,
-      [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80), ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30), ctx.nowIso(), ctx.requestIpAddress(req), ctx.nowIso(), deviceUuid]);
-    if (device.status === 'AUTHORIZED' && device.terminal_id) {
+    if (device.status === 'AUTHORIZED' && device.terminal_id && device.organization_id && !onboardedOrgIds.has(device.organization_id)) {
       await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at)
         SELECT organization_id, ? FROM terminals WHERE id=?
         ON CONFLICT(organization_id) DO UPDATE SET first_connected_at=excluded.first_connected_at
-        WHERE organization_onboarding_progress.first_connected_at IS NULL`, [ctx.nowIso(), device.terminal_id]);
+        WHERE organization_onboarding_progress.first_connected_at IS NULL`, [now, device.terminal_id]);
+      onboardedOrgIds.add(device.organization_id);
     }
     const state = await ctx.playerState(ctx.db, deviceUuid);
+    let manifestHint = null;
+    if (state.status === 'AUTHORIZED' && device.terminal_id) {
+      const assign = await ctx.get(ctx.db, `SELECT p.id, p.version, p.updated_at FROM terminal_playlist_assignments tpa
+        JOIN playlists p ON p.id=tpa.playlist_id WHERE tpa.terminal_id=? AND tpa.active=1 LIMIT 1`, [device.terminal_id]);
+      manifestHint = assign ? `${assign.id}:${assign.version}:${assign.updated_at || ''}` : 'empty';
+    }
     const serverTimeMs = Date.now();
-    return ctx.ok(res, { authorization: state.status, reason: state.reason, state, server_time_ms: serverTimeMs, server_time_iso: new Date(serverTimeMs).toISOString() });
+    return ctx.ok(res, { authorization: state.status, reason: state.reason, state, manifest_hint: manifestHint, server_time_ms: serverTimeMs, server_time_iso: new Date(serverTimeMs).toISOString() });
   });
 
   ctx.app.post('/api/admin/organizations/:orgId/android-builds', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {

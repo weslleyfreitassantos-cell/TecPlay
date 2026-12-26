@@ -1506,7 +1506,7 @@ window.setInterval(async () => {
     }
     initDashboardWidgets();
   } catch (_) {} finally { dashboardMapPollInFlight = false; }
-}, 10000);
+}, 30000);
 function renderDashboard(data, analytics, map, admin) {
   const s = analytics?.summary || data.summary || {};
   const totalTerminals = Math.max(0, Number(s.terminals ?? s.total_terminals ?? data.summary?.total_terminals ?? data.summary?.active_terminals ?? 0));
