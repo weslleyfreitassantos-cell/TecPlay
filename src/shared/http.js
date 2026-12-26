@@ -92,7 +92,7 @@ function requestIpAddress(req) {
   return value.replace(/^::ffff:/, '');
 }
 function addConnectionStatus(rows) {
-  return rows.map((row) => ({ ...row, connection_status: connectionStatus(row.last_seen_at) }));
+  return rows.map((row) => ({ ...row, connection_status: row.status === 'INACTIVE' ? 'INACTIVE' : connectionStatus(row.last_seen_at) }));
 }
 
 module.exports = { TAB_SESSION_HEADER, requestTabId, bindTabSession, clearTabSession, id, clean, email, slugify, publicUser, fail, ok, isActiveDate, parseOptionalDate, normalizeBooleanFlag, requestIpAddress, connectionStatus, addConnectionStatus, normalizeDrivePlaylistPlaybackMode, normalizeDriveItemsPerTurn, STATUS, CONNECTION_WINDOW_MS };

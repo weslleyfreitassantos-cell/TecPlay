@@ -6,6 +6,21 @@ module.exports = function register(ctx) {
   const { livePreview } = require('../shared/device-live-preview');
   const { deviceDisplayState } = require('../shared/device-display-state');
   const mobility = require('../features/mobilidade')(ctx);
+  // The inactive preview uses the same application logo as the player's launch screen.
+  ctx.app.get('/api/terminals/:id/activation-logo', ctx.requireAuth, async (req, res) => {
+    const terminal = await ctx.get(ctx.db, 'SELECT * FROM terminals WHERE id=?', [req.params.id]);
+    if (!terminal || (req.session.user.role !== 'SUPER_ADMIN' &&
+        (terminal.customer_id !== ctx.tenantId(req) || terminal.organization_id !== ctx.organizationId(req))))
+      return ctx.fail(res, 404, 'TERMINAL_NOT_FOUND', 'Tela n„o encontrada.');
+    const org = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=?', [terminal.organization_id]);
+    const owner = org && await require('../shared/installed-app').resolveAppOwner(ctx.db, ctx.get, org);
+    const profile = owner && await ctx.get(ctx.db, 'SELECT logo_path FROM white_label_profiles WHERE organization_id=?', [owner.id]);
+    const file = owner && ctx.whiteLabelAssetPath(profile?.logo_path, owner.id);
+    res.set('Cache-Control', 'private, no-cache');
+    if (file && ctx.fs.existsSync(file))
+      return res.sendFile(file);
+    return res.type('image/svg+xml').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="12" y="20" width="76" height="53" rx="7" fill="none" stroke="white" stroke-width="6"/><path d="M35 85h30" stroke="white" stroke-width="6" stroke-linecap="round"/></svg>');
+  });
   const onboardedOrgIds = new Set();
   async function liveDevice(req) {
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
@@ -70,6 +85,9 @@ module.exports = function register(ctx) {
         } else {
           await ctx.run(ctx.db, `UPDATE devices SET manufacturer = ?, model = ?, android_version = ?, app_version = ?, updated_at = ? WHERE id = ?`, [manufacturer, model, androidVersion, appVersion, ctx.nowIso(), device.id]);
         }
+        const reportedIp = ctx.deviceAuth.hasDeviceCredential(req, device)
+          ? require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress) : null;
+        if (reportedIp) await ctx.run(ctx.db, 'UPDATE devices SET local_ip_address=? WHERE id=?', [reportedIp, device.id]);
         const issued = credential.issue ? { deviceSecret: await ctx.deviceAuth.issueSecret(device.id) } : {};
         if (device.status === 'AUTHORIZED') return { deviceUuid: device.device_uuid, activation: null, ...issued };
         const activation = await ctx.createActivation(ctx.db, device);
@@ -126,9 +144,8 @@ module.exports = function register(ctx) {
     if (!device) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Aparelho n√£o encontrado.');
     const hasCredential = ctx.deviceAuth.hasDeviceCredential(req, device);
     const now = ctx.nowIso();
-    const localIp = hasCredential && Object.hasOwn(req.body, 'localIpAddress')
-      ? require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress)
-      : device.local_ip_address;
+    const reportedIp = hasCredential ? require('../shared/device-ip').deviceLocalIp(req.body.localIpAddress) : null;
+    const localIp = reportedIp || device.local_ip_address;
     const screenPowerState = device.status === 'AUTHORIZED' && hasCredential
       ? deviceDisplayState(req.body.screenPowerState)
       : null;

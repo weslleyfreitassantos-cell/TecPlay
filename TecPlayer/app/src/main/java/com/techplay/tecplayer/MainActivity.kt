@@ -779,6 +779,7 @@ class MainActivity : Activity() {
             "POST", "/api/player/register",
             telemetry()
                 .put("deviceUuid", deviceUuid)
+                .put("localIpAddress", activeLocalIp() ?: JSONObject.NULL)
                 .put("manufacturer", android.os.Build.MANUFACTURER)
                 .put("model", android.os.Build.MODEL)
                 .put("androidVersion", android.os.Build.VERSION.RELEASE),
@@ -837,8 +838,7 @@ class MainActivity : Activity() {
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 activationCode = code
-                showStatus(if (code == null) "Aguardando ativação…" else
-                    "ESTA TV AINDA NÃO ESTÁ ATIVADA\n\nCÓDIGO DE ATIVAÇÃO\n\n${code.chunked(3).joinToString(" ")}\n\nInforme este código na central.")
+                showStatus("Ative sua tela")
             }
             "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED", "LICENSE_REVOKED" -> {
                 forgetPlaylist()
@@ -846,7 +846,7 @@ class MainActivity : Activity() {
             }
             "REVOKED" -> {
                 forgetPlaylist()
-                showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no sistema.")
+                showStatus("Ative sua tela")
             }
             else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao sistema…")
         }
@@ -1048,15 +1048,27 @@ class MainActivity : Activity() {
             })
     }
 
-    private fun activeLocalIp(): String? = try {
-        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-        val network = manager?.activeNetwork
-        val addresses = network?.let { manager?.getLinkProperties(it) }?.linkAddresses
-            ?.map { it.address }?.filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
-            .orEmpty()
-        (addresses.firstOrNull { it is java.net.Inet4Address }
-            ?: addresses.firstOrNull { it is java.net.Inet6Address })?.hostAddress?.substringBefore('%')
-    } catch (_: Exception) { null }
+    private fun activeLocalIp(): String? {
+        fun usable(address: java.net.InetAddress) = !address.isLoopbackAddress &&
+            !address.isLinkLocalAddress && !address.isAnyLocalAddress && !address.isMulticastAddress
+        val active = try {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            manager?.activeNetwork?.let { manager?.getLinkProperties(it) }?.linkAddresses
+                ?.map { it.address }?.filter(::usable).orEmpty()
+        } catch (_: Exception) { emptyList() }
+        fun preferred(addresses: List<java.net.InetAddress>) =
+            (addresses.firstOrNull { it is java.net.Inet4Address }
+                ?: addresses.firstOrNull { it is java.net.Inet6Address })?.hostAddress?.substringBefore('%')
+        preferred(active)?.let { return it }
+        // Some TV firmware does not expose an active default network even with Ethernet connected.
+        return try {
+            val interfaces = java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
+                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+                .filter { it.name.matches(Regex("^(wlan|wifi|eth|en|usb|ap)[a-zA-Z0-9_.-]*$", RegexOption.IGNORE_CASE)) }
+                .sortedBy { if (it.name.startsWith("wlan", true) || it.name.startsWith("eth", true)) 0 else 1 }
+            preferred(interfaces.flatMap { java.util.Collections.list(it.inetAddresses) }.filter(::usable))
+        } catch (_: Exception) { null }
+    }
 
     private fun refreshManifest() {
         if (manifestRequestInFlight) return
@@ -1423,6 +1435,29 @@ class MainActivity : Activity() {
         stopCurrentMedia()
         val background = try { getColor(R.color.background_color) } catch (_: Exception) { Color.rgb(8, 11, 16) }
         val root = FrameLayout(this).apply { setBackgroundColor(background) }
+        if (message == "Ative sua tela") {
+            val density = resources.displayMetrics.density
+            fun dp(value: Int) = (value * density + .5f).toInt()
+            val brand = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            brand.addView(ImageView(this).apply {
+                setImageResource(R.drawable.player_splash_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = getString(R.string.app_name)
+            }, LinearLayout.LayoutParams(minOf((resources.displayMetrics.widthPixels * .6f).toInt(), dp(480)), dp(140)))
+            brand.addView(TextView(this).apply {
+                text = "Ative sua tela"
+                setTextColor(Color.WHITE)
+                textSize = 22f
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+            root.addView(brand, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            setContentView(root)
+            applyImmersiveMode()
+            return
+        }
         if (message.startsWith("Conectando")) {
             val density = resources.displayMetrics.density
             fun dp(value: Int) = (value * density + .5f).toInt()

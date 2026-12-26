@@ -270,6 +270,11 @@ if (typeof document !== 'undefined') {
   }, true);
 }
 function terminalPreview(t) {
+  if (t.status === 'INACTIVE') {
+    const logo = tabUrl('/api/terminals/' + encodeURIComponent(t.id) + '/activation-logo');
+    return '<div class="terminal-preview"><div class="terminal-preview-screen terminal-preview-inactive">' +
+      '<img src="' + escapeHtml(logo) + '" alt="" loading="lazy"><span>' + escapeHtml(translateText('Ative sua tela')) + '</span></div></div>';
+  }
   const url = t.capture_at ? terminalCaptureUrl(t.id, t.capture_at) : '';
   const media = url ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="Captura do equipamento" loading="lazy">' :
     '<div class="terminal-preview-empty">' + icon('terminals') + '</div>';
@@ -306,7 +311,7 @@ function refreshTerminalCapture(row, terminal) {
   image.onerror = () => { delete button.dataset.loadingCapture; };
   image.src = url;
 }
-function terminalConnectionState(t) { const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
+function terminalConnectionState(t) { if (t.status === 'INACTIVE' || t.connection_status === 'INACTIVE') return '<span class="terminal-connection-state is-offline"><strong>' + escapeHtml(translateText('Inativo')) + '</strong></span>'; const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
 let terminalConnectivityPending = false;
 async function refreshTerminalConnectivity() {
@@ -329,11 +334,17 @@ async function refreshTerminalConnectivity() {
       const terminal = byId.get(row.dataset.terminalRow);
       const status = row.querySelector('.terminal-connection-status');
       if (!terminal || !status) continue;
+      const preview = row.querySelector('td[data-label="Prévia"]');
+      if (preview && (terminal.status === 'INACTIVE') !== Boolean(preview.querySelector('.terminal-preview-inactive'))) {
+        preview.innerHTML = terminalPreview(terminal);
+      }
       refreshTerminalDisplayState(row, terminal);
       refreshTerminalCapture(row, terminal);
+      const ip = row.querySelector('.terminal-ip');
+      if (ip && terminal.local_ip_address && ip.textContent !== terminal.local_ip_address) ip.textContent = terminal.local_ip_address;
       const isOnline = terminal.connection_status === 'ONLINE';
       if (isOnline) online++;
-      if ((status.querySelector('.is-online') !== null) !== isOnline) status.innerHTML = terminalConnectionState(terminal);
+      if (status.dataset.connection !== String(terminal.connection_status)) { status.innerHTML = terminalConnectionState(terminal); status.dataset.connection = String(terminal.connection_status); }
       const communication = row.querySelector('.terminal-communication');
       if (communication && communication.querySelector('time')?.dateTime !== (terminal.last_seen_at || undefined)) {
         communication.innerHTML = terminalLastCommunication(terminal.last_seen_at);

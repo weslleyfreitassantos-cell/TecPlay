@@ -2194,6 +2194,9 @@ LANGUAGE_TRANSLATIONS.es['Localização do player'] = 'Ubicación del reproducto
 LANGUAGE_TRANSLATIONS.en['Tela desligada'] = 'Screen off';
 LANGUAGE_TRANSLATIONS.es['Tela desligada'] = 'Pantalla apagada';
 
+LANGUAGE_TRANSLATIONS.en['Ative sua tela'] = 'Activate your screen';
+LANGUAGE_TRANSLATIONS.es['Ative sua tela'] = 'Active su pantalla';
+
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();
   const display = name.replace(/^(?:\s*\[[^\]]+\])+\s*/u, '');
