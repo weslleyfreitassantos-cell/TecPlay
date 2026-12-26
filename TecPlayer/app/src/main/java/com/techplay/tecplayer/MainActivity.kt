@@ -142,8 +142,11 @@ class MainActivity : Activity() {
         override fun onLocationChanged(location: Location) {
             val age = locationAge(location)
             if (age !in 0..300_000L) return
-            if (location.provider == LocationManager.GPS_PROVIDER && location.hasAccuracy() && location.accuracy > 0 && location.accuracy <= 50 &&
-                (lastPreciseLocation == null || location.elapsedRealtimeNanos > lastPreciseLocation!!.elapsedRealtimeNanos)) {
+            val supported = location.provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused")
+            val precise = lastPreciseLocation
+            val preferGps = precise?.provider == LocationManager.GPS_PROVIDER && location.provider != LocationManager.GPS_PROVIDER && locationAge(precise) in 0..300_000L
+            if (supported && !preferGps && location.hasAccuracy() && location.accuracy > 0 && location.accuracy <= 50 &&
+                (precise == null || location.elapsedRealtimeNanos > precise.elapsedRealtimeNanos)) {
                 lastPreciseLocation = location
             }
             val previous = lastDeviceLocation
@@ -172,7 +175,7 @@ class MainActivity : Activity() {
         val hasRecentFix = lastDeviceLocation != null && locationAge(lastDeviceLocation!!) in 0..LOCATION_REFRESH_INTERVAL_MS
         if (fusedLocationCallback != null && (hasRecentFix || nowElapsed - lastLocationPollAtMs < LOCATION_REFRESH_INTERVAL_MS)) return
         lastLocationPollAtMs = nowElapsed
-        // Stationary indoor screens use balanced power accuracy with 30-min / 50m thresholds.
+        // Request a fresh precise fix when GPS and fine permission are available.
         try {
             fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                 if (location != null && activityResumed) locationListener.onLocationChanged(location)
@@ -180,7 +183,7 @@ class MainActivity : Activity() {
             if (!hasRecentFix) {
                 val token = CancellationTokenSource()
                 fusedLocationRequests.add(token)
-                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
                     .addOnCompleteListener { result ->
                         fusedLocationRequests.remove(token)
                         if (result.isSuccessful && activityResumed) result.result?.let(locationListener::onLocationChanged)
@@ -192,9 +195,9 @@ class MainActivity : Activity() {
                         result.lastLocation?.let { if (activityResumed) locationListener.onLocationChanged(it) }
                     }
                 }
-                val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, LOCATION_REFRESH_INTERVAL_MS)
+                val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, LOCATION_REFRESH_INTERVAL_MS)
                     .setMinUpdateIntervalMillis(LOCATION_REFRESH_INTERVAL_MS)
-                    .setMinUpdateDistanceMeters(50f)
+                    .setMinUpdateDistanceMeters(0f)
                     .build()
                 val callback = fusedLocationCallback!!
                 fusedLocationClient.requestLocationUpdates(request, callback, mainLooper)
@@ -203,7 +206,10 @@ class MainActivity : Activity() {
                     }
             }
         } catch (_: Exception) {}
-        for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
+        val finePermission = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val providers = if (finePermission) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            else listOf(LocationManager.NETWORK_PROVIDER)
+        for (provider in providers) {
             try {
                 if (!locationManager.isProviderEnabled(provider)) {
                     activeLocationProviders.remove(provider)
@@ -211,7 +217,7 @@ class MainActivity : Activity() {
                 }
                 if (!activeLocationProviders.add(provider)) continue
                 locationManager.getLastKnownLocation(provider)?.let { locationListener.onLocationChanged(it) }
-                locationManager.requestLocationUpdates(provider, LOCATION_REFRESH_INTERVAL_MS, 50f, locationListener)
+                locationManager.requestLocationUpdates(provider, LOCATION_REFRESH_INTERVAL_MS, 0f, locationListener)
             } catch (_: SecurityException) { activeLocationProviders.remove(provider) }
             catch (_: IllegalArgumentException) { activeLocationProviders.remove(provider) }
         }
@@ -296,7 +302,7 @@ class MainActivity : Activity() {
         if (!hasLocationPermission() || !isDeviceLocationEnabled() || age !in 0..300_000L) return null
         return JSONObject().put("latitude", location.latitude).put("longitude", location.longitude)
             .put("capturedAt", System.currentTimeMillis() - age).put("ageMs", age)
-            .put("provider", "gps").put("accuracy", location.accuracy.toDouble())
+            .put("provider", if (location.provider == LocationManager.GPS_PROVIDER) "gps" else "fused").put("accuracy", location.accuracy.toDouble())
     }
     private fun isDeviceLocationEnabled(): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) locationManager.isLocationEnabled
@@ -4080,7 +4086,7 @@ class MainActivity : Activity() {
         const val MANIFEST_RETRY_INTERVAL_MS = 45_000L
         const val PLAYBACK_BATCH_FLUSH_INTERVAL_MS = 60_000L
         const val PLAYBACK_BATCH_FLUSH_THRESHOLD = 10
-        const val LOCATION_REFRESH_INTERVAL_MS = 30 * 60_000L
+        const val LOCATION_REFRESH_INTERVAL_MS = 60_000L
         val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
     }
 }

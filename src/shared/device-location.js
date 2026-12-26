@@ -14,4 +14,9 @@ function deviceLocationFix(value, now = Date.now()) {
   return { latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)),
     accuracy, capturedAt: ageMs === undefined ? Math.min(capturedAt, now) : now - ageMs };
 }
-module.exports = { deviceLocationFix };
+// Fused fixes can be useful on devices without GPS, but remain estimates.
+function referenceDeviceLocationFix(value, now = Date.now()) {
+  if (!value || value.provider !== 'fused') return null;
+  return deviceLocationFix({ ...value, provider: 'gps' }, now);
+}
+module.exports = { deviceLocationFix, referenceDeviceLocationFix };

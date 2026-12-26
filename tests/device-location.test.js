@@ -1,6 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { deviceLocationFix } = require('../src/shared/device-location');
+const { referenceDeviceLocationFix } = require('../src/shared/device-location');
+
+test('fused positions are accepted only as fresh, accurate references', () => {
+  const reference = { latitude: -12.9, longitude: -38.4, provider: 'fused', accuracy: 25, capturedAt: 1000000 };
+  assert.equal(deviceLocationFix(reference, 1000000), null);
+  assert.equal(referenceDeviceLocationFix(reference, 1000000).accuracy, 25);
+  assert.equal(referenceDeviceLocationFix({ ...reference, accuracy: 100 }, 1000000), null);
+  assert.equal(referenceDeviceLocationFix({ ...reference, provider: 'network' }, 1000000), null);
+  assert.equal(referenceDeviceLocationFix(reference, 1400000), null);
+});
 
 const gps = { provider: 'gps', accuracy: 12, latitude: -12.1234567, longitude: -38.2, capturedAt: 999000 };
 

@@ -160,17 +160,19 @@ module.exports = function register(ctx) {
       [ctx.clean(req.body.appVersion || device.app_version, 40), ctx.clean(req.body.manufacturer || device.manufacturer, 80),
         ctx.clean(req.body.model || device.model, 100), ctx.clean(req.body.androidVersion || device.android_version, 30),
         localIp, nextScreenPowerState, nextScreenPowerAt, now, ctx.requestIpAddress(req), now, device.id]);
-    const fix = require('../shared/device-location').deviceLocationFix(req.body.location);
+    const locationRules = require('../shared/device-location');
+    const gpsFix = locationRules.deviceLocationFix(req.body.location);
+    const fix = gpsFix || locationRules.referenceDeviceLocationFix(req.body.location);
     if (fix && hasCredential && device.status === 'AUTHORIZED' && device.terminal_id) {
       const capturedAt = new Date(fix.capturedAt).toISOString();
       // A newer manual correction stays in place until the player obtains a fresh fix.
-      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,device_location_method='GPS', device_location_accuracy_m=?,
+      await ctx.run(ctx.db, `UPDATE terminals SET latitude=?,longitude=?,location_source=NULL,device_location_method=?, device_location_accuracy_m=?,
         location_updated_at=?,device_location_at=?,updated_at=?
         WHERE id=? AND organization_id=? AND status='ACTIVE'
-        AND location_source IS NOT 'MANUAL' AND (device_location_method IS NOT 'GPS' OR location_updated_at IS NULL OR location_updated_at < ?)`,
-        [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, now,
-          device.terminal_id, device.organization_id, capturedAt]);
-      await mobility.recordLocationAndEvaluateGeofences({
+        AND location_source IS NOT 'MANUAL' AND (device_location_method IS NULL OR location_updated_at IS NULL OR location_updated_at < ?) AND (? = 'GPS' OR device_location_method IS NOT 'GPS' OR location_updated_at < ?)`,
+        [fix.latitude, fix.longitude, gpsFix ? 'GPS' : 'FUSED', fix.accuracy, capturedAt, capturedAt, now,
+          device.terminal_id, device.organization_id, capturedAt, gpsFix ? 'GPS' : 'FUSED', new Date(Date.now() - 300000).toISOString()]);
+      if (gpsFix) await mobility.recordLocationAndEvaluateGeofences({
         organizationId: device.organization_id,
         terminalId: device.terminal_id,
         deviceUuid: device.device_uuid,

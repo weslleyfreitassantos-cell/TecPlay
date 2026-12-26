@@ -10022,3 +10022,18 @@ button.icon-btn:has(svg.trash-icon):hover {
 }
 
 
+.terminal-location-map {
+  width: 100%;
+  height: clamp(220px, 42vh, 420px);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.terminal-location-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.terminal-location-modal {
+  width: min(680px, calc(100vw - 24px));
+}
