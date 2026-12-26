@@ -9730,3 +9730,55 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   font-size: calc(11.5px * var(--font-scale));
   line-height: 1.45;
 }
+/* Modais (#modalRoot): busca com alto contraste e pílulas de filtro (.ug-pills / .ui-pills) no padrão do sistema */
+#modalRoot input[type="search"] {
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  color: var(--text);
+  border-radius: var(--r-md);
+  min-height: 38px;
+  padding: 6px 12px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+#modalRoot input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+#modalRoot .ug-pills,
+#modalRoot .ui-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+#modalRoot .ug-pills button,
+#modalRoot .ui-pills .ui-pill {
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+#modalRoot .ug-pills button:hover,
+#modalRoot .ui-pills .ui-pill:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+#modalRoot .ug-pills button.is-active,
+#modalRoot .ug-pills button[aria-pressed="true"],
+#modalRoot .ui-pills .ui-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--brand-contrast);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+}
