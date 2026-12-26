@@ -668,8 +668,9 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const caption = at
         ? `<p class="muted-copy" style="margin:10px 0 0;font-size:12px;">${escapeHtml(translateText('Última captura'))}: ${escapeHtml(date(at))} · ${escapeHtml(translateText('Atualizada automaticamente a cada 5 min'))}</p>`
         : `<p class="muted-copy" style="margin:10px 0 0;font-size:12px;">${escapeHtml(translateText('Aguardando primeira captura do aparelho (a cada 5 min).'))}</p>`;
-      const content = '<div class="terminal-live-dialog" data-screen-off="' + (off ? '1' : '0') + '">' + fallback +
-        '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span></div>' + caption;
+      const content = '<div class="terminal-live-dialog" data-terminal-id="' + escapeHtml(target.dataset.terminalId) + '" data-screen-off="' + (off ? '1' : '0') + '" data-screen-unknown="' + (target.dataset.screenUnknown || '0') + '">' + fallback +
+        '<span class="terminal-screen-off">' + escapeHtml(translateText('Monitor desligado')) + '</span>' +
+        '<span class="terminal-monitor-unknown">' + escapeHtml(translateText('Estado do monitor indisponível')) + '</span></div>' + caption;
       infoModal(name + ' · ' + translateText('Captura da tela'), content);
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url || '';

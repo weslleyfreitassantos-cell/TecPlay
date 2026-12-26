@@ -85,21 +85,43 @@ class MainActivity : Activity() {
     private fun screenPowerState(): String {
         val power = getSystemService(POWER_SERVICE) as PowerManager
         val displays = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        val isTvDevice = packageManager.hasSystemFeature("android.hardware.type.television") ||
+            packageManager.hasSystemFeature("android.software.leanback")
+        if (isTvDevice) {
+            // A running TV box does not establish the power state of the connected TV.
+            // Only report an external display when Android exposes its state separately.
+            val external = displays.getDisplays().filter { it.displayId != Display.DEFAULT_DISPLAY }
+            if (external.isEmpty()) return "UNKNOWN"
+            val states = external.map { it.state }
+            return when {
+                states.any { it == Display.STATE_ON } -> "ON"
+                states.all { it == Display.STATE_OFF || it == Display.STATE_DOZE || it == Display.STATE_DOZE_SUSPEND } -> "OFF"
+                else -> "UNKNOWN"
+            }
+        }
         val state = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state
-        return if (!power.isInteractive || state == Display.STATE_OFF || state == Display.STATE_DOZE ||
-            state == Display.STATE_DOZE_SUSPEND) "OFF" else "ON"
+        if (state == Display.STATE_OFF || state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND || !power.isInteractive) return "OFF"
+        return if (state == Display.STATE_ON) "ON" else "UNKNOWN"
     }
     private val displayReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val state = when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> "OFF"
-                Intent.ACTION_SCREEN_ON -> "ON"
-                else -> return
-            }
-            if (!playerAuthorized || prefs.getString("device_secret", null) == null) return
-            apiRequest("POST", "/api/player/display-status/$deviceUuid",
-                JSONObject().put("screenPowerState", state), onSuccess = {}, onFailure = {})
+            if (intent.action != Intent.ACTION_SCREEN_OFF && intent.action != Intent.ACTION_SCREEN_ON) return
+            reportDisplayState()
         }
+    }
+    private var lastReportedDisplayState: String? = null
+    private fun reportDisplayState() {
+        if (!playerAuthorized || prefs.getString("device_secret", null) == null) return
+        val state = screenPowerState()
+        if (state == lastReportedDisplayState) return
+        lastReportedDisplayState = state
+        apiRequest("POST", "/api/player/display-status/$deviceUuid",
+            JSONObject().put("screenPowerState", state), onSuccess = {}, onFailure = { lastReportedDisplayState = null })
+    }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) { reportDisplayState() }
+        override fun onDisplayRemoved(displayId: Int) { reportDisplayState() }
+        override fun onDisplayChanged(displayId: Int) { reportDisplayState() }
     }
     private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
     private val footerLogoBitmapCache = object : LruCache<String, Bitmap>(32 * 1024) {
@@ -648,6 +670,7 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(displayReceiver, displayFilter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(displayReceiver, displayFilter)
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(displayListener, mainHandler)
         requestedOrientation = prefs.getInt("local_orientation", -1).takeIf { it != -1 }
             ?: prefs.getInt("playback_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         window.attributes = window.attributes.apply { screenBrightness = prefs.getFloat("local_brightness", -1f) }
@@ -712,6 +735,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         unregisterReceiver(displayReceiver)
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)
         activationDialog?.dismiss()
         activationDialog = null
         playerSetup.close()

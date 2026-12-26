@@ -9547,6 +9547,13 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   }
 }
 
+.terminal-monitor-unknown { display: none; }
+:is(.terminal-preview-screen, .terminal-live-dialog)[data-screen-unknown="1"] .terminal-monitor-unknown {
+  display: block; position: absolute; bottom: 0; left: 0; z-index: 3;
+  max-width: 100%; padding: 3px 6px; background: var(--surface); color: var(--text);
+  font-size: calc(10px * var(--font-scale)); pointer-events: none;
+}
+
 /* === UI-KIT PRIMITIVES (Onda 1) === */
 .ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .ui-toolbar-search { flex: 1 1 220px; min-width: 180px; }

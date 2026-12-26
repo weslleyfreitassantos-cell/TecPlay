@@ -279,20 +279,31 @@ function terminalPreview(t) {
   const media = url ? '<img class="terminal-preview-media" src="' + escapeHtml(url) + '" alt="Captura do equipamento" loading="lazy">' :
     '<div class="terminal-preview-empty">' + icon('terminals') + '</div>';
   const off = t.screen_power_state === 'OFF';
-  return '<div class="terminal-preview"><button type="button" data-screen-off="' + (off ? '1' : '0') + '" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
+  const unknown = t.screen_power_state === 'UNKNOWN';
+  return '<div class="terminal-preview"><button type="button" data-screen-off="' + (off ? '1' : '0') + '" data-screen-unknown="' + (unknown ? '1' : '0') + '" class="terminal-preview-screen is-clickable' + (url ? ' has-content' : '') +
     '" data-action="terminal-capture" data-terminal-id="' + escapeHtml(t.id) + '" data-terminal-name="' + escapeHtml(t.name || 'Tela') +
     '" data-capture-at="' + escapeHtml(t.capture_at || '') + '" title="' + escapeHtml(translateText('Ver captura da tela')) + '">' + media +
-    '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span>' +
+    '<span class="terminal-screen-off">' + escapeHtml(translateText('Monitor desligado')) + '</span>' +
+    '<span class="terminal-monitor-unknown">' + escapeHtml(translateText('Estado do monitor indisponível')) + '</span>' +
     '<span class="terminal-preview-zoom" aria-hidden="true">' + icon('eye') + '</span></button></div>';
 }
 function refreshTerminalDisplayState(row, terminal) {
   const button = row.querySelector('[data-action="terminal-capture"]');
   if (!button) return;
   const value = terminal.screen_power_state === 'OFF' ? '1' : '0';
-  if (button.dataset.screenOff === value) return;
+  const unknown = terminal.screen_power_state === 'UNKNOWN' ? '1' : '0';
+  if (button.dataset.screenOff === value && button.dataset.screenUnknown === unknown) return;
   button.dataset.screenOff = value;
-  button.dispatchEvent(new CustomEvent('terminal-display-change', { bubbles: true }));
+  button.dataset.screenUnknown = unknown;
+  button.dispatchEvent(new CustomEvent('terminal-display-change', { bubbles: true, detail: { id: terminal.id, off: value, unknown } }));
 }
+if (typeof document !== 'undefined') document.addEventListener('terminal-display-change', (event) => {
+  document.querySelectorAll('.terminal-live-dialog[data-terminal-id]').forEach((dialog) => {
+    if (dialog.dataset.terminalId !== event.detail.id) return;
+    dialog.dataset.screenOff = event.detail.off;
+    dialog.dataset.screenUnknown = event.detail.unknown;
+  });
+});
 function refreshTerminalCapture(row, terminal) {
   const button = row.querySelector('[data-action="terminal-capture"]');
   if (!button || !terminal.capture_at || button.dataset.captureAt === terminal.capture_at || button.dataset.loadingCapture) return;
