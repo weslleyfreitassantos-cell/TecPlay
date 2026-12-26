@@ -1738,9 +1738,10 @@ handleMediaDrop = async function handleMediaDropWithTecRedesDrive(event) {
     const editor = document.querySelector('[data-playlist-editor]');
     if (!editor) return true;
     const playlistId = editor.dataset.playlistId;
-    const list = event.target.closest?.('[data-playlist-items]') || document.querySelector('[data-playlist-items]');
+    const list = event.target.closest?.('[data-playlist-items]') || editor.querySelector('[data-playlist-region]:not([hidden]) [data-playlist-items]') || document.querySelector('[data-playlist-items]');
+    const zoneId = list?.dataset.zoneId || list?.closest('[data-playlist-region]')?.dataset.zoneId || (currentPlaylistSequenceSelection?.playlistId === playlistId ? currentPlaylistSequenceSelection.zoneId : '') || 'main';
     const insertAt = playlistDropInsertAt(event, list, driveFolderPayload.sourceId);
-    const result = await request(`/api/org/google-drive/public-sources/${encodeURIComponent(driveFolderPayload.sourceId)}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId, playbackMode: driveFolderPayload.playbackMode || 'ALL', insertAt }) });
+    const result = await request(`/api/org/google-drive/public-sources/${encodeURIComponent(driveFolderPayload.sourceId)}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId, playbackMode: driveFolderPayload.playbackMode || 'ALL', insertAt, zoneId }) });
     state.view = 'playlists';
     state.playlistId = playlistId;
     state.lastPlaylistId = playlistId;

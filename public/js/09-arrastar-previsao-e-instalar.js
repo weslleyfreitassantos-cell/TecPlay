@@ -147,6 +147,142 @@ document.getElementById('content').addEventListener('dragover', (event) => {
   event.dataTransfer.dropEffect = 'move';
 }, false);
 
+// Permite arrastar qualquer campanha, mídia, pasta, agrupamento ou item já existente
+// diretamente sobre os botões de bloco (Bloco 1, Bloco 2, Bloco 3, Bloco 4...).
+function clearPlaylistBlockDropTargets() {
+  document.querySelectorAll('.playlist-sequence-entry.is-drop-target').forEach((node) => node.classList.remove('is-drop-target'));
+}
+function playlistBlockEntryFromEvent(event) {
+  return event.target?.closest?.('.playlist-sequence-entry') || event.target?.closest?.('[data-action="playlist-region-select"]')?.closest?.('.playlist-sequence-entry') || null;
+}
+document.getElementById('content').addEventListener('dragover', (event) => {
+  const entry = playlistBlockEntryFromEvent(event);
+  if (!entry) {
+    clearPlaylistBlockDropTargets();
+    return;
+  }
+  const editor = entry.closest('[data-playlist-editor]');
+  if (!editor) return;
+  const isInternalMove = Boolean(document.querySelector('[data-playlist-item].is-dragging, [data-playlist-folder-item].is-dragging, [data-playlist-module-resource].is-dragging'));
+  const types = [...(event.dataTransfer?.types || [])];
+  const isKnownDrag = isInternalMove
+    || Boolean(document.querySelector('[data-playlist-library-asset].is-dragging, [data-media-library-asset].is-dragging, [data-techplay-module-resource].is-dragging, [data-playlist-grouping-card].is-dragging, [data-google-drive-source].is-dragging'))
+    || types.includes('Files')
+    || types.some((t) => t.startsWith('application/x-tecplay-') || t.startsWith('application/x-techplay-'));
+  if (!isKnownDrag) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  event.dataTransfer.dropEffect = isInternalMove ? 'move' : 'copy';
+  clearPlaylistDropIndicator();
+  clearPlaylistBlockDropTargets();
+  entry.classList.add('is-drop-target');
+}, true);
+document.getElementById('content').addEventListener('dragleave', (event) => {
+  const entry = playlistBlockEntryFromEvent(event);
+  if (entry && (!event.relatedTarget || !entry.contains(event.relatedTarget))) {
+    entry.classList.remove('is-drop-target');
+  }
+}, true);
+document.getElementById('content').addEventListener('dragend', () => {
+  clearPlaylistBlockDropTargets();
+}, true);
+document.getElementById('content').addEventListener('drop', async (event) => {
+  const entry = playlistBlockEntryFromEvent(event);
+  if (!entry) return;
+  const editor = entry.closest('[data-playlist-editor]');
+  const selectBtn = entry.querySelector('[data-action="playlist-region-select"]');
+  const zoneId = selectBtn?.dataset.zoneId || '';
+  if (!editor || !zoneId) return;
+  const zoneList = editor.querySelector(`[data-playlist-region][data-zone-id="${CSS.escape(zoneId)}"] [data-playlist-items]`);
+  if (!zoneList) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  clearPlaylistBlockDropTargets();
+  clearMediaDropIndicators();
+  const activateBlock = () => {
+    currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId };
+    if (selectBtn && selectBtn.getAttribute('aria-pressed') !== 'true') selectBtn.click();
+  };
+  const draggedItem = document.querySelector('[data-playlist-item].is-dragging');
+  if (draggedItem) {
+    zoneList.querySelector('.playlist-region-empty')?.remove();
+    zoneList.querySelector('.playlist-items-empty')?.remove();
+    zoneList.appendChild(draggedItem);
+    draggedItem.dataset.zoneId = zoneId;
+    draggedItem.classList.remove('is-dragging');
+    activateBlock();
+    renumberPlaylistItems();
+    markPlaylistDraftChanged();
+    return;
+  }
+  const draggedFolder = document.querySelector('[data-playlist-folder-item].is-dragging');
+  if (draggedFolder) {
+    zoneList.querySelector('.playlist-region-empty')?.remove();
+    zoneList.querySelector('.playlist-items-empty')?.remove();
+    movePlaylistFolderBlock(draggedFolder, null, false, zoneList);
+    playlistFolderBlockNodes(draggedFolder).forEach((node) => { node.dataset.zoneId = zoneId; });
+    draggedFolder.classList.remove('is-dragging');
+    activateBlock();
+    renumberPlaylistItems();
+    markPlaylistDraftChanged();
+    return;
+  }
+  const draggedModuleRow = document.querySelector('[data-playlist-module-resource].is-dragging');
+  if (draggedModuleRow) {
+    zoneList.querySelector('.playlist-region-empty')?.remove();
+    zoneList.querySelector('.playlist-items-empty')?.remove();
+    zoneList.appendChild(draggedModuleRow);
+    draggedModuleRow.dataset.zoneId = zoneId;
+    draggedModuleRow.classList.remove('is-dragging');
+    activateBlock();
+    renumberPlaylistItems();
+    markPlaylistDraftChanged();
+    return;
+  }
+  try {
+    const dt = event.dataTransfer;
+    const modulePayload = readDataTransferJson(dt, ['application/x-techplay-module-resource']);
+    if (modulePayload?.moduleKey && modulePayload?.resourceId) {
+      currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId };
+      await request(techPlayModulePath(modulePayload.moduleKey, `/resources/${encodeURIComponent(modulePayload.resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, zoneId }) });
+      toast(`${modulePayload.resourceName || 'Conteúdo'} adicionado ao ${selectBtn?.querySelector('.playlist-sequence-label')?.textContent || 'bloco'}.`);
+      await refreshPlaylistEditor();
+      return;
+    }
+    const groupingPayload = readDataTransferJson(dt, ['application/x-tecplay-playlist-grouping']);
+    if (groupingPayload?.groupingId) {
+      currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId };
+      await addPlaylistGroupingToPlaylist(groupingPayload.groupingId, editor, null, false);
+      return;
+    }
+    const driveFolderPayload = readDataTransferJson(dt, ['application/x-tecplay-google-drive-folder']) || (typeof activeGoogleDriveDragPayload !== 'undefined' ? activeGoogleDriveDragPayload : null);
+    if (driveFolderPayload?.sourceId) {
+      if (typeof activeGoogleDriveDragPayload !== 'undefined') activeGoogleDriveDragPayload = null;
+      currentPlaylistSequenceSelection = { playlistId: editor.dataset.playlistId, zoneId };
+      const result = await request(`/api/org/google-drive/public-sources/${encodeURIComponent(driveFolderPayload.sourceId)}/attach-to-playlist`, { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, playbackMode: driveFolderPayload.playbackMode || 'ALL', zoneId }) });
+      await refreshPlaylistEditor();
+      const folderName = driveFolderPayload.sourceName || 'Pasta do Google Drive';
+      toast(result.added ? `${folderName} adicionada ao ${selectBtn?.querySelector('.playlist-sequence-label')?.textContent || 'bloco'}.` : `${folderName} já estava associada à playlist.`);
+      return;
+    }
+    const libraryPayload = readDataTransferJson(dt, ['application/x-tecplay-library-asset']) || readDataTransferJson(dt, ['application/x-tecplay-media']);
+    const files = libraryPayload ? [] : [...(dt?.files || [])].filter((file) => file?.name);
+    let assets = [];
+    if (files.length) {
+      assets = await uploadPlaylistFiles(files, editor.dataset.orgId, '', { refresh: false });
+    } else if (libraryPayload?.media_asset_id) {
+      assets = [libraryPayload];
+    }
+    if (assets.length) {
+      const normalizedAssets = assets.map((asset) => ({ ...asset, media_asset_id: asset.media_asset_id || asset.id, url: asset.url || `${playlistBase(editor.dataset.orgId)}/media/${encodeURIComponent(asset.media_asset_id || asset.id)}/file` }));
+      activateBlock();
+      if (insertPlaylistAssetsAt(normalizedAssets, null, false, zoneList)) markPlaylistDraftChanged();
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+}, true);
+
 
 
 

@@ -2637,7 +2637,9 @@ handleMediaDrop = async function handleMediaDropWithTechPlayModule(event) {
   try {
     const editor = document.querySelector('[data-playlist-editor]');
     if (!editor) return true;
-    await request(techPlayModulePath(payload.moduleKey, `/resources/${encodeURIComponent(payload.resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId }) });
+    const targetList = event.target.closest?.('[data-playlist-items]') || editor.querySelector('[data-playlist-region]:not([hidden]) [data-playlist-items]');
+    const zoneId = targetList?.dataset.zoneId || targetList?.closest('[data-playlist-region]')?.dataset.zoneId || (currentPlaylistSequenceSelection?.playlistId === editor.dataset.playlistId ? currentPlaylistSequenceSelection.zoneId : '') || 'main';
+    await request(techPlayModulePath(payload.moduleKey, `/resources/${encodeURIComponent(payload.resourceId)}/attach-to-playlist`), { method: 'POST', body: JSON.stringify({ playlistId: editor.dataset.playlistId, zoneId }) });
     toast(`${payload.resourceName || 'Conteúdo'} associado à playlist.`);
     await refreshPlaylistEditor();
   } catch (error) { toast(error.message, true); }

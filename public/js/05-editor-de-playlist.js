@@ -977,11 +977,22 @@ function positionPlaylistDropIndicator(list, targetItem, before) {
   }
   if (indicator.parentElement !== list) list.appendChild(indicator);
   const targetBlock = playlistEntryBlockNodes(targetItem);
-  const anchor = targetBlock.length ? targetBlock[before ? 0 : targetBlock.length - 1] : null;
+  let anchor = targetBlock.length ? targetBlock[before ? 0 : targetBlock.length - 1] : null;
+  let effectiveBefore = before;
+  if (!anchor) {
+    const visibleEntries = playlistVisibleEntryNodes(list);
+    if (visibleEntries.length) {
+      anchor = visibleEntries[visibleEntries.length - 1];
+      effectiveBefore = false;
+    }
+  }
   const listRect = list.getBoundingClientRect();
   const anchorRect = anchor?.getBoundingClientRect();
-  const top = anchorRect ? (before ? anchorRect.top : anchorRect.bottom) - listRect.top + list.scrollTop : list.scrollHeight;
-  indicator.style.top = `${Math.max(0, Math.round(top))}px`;
+  const rawTop = anchorRect
+    ? (effectiveBefore ? anchorRect.top - 5 : anchorRect.bottom + 3) - listRect.top + list.scrollTop
+    : 14;
+  const maxTop = Math.max(8, list.scrollHeight - 10);
+  indicator.style.top = `${Math.max(8, Math.min(maxTop, Math.round(rawTop)))}px`;
 }
 function updatePlaylistDropIndicator(event) {
   const zone = event.target.closest?.('[data-playlist-dropzone]');
@@ -998,7 +1009,7 @@ function updatePlaylistDropIndicator(event) {
   const before = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
   positionPlaylistDropIndicator(list, targetItem?.parentElement === list ? targetItem : null, before);
 }
-function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over', 'is-media-drop-over')); }
+function clearMediaDropIndicators() { clearPlaylistDropIndicator(); document.querySelectorAll('[data-media-folder-drop].is-drag-over').forEach((node) => node.classList.remove('is-drag-over')); document.querySelectorAll('[data-media-library-dropzone].is-drag-over').forEach((node) => node.classList.remove('is-drag-over', 'is-media-drop-over')); document.querySelectorAll('.playlist-sequence-entry.is-drop-target').forEach((node) => node.classList.remove('is-drop-target')); }
 async function handleMediaDrop(event) {
   const target = event.target;
   const folder = target.closest?.('[data-media-folder-drop]');
@@ -1031,7 +1042,7 @@ async function handleMediaDrop(event) {
       const editor = document.querySelector('[data-playlist-editor]');
       if (!editor) return true;
       const targetItem = target.closest?.('[data-playlist-item]');
-      const targetList = target.closest?.('[data-playlist-items]') || editor.querySelector('[data-playlist-items]');
+      const targetList = target.closest?.('[data-playlist-items]') || editor.querySelector('[data-playlist-region]:not([hidden]) [data-playlist-items]') || editor.querySelector('[data-playlist-items]');
       const insertBefore = Boolean(targetItem && event.clientY < targetItem.getBoundingClientRect().top + targetItem.offsetHeight / 2);
       let assets = [];
       if (files.length) {
