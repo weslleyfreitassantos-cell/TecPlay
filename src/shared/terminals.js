@@ -5,13 +5,21 @@ const { CONNECTION_WINDOW_MS, connectionStatus, id, isActiveDate } = require('./
 const { audit } = require('./access-control');
 
 const ACTIVATION_TTL_MS = 15 * 60 * 1000;
+function terminalPreviewTimingFields() {
+  return `(SELECT json_object('itemId', pe.playlist_item_id, 'endedAt', pe.played_at,
+      'zoneId', COALESCE(NULLIF(pi.zone_id, ''), 'main'))
+    FROM playback_events pe JOIN playlist_items pi ON pi.id=pe.playlist_item_id
+    WHERE pe.terminal_id=t.id AND pe.playlist_id=tpa.playlist_id
+    ORDER BY pe.played_at DESC, pe.created_at DESC LIMIT 1) AS preview_playback`;
+}
 function terminalPreviewFields() {
   const latestAsset = "(SELECT pe.media_asset_id FROM playback_events pe JOIN playlist_items pi ON pi.playlist_id=p.id AND pi.media_asset_id=pe.media_asset_id WHERE pe.terminal_id=t.id AND pe.playlist_id=p.id ORDER BY CASE WHEN pi.zone_id='main' THEN 0 ELSE 1 END, pe.played_at DESC, pe.created_at DESC LIMIT 1)";
   const assignedAsset = "(SELECT pi.media_asset_id FROM playlist_items pi WHERE pi.playlist_id=p.id ORDER BY CASE WHEN pi.zone_id='main' THEN 0 ELSE 1 END, pi.sort_order, pi.created_at LIMIT 1)";
   const assetExpression = 'COALESCE(' + latestAsset + ',' + assignedAsset + ')';
   return assetExpression + ' AS preview_asset_id,'
     + '(SELECT ma.media_type FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_type,'
-    + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name';
+    + '(SELECT ma.original_filename FROM media_assets ma WHERE ma.id=' + assetExpression + ') AS preview_media_name,'
+    + terminalPreviewTimingFields();
 }
 
 async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig = (config) => config) {
@@ -275,4 +283,4 @@ async function replaceTerminalDevice(db, terminalId, customerId, actorUserId, ac
   });
 }
 
-module.exports = { terminalPreviewFields, attachTerminalFramePreviews, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice };
+module.exports = { terminalPreviewFields, terminalPreviewTimingFields, attachTerminalFramePreviews, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice };

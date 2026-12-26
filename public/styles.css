@@ -4631,6 +4631,17 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .tv-preview-footer-frame { container-type: size; width: 100%; height: 100%; margin: 0; border-radius: 0; aspect-ratio: auto; box-shadow: none; }
 .tv-preview-footer-frame > .tvbar { width: 100%; height: 100%; }
 .terminal-preview-mini-stage { position: relative; display: block; width: 100%; height: 100%; background: #07111d; overflow: hidden; }
+.terminal-simulation-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #101c2b; container-type: size; }
+.terminal-preview-screen .terminal-simulation-stage { position: absolute; inset: 0; height: 100%; }
+.terminal-simulation-zone { position: absolute; display: block; overflow: hidden; background: #101c2b; }
+.terminal-simulation-zone > :is(img, video) { display: block; width: 100%; height: 100%; }
+.terminal-simulation-placeholder, .terminal-simulation-off { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.terminal-simulation-off { background: #080d15; font-size: calc(12px * var(--font-scale)); }
+.terminal-simulation-stage.is-portrait .terminal-simulation-zone { min-width: 0; }
+.terminal-simulation-expanded { width: min(75vw, 850px); max-width: 100%; }
+.terminal-simulation-modal { width: fit-content; max-width: 94vw; }
+.terminal-simulation-expanded .terminal-simulation-stage.is-portrait { width: auto; height: min(65vh, 650px); aspect-ratio: 9 / 16; margin-inline: auto; }
+@media (max-width: 640px) { .terminal-simulation-expanded { width: 82vw; } }
 .terminal-preview-mini-zone { position: absolute; display: block; overflow: hidden; background: #0c192a; box-sizing: border-box; }
 .terminal-preview-mini-zone.is-empty { background: #102033; }
 .terminal-preview-mini-media { width: 100%; height: 100%; object-fit: cover; display: block; }
