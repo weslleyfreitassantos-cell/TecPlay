@@ -322,7 +322,21 @@ function refreshTerminalCapture(row, terminal) {
 }
 function terminalConnectionState(t) { if (t.status === 'INACTIVE' || t.connection_status === 'INACTIVE') return '<span class="terminal-connection-state is-offline"><strong>' + escapeHtml(translateText('Inativo')) + '</strong></span>'; const online = t.connection_status === 'ONLINE'; return `<span class="terminal-connection-state ${online ? 'is-online' : 'is-offline'}" aria-label="${online ? 'Online' : 'Offline'}" title="${online ? 'Online' : 'Offline'}">${icon(online ? 'wifi' : 'wifiOff')}<strong>${online ? 'ON' : 'OFF'}</strong></span>`; }
 function terminalStatusSummary(terminals) { const online = terminals.filter((terminal) => terminal.connection_status === 'ONLINE').length; return `<div class="terminal-status-summary" aria-label="Filtrar players por status"><button type="button" class="terminal-status-filter is-all is-selected" data-action="terminal-filter" data-terminal-filter="ALL" aria-pressed="true">Todos <strong>${terminals.length}</strong></button><button type="button" class="terminal-status-filter is-online" data-action="terminal-filter" data-terminal-filter="ONLINE" aria-pressed="false">Online <strong>${online}</strong></button><button type="button" class="terminal-status-filter is-offline" data-action="terminal-filter" data-terminal-filter="OFFLINE" aria-pressed="false">Offline <strong>${terminals.length - online}</strong></button></div>`; }
+localizedText('Atualização da conexão indisponível', 'Connection updates unavailable', 'Actualización de conexión no disponible');
 let terminalConnectivityPending = false;
+function terminalConnectivityNotice(failed) {
+  const summary = document.querySelector('.terminal-status-summary');
+  if (!summary) return;
+  let notice = summary.querySelector('.terminal-connectivity-notice');
+  if (!failed) { notice?.remove(); return; }
+  if (!notice) {
+    notice = document.createElement('small');
+    notice.className = 'terminal-connectivity-notice muted-copy';
+    notice.setAttribute('role', 'status');
+    notice.textContent = translateText('Atualização da conexão indisponível');
+    summary.append(notice);
+  }
+}
 async function refreshTerminalConnectivity() {
   if (document.hidden || state.view !== 'terminals' || !state.user || terminalConnectivityPending || !document.querySelector('.terminal-status-summary')) return;
   const admin = state.user.role === 'SUPER_ADMIN';
@@ -330,12 +344,13 @@ async function refreshTerminalConnectivity() {
   if (!org) return;
   terminalConnectivityPending = true;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 5000);
+  const timeout = window.setTimeout(() => controller.abort(), 4500);
   try {
     const endpoint = admin ? '/api/admin/terminals/connectivity?organizationId=' + encodeURIComponent(org) : '/api/studio/terminals/connectivity';
     const data = await request(endpoint, { cache: 'no-store', signal: controller.signal });
     const currentOrg = admin ? selectedOperationsCompany()?.id : state.user?.organizationId;
     if (state.view !== 'terminals' || currentOrg !== org) return;
+    terminalConnectivityNotice(false);
     const byId = new Map((data.terminals || []).map(item => [item.id, item]));
     const rows = [...document.querySelectorAll('[data-terminal-row]')];
     let online = 0;
@@ -347,6 +362,10 @@ async function refreshTerminalConnectivity() {
       if (preview && (terminal.status === 'INACTIVE') !== Boolean(preview.querySelector('.terminal-preview-inactive'))) {
         preview.innerHTML = terminalPreview(terminal);
       }
+      const communication = row.querySelector('.terminal-communication');
+      if (communication && communication.querySelector('time')?.getAttribute('datetime') !== (terminal.last_seen_at || undefined)) {
+        communication.innerHTML = terminalLastCommunication(terminal.last_seen_at);
+      }
       refreshTerminalDisplayState(row, terminal);
       refreshTerminalCapture(row, terminal);
       const ip = row.querySelector('.terminal-ip');
@@ -354,10 +373,6 @@ async function refreshTerminalConnectivity() {
       const isOnline = terminal.connection_status === 'ONLINE';
       if (isOnline) online++;
       if (status.dataset.connection !== String(terminal.connection_status)) { status.innerHTML = terminalConnectionState(terminal); status.dataset.connection = String(terminal.connection_status); }
-      const communication = row.querySelector('.terminal-communication');
-      if (communication && communication.querySelector('time')?.dateTime !== (terminal.last_seen_at || undefined)) {
-        communication.innerHTML = terminalLastCommunication(terminal.last_seen_at);
-      }
       const android = row.querySelector('.terminal-android-version');
       const androidVersion = String(terminal.android_version || '').trim();
       if ((android?.dataset.androidVersion || '') !== androidVersion) {
@@ -376,12 +391,15 @@ async function refreshTerminalConnectivity() {
       if (counter) counter.textContent = String(count);
     }
     applyTerminalFilter(document.querySelector('[data-terminal-filter].is-selected')?.dataset.terminalFilter || 'ALL');
-  } catch (_) { /* The next poll retries without interrupting the screen. */ }
+  } catch (_) {
+    if (state.view === 'terminals') terminalConnectivityNotice(true);
+  }
   finally { window.clearTimeout(timeout); terminalConnectivityPending = false; }
 }
-window.setInterval(() => void refreshTerminalConnectivity(), 15000);
+window.setInterval(() => void refreshTerminalConnectivity(), 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshTerminalConnectivity(); });
 window.addEventListener('focus', () => void refreshTerminalConnectivity());
+window.addEventListener('online', () => void refreshTerminalConnectivity());
 function applyTerminalFilter(filter) {
   const selected = ['ONLINE', 'OFFLINE'].includes(filter) ? filter : 'ALL';
   document.querySelectorAll('[data-terminal-filter]').forEach((button) => {
@@ -496,7 +514,7 @@ function terminalLastCommunication(value) {
   if (!timestamp || Number.isNaN(timestamp.getTime())) return '<small class="terminal-last-contact">' + escapeHtml(translateText('Sem comunicação registrada')) + '</small>';
   const locale = currentLanguage() === 'en' ? 'en-US' : currentLanguage() === 'es' ? 'es-ES' : 'pt-BR';
   const day = timestamp.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const time = timestamp.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const time = timestamp.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
   return '<time datetime="' + escapeHtml(timestamp.toISOString()) + '">' + escapeHtml(day + ' · ' + time) + '</time>';
 }
 let terminalExtrasGeneration = 0;
@@ -510,11 +528,11 @@ async function loadTerminals() {
   const playlists = requestCached(admin ? '/api/admin/playlists' + query : '/api/org/playlists').catch(() => null);
   const endpoint = admin ? '/api/admin/terminals' + query : '/api/studio/terminals';
   let data;
-  try { data = await requestCached(endpoint); }
+  try { data = await request(endpoint, { cache: 'no-store' }); }
   catch (error) {
     if (error.status && ![502, 503, 504].includes(error.status)) throw error;
     await new Promise(resolve => window.setTimeout(resolve, 300));
-    data = await requestCached(endpoint);
+    data = await request(endpoint, { cache: 'no-store' });
   }
   const terminals = (data.terminals || []).filter(item => !scopedOrg || item.organization_id === scopedOrg);
   // Refresh immediately once the table is mounted, then continue polling.
