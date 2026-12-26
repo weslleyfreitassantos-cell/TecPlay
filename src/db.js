@@ -490,6 +490,13 @@ CREATE TABLE IF NOT EXISTS android_build_jobs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS android_build_permissions (
+  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  remaining INTEGER NOT NULL DEFAULT 0 CHECK (remaining >= -1),
+  revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS android_apk_shares (
   token_hash TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -762,6 +769,9 @@ async function migrateLegacy(db) {
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_news_items_org_name ON news_items(organization_id, name COLLATE NOCASE)');
   await run(db, "UPDATE studio_branding_settings SET login_background_direction='to right' WHERE login_background_direction IS NULL OR login_background_direction='to bottom'");
   await addColumn('android_build_jobs', 'snapshot_json', 'TEXT');
+  await addColumn('android_build_jobs', 'build_credit_reserved', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumn('android_build_jobs', 'build_credit_revision', 'INTEGER');
+  await addColumn('android_build_permissions', 'revision', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('android_build_jobs', 'build_log_path', 'TEXT');
   await addColumn('android_build_jobs', 'progress_percent', 'INTEGER NOT NULL DEFAULT 0');
   await addColumn('android_build_jobs', 'progress_phase', "TEXT NOT NULL DEFAULT 'Aguardando início'");

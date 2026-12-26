@@ -9609,6 +9609,9 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 }
 
 /* Hourly exposure visualizations */
+.wl-build-guide { display: grid; gap: 6px; margin: 12px 0; padding-left: 28px; }
+.wl-build-guide li::marker { color: var(--brand-primary); font-weight: 700; }
+.wl-build-guide .btn { text-align: left; }
 .report-print-options { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
 .report-print-options small, .report-chart-help { color: var(--muted); overflow-wrap: anywhere; }
 .report-print-options input[hidden] { display: none; }

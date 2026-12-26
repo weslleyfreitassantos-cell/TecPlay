@@ -1261,6 +1261,43 @@ queueMicrotask(bootstrap);
 
 // Keep APK generation as one idempotent UI action. This wrapper is installed
 // once, outside the rerendered HTML, so polling never adds another listener.
+let wlPendingAutosave = null;
+localizedText('As alterações são salvas automaticamente.', 'Changes are saved automatically.', 'Los cambios se guardan automáticamente.');
+localizedText('Bloquear gerações', 'Block builds', 'Bloquear generaciones');
+localizedText('Defina o nome e envie a logo.', 'Set the name and upload the logo.', 'Define el nombre y sube el logo.');
+localizedText('Escolha as cores e confira a prévia.', 'Choose colors and review the preview.', 'Elige los colores y revisa la vista previa.');
+localizedText('Gere o APK e acompanhe o progresso.', 'Generate the APK and track progress.', 'Genera el APK y sigue el progreso.');
+localizedText('Liberar ilimitadas', 'Allow unlimited builds', 'Permitir generaciones ilimitadas');
+localizedText('Liberar uma geração', 'Allow one build', 'Permitir una generación');
+localizedText('Gerações ilimitadas', 'Unlimited builds', 'Generaciones ilimitadas');
+localizedText('Uma geração liberada', 'One build authorized', 'Una generación autorizada');
+localizedText('Entre em contato com o administrador para liberar uma geração.', 'Contact the administrator to authorize a build.', 'Contacta al administrador para autorizar una generación.');
+localizedText('A numeração Android é preenchida automaticamente.', 'Android version numbering is filled automatically.', 'La numeración de Android se completa automáticamente.');
+let wlAutosaveChain = Promise.resolve();
+function flushWhiteLabelAutosave() {
+  if (!wlPendingAutosave) return wlAutosaveChain;
+  const pending = wlPendingAutosave;
+  clearTimeout(pending.timer);
+  wlPendingAutosave = null;
+  wlAutosaveChain = wlAutosaveChain.catch(() => {}).then(() => request(pending.url, {
+    method: 'PUT', body: JSON.stringify(pending.body)
+  }));
+  return wlAutosaveChain;
+}
+document.addEventListener('input', event => {
+  const input = event.target.closest?.('[data-wl-field]');
+  if (!input || !whiteLabelOrganizationId() || !input.validity.valid) return;
+  const key = input.dataset.wlField;
+  if (!['display_name', 'slug', 'application_id', 'primary_color', 'background_color', 'version_name', 'version_code'].includes(key)) return;
+  if (!input.value.trim() || (key === 'version_code' && (!Number.isInteger(Number(input.value)) || Number(input.value) < 1))) return;
+  const url = whiteLabelApiUrl(`/api/admin/organizations/${whiteLabelOrganizationId()}/white-label`);
+  if (wlPendingAutosave && wlPendingAutosave.url !== url) void flushWhiteLabelAutosave().catch(error => toast(error.message, true));
+  if (!wlPendingAutosave) wlPendingAutosave = { url, body: {} };
+  const pending = wlPendingAutosave;
+  pending.body[key] = key === 'version_code' ? Number(input.value) : input.value;
+  clearTimeout(pending.timer);
+  pending.timer = setTimeout(() => { void flushWhiteLabelAutosave().catch(error => toast(error.message, true)); }, 700);
+});
 queueMicrotask(() => {
   const baseBuildView = loadWhiteLabelView;
   loadWhiteLabelView = async function buildSafeWhiteLabelView() {
@@ -1275,7 +1312,12 @@ queueMicrotask(() => {
     const versionCode = Number(readField('version_code'));
     const active = builds.find(job => job.application_id === applicationId && Number(job.version_code) === versionCode && ['QUEUED', 'BUILDING'].includes(job.status));
     const current = builds.find(job => job.is_current);
-    const disabled = Boolean(active || whiteLabelBuildInFlight);
+    const admin = state.user?.role === 'SUPER_ADMIN';
+    const permission = admin
+      ? (await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds/permission`)).permission
+      : buildsPayload.permission;
+    const authorized = admin || Boolean(permission?.unlimited || permission?.remaining > 0);
+    const disabled = Boolean(active || whiteLabelBuildInFlight || !authorized);
     const label = active || whiteLabelBuildInFlight ? 'Criando versão…' : current?.status === 'SUCCESS' ? 'Gerar nova versão' : 'Gerar APK';
     const displayedJob = active || null;
     const progressPercent = displayedJob?.status === 'SUCCESS' ? 100 : displayedJob ? Math.max(0, Math.min(99, Number(displayedJob.progress_percent) || 0)) : whiteLabelBuildInFlight ? 0 : null;
@@ -1286,7 +1328,9 @@ queueMicrotask(() => {
       if (document.querySelector('.wl-build-card')?.dataset.wlJob === active.id)
         pollWhiteLabelBuild(active.id).catch(() => {});
     }, 0);
-    const buildCard = `<section class="panel wl-build-card" data-wl-job="${escapeHtml(displayedJob?.id || '')}"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>Salve as alterações antes de gerar uma nova versão.</small></div></div><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-download" data-wl-download hidden></div><div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint ${disabled ? '' : 'hidden'}>${current?.status === 'SUCCESS' ? 'Esta configuração já foi gerada. Você pode criar uma nova versão.' : active ? 'Uma versão já está sendo criada.' : 'Salve as alterações antes de gerar uma nova versão.'}</span><div class="actions"><button type="button" class="btn btn-primary" data-action="wl-save" ${disabled ? 'disabled' : ''}>Salvar configurações</button><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(active?.status || current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
+    const permissionLabel = permission?.unlimited ? 'Gerações ilimitadas' : permission?.remaining > 0 ? 'Uma geração liberada' : 'Entre em contato com o administrador para liberar uma geração.';
+    const controls = admin ? `<div class="actions"><button type="button" class="btn btn-secondary" data-wl-permission="1">Liberar uma geração</button><button type="button" class="btn btn-ghost" data-wl-permission="-1">Liberar ilimitadas</button><button type="button" class="btn btn-ghost" data-wl-permission="0">Bloquear gerações</button></div>` : '';
+    const buildCard = `<section class="panel wl-build-card" data-wl-job="${escapeHtml(displayedJob?.id || '')}"><div class="panel-header"><div><h3>Gerar versão do aplicativo</h3><small>As alterações são salvas automaticamente.</small></div></div><ol class="wl-build-guide"><li><button type="button" class="btn btn-ghost" data-wl-guide="name">Defina o nome e envie a logo.</button></li><li><button type="button" class="btn btn-ghost" data-wl-guide="colors">Escolha as cores e confira a prévia.</button></li><li>Gere o APK e acompanhe o progresso.</li></ol><small>A numeração Android é preenchida automaticamente.</small><div class="wl-build-summary"><div><span>Nome</span><strong>${field('display_name')}</strong></div><div><span>Versão</span><strong>${field('version_name')}</strong></div></div>${progressMarkup}<div class="wl-build-download" data-wl-download hidden></div><div class="wl-build-footer"><span class="wl-build-hint" data-wl-build-hint>${active ? 'Uma versão já está sendo criada.' : permissionLabel}</span>${controls}<div class="actions"><button type="button" class="btn btn-primary" data-action="wl-build" data-wl-build data-regenerate="${current?.status === 'SUCCESS' ? 'true' : 'false'}" data-status="${escapeHtml(active?.status || current?.status || '')}" ${disabled ? 'disabled' : ''}>${label}</button></div></div></section>`;
     const historyStart = Math.max(
       html.lastIndexOf('<section class="panel"><div class="panel-header"><div><h3>Histórico de builds</h3>'),
       html.lastIndexOf('<section class="panel wl-build-history-panel"><div class="panel-header"><div><h3>Histórico de builds</h3>')
@@ -1304,6 +1348,22 @@ queueMicrotask(() => {
 
   const content = document.getElementById('content');
   content.addEventListener('click', async event => {
+    const guide = event.target.closest('[data-wl-guide]');
+    if (guide) {
+      const selector = guide.dataset.wlGuide === 'name' ? '[data-wl-field="display_name"]' : '[data-wl-field="primary_color"]';
+      const input = content.querySelector(selector);
+      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input?.focus(); return;
+    }
+    const permissionButton = event.target.closest('[data-wl-permission]');
+    if (permissionButton && state.user?.role === 'SUPER_ADMIN') {
+      event.preventDefault(); event.stopImmediatePropagation();
+      try {
+        await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds/permission`, { method: 'PUT', body: JSON.stringify({ remaining: Number(permissionButton.dataset.wlPermission) }) });
+        await refreshWhiteLabelViewPreservingScroll();
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
     const target = event.target.closest('[data-action="wl-build"], [data-action="wl-retry-build"], [data-action="wl-delete-build"]');
     if (!target || !whiteLabelOrganizationId()) return;
     event.preventDefault();
@@ -1323,6 +1383,7 @@ queueMicrotask(() => {
     target.textContent = 'Criando versão…';
     wlPaintBuildProgress({ status: 'QUEUED', progress_percent: 0, progress_phase: 'Aguardando início' });
     try {
+      await flushWhiteLabelAutosave();
       const queued = await wlJson(`/api/admin/organizations/${whiteLabelOrganizationId()}/android-builds`, { method: 'POST', body: JSON.stringify({ regenerate: target.dataset.regenerate === 'true' }) });
       await refreshWhiteLabelViewPreservingScroll();
       if (queued.job?.id) {

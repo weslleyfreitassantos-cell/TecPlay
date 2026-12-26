@@ -1,6 +1,7 @@
 // Aplicativo Android personalizado e builds.
 // Funções que antes ficavam dentro de createApp. ctx dá acesso às demais variáveis e funções de createApp.
 module.exports = function create(ctx) {
+  const { reserveBuildCredit } = require('../shared/android-build-quota');
   async function serializeBuildCreation(callback) {
     const previous = ctx.buildCreationLock;
     let release;
@@ -150,7 +151,7 @@ module.exports = function create(ctx) {
         if (active) throw Object.assign(new Error('Já existe um build em andamento para este applicationId e versionCode.'), { statusCode: 409, code: 'BUILD_ALREADY_IN_PROGRESS' });
         const completed = await ctx.all(ctx.db, "SELECT * FROM android_build_jobs WHERE organization_id=? AND application_id=? AND version_code=? AND status='SUCCESS' ORDER BY created_at DESC", [org.id, applicationId, versionCode]);
         if (!regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) throw Object.assign(new Error('Já existe uma versão SUCCESS para esta configuração.'), { statusCode: 409, code: 'BUILD_ALREADY_EXISTS' });
-        if (regenerate && completed.some(job => buildMatchesProfile(job, org, profile))) {
+        if (completed.length) {
           const latest = await ctx.get(ctx.db, 'SELECT MAX(version_code) AS max_code FROM android_build_jobs WHERE organization_id=? AND application_id=?', [org.id, applicationId]);
           versionCode = Math.max(versionCode, Number(latest?.max_code) || 0) + 1;
           const parts = String(profile.version_name || '').match(/^(.*?)(\d+)$/);
@@ -158,8 +159,9 @@ module.exports = function create(ctx) {
           await ctx.run(ctx.db, 'UPDATE white_label_profiles SET version_name=?,version_code=?,updated_at=? WHERE id=?', [versionName, versionCode, ctx.nowIso(), profile.id]);
           profile = { ...profile, version_name: versionName, version_code: versionCode };
         }
+        const reserved = req.session.user.role === 'SUPER_ADMIN' ? null : await reserveBuildCredit(ctx.db, org.id);
         const snapshot = whiteLabelBuildSnapshot(org, profile, req.session.user.id), jobId = ctx.id(), createdAt = ctx.nowIso();
-        await ctx.run(ctx.db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt]);
+        await ctx.run(ctx.db, `INSERT INTO android_build_jobs(id,organization_id,white_label_profile_id,status,application_id,display_name,version_name,version_code,core_version,snapshot_json,created_by_user_id,created_at,build_credit_reserved,build_credit_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [jobId, org.id, profile.id, 'QUEUED', applicationId, profile.display_name, profile.version_name, versionCode, '0.1.0', JSON.stringify(snapshot), req.session.user.id, createdAt, reserved === null ? 0 : 1, reserved]);
         await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'ANDROID_BUILD', org.id, 'ANDROID_BUILD_QUEUED', null, { jobId, applicationId, versionName: profile.version_name, versionCode });
         return ctx.get(ctx.db, 'SELECT * FROM android_build_jobs WHERE id=?', [jobId]);
       }));
