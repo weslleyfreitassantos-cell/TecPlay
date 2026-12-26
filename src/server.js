@@ -38,7 +38,7 @@ const { normalizeDomainHostname, normalizeOrganizationDomainType, platformDomain
 const { NEWS_TEMPLATES, NEWS_CREATION_TEMPLATES, NEWS_MONTHS, isVerticalNewsTemplate, newsTemplateFamily, newsRenderDimensions } = require('./shared/news-templates');
 const { MEDIA_ROOT, execFileAsync, mediaStoragePath, isRemoteMediaAsset, mediaExtension, mediaTypeForMime, mediaUploadExtension, sha256File, isWithinFullHd, readVideoMetadata, cleanupStaleMediaUploads } = require('./shared/media-files');
 const { AUDIT_ACTION_GROUPS, audit, requireAuth, validateSession, requireRole, tenantId, organizationId, sessionOrganization, isSuspendedOrganizationAccess, suspendedOrganizationResponse, requireActiveOrganization, requireTenant, requireOrganizationRole, requireTenantOrganizationAdmin, requirePermission, requireManageableOrganization, requireManageableOrganizationAdmin } = require('./shared/access-control');
-const { terminalPreviewFields, attachTerminalFramePreviews, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice } = require('./shared/terminals');
+const { terminalPreviewFields, terminalPreviewTimingFields, attachTerminalFramePreviews, getCustomer, getLicense, customerSummary, playerState, ACTIVATION_TTL_MS, createActivation, getLicenseDetail, getTerminalDetail, deactivateTerminalRecord, reactivateTerminalRecord, replaceTerminalDevice } = require('./shared/terminals');
 
 const PORT = Number(process.env.PORT || 3100);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -342,6 +342,7 @@ async function createApp(options = {}) {
     get terminalGroups() { return terminalGroups; },
     get terminalMapForOrganization() { return terminalMapForOrganization; },
     get terminalPreviewFields() { return terminalPreviewFields; },
+    get terminalPreviewTimingFields() { return terminalPreviewTimingFields; },
     get attachTerminalFramePreviews() { return attachTerminalFramePreviews; },
     get tintedBrandingImage() { return tintedBrandingImage; },
     get tintedBrandingImageCache() { return tintedBrandingImageCache; },
