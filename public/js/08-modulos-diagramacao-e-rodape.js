@@ -707,15 +707,15 @@ const footerBannerFonts = {
   handwritten: ['Manuscrita', "cursive"],
   bold: ['Forte', "Arial, sans-serif"]
 };
-localizedText('Leve', 'Light', 'Ligera');
-localizedText('Média', 'Medium', 'Media');
-localizedText('Arredondada', 'Rounded', 'Redondeada');
-localizedText('Manuscrita', 'Handwritten', 'Manuscrita');
-localizedText('Forte', 'Heavy', 'Fuerte');
 function footerBannerFontKey(value) {
   return Object.hasOwn(footerBannerFonts, value) ? value : 'system';
 }
 function footerFontPickerMarkup(value) {
+  localizedText('Leve', 'Light', 'Ligera');
+  localizedText('Média', 'Medium', 'Media');
+  localizedText('Arredondada', 'Rounded', 'Redondeada');
+  localizedText('Manuscrita', 'Handwritten', 'Manuscrita');
+  localizedText('Forte', 'Heavy', 'Fuerte');
   const key = footerBannerFontKey(value);
   return `<div class="footer-font-picker"><span>Fonte</span><select name="footerBannerFont" hidden aria-hidden="true">${Object.entries(footerBannerFonts).map(([id, [label]]) => `<option value="${id}" ${id === key ? 'selected' : ''}>${escapeHtml(translateText(label))}</option>`).join('')}</select><button type="button" class="footer-font-trigger" data-footer-font-open aria-haspopup="listbox" aria-expanded="false">${escapeHtml(translateText(footerBannerFonts[key][0]))} ▴</button></div>`;
 }
@@ -733,7 +733,7 @@ function closeFooterFontPopup() {
   footerFontPopup.element.remove();
   footerFontPopup = null;
 }
-document.addEventListener('click', event => {
+if (typeof document !== 'undefined') document.addEventListener('click', event => {
   const button = event.target.closest?.('[data-footer-font-open]');
   if (!button) {
     if (!event.target.closest?.('.footer-font-popup')) closeFooterFontPopup();
@@ -774,7 +774,7 @@ document.addEventListener('click', event => {
   button.setAttribute('aria-expanded', 'true');
   popup.querySelector('[aria-selected="true"]')?.focus();
 });
-document.addEventListener('keydown', event => {
+if (typeof document !== 'undefined') document.addEventListener('keydown', event => {
   if (!footerFontPopup) return;
   if (event.key === 'Escape') {
     const button = footerFontPopup.button;
