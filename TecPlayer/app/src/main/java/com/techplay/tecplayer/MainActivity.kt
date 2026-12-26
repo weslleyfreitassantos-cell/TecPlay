@@ -2943,7 +2943,7 @@ class MainActivity : Activity() {
                             addView(stackedColumn(tempValView, tempLblView, false), LinearLayout.LayoutParams(0, -1, 1f))
                         }
                         val iconSize = (h * tickerValueScale * ts.coerceAtMost(1.15f)).toInt()
-                        for (offset in 0..1) {
+                        for (offset in 0 until footer.optInt("forecastDays", 2).coerceIn(1, 7)) {
                             val dayObj = days?.optJSONObject(offset)
                             val code = dayObj?.optInt("code", -1) ?: -1
                             val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
@@ -2975,7 +2975,7 @@ class MainActivity : Activity() {
                         weatherRow.addView(temperature, LinearLayout.LayoutParams(0, -2, 1f))
                         val dayFormat = SimpleDateFormat("EEEE", footerLocale).apply { timeZone = zone }
                         val iconSize = (h * 0.46f * ts.coerceAtMost(1.15f)).toInt()
-                        for (offset in 0..1) {
+                        for (offset in 0 until footer.optInt("forecastDays", 2).coerceIn(1, 7)) {
                             val dayObj = days?.optJSONObject(offset)
                             val code = dayObj?.optInt("code", -1) ?: -1
                             val dateObj = dayObj?.optString("date")?.takeIf(String::isNotBlank)?.let {
@@ -3119,7 +3119,7 @@ class MainActivity : Activity() {
                 addView(label(tempWord))
             }
             addView(temperature, LinearLayout.LayoutParams(0, -1, 1f))
-            for (index in 0..1) {
+            for (index in 0 until footer.optInt("forecastDays", 2).coerceIn(1, 7)) {
                 val day = days?.optJSONObject(index)
                 val date = runCatching { iso.parse(day?.optString("date").orEmpty()) }.getOrNull()
                 val name = date?.let { dayFormat.format(it).replace("-feira", "", ignoreCase = true).replaceFirstChar { ch -> ch.titlecase(locale) } } ?: "—"

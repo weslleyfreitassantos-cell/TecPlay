@@ -274,6 +274,7 @@ function footerPreviewHtml(config = {}, mediaAssets = [], weatherResources = [])
     separatorStyle: f.separatorStyle || 'chevron',
     separatorColor: f.separatorColor || null,
     weatherLabel: weatherItem?.name || weatherItem?.identifier || '',
+    forecastDays: Number(f.forecastDays) || 2,
     weatherForecast: footerWeatherPreview(weatherItem),
     timezone: f.timezone || 'America/Sao_Paulo'
   });
@@ -443,7 +444,62 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   const modal = document.getElementById('activeModal');
   if (!modal) return;
   window.applyFooterConfigToFrameModal(modal, sourceCfg);
+  enhanceFooterLibraryWorkspace(modal);
   bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources, sourceCfg.widgets);
+}
+
+function enhanceFooterLibraryWorkspace(modal) {
+  const fields = modal.querySelector('[data-frame-footer-fields]');
+  const groups = [...(fields?.querySelectorAll(':scope > [data-footer-group]') || [])];
+  if (!fields || !groups.length) return;
+  const workspace = document.createElement('div');
+  workspace.className = 'footer-library-workspace';
+  const nav = document.createElement('nav');
+  nav.className = 'footer-library-sections';
+  nav.setAttribute('aria-label', localizedText('Seções do rodapé', 'Footer sections', 'Secciones del pie'));
+  const panels = document.createElement('div');
+  panels.className = 'footer-library-panels';
+  workspace.append(nav, panels);
+  groups[0].before(workspace);
+  const buttons = groups.map((group, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = group.querySelector('summary strong')?.textContent || '';
+    button.addEventListener('click', () => selectSection(index));
+    nav.append(button);
+    panels.append(group);
+    return button;
+  });
+  function selectSection(index) {
+    groups.forEach((group, i) => {
+      group.hidden = i !== index;
+      group.open = i === index;
+      buttons[i].classList.toggle('is-active', i === index);
+      buttons[i].setAttribute('aria-current', i === index ? 'true' : 'false');
+    });
+  }
+  selectSection(0);
+  modal.querySelectorAll('input[type="color"]').forEach(picker => {
+    const hex = document.createElement('input');
+    hex.type = 'text';
+    hex.className = 'footer-library-hex';
+    hex.maxLength = 7;
+    hex.value = picker.value.toUpperCase();
+    hex.setAttribute('aria-label', localizedText('Código da cor', 'Color code', 'Código de color'));
+    picker.after(hex);
+    hex.addEventListener('input', () => {
+      if (!/^#[0-9a-f]{6}$/i.test(hex.value)) return;
+      picker.value = hex.value;
+      picker.dispatchEvent(new Event('input', { bubbles: true }));
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    hex.addEventListener('blur', () => { hex.value = picker.value.toUpperCase(); });
+    picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); });
+    picker.addEventListener('change', () => { hex.value = picker.value.toUpperCase(); });
+    modal.addEventListener('click', event => {
+      if (event.target.closest('[data-footer-color-preset]')) queueMicrotask(() => { hex.value = picker.value.toUpperCase(); });
+    });
+  });
 }
 
 function collectFooterConfigFromModal(formElement, resourceId = '') {
@@ -490,6 +546,7 @@ function collectFooterConfigFromModal(formElement, resourceId = '') {
     language: ['en', 'es'].includes(formElement.querySelector('[name="footerLanguage"]')?.value) ? formElement.querySelector('[name="footerLanguage"]').value : 'pt',
     separatorStyle: formElement.querySelector('[name="footerSeparatorStyle"]')?.value === 'slash' ? 'slash' : 'chevron',
     separatorColor: formElement.querySelector('[name="footerSeparatorSameAccent"]')?.checked === false ? formElement.querySelector('[name="footerSeparatorColor"]')?.value || null : null,
+    forecastDays: Number(formElement.querySelector('[name="footerForecastDays"]')?.value || 2),
     weatherResourceId: formElement.querySelector('[name="footerWeather"]')?.value || null,
     timezone: formElement.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo',
     widgets,
@@ -553,6 +610,7 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources, 
         separatorStyle: modal.querySelector('[name="footerSeparatorStyle"]')?.value || 'chevron',
         separatorColor: modal.querySelector('[name="footerSeparatorSameAccent"]')?.checked === false ? modal.querySelector('[name="footerSeparatorColor"]')?.value || null : null,
         weatherLabel: weatherItem?.name || weatherItem?.identifier || '',
+        forecastDays: Number(modal.querySelector('[name="footerForecastDays"]')?.value || 2),
         weatherForecast,
         timezone: modal.querySelector('[name="footerTimezone"]')?.value || 'America/Sao_Paulo'
       });
@@ -701,6 +759,7 @@ window.applyFooterConfigToFrameModal = function applyFooterConfigToFrameModal(mo
   setVal('[name="footerLanguage"]', cfg.language || 'pt');
   setVal('[name="footerSeparatorStyle"]', cfg.separatorStyle || 'chevron');
   if (cfg.logoAssetId) setVal('[name="footerLogo"]', cfg.logoAssetId);
+  setVal('[name="footerForecastDays"]', cfg.forecastDays || 2);
   if (cfg.weatherResourceId) setVal('[name="footerWeather"]', cfg.weatherResourceId);
   if (cfg.timezone) setVal('[name="footerTimezone"]', cfg.timezone);
 

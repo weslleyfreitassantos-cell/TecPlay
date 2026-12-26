@@ -374,6 +374,7 @@ function normalizedFooter(value, zones) {
     logoAssetId: String(value.logoAssetId || '').trim().slice(0, 100) || null,
     logoAccentShape,
     logoPill: logoAccentShape === 'pill',
+    forecastDays: Math.max(1, Math.min(7, Math.round(Number(value.forecastDays) || 2))),
     weatherResourceId: String(value.weatherResourceId || '').trim().slice(0, 100) || null,
     timezone,
     widgets,

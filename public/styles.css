@@ -10135,3 +10135,70 @@ button.icon-btn:has(svg.trash-icon):hover {
 .remote-mcp-address-field button { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 6px 10px; color: var(--text); background: rgba(110,145,170,.13); font-size: calc(13px * var(--font-scale)); cursor: pointer; }
 .remote-mcp-address-field button:hover { background: rgba(110,145,170,.23); }
 .remote-mcp-address-field button.is-copied { color: var(--success, var(--green)); }
+
+/* Espaço de trabalho do editor de rodapés da Biblioteca */
+.modal.footer-library-editor-modal, #activeModal.footer-library-editor-modal {
+  width: 100% !important;
+  max-width: none !important;
+  height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px);
+}
+.footer-library-editor-modal .modal-body { padding: clamp(12px, 1.6vw, 26px); }
+.footer-library-editor-modal .frame-footer-editor { margin-top: 12px; }
+.footer-library-editor-modal .frame-footer-preview {
+  width: 100%;
+  margin-bottom: 16px;
+}
+.footer-library-workspace {
+  display: grid;
+  grid-template-columns: minmax(175px, 220px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.footer-library-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.footer-library-sections button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  font-weight: 600;
+}
+.footer-library-sections button.is-active {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 15%, var(--surface));
+}
+.footer-library-panels { min-width: 0; }
+.footer-library-panels > .frame-footer-group[hidden] { display: none !important; }
+.footer-library-panels > .frame-footer-group > summary { display: none; }
+.footer-library-panels .frame-footer-group-body { padding: 16px; }
+.footer-library-hex {
+  width: 88px !important;
+  min-width: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  text-transform: uppercase;
+}
+.footer-library-editor-modal .frame-footer-color-pick { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .modal.footer-library-editor-modal, #activeModal.footer-library-editor-modal {
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  .footer-library-workspace { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .footer-library-sections { flex-direction: row; flex-wrap: wrap; }
+  .footer-library-sections button { padding: 8px; }
+}
+
+.footer-library-editor-modal [data-frame-footer-preview] {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+}

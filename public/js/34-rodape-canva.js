@@ -283,7 +283,7 @@
       stage.innerHTML = sorted.map((layer) => {
         const sel = layer.id === selectedId;
         const handles = sel ? ['nw', 'ne', 'sw', 'se'].map((dir) => `<i class="fc-handle fc-handle--${dir}" data-fc-resize="${dir}"></i>`).join('') : '';
-        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, weatherForecast: modal._footerWeatherForecast, logoThumbUrl, currencyPairs })}${handles}</div>`;
+        return `<div class="fc-layer fc-stage-item fc-shape-${escapeHtml(layer.clipShape || 'rect')}${sel ? ' is-selected' : ''}" data-fc-layer="${escapeHtml(layer.id)}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, { language: lang, timezone, weatherLabel, weatherForecast: modal._footerWeatherForecast, forecastDays: Number(modal.querySelector('[name="footerForecastDays"]')?.value || 2), logoThumbUrl, currencyPairs })}${handles}</div>`;
       }).join('') || '<div class="fc-stage-empty">Clique em "+ Forma", "+ Texto", "+ Relógio" ou escolha um modelo base para começar.</div>';
     }
     const list = studio.querySelector('[data-fc-layers-list]');
