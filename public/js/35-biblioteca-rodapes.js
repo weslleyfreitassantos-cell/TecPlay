@@ -451,7 +451,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
           <span>${t('Fundo')}</span>
           <span class="fc-lib-bg-row">
             <input type="color" name="footerBackground" value="${escapeHtml(bg)}">
-            ${['#09223B', '#0F172A', '#0B4B28', '#18181B', '#F8FAFC'].map((hex) => `<button type="button" class="fc-lib-swatch" data-fc-bg-swatch="${hex}" style="background:${hex}" title="${hex}"></button>`).join('')}
+            <span class="fc-color-hex" data-fc-bg-hex>${escapeHtml(bg)}</span>
           </span>
         </label>
         <div class="fc-lib-field fc-lib-field--logo">
@@ -518,6 +518,9 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   const syncLogoAndStage = (changedField = null) => {
     if (!studio) return;
     const logoId = modal.querySelector('[name="footerLogo"]')?.value || '';
+    const bgHex = modal.querySelector('[data-fc-bg-hex]');
+    const bgVal = modal.querySelector('[name="footerBackground"]')?.value || '';
+    if (bgHex && bgVal) bgHex.textContent = bgVal.toUpperCase();
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
     studio.dataset.logoThumbUrl = footerLogoPreviewUrl(logoAsset);
     if (changedField && typeof window.ensureFooterCanvasLayer === 'function') {
@@ -532,12 +535,6 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
       event.preventDefault();
       modal.querySelector('[data-footer-logo-file]')?.click();
       return;
-    }
-    const sw = event.target.closest('[data-fc-bg-swatch]');
-    if (sw) {
-      const bgInput = modal.querySelector('[name="footerBackground"]');
-      if (bgInput) bgInput.value = sw.dataset.fcBgSwatch;
-      syncLogoAndStage();
     }
   });
   modal.addEventListener('change', (event) => {
@@ -652,6 +649,9 @@ function bindStandaloneFooterEditorEvents(modal, mediaAssets, weatherResources) 
     const tx = modal.querySelector('[name="footerText"]')?.value || '#FFFFFF';
     const ac = modal.querySelector('[name="footerAccent"]')?.value || '#2B6FD6';
     const logoId = modal.querySelector('[name="footerLogo"]')?.value || '';
+    const bgHex = modal.querySelector('[data-fc-bg-hex]');
+    const bgVal = modal.querySelector('[name="footerBackground"]')?.value || '';
+    if (bgHex && bgVal) bgHex.textContent = bgVal.toUpperCase();
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
     const weatherId = modal.querySelector('[name="footerWeather"]')?.value || '';
     const weatherItem = weatherResources.find((w) => w.id === weatherId);

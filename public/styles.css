@@ -8890,8 +8890,6 @@ select option { background: var(--surface); color: var(--text); }
 :is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 999px; }
 :is(.fc-lib-bg-row, .fc-studio, .fc-insp-grid, .fc-color-row, .frame-footer-colors, .frame-footer-separator-color, .tpl-editor-form) input[type="color"]::-moz-color-swatch { border: 0; border-radius: 999px; }
 .fc-color-hex { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--muted); text-transform: uppercase; }
-.fc-lib-swatch { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 999px; border: 2px solid rgba(148, 163, 184, .45); cursor: pointer; padding: 0; }
-.fc-lib-swatch:hover { transform: scale(1.12); border-color: var(--blue); }
 .footer-library-editor-modal .fc-stage { aspect-ratio: 16 / 3.2; min-height: 210px; border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, .24); }
 .footer-library-editor-modal .fc-bottom-grid { grid-template-columns: 240px minmax(0, 1fr); gap: 16px; }
 .footer-library-editor-modal .fc-insp-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px 14px; }
