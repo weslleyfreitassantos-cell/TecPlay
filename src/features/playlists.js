@@ -56,6 +56,8 @@ module.exports = function create(ctx) {
     }
     rows.forEach((row) => {
       row.preview_items = byPlaylist.get(row.id) || [];
+      row.zone_fit = ctx.parseZoneFit(row.zone_fit_json);
+      row.zone_positions = ctx.parseZonePositions(row.zone_position_json);
       const cfg = frameByPlaylist.get(row.id);
       if (cfg && Array.isArray(cfg.zones) && cfg.zones.length) {
         row.preview_layout = {
@@ -63,6 +65,8 @@ module.exports = function create(ctx) {
           layoutLabel: cfg.layoutLabel || '',
           zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
           footer: cfg.footer?.enabled ? cfg.footer : null,
+          zone_fit: row.zone_fit,
+          zone_positions: row.zone_positions,
           zone_media: zoneMediaByPlaylist.get(row.id) || {}
         };
       }

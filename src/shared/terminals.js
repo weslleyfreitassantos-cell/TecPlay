@@ -32,9 +32,10 @@ async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig =
   const playlistIds = [...new Set(terminals.map((t) => t.playlist_id).filter(Boolean))];
   if (!playlistIds.length) return terminals;
   const placeholders = playlistIds.map(() => '?').join(',');
-  const frames = await all(db, `SELECT pmr.playlist_id, r.id AS resource_id, r.config_json
+  const frames = await all(db, `SELECT pmr.playlist_id, r.id AS resource_id, r.config_json, p.zone_fit_json, p.zone_position_json
     FROM playlist_techplay_module_resources pmr
     JOIN techplay_module_resources r ON r.id = pmr.resource_id
+    JOIN playlists p ON p.id = pmr.playlist_id
     WHERE pmr.playlist_id IN (${placeholders}) AND r.module_key = 'frame' AND r.status = 'ACTIVE'`, playlistIds);
   if (!frames.length) return terminals;
   const frameByPlaylist = new Map();
@@ -45,7 +46,10 @@ async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig =
       const cfg = normalizeFrameConfig(raw) || raw;
       const zones = Array.isArray(cfg.zones) ? cfg.zones : [];
       const hasMulti = zones.length > 1 || Boolean(cfg.footer?.enabled);
-      if (hasMulti && zones.length) frameByPlaylist.set(row.playlist_id, cfg);
+      if (hasMulti && zones.length) {
+        const parseObject = value => { try { const parsed = JSON.parse(value || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch (_) { return {}; } };
+        frameByPlaylist.set(row.playlist_id, { ...cfg, previewFit: parseObject(row.zone_fit_json), previewPositions: parseObject(row.zone_position_json) });
+      }
     } catch (_) { /* ignore malformed frame json */ }
   }
   if (!frameByPlaylist.size) return terminals;
@@ -71,6 +75,8 @@ async function attachTerminalFramePreviews(db, terminals, normalizeFrameConfig =
       orientation: cfg.orientation === 'portrait' ? 'portrait' : 'landscape',
       zones: cfg.zones.map((z) => ({ id: z.id, label: z.label, x: Number(z.x) || 0, y: Number(z.y) || 0, width: Number(z.width) || 100, height: Number(z.height) || 100 })),
       footer: footer.enabled ? footer : null,
+      zone_fit: cfg.previewFit,
+      zone_positions: cfg.previewPositions,
       zone_media: mediaByPlaylist.get(terminal.playlist_id) || {}
     };
   }

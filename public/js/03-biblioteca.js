@@ -237,9 +237,7 @@ function terminalPreviewMiniLayout(t, base) {
     const media = zoneMedia[zone.id];
     if (media && media.asset_id) {
       const mUrl = tabUrl(base + '/media/' + encodeURIComponent(media.asset_id) + '/file');
-      const inner = media.media_type === 'VIDEO'
-        ? `<video class="terminal-preview-mini-media" muted preload="metadata" playsinline data-video-thumbnail src="${escapeHtml(mUrl)}"></video>`
-        : `<img class="terminal-preview-mini-media" src="${escapeHtml(mUrl)}" alt="" loading="lazy">`;
+      const inner = previewFramingMarkup(mUrl, media.media_type, layout.zone_fit?.[zone.id], layout.zone_positions?.[zone.id]);
       return `<span class="terminal-preview-mini-zone" style="${style}">${inner}</span>`;
     }
     return `<span class="terminal-preview-mini-zone is-empty" style="${style}"></span>`;
@@ -575,9 +573,7 @@ function playlistCompositePreview(playlist) {
     const media = zoneMedia[zone.id] || (zone.id === 'main' && fallbackItem ? { asset_id: fallbackItem.media_asset_id, media_type: fallbackItem.media_type, name: fallbackItem.original_filename } : null);
     if (media && media.asset_id) {
       const mUrl = tabUrl(`${base}/${encodeURIComponent(media.asset_id)}/file`);
-      const inner = media.media_type === 'VIDEO'
-        ? `<video class="playlist-mini-zone-media" muted preload="metadata" playsinline data-video-thumbnail src="${escapeHtml(mUrl)}"></video>`
-        : `<img class="playlist-mini-zone-media" src="${escapeHtml(mUrl)}" alt="" loading="lazy" onerror="this.hidden=true">`;
+      const inner = previewFramingMarkup(mUrl, media.media_type, layout.zone_fit?.[zone.id], layout.zone_positions?.[zone.id]);
       return `<div class="playlist-mini-zone" style="${style}">${inner}</div>`;
     }
     return `<div class="playlist-mini-zone is-empty" style="${style}"><span>${escapeHtml(zone.label || '')}</span></div>`;
@@ -593,9 +589,7 @@ function playlistCardPreview(playlist) {
   const slides = items.map((item, index) => {
     const url = playlistAssetPreviewUrl(playlist, item);
     const name = item.original_filename || 'Conteúdo';
-    const media = item.media_type === 'IMAGE'
-      ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="eager" fetchpriority="low" decoding="async" onerror="this.hidden=true">`
-      : `<video class="playlist-card-video" muted preload="metadata" playsinline data-video-thumbnail aria-label="Miniatura de ${escapeHtml(name)}" src="${escapeHtml(url)}"></video>`;
+    const media = previewFramingMarkup(url, item.media_type, playlist.zone_fit?.main, playlist.zone_positions?.main);
     return `<div class="playlist-carousel-slide ${index === 0 ? 'is-active' : ''}" data-playlist-carousel-slide>${media}</div>`;
   }).join('');
   return `<div class="playlist-card-preview" data-playlist-carousel aria-label="Prévia da playlist ${escapeHtml(playlist.name)}"><div class="playlist-card-carousel-track">${slides}</div><span class="playlist-carousel-counter" data-playlist-carousel-counter>1/${items.length}</span></div>`;
@@ -1162,7 +1156,8 @@ function bindVideoThumbnails(scope = document) {
           return;
         }
         const image = document.createElement('img');
-        image.className = 'media-thumb-video-image';
+        image.className = 'media-thumb-video-image' + (video.classList.contains('preview-framed-foreground') ? ' preview-framed-foreground' : '');
+        if (video.classList.contains('preview-framed-foreground')) image.style.cssText = video.style.cssText;
         image.alt = video.getAttribute('aria-label') || 'Miniatura do vídeo';
         image.src = canvas.toDataURL('image/jpeg', .82);
         video.replaceWith(image);
