@@ -239,10 +239,23 @@ module.exports = function create(ctx) {
     try {
       const response = await ctx.externalFetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
       if (!response.ok) return null;
+      const maxBytes = 8 * 1024 * 1024;
       const contentLength = Number(response.headers.get('content-length') || 0);
-      if (contentLength > 8 * 1024 * 1024) return null;
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.length > 8 * 1024 * 1024) return null;
+      if (contentLength > maxBytes) { controller.abort(); return null; }
+      let buffer;
+      if (response.body && typeof response.body[Symbol.asyncIterator] === 'function') {
+        const chunks = []; let total = 0;
+        for await (const chunk of response.body) {
+          const piece = Buffer.from(chunk);
+          total += piece.length;
+          if (total > maxBytes) { controller.abort(); return null; }
+          chunks.push(piece);
+        }
+        buffer = Buffer.concat(chunks);
+      } else {
+        buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.length > maxBytes) return null;
+      }
       const metadata = await ctx.sharp(buffer).metadata();
       const contentTypeByFormat = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', heif: 'image/avif' };
       const contentType = contentTypeByFormat[metadata.format] || contentTypeByFormat[String(metadata.mediaType || '').replace(/^image\//, '')] || null;

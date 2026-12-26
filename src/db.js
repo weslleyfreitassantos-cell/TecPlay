@@ -329,7 +329,7 @@ CREATE TABLE IF NOT EXISTS playback_events (
   id TEXT PRIMARY KEY,
   client_event_id TEXT,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+  terminal_id TEXT NOT NULL,
   device_uuid TEXT NOT NULL,
   playlist_id TEXT NOT NULL,
   playlist_item_id TEXT NOT NULL,

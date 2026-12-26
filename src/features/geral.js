@@ -30,12 +30,12 @@ module.exports = function create(ctx) {
         const response = await ctx.externalFetch(sourceUrl, { signal: controller.signal, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8', 'User-Agent': 'TecPlay RSS reader' } });
         if (!response.ok) return '';
         const contentLength = Number(response.headers.get('content-length') || 0);
-        if (contentLength > maxBytes) return '';
+        if (contentLength > maxBytes) { controller.abort(); return ''; }
         if (!response.body || typeof response.body[Symbol.asyncIterator] !== 'function') return (await response.text()).slice(0, maxBytes);
         const chunks = []; let length = 0;
         for await (const chunk of response.body) {
           const buffer = Buffer.from(chunk); length += buffer.length;
-          if (length > maxBytes) return '';
+          if (length > maxBytes) { controller.abort(); return ''; }
           chunks.push(buffer);
         }
         return Buffer.concat(chunks).toString('utf8');

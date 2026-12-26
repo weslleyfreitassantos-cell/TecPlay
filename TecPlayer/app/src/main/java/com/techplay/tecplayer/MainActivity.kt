@@ -1649,10 +1649,12 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Regra de datas, dias e horário da mídia, pelo relógio do aparelho. */
+    /** Regra de datas, dias e horário da mídia, pelo relógio sincronizado com o servidor. */
     private fun isItemActive(item: JSONObject): Boolean {
         val rule = item.optJSONObject("schedule") ?: return true
         if (!rule.optBoolean("enabled", true)) return true
+        fun cleanField(obj: JSONObject, key: String): String =
+            if (obj.isNull(key)) "" else ItemSchedule.sanitizeField(obj.optString(key, ""))
         val days = rule.optJSONArray("days")
         val daySchedules = mutableMapOf<Int, List<ItemSchedule.TimeWindow>>()
         rule.optJSONObject("daySchedules")?.let { schedules ->
@@ -1662,18 +1664,24 @@ class MainActivity : Activity() {
                 val day = ItemSchedule.dayIndex(key) ?: continue
                 val windows = schedules.optJSONArray(key) ?: continue
                 daySchedules[day] = (0 until windows.length()).mapNotNull { index ->
-                    windows.optJSONObject(index)?.let { window -> ItemSchedule.TimeWindow(window.optString("startTime"), window.optString("endTime")) }
+                    windows.optJSONObject(index)?.let { window ->
+                        ItemSchedule.TimeWindow(cleanField(window, "startTime"), cleanField(window, "endTime"))
+                    }
                 }
             }
         }
+        val parsedDays = (0 until (days?.length() ?: 0)).mapNotNull { idx ->
+            if (days!!.isNull(idx)) null else ItemSchedule.dayIndex(days.optString(idx, ""))
+        }.toSet()
+        val now = Calendar.getInstance().apply { timeInMillis = syncedNowMs() }
         return ItemSchedule(
-            startDate = rule.optString("startDate"),
-            endDate = rule.optString("endDate"),
-            days = (0 until (days?.length() ?: 0)).mapNotNull { ItemSchedule.dayIndex(days!!.optString(it)) }.toSet(),
-            startTime = rule.optString("startTime"),
-            endTime = rule.optString("endTime"),
+            startDate = cleanField(rule, "startDate"),
+            endDate = cleanField(rule, "endDate"),
+            days = parsedDays,
+            startTime = cleanField(rule, "startTime"),
+            endTime = cleanField(rule, "endTime"),
             daySchedules = daySchedules
-        ).isActive(Calendar.getInstance())
+        ).isActive(now)
     }
 
     /** Fora do horário de tudo: tela preta até alguma mídia voltar a valer. */

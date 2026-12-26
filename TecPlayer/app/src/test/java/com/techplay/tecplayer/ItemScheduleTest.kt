@@ -66,4 +66,41 @@ class ItemScheduleTest {
         assertTrue(rule.isActive(at(15, 1)))
         assertFalse(rule.isActive(at(15, 2)))
     }
+
+    @Test fun nullLiteralsFromOrgJsonNeverBlockPlayback() {
+        val rule = ItemSchedule(
+            startDate = "null",
+            endDate = "null",
+            days = emptySet(),
+            startTime = "null",
+            endTime = "null"
+        )
+        assertTrue(rule.isActive(at(14, 10)))
+    }
+
+    @Test fun emptyDaysPreservesDateAndTimeRules() {
+        val rule = ItemSchedule(
+            startDate = "2026-12-14",
+            endDate = "2026-12-16",
+            days = emptySet(),
+            startTime = "09:00",
+            endTime = "18:00"
+        )
+        assertTrue(rule.isActive(at(15, 12)))
+        assertFalse(rule.isActive(at(15, 20)))
+        assertFalse(rule.isActive(at(17, 12)))
+    }
+
+    @Test fun daySchedulesWithNullEndTimePlayUntilMidnight() {
+        val rule = ItemSchedule(
+            startDate = "null",
+            endDate = "null",
+            days = emptySet(),
+            daySchedules = mapOf(1 to listOf(ItemSchedule.TimeWindow("14:00", "null")))
+        )
+        assertFalse(rule.isActive(at(14, 13, 59)))
+        assertTrue(rule.isActive(at(14, 14, 0)))
+        assertTrue(rule.isActive(at(14, 23, 59)))
+        assertFalse(rule.isActive(at(15, 15, 0)))
+    }
 }
