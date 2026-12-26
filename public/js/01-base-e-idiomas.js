@@ -261,6 +261,7 @@ const LANGUAGE_DISPLAY_NAMES = { pt: 'Português (Brasil)', en: 'English', es: '
 const LANGUAGE_LOCALES = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
 const LANGUAGE_TRANSLATIONS = {
   en: {
+    'Ver localização': 'View location',
     'Ativar áudio': 'Enable audio', 'Desativar áudio': 'Disable audio',
     'O navegador bloqueou o áudio. Tente ativá-lo novamente.': 'The browser blocked audio. Try enabling it again.',
       'Identidade do sistema': 'System identity', 'Configure a logo do login e do menu, o favicon e o nome da aba.': 'Configure the sign-in and menu logo, favicon, and tab name.',
@@ -308,6 +309,7 @@ const LANGUAGE_TRANSLATIONS = {
     'Idioma': 'Language', 'SUPER ADMIN': 'SUPER ADMIN', 'TENANT ADMIN': 'TENANT ADMIN', 'Super administrador': 'Super administrator', 'Administrador': 'Administrator'
   },
   es: {
+    'Ver localização': 'Ver ubicación',
     'Ativar áudio': 'Activar audio', 'Desativar áudio': 'Desactivar audio',
     'O navegador bloqueou o áudio. Tente ativá-lo novamente.': 'El navegador bloqueó el audio. Intenta activarlo de nuevo.',
       'Identidade do sistema': 'Identidad del sistema', 'Configure a logo do login e do menu, o favicon e o nome da aba.': 'Configure el logo de acceso y menú, el favicon y el nombre de la pestaña.',
@@ -2201,6 +2203,15 @@ LANGUAGE_TRANSLATIONS.en['Monitor desligado'] = 'Monitor off';
 LANGUAGE_TRANSLATIONS.es['Monitor desligado'] = 'Monitor apagado';
 LANGUAGE_TRANSLATIONS.en['Estado do monitor indisponível'] = 'Monitor status unavailable';
 LANGUAGE_TRANSLATIONS.es['Estado do monitor indisponível'] = 'Estado del monitor no disponible';
+[
+  ['Localização manual', 'Manual location', 'Ubicación manual'],
+  ['Localização GPS', 'GPS location', 'Ubicación GPS'],
+  ['Localização de referência', 'Reference location', 'Ubicación de referencia'],
+  ['Localização ainda não disponível. Verifique a permissão de localização precisa no aparelho.', 'Location is not available yet. Check precise location permission on the device.', 'La ubicación aún no está disponible. Revise el permiso de ubicación precisa del dispositivo.'],
+  ['Imagem de satélite', 'Satellite imagery', 'Imagen satelital'],
+  ['Abrir no Google Maps', 'Open in Google Maps', 'Abrir en Google Maps'],
+  ['Mapa', 'Map', 'Mapa']
+].forEach(([pt, en, es]) => { LANGUAGE_TRANSLATIONS.en[pt] = en; LANGUAGE_TRANSLATIONS.es[pt] = es; });
 
 function companyDisplayInitial(value) {
   const name = String(value || '').trim();

@@ -585,7 +585,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /api\/org\/children\/\$\{encodeURIComponent\(state\.organizationId\)\}\/\$\{resource\}/);
   assert.match(app, /class="actions terminal-actions table-actions"/);
   assert.match(app, /class="actions terminal-actions table-actions"/);
-  assert.match(app, /title="Definir localização" aria-label="Definir localização"/);
+  assert.match(app, /title="Ver localização" aria-label="Ver localização"/);
   assert.match(app, /class="terminal-ip"/);
   assert.match(app, /function dashboardLicenseComparison/);
   assert.match(app, /dashboard-license-track/);
