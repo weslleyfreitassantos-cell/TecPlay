@@ -9537,44 +9537,7 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .tpl-model-card .btn, .lib-std-tpl-pane .btn { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .terminal-table select { min-width: 185px; }
 .remote-tools-dialog button.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--brand-contrast); font-weight: 700; }
-/* Pacote Menos é Mais — Dashboard limpo, Relatórios compactos e Editor de Playlist com primeira dobra focada */
-.stat-card.tone-blue,
-.stat-card.tone-purple,
-.stat-card.tone-green,
-.stat-card.tone-amber {
-  min-height: 108px;
-  padding: var(--space-4);
-  background: var(--surface) !important;
-  border: 1px solid var(--border) !important;
-  border-top-width: 3px !important;
-  color: var(--text) !important;
-  box-shadow: none;
-}
-.stat-card.tone-blue { border-top-color: var(--blue) !important; }
-.stat-card.tone-purple { border-top-color: var(--purple) !important; }
-.stat-card.tone-green { border-top-color: var(--green) !important; }
-.stat-card.tone-amber { border-top-color: var(--amber) !important; }
-.stat-card.tone-blue .stat-label,
-.stat-card.tone-purple .stat-label,
-.stat-card.tone-green .stat-label,
-.stat-card.tone-amber .stat-label,
-.stat-card.tone-blue .stat-sub,
-.stat-card.tone-purple .stat-sub,
-.stat-card.tone-green .stat-sub,
-.stat-card.tone-amber .stat-sub {
-  color: var(--muted) !important;
-}
-.stat-card.tone-blue .stat-value,
-.stat-card.tone-purple .stat-value,
-.stat-card.tone-green .stat-value,
-.stat-card.tone-amber .stat-value {
-  color: var(--text) !important;
-  margin-top: var(--space-2);
-}
-.stat-card.tone-blue .stat-icon { color: var(--blue) !important; }
-.stat-card.tone-purple .stat-icon { color: var(--purple) !important; }
-.stat-card.tone-green .stat-icon { color: var(--green) !important; }
-.stat-card.tone-amber .stat-icon { color: var(--amber) !important; }
+/* Pacote Menos é Mais — Relatórios compactos e Editor de Playlist com primeira dobra focada */
 .content-report-main .rpt-notice {
   display: flex;
   flex-direction: row;
