@@ -1313,6 +1313,20 @@ async function loadSystemColorsView() {
 }
 
 let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };
+const dashboardScopeSnapshots = new Map();
+const dashboardMapRequests = new Map();
+let dashboardRenderedScope = null;
+function dashboardScopeKey() {
+  return JSON.stringify([state.user?.id || '', state.user?.role || '',
+    state.user?.organizationId || '', state.organizationId || '']);
+}
+function dashboardScopeSnapshot(key) {
+  if (!dashboardScopeSnapshots.has(key)) {
+    dashboardScopeSnapshots.set(key, {});
+    if (dashboardScopeSnapshots.size > 20) dashboardScopeSnapshots.delete(dashboardScopeSnapshots.keys().next().value);
+  }
+  return dashboardScopeSnapshots.get(key);
+}
 let dashboardMapViewState = { center: null, zoom: null };
 let dashboardMapShouldFit = true;
 let dashboardMapInstance = null;
@@ -1467,13 +1481,28 @@ function disposeDashboardMap() { clearDashboardTerminalMarkers(); try { dashboar
 function invalidateDashboardMap() { disposeDashboardMap(); dashboardWidgetData.mapNeedsRefresh = true; dashboardMapShouldFit = true; }
 function resetDashboardMapState() { disposeDashboardMap(); dashboardWidgetData.map = null; dashboardWidgetData.mapNeedsRefresh = true; dashboardMapViewState = { center: null, zoom: null }; dashboardMapShouldFit = true; }
 function enableDashboardMapInteractions(map) { map?.scrollZoom?.enable?.(); map?.dragPan?.enable?.(); map?.doubleClickZoom?.enable?.(); map?.touchZoomRotate?.enable?.(); }
-async function loadDashboardMap(admin) {
-  if (dashboardWidgetData.map && !dashboardWidgetData.mapNeedsRefresh) return dashboardWidgetData.map;
+async function loadDashboardMap(admin, refresh = false) {
+  const scope = dashboardScopeKey();
+  const snapshot = dashboardScopeSnapshot(scope);
+  if (!refresh && snapshot.map) {
+    dashboardWidgetData.map = snapshot.map;
+    dashboardWidgetData.mapNeedsRefresh = false;
+    return snapshot.map;
+  }
   const endpoint = admin ? `/api/admin/terminal-map${state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''}` : '/api/studio/terminal-map';
-  const map = await requestCached(endpoint);
-  dashboardWidgetData.map = map;
-  dashboardWidgetData.mapNeedsRefresh = false;
-  dashboardMapShouldFit = true;
+  if (!dashboardMapRequests.has(scope)) {
+    const pending = request(endpoint, { cache: 'no-store' }).then(map => {
+      snapshot.map = map;
+      return map;
+    }).finally(() => dashboardMapRequests.delete(scope));
+    dashboardMapRequests.set(scope, pending);
+  }
+  const map = await dashboardMapRequests.get(scope);
+  if (scope === dashboardScopeKey()) {
+    dashboardWidgetData.map = map;
+    dashboardWidgetData.mapNeedsRefresh = false;
+    dashboardMapShouldFit = true;
+  }
   return map;
 }
 let dashboardMapPollInFlight = false;
@@ -1493,6 +1522,7 @@ window.setInterval(async () => {
     const markerData = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.name, p.organization_name, p.location_label, p.location_precision, p.device_location_method, p.connection_status]));
     const sameMarkers = markerData(fresh) === markerData(dashboardWidgetData.map);
     dashboardWidgetData.map = fresh;
+    dashboardScopeSnapshot(dashboardScopeKey()).map = fresh;
     if (samePositions && dashboardMapInstance && window.maplibregl) {
       if (!sameMarkers) renderDashboardTerminalMarkers(dashboardMapInstance, fresh.terminals || []);
       return;
@@ -1548,19 +1578,49 @@ async function loadOverview() {
   const admin = state.user.role === 'SUPER_ADMIN';
   const organizationId = state.organizationId || '';
   const query = admin && organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
-  const [data, analytics] = await Promise.all([
-    request(admin ? `/api/admin/summary${query}` : '/api/studio/summary', { cache: 'no-store' }),
-    request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics', { cache: 'no-store' }),
-  ]);
+  const scope = dashboardScopeKey();
+  const snapshot = dashboardScopeSnapshot(scope);
+  if (dashboardRenderedScope !== scope) {
+    resetDashboardMapState();
+    dashboardRenderedScope = scope;
+  }
+  const refresh = () => {
+    if (!snapshot.pending) {
+      snapshot.pending = Promise.all([
+        request(admin ? `/api/admin/summary${query}` : '/api/studio/summary', { cache: 'no-store' }),
+        request(admin ? `/api/admin/analytics${query}` : '/api/studio/analytics', { cache: 'no-store' })
+      ]).then(([data, analytics]) => {
+        const changed = snapshot.data && JSON.stringify([snapshot.data, snapshot.analytics]) !== JSON.stringify([data, analytics]);
+        snapshot.data = data;
+        snapshot.analytics = analytics;
+        snapshot.updatedAt = Date.now();
+        return { data, analytics, changed };
+      }).finally(() => { snapshot.pending = null; });
+    }
+    return snapshot.pending;
+  };
+  let data = snapshot.data, analytics = snapshot.analytics;
+  if (!data || !analytics) {
+    ({ data, analytics } = await refresh());
+  } else if (Date.now() - (snapshot.updatedAt || 0) > 15000) {
+    void refresh().then(result => {
+      if (result.changed && scope === dashboardScopeKey() && state.view === 'overview') void renderView();
+    }).catch(() => {});
+  }
+  if (scope !== dashboardScopeKey()) return '';
+  dashboardWidgetData.map = snapshot.map || null;
+  dashboardWidgetData.mapNeedsRefresh = !snapshot.map;
   dashboardWidgetData.analytics = analytics;
   startDashboardAlerts(admin, query);
   const tenantData = admin ? data : { ...data, customer: data.customer };
   const html = admin ? renderAdminOverview(tenantData) : renderTenantOverview(tenantData);
-  void loadDashboardMap(admin).then((map) => {
-    if (state.view !== 'overview' || (admin && (state.organizationId || '') !== organizationId)) return;
+  const renderedMap = snapshot.map || null;
+  void loadDashboardMap(admin, Boolean(renderedMap)).then((map) => {
+    if (state.view !== 'overview' || scope !== dashboardScopeKey()) return;
     const previousRoot = document.getElementById('terminalMap');
     const previousPanel = previousRoot?.closest('.dashboard-map-card');
     if (!previousPanel) return;
+    if (renderedMap && dashboardMapInstance && JSON.stringify(map) === JSON.stringify(renderedMap)) return;
     disposeDashboardMap();
     const total = Number(analytics?.summary?.terminals ?? analytics?.summary?.total_terminals ?? data.summary?.total_terminals ?? 0);
     previousPanel.outerHTML = dashboardMapPanel(map, total);
