@@ -1,5 +1,7 @@
 // Ecossistema Comercial: Anunciantes, Credenciados, Campanhas Publicitárias, Aprovação e Inventário Ads.
 // Segue o contrato de src/features/*.js: não lê propriedades de ctx na criação e exporta apenas funções.
+const { campaignPlaysScope } = require('../shared/campaign-plays');
+
 module.exports = function create(ctx) {
   const PARTNER_TYPES = new Set(['SALES_REP', 'AGENCY', 'REGIONAL_PARTNER', 'VENUE_MANAGER', 'NETWORK_OPERATOR']);
   const CAMPAIGN_STATUSES = new Set(['DRAFT', 'AWAITING_MATERIAL', 'AWAITING_APPROVAL', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED']);
@@ -157,6 +159,7 @@ module.exports = function create(ctx) {
     }
 
     const scopeTerminalIds = safeJsonArray(body.scopeTerminalIds || body.scope_terminal_ids);
+    if (await hasForeignTerminals(orgId, scopeTerminalIds)) return ctx.fail(res, 400, 'PROFILE_SCREENS_INVALID', 'Selecione apenas telas desta empresa.');
     const scopeOrganizationIds = safeJsonArray(body.scopeOrganizationIds || body.scope_organization_ids);
     const mergedPermissions = { ...defaultPermissionsForProfile(profileType, partnerType), ...safeJsonObject(body.permissions) };
 
@@ -221,6 +224,7 @@ module.exports = function create(ctx) {
       ? (PARTNER_TYPES.has(ctx.clean(body.partnerType || body.partner_type, 30).toUpperCase()) ? ctx.clean(body.partnerType || body.partner_type, 30).toUpperCase() : existing.partner_type)
       : null;
     const scopeTerminalIds = body.scopeTerminalIds !== undefined ? safeJsonArray(body.scopeTerminalIds) : safeJsonArray(existing.scope_terminal_ids_json);
+    if (body.scopeTerminalIds !== undefined && await hasForeignTerminals(orgId, scopeTerminalIds)) return ctx.fail(res, 400, 'PROFILE_SCREENS_INVALID', 'Selecione apenas telas desta empresa.');
     const scopeOrganizationIds = body.scopeOrganizationIds !== undefined ? safeJsonArray(body.scopeOrganizationIds) : safeJsonArray(existing.scope_organization_ids_json);
     const permissions = body.permissions !== undefined ? { ...safeJsonObject(existing.permissions_json), ...safeJsonObject(body.permissions) } : safeJsonObject(existing.permissions_json);
     const stamp = ctx.nowIso();
@@ -256,6 +260,14 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { deleted: true, id: profileId });
   }
 
+  // Só aceita telas da própria empresa: uma lista com tela alheia é recusada, nunca esvaziada (vazio tem outro sentido).
+  async function hasForeignTerminals(orgId, terminalIds) {
+    const wanted = [...new Set(terminalIds)];
+    if (!wanted.length) return false;
+    const owned = await ctx.all(ctx.db, `SELECT id FROM terminals WHERE organization_id=? AND id IN (${wanted.map(() => '?').join(',')})`, [orgId, ...wanted]);
+    return owned.length !== wanted.length;
+  }
+
   async function campaignVisibleToUser(user, orgId, campaign) {
     if (!campaign || campaign.organization_id !== orgId) return false;
     const role = commercialAccessRole(user);
@@ -282,33 +294,16 @@ module.exports = function create(ctx) {
     const toIso = campaign.end_date ? ctx.reportBoundary(campaign.end_date, true) : null;
     if (fromIso) { clauses.push('pe.played_at>=?'); params.push(fromIso); }
     if (toIso) { clauses.push('pe.played_at<=?'); params.push(toIso); }
-    const directCountRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS reported_plays,
+    const scope = await campaignPlaysScope(ctx.db, campaign);
+    const counted = await ctx.get(ctx.db, `SELECT COUNT(*) AS reported_plays,
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS reported_duration_seconds,
       COUNT(DISTINCT pe.terminal_id) AS active_screens_reporting
-      FROM playback_events pe WHERE ${clauses.join(' AND ')} AND pe.campaign_id=?`, [...params, campaign.id]);
-    let stats = {
-      reported_plays: Number(directCountRow?.reported_plays || 0),
-      reported_duration_seconds: Number(directCountRow?.reported_duration_seconds || 0),
-      active_screens_reporting: Number(directCountRow?.active_screens_reporting || 0)
+      FROM playback_events pe WHERE ${clauses.join(' AND ')} AND ${scope.where}`, [...params, ...scope.params]);
+    const stats = {
+      reported_plays: Number(counted?.reported_plays || 0),
+      reported_duration_seconds: Number(counted?.reported_duration_seconds || 0),
+      active_screens_reporting: Number(counted?.active_screens_reporting || 0)
     };
-    if (stats.reported_plays === 0 && (campaign.playlist_id || terminalIds.length)) {
-      const legacyClauses = [...clauses];
-      const legacyParams = [...params];
-      if (campaign.playlist_id) { legacyClauses.push('pe.playlist_id=?'); legacyParams.push(campaign.playlist_id); }
-      if (terminalIds.length) {
-        legacyClauses.push(`pe.terminal_id IN (${terminalIds.map(() => '?').join(',')})`);
-        legacyParams.push(...terminalIds);
-      }
-      const row = await ctx.get(ctx.db, `SELECT COUNT(*) AS reported_plays,
-        COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS reported_duration_seconds,
-        COUNT(DISTINCT pe.terminal_id) AS active_screens_reporting
-        FROM playback_events pe WHERE ${legacyClauses.join(' AND ')}`, legacyParams);
-      stats = {
-        reported_plays: Number(row?.reported_plays || 0),
-        reported_duration_seconds: Number(row?.reported_duration_seconds || 0),
-        active_screens_reporting: Number(row?.active_screens_reporting || 0)
-      };
-    }
     const targetPlays = Number(campaign.target_plays || 0);
     const attainmentPct = targetPlays > 0 ? Math.min(999, Math.round((stats.reported_plays / targetPlays) * 1000) / 10) : null;
 
@@ -438,7 +433,12 @@ module.exports = function create(ctx) {
     const body = req.body || {};
     const name = ctx.clean(body.name, 140);
     if (!name) return ctx.fail(res, 400, 'CAMPAIGN_NAME_REQUIRED', 'Informe o nome da campanha.');
-    const status = CAMPAIGN_STATUSES.has(ctx.clean(body.status, 30).toUpperCase()) ? ctx.clean(body.status, 30).toUpperCase() : 'DRAFT';
+    // Quem cria é gestor: escolher o arquivo já vale como aprovação e a campanha nasce agendada.
+    const mediaAssetId = ctx.clean(body.mediaAssetId || body.media_asset_id, 100) || null;
+    const media = mediaAssetId ? await ctx.get(ctx.db, 'SELECT id, original_filename FROM media_assets WHERE id=? AND organization_id=?', [mediaAssetId, orgId]) : null;
+    if (mediaAssetId && !media) return ctx.fail(res, 400, 'MEDIA_NOT_FOUND', 'Mídia não encontrada nesta empresa.');
+    const requestedStatus = ctx.clean(body.status, 30).toUpperCase();
+    const status = media ? 'SCHEDULED' : (CAMPAIGN_STATUSES.has(requestedStatus) ? requestedStatus : 'DRAFT');
     const advertiserId = ctx.clean(body.advertiserProfileId || body.advertiser_profile_id, 100) || null;
     const partnerId = ctx.clean(body.partnerProfileId || body.partner_profile_id, 100) || null;
     const playlistId = ctx.clean(body.playlistId || body.playlist_id, 100) || null;
@@ -461,6 +461,7 @@ module.exports = function create(ctx) {
     const insertEveryN = Math.max(0, Math.min(50, Math.round(Number(body.insertEveryN ?? body.insert_every_n ?? 0) || 0)));
     const autoPauseOnGoal = body.autoPauseOnGoal === false || body.auto_pause_on_goal === false || Number(body.auto_pause_on_goal) === 0 ? 0 : 1;
     const terminalIds = safeJsonArray(body.terminalIds || body.terminal_ids);
+    if (await hasForeignTerminals(orgId, terminalIds)) return ctx.fail(res, 400, 'CAMPAIGN_SCREENS_INVALID', 'Selecione apenas telas desta empresa.');
     const schedule = safeJsonObject(body.schedule);
     const campaignId = ctx.id();
     const stamp = ctx.nowIso();
@@ -478,6 +479,10 @@ module.exports = function create(ctx) {
          VALUES(?,?,?,?,?,'CAMPAIGN_CREATED',NULL,?,?,?)`,
         [ctx.id(), orgId, campaignId, user.id, user.name || user.email, status, 'Campanha criada', stamp]
       );
+      if (media) {
+        await ctx.run(ctx.db, `INSERT INTO ad_campaign_materials(id,organization_id,campaign_id,media_asset_id,title,submitted_by,status,reviewer_user_id,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,'APPROVED',?,?,?)`, [ctx.id(), orgId, campaignId, media.id, media.original_filename, user.id, user.id, stamp, stamp]);
+      }
       await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_CREATED', null, { organizationId: orgId, campaignId, status });
     });
 
@@ -506,11 +511,8 @@ module.exports = function create(ctx) {
     const autoPauseOnGoal = (body.autoPauseOnGoal !== undefined || body.auto_pause_on_goal !== undefined)
       ? ((body.autoPauseOnGoal === false || body.auto_pause_on_goal === false || Number(body.auto_pause_on_goal) === 0) ? 0 : 1)
       : Number(existing.auto_pause_on_goal ?? 1);
-    let terminalIds = body.terminalIds !== undefined ? safeJsonArray(body.terminalIds) : safeJsonArray(existing.terminal_ids_json);
-    if (body.terminalIds !== undefined && terminalIds.length) {
-      const owned = await ctx.all(ctx.db, `SELECT id FROM terminals WHERE organization_id=? AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
-      terminalIds = owned.map((r) => r.id);
-    }
+    const terminalIds = body.terminalIds !== undefined ? safeJsonArray(body.terminalIds) : safeJsonArray(existing.terminal_ids_json);
+    if (body.terminalIds !== undefined && await hasForeignTerminals(orgId, terminalIds)) return ctx.fail(res, 400, 'CAMPAIGN_SCREENS_INVALID', 'Selecione apenas telas desta empresa.');
     const playlistId = body.playlistId !== undefined ? (ctx.clean(body.playlistId, 100) || null) : existing.playlist_id;
     if (playlistId && playlistId !== existing.playlist_id) {
       const pl = await ctx.get(ctx.db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
@@ -557,6 +559,14 @@ module.exports = function create(ctx) {
     if (nextStatus !== existing.status && !allowed.has(nextStatus)) {
       return ctx.fail(res, 409, 'CAMPAIGN_TRANSITION_INVALID', `Transição não permitida de ${existing.status} para ${nextStatus}.`);
     }
+    if (nextStatus === 'ACTIVE' && existing.status !== 'ACTIVE') {
+      if (playsByFrequency(existing) && !(await hasApprovedMedia(campaignId))) {
+        return ctx.fail(res, 409, 'CAMPAIGN_MEDIA_REQUIRED', 'Escolha e aprove o arquivo que vai tocar antes de ativar a campanha.');
+      }
+      if (!playsByFrequency(existing) && !existing.playlist_id) {
+        return ctx.fail(res, 409, 'CAMPAIGN_DELIVERY_REQUIRED', 'Defina a frequência de exibição ou vincule uma playlist antes de ativar a campanha.');
+      }
+    }
     const stamp = ctx.nowIso();
     const note = ctx.clean(req.body?.note, 300) || null;
     await ctx.withTransaction(ctx.db, async () => {
@@ -602,6 +612,22 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { campaign: await enrichCampaignMetrics(row), materials, history, authorized_screens: authorizedScreens });
   }
 
+  const playsByFrequency = (campaign) => Number(campaign.sov_percent || 0) > 0 || Number(campaign.insert_every_n || 0) > 0;
+
+  async function hasApprovedMedia(campaignId) {
+    return Boolean(await ctx.get(ctx.db, `SELECT m.id FROM ad_campaign_materials m JOIN media_assets ma ON ma.id=m.media_asset_id
+      WHERE m.campaign_id=? AND m.status='APPROVED' LIMIT 1`, [campaignId]));
+  }
+
+  async function copyApprovedMaterials(source, campaignId, stamp) {
+    const materials = await ctx.all(ctx.db, "SELECT * FROM ad_campaign_materials WHERE campaign_id=? AND status='APPROVED' ORDER BY created_at", [source.id]);
+    for (const material of materials) {
+      await ctx.run(ctx.db, `INSERT INTO ad_campaign_materials(id,organization_id,campaign_id,media_asset_id,title,submitted_by,status,reviewer_user_id,review_note,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,'APPROVED',?,?,?,?)`,
+      [ctx.id(), source.organization_id, campaignId, material.media_asset_id, material.title, material.submitted_by, material.reviewer_user_id, material.review_note, material.created_at, stamp]);
+    }
+  }
+
   async function duplicateAdCampaign(req, res, orgId, campaignId) {
     const user = req.session.user;
     if (!isCommercialManager(user)) return ctx.fail(res, 403, 'COMMERCIAL_FORBIDDEN', 'Somente gestores podem duplicar campanhas.');
@@ -613,9 +639,9 @@ module.exports = function create(ctx) {
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
-        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,created_by,created_at,updated_at)
-         VALUES(?,?,?,?,?,?,?,'DRAFT',?,?,?,?,?,?,?,?,?,?,?)`,
-        [newId, orgId, existing.advertiser_profile_id, existing.partner_profile_id, newName, existing.commercial_owner, existing.objective, existing.start_date, existing.end_date, existing.target_plays, existing.playlist_id, existing.terminal_ids_json, existing.region_label, existing.schedule_json, existing.notes, user.id, stamp, stamp]
+        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,sov_percent,insert_every_n,auto_pause_on_goal,created_by,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,'DRAFT',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [newId, orgId, existing.advertiser_profile_id, existing.partner_profile_id, newName, existing.commercial_owner, existing.objective, existing.start_date, existing.end_date, existing.target_plays, existing.playlist_id, existing.terminal_ids_json, existing.region_label, existing.schedule_json, existing.notes, existing.sov_percent, existing.insert_every_n, existing.auto_pause_on_goal, user.id, stamp, stamp]
       );
       await ctx.run(
         ctx.db,
@@ -623,6 +649,7 @@ module.exports = function create(ctx) {
          VALUES(?,?,?,?,?,'CAMPAIGN_DUPLICATED',NULL,'DRAFT',?,?)`,
         [ctx.id(), orgId, newId, user.id, user.name || user.email, `Duplicada a partir de ${existing.name}`, stamp]
       );
+      await copyApprovedMaterials(existing, newId, stamp);
       await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'AD_CAMPAIGN_DUPLICATED', null, { organizationId: orgId, sourceCampaignId: campaignId, campaignId: newId });
     });
     const row = await ctx.get(ctx.db, `SELECT ac.*, adv.display_name AS advertiser_name, par.display_name AS partner_name, p.name AS playlist_name
@@ -645,16 +672,17 @@ module.exports = function create(ctx) {
     if (startDate > endDate) return ctx.fail(res, 400, 'CAMPAIGN_PERIOD_INVALID', 'A data inicial deve ser anterior ou igual à data final.');
     const targetPlays = body.targetPlays !== undefined ? Math.max(0, Math.round(Number(body.targetPlays) || 0)) : Number(existing.target_plays || 0);
     const newName = ctx.clean(body.name, 140) || `${existing.name} (Renovação)`.slice(0, 140);
-    const nextStatus = body.reuseApprovedMaterials ? 'SCHEDULED' : 'AWAITING_MATERIAL';
+    const canReuse = body.reuseApprovedMaterials && (!playsByFrequency(existing) || await hasApprovedMedia(campaignId));
+    const nextStatus = canReuse ? 'SCHEDULED' : 'AWAITING_MATERIAL';
     const newId = ctx.id();
     const stamp = ctx.nowIso();
 
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
-        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,created_by,created_at,updated_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [newId, orgId, existing.advertiser_profile_id, existing.partner_profile_id, newName, existing.commercial_owner, existing.objective, nextStatus, startDate, endDate, targetPlays, existing.playlist_id, existing.terminal_ids_json, existing.region_label, existing.schedule_json, existing.notes, user.id, stamp, stamp]
+        `INSERT INTO ad_campaigns(id,organization_id,advertiser_profile_id,partner_profile_id,name,commercial_owner,objective,status,start_date,end_date,target_plays,playlist_id,terminal_ids_json,region_label,schedule_json,notes,sov_percent,insert_every_n,auto_pause_on_goal,created_by,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [newId, orgId, existing.advertiser_profile_id, existing.partner_profile_id, newName, existing.commercial_owner, existing.objective, nextStatus, startDate, endDate, targetPlays, existing.playlist_id, existing.terminal_ids_json, existing.region_label, existing.schedule_json, existing.notes, existing.sov_percent, existing.insert_every_n, existing.auto_pause_on_goal, user.id, stamp, stamp]
       );
       await ctx.run(
         ctx.db,
@@ -662,6 +690,7 @@ module.exports = function create(ctx) {
          VALUES(?,?,?,?,?,'CAMPAIGN_RENEWED',NULL,?,?,?)`,
         [ctx.id(), orgId, newId, user.id, user.name || user.email, nextStatus, `Renovação de ${existing.name} (${startDate} a ${endDate})`, stamp]
       );
+      if (body.reuseApprovedMaterials) await copyApprovedMaterials(existing, newId, stamp);
       await ctx.run(
         ctx.db,
         `INSERT INTO ad_campaign_history(id,organization_id,campaign_id,actor_user_id,actor_name,action,from_status,to_status,note,created_at)
@@ -805,7 +834,7 @@ module.exports = function create(ctx) {
     const allTerms = await ctx.all(ctx.db, `SELECT t.id, t.name, t.location_label, t.status, d.last_seen_at,
       CASE WHEN d.last_seen_at IS NOT NULL AND datetime(d.last_seen_at) >= datetime('now','-3 minutes') THEN 'ONLINE' ELSE 'OFFLINE' END AS connection_status
       FROM terminals t LEFT JOIN devices d ON d.terminal_id=t.id WHERE t.organization_id=? AND t.status='ACTIVE'`, [orgId]);
-    const scopedTerms = scopeScreens && scopeScreens.size ? allTerms.filter((t) => scopeScreens.has(t.id)) : allTerms;
+    const scopedTerms = scopeScreens ? allTerms.filter((t) => scopeScreens.has(t.id)) : allTerms;
     const onlineScreens = scopedTerms.filter((t) => t.connection_status === 'ONLINE').length;
 
     return ctx.ok(res, {
@@ -878,6 +907,14 @@ module.exports = function create(ctx) {
     }
     const reviewNote = ctx.clean(req.body?.reviewNote || req.body?.review_note, 300) || null;
     const campaign = await ctx.get(ctx.db, 'SELECT * FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, orgId]);
+    const chosenMedia = ctx.clean(req.body?.mediaAssetId || req.body?.media_asset_id, 100) || null;
+    if (chosenMedia && !(await ctx.get(ctx.db, 'SELECT id FROM media_assets WHERE id=? AND organization_id=?', [chosenMedia, orgId]))) {
+      return ctx.fail(res, 400, 'MEDIA_NOT_FOUND', 'Mídia não encontrada nesta empresa.');
+    }
+    const mediaAssetId = chosenMedia || material.media_asset_id;
+    if (decision === 'APPROVED' && playsByFrequency(campaign) && !mediaAssetId) {
+      return ctx.fail(res, 400, 'MATERIAL_MEDIA_REQUIRED', 'Escolha o arquivo da biblioteca que vai tocar nas telas.');
+    }
     const stamp = ctx.nowIso();
     const nextCampStatus = decision === 'APPROVED' && campaign.status === 'AWAITING_APPROVAL'
       ? 'SCHEDULED'
@@ -886,8 +923,8 @@ module.exports = function create(ctx) {
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
-        'UPDATE ad_campaign_materials SET status=?, reviewer_user_id=?, review_note=?, updated_at=? WHERE id=? AND organization_id=?',
-        [decision, user.id, reviewNote, stamp, materialId, orgId]
+        'UPDATE ad_campaign_materials SET status=?, media_asset_id=?, reviewer_user_id=?, review_note=?, updated_at=? WHERE id=? AND organization_id=?',
+        [decision, mediaAssetId, user.id, reviewNote, stamp, materialId, orgId]
       );
       if (nextCampStatus !== campaign.status) {
         await ctx.run(ctx.db, 'UPDATE ad_campaigns SET status=?, updated_at=? WHERE id=? AND organization_id=?', [nextCampStatus, stamp, campaignId, orgId]);
@@ -956,7 +993,7 @@ module.exports = function create(ctx) {
     const partnerScope = role === 'PARTNER' ? new Set(user.commercialProfile.scopeTerminalIds || []) : null;
     const screens = [];
     for (const sc of capacity.screens || []) {
-      if (partnerScope && partnerScope.size && !partnerScope.has(sc.terminal_id)) continue;
+      if (partnerScope && !partnerScope.has(sc.terminal_id)) continue;
       const extra = detailById.get(sc.terminal_id) || {};
       const locationLabel = extra.location_label || '';
       if (regionFilter && !locationLabel.toLowerCase().includes(regionFilter) && !sc.terminal_name.toLowerCase().includes(regionFilter)) continue;
@@ -1148,7 +1185,6 @@ module.exports = function create(ctx) {
       WHERE ac.id=? ${orgId ? 'AND ac.organization_id=?' : ''}`, orgId ? [campaignId, orgId] : [campaignId]);
     if (!row) return null;
     const enriched = await enrichCampaignMetrics(row);
-    const terminalIds = safeJsonArray(row.terminal_ids_json);
     const fromIso = row.start_date ? ctx.reportBoundary(row.start_date) : null;
     const toIso = row.end_date ? ctx.reportBoundary(row.end_date, true) : null;
     const baseClauses = ['pe.organization_id=?'];
@@ -1156,23 +1192,9 @@ module.exports = function create(ctx) {
     if (fromIso) { baseClauses.push('pe.played_at>=?'); baseParams.push(fromIso); }
     if (toIso) { baseClauses.push('pe.played_at<=?'); baseParams.push(toIso); }
 
-    const directRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events pe WHERE ${baseClauses.join(' AND ')} AND pe.campaign_id=?`, [...baseParams, row.id]);
-    const useDirect = Number(directRow?.cnt || 0) > 0;
-    const whereClauses = [...baseClauses];
-    const whereParams = [...baseParams];
-    if (useDirect) {
-      whereClauses.push('pe.campaign_id=?');
-      whereParams.push(row.id);
-    } else if (row.playlist_id || terminalIds.length) {
-      if (row.playlist_id) { whereClauses.push('pe.playlist_id=?'); whereParams.push(row.playlist_id); }
-      if (terminalIds.length) {
-        whereClauses.push(`pe.terminal_id IN (${terminalIds.map(() => '?').join(',')})`);
-        whereParams.push(...terminalIds);
-      }
-    } else {
-      whereClauses.push('1=0');
-    }
-    const whereSql = whereClauses.join(' AND ');
+    const scope = await campaignPlaysScope(ctx.db, row);
+    const whereSql = [...baseClauses, scope.where].join(' AND ');
+    const whereParams = [...baseParams, ...scope.params];
     const [byScreen, byDay, byCreative] = await Promise.all([
       ctx.all(ctx.db, `SELECT pe.terminal_id, COALESCE(t.name, pe.terminal_id) AS terminal_name, COALESCE(t.location_label, '') AS location_label,
         COUNT(*) AS plays, COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS duration_seconds,
@@ -1202,7 +1224,7 @@ module.exports = function create(ctx) {
       attainment_pct: enriched.attainment_pct,
       reported_duration_seconds: enriched.reported_duration_seconds,
       active_screens_reporting: enriched.active_screens_reporting,
-      measurement_mode: useDirect ? 'CAMPAIGN_ID_AUDITED' : 'PLAYLIST_TERMINAL_SCOPED',
+      measurement_mode: scope.params.length === 1 ? 'CAMPAIGN_ID_AUDITED' : 'CAMPAIGN_ID_AND_APPROVED_MEDIA',
       by_screen: byScreen,
       by_day: byDay,
       by_creative: byCreative
@@ -1242,10 +1264,23 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { enabled: true, token, public_url: `/pop/${token}`, api_url: `/api/public/pop/${token}` });
   }
 
+  // Links públicos valem enquanto a empresa e o anunciante estiverem ativos.
+  async function sharedCampaign(token) {
+    const camp = await ctx.get(ctx.db, `SELECT ac.id, ac.organization_id FROM ad_campaigns ac
+      LEFT JOIN commercial_profiles adv ON adv.id=ac.advertiser_profile_id
+      WHERE ac.pop_share_token=? AND ac.pop_share_enabled=1 AND (adv.id IS NULL OR adv.status='ACTIVE')`, [token]);
+    return camp && !(await ctx.isSuspendedOrganizationAccess(ctx.db, camp.organization_id)) ? camp : null;
+  }
+
+  async function sharedAdvertiser(token) {
+    const profile = await ctx.get(ctx.db, "SELECT id, organization_id FROM commercial_profiles WHERE portal_share_token=? AND portal_share_enabled=1 AND profile_type='ADVERTISER' AND status='ACTIVE'", [token]);
+    return profile && !(await ctx.isSuspendedOrganizationAccess(ctx.db, profile.organization_id)) ? profile : null;
+  }
+
   async function publicCampaignPopJson(req, res) {
     const token = ctx.clean(req.params.token, 120);
     if (!/^[a-f0-9]{32,96}$/i.test(token)) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante de exibição não encontrado ou revogado.');
-    const camp = await ctx.get(ctx.db, 'SELECT id, organization_id FROM ad_campaigns WHERE pop_share_token=? AND pop_share_enabled=1', [token]);
+    const camp = await sharedCampaign(token);
     if (!camp) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante de exibição não encontrado ou revogado.');
     const report = await buildCampaignPopReport(camp.organization_id, camp.id);
     if (!report) return ctx.fail(res, 404, 'POP_LINK_NOT_FOUND', 'Comprovante não encontrado.');
@@ -1257,7 +1292,7 @@ module.exports = function create(ctx) {
     const token = ctx.clean(req.params.token, 120);
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     if (!/^[a-f0-9]{32,96}$/i.test(token)) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado ou revogado.</h1>');
-    const camp = await ctx.get(ctx.db, 'SELECT id, organization_id FROM ad_campaigns WHERE pop_share_token=? AND pop_share_enabled=1', [token]);
+    const camp = await sharedCampaign(token);
     if (!camp) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado ou revogado.</h1>');
     const r = await buildCampaignPopReport(camp.organization_id, camp.id);
     if (!r) return res.status(404).type('text/html; charset=utf-8').send('<h1>Comprovante não encontrado.</h1>');
@@ -1300,7 +1335,7 @@ module.exports = function create(ctx) {
       FROM terminals WHERE organization_id=? AND status='ACTIVE' ORDER BY name COLLATE NOCASE`, [orgId]);
     const partnerScope = role === 'PARTNER' ? new Set(user.commercialProfile.scopeTerminalIds || []) : null;
     const targetScreens = allScreens.filter((sc) => {
-      if (partnerScope && partnerScope.size && !partnerScope.has(sc.terminal_id)) return false;
+      if (partnerScope && !partnerScope.has(sc.terminal_id)) return false;
       if (requestedTerminals.size && !requestedTerminals.has(sc.terminal_id)) return false;
       return true;
     });
@@ -1481,7 +1516,7 @@ module.exports = function create(ctx) {
   async function publicAdvertiserPortalJson(req, res) {
     const token = ctx.clean(req.params.token, 120);
     if (!/^[a-f0-9]{32,96}$/i.test(token)) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal do anunciante não encontrado ou revogado.');
-    const prof = await ctx.get(ctx.db, "SELECT id, organization_id FROM commercial_profiles WHERE portal_share_token=? AND portal_share_enabled=1 AND profile_type='ADVERTISER'", [token]);
+    const prof = await sharedAdvertiser(token);
     if (!prof) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal do anunciante não encontrado ou revogado.');
     const portal = await buildAdvertiserPortalData(prof.organization_id, prof.id);
     if (!portal) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal não encontrado.');
@@ -1493,7 +1528,7 @@ module.exports = function create(ctx) {
     const token = ctx.clean(req.params.token, 120);
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     if (!/^[a-f0-9]{32,96}$/i.test(token)) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal do anunciante não encontrado ou revogado.</h1>');
-    const prof = await ctx.get(ctx.db, "SELECT id, organization_id FROM commercial_profiles WHERE portal_share_token=? AND portal_share_enabled=1 AND profile_type='ADVERTISER'", [token]);
+    const prof = await sharedAdvertiser(token);
     if (!prof) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal do anunciante não encontrado ou revogado.</h1>');
     const p = await buildAdvertiserPortalData(prof.organization_id, prof.id);
     if (!p) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal não encontrado.</h1>');

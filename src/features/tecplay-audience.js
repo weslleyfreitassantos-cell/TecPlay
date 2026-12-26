@@ -30,6 +30,7 @@ module.exports = function create(ctx) {
   }
 
   async function listAudienceSensorConfigs(req, res, orgId) {
+    if (req.session.user?.commercialProfile) return ctx.fail(res, 403, 'AUDIENCE_FORBIDDEN', 'Sensores são visíveis apenas para a equipe da empresa.');
     const terminals = await ctx.all(ctx.db, `SELECT t.id AS terminal_id, t.name AS terminal_name, t.location_label, t.status AS terminal_status,
       COALESCE(ascfg.enabled, 0) AS enabled, COALESCE(ascfg.privacy_notice_ack, 0) AS privacy_notice_ack,
       COALESCE(ascfg.sensor_type, 'EDGE_BOX') AS sensor_type, COALESCE(ascfg.retention_days, 30) AS retention_days, ascfg.updated_at
@@ -179,10 +180,8 @@ module.exports = function create(ctx) {
       params.push(orgId, user.commercialProfile.id);
     } else if (user?.commercialProfile?.profileType === 'PARTNER') {
       const scopedScreens = Array.isArray(user.commercialProfile.scopeTerminalIds) ? user.commercialProfile.scopeTerminalIds : [];
-      if (scopedScreens.length) {
-        clauses.push(`am.terminal_id IN (${scopedScreens.map(() => '?').join(',')})`);
-        params.push(...scopedScreens);
-      }
+      clauses.push(`am.terminal_id IN (${scopedScreens.map(() => '?').join(',')})`);
+      params.push(...scopedScreens);
     }
 
     const where = clauses.join(' AND ');
@@ -229,12 +228,16 @@ module.exports = function create(ctx) {
     }
     const byHour = [...byHourMap.values()].sort((a, b) => a.hour - b.hour);
 
-    const sensorRows = await ctx.all(ctx.db, `SELECT t.id AS terminal_id, t.name AS terminal_name,
+    // Anunciante não vê sensores; credenciado, só os das telas dele.
+    const external = user?.commercialProfile || null;
+    const visibleSensors = external?.profileType === 'PARTNER' ? new Set(external.scopeTerminalIds || []) : new Set();
+    const allSensorRows = await ctx.all(ctx.db, `SELECT t.id AS terminal_id, t.name AS terminal_name,
       COALESCE(s.enabled, 0) AS enabled, COALESCE(s.sensor_type, 'NONE') AS sensor_type,
       (SELECT MAX(am2.bucket_end) FROM audience_metrics_aggregated am2 WHERE am2.organization_id=t.organization_id AND am2.terminal_id=t.id) AS last_bucket_at,
       (SELECT MAX(am3.bucket_end) FROM audience_metrics_aggregated am3 WHERE am3.organization_id=t.organization_id AND am3.terminal_id=t.id AND am3.is_synthetic=0) AS last_real_bucket_at
       FROM terminals t LEFT JOIN audience_sensor_configs s ON s.terminal_id=t.id
       WHERE t.organization_id=? ORDER BY t.name ASC`, [orgId]);
+    const sensorRows = external ? allSensorRows.filter((row) => visibleSensors.has(row.terminal_id)) : allSensorRows;
     const nowMs = Date.now();
     const sensorHealthItems = sensorRows.map((sr) => {
       const enabled = Boolean(sr.enabled);
@@ -256,6 +259,13 @@ module.exports = function create(ctx) {
     if (from) { pbClauses.push('played_at>=?'); pbParams.push(from); }
     if (to) { pbClauses.push('played_at<=?'); pbParams.push(to); }
     if (terminalId) { pbClauses.push('terminal_id=?'); pbParams.push(terminalId); }
+    if (external?.profileType === 'ADVERTISER') {
+      pbClauses.push('campaign_id IN (SELECT id FROM ad_campaigns WHERE organization_id=? AND advertiser_profile_id=?)');
+      pbParams.push(orgId, external.id);
+    } else if (external) {
+      pbClauses.push(`terminal_id IN (${[...visibleSensors].map(() => '?').join(',')})`);
+      pbParams.push(...visibleSensors);
+    }
     const pbRow = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events WHERE ${pbClauses.join(' AND ')}`, pbParams);
     const reportedPlaybackEvents = Number(pbRow?.cnt || 0);
 

@@ -1,8 +1,10 @@
 'use strict';
 
 // Credencial de dispositivo: o servidor gera o segredo, guarda apenas o hash e passa a
-// exigi-lo depois do primeiro uso. Players antigos (que nunca enviam o segredo) continuam
-// funcionando ate o modo strict ser ligado (TECPLAY_DEVICE_AUTH=strict).
+// exigi-lo depois do primeiro uso. TECPLAY_DEVICE_AUTH define como tratar players antigos, sem segredo:
+//   vazio  - continuam tocando, mas o registro nao entrega segredo a aparelho ja autorizado (o UUID nao e segredo);
+//   enroll - janela curta de migracao: entrega o segredo ao primeiro que registrar com o UUID;
+//   strict - segredo obrigatorio para todos.
 const crypto = require('node:crypto');
 const { get, run, nowIso } = require('./db');
 
@@ -27,6 +29,7 @@ function reject(res) {
 
 function createDeviceAuth(db, { mode } = {}) {
   const strict = mode === 'strict';
+  const enroll = mode === 'enroll';
 
   async function markConfirmed(device) {
     if (device.secret_confirmed_at) return;
@@ -54,6 +57,7 @@ function createDeviceAuth(db, { mode } = {}) {
     if (secretMatches(device, secret)) { await markConfirmed(device); return { allowed: true, issue: false }; }
     if (secret !== null || device.secret_confirmed_at) return { allowed: false };
     if (strict && device.status === 'AUTHORIZED') return { allowed: false };
+    if (!enroll && device.status === 'AUTHORIZED') return { allowed: true, issue: false };
     return { allowed: true, issue: true };
   }
 

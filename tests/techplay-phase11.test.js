@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const test = require('node:test');
 const { createApp } = require('../src/server');
 const { get, run } = require('../src/db');
+const { CONNECTION_WINDOW_MS } = require('../src/shared/http');
 
 async function fixture() {
   const runtime = await createApp({ dbPath: ':memory:', sessionSecret: `test-${crypto.randomUUID()}`, seed: true });
@@ -273,7 +274,7 @@ test('substituição mantém o mesmo terminal e licença e revoga o dispositivo 
   assert.equal(terminals[0].device_uuid, replacement.deviceUuid);
 }));
 
-test('online e offline são derivados dos 60 segundos do último heartbeat', () => withFixture(async ({ api, runtime }) => {
+test('online e offline são derivados da janela de conexão do último heartbeat', () => withFixture(async ({ api, runtime }) => {
   const admin = await login(api, 'admin@techplay.local');
   const tenant = await login(api, 'admin@cocacola.local');
   const player = await register(api, 'connection');
@@ -283,7 +284,7 @@ test('online e offline são derivados dos 60 segundos do último heartbeat', () 
   let terminal = (await api(admin, '/api/admin/terminals')).body.terminals.find((item) => item.id === activation.activation.terminalId);
   assert.equal(terminal.connection_status, 'ONLINE');
   assert.equal(terminal.last_ip_address, '127.0.0.1');
-  await run(runtime.db, 'UPDATE devices SET last_seen_at = ? WHERE device_uuid = ?', [new Date(Date.now() - 61 * 1000).toISOString(), player.deviceUuid]);
+  await run(runtime.db, 'UPDATE devices SET last_seen_at = ? WHERE device_uuid = ?', [new Date(Date.now() - CONNECTION_WINDOW_MS - 1000).toISOString(), player.deviceUuid]);
   terminal = (await api(admin, '/api/admin/terminals')).body.terminals.find((item) => item.id === activation.activation.terminalId);
   assert.equal(terminal.connection_status, 'OFFLINE');
 }));

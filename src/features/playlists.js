@@ -693,6 +693,33 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { playlist: await playlistDetail(orgId, playlistId), importedAssetId: asset.id });
   }
 
+  const wasDeleted = async (organizationId, entityId, action) => {
+    const log = await ctx.get(ctx.db, 'SELECT metadata FROM audit_logs WHERE entity_id=? AND action=? LIMIT 1', [entityId, action]);
+    try { return Boolean(log) && JSON.parse(log.metadata || '{}').organizationId === organizationId; } catch (_) { return false; }
+  };
+
+  // Playlist que a tela já teve e que foi trocada ou excluída: a exibição aconteceu e precisa entrar no comprovante.
+  async function formerPlaylist(terminal, playlistId) {
+    if (!playlistId) return null;
+    const playlist = await ctx.get(ctx.db, 'SELECT organization_id,name FROM playlists WHERE id=?', [playlistId]);
+    if (playlist) {
+      const assigned = playlist.organization_id === terminal.organization_id && await ctx.get(ctx.db, 'SELECT id FROM terminal_playlist_assignments WHERE terminal_id=? AND playlist_id=? LIMIT 1', [terminal.terminal_id, playlistId]);
+      return assigned ? { playlist_id: playlistId, playlist_name: playlist.name } : null;
+    }
+    const previous = await ctx.get(ctx.db, 'SELECT playlist_name FROM playback_events WHERE terminal_id=? AND playlist_id=? ORDER BY played_at DESC LIMIT 1', [terminal.terminal_id, playlistId]);
+    if (!previous && !(await wasDeleted(terminal.organization_id, playlistId, 'PLAYLIST_DELETED'))) return null;
+    return { playlist_id: playlistId, playlist_name: previous?.playlist_name || null };
+  }
+
+  // Mídia da empresa que saiu da playlist ou foi excluída da biblioteca.
+  async function formerMedia(organizationId, mediaAssetId) {
+    const media = await ctx.get(ctx.db, 'SELECT organization_id,media_type,original_filename FROM media_assets WHERE id=?', [mediaAssetId]);
+    if (media) return media.organization_id === organizationId ? media : null;
+    const previous = await ctx.get(ctx.db, 'SELECT media_type,media_original_filename AS original_filename FROM playback_events WHERE media_asset_id=? AND organization_id=? ORDER BY played_at DESC LIMIT 1', [mediaAssetId, organizationId]);
+    if (previous) return previous;
+    return await wasDeleted(organizationId, mediaAssetId, 'MEDIA_ASSET_DELETED') ? { media_type: null, original_filename: null } : null;
+  }
+
   async function recordSinglePlaybackEvent(terminal, deviceUuid, payload = {}) {
     const playedAt = payload.playedAt || payload.played_at || ctx.nowIso();
     const parsed = new Date(playedAt);
@@ -705,17 +732,23 @@ module.exports = function create(ctx) {
       if (existing) return { ok: true, event: existing, duplicate: true, clientEventId };
     }
     const requestedPlaylist = ctx.clean(payload.playlistId || payload.playlist_id, 100);
-    const active = await ctx.get(ctx.db, `SELECT a.playlist_id,p.name AS playlist_name FROM terminal_playlist_assignments a
+    let active = await ctx.get(ctx.db, `SELECT a.playlist_id,p.name AS playlist_name FROM terminal_playlist_assignments a
       JOIN playlists p ON p.id=a.playlist_id AND p.organization_id=a.organization_id
       WHERE a.terminal_id=? AND a.organization_id=? AND
       ((a.active=1 AND p.status='ACTIVE' AND (?='' OR (a.playlist_id=? AND a.assigned_at<=?)))
        OR (a.active=0 AND a.unassigned_at IS NOT NULL AND a.playlist_id=? AND a.assigned_at<=? AND a.unassigned_at>?))
       ORDER BY a.assigned_at DESC LIMIT 1`,
       [terminal.terminal_id, terminal.organization_id, requestedPlaylist, requestedPlaylist, parsed.toISOString(), requestedPlaylist, parsed.toISOString(), parsed.toISOString()]);
-    if (!active) return { ok: false, status: 400, code: 'PLAYBACK_PLAYLIST_NOT_ASSIGNED', message: 'Playlist fora do período atribuído à tela.', clientEventId };
+    let offSchedule = false;
+    if (!active) {
+      active = await formerPlaylist(terminal, requestedPlaylist);
+      if (!active) return { ok: false, status: 400, code: 'PLAYBACK_PLAYLIST_NOT_ASSIGNED', message: 'Playlist nunca atribuída a esta tela.', clientEventId };
+      offSchedule = true;
+    }
     Object.assign(active, terminal);
     const playlistItemId = ctx.clean(payload.playlistItemId || payload.playlist_item_id, 100);
     const mediaAssetId = ctx.clean(payload.mediaAssetId || payload.media_asset_id, 100);
+    if (!mediaAssetId) return { ok: false, status: 400, code: 'PLAYBACK_ITEM_INVALID', message: 'Conteúdo não informado.', clientEventId };
     let campaignId = ctx.clean(payload.campaignId || payload.campaign_id, 100) || null;
     if (!campaignId && playlistItemId.startsWith('ad:')) {
       const parts = playlistItemId.split(':');
@@ -723,27 +756,25 @@ module.exports = function create(ctx) {
     }
     let item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
-      WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
-    if (!item && mediaAssetId) item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
-      FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
-      WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id]);
-    // Suporte a inserções DOOH por SOV: valida se o criativo pertence a uma campanha ativa/aprovada da empresa.
-    if (!item && campaignId && mediaAssetId) {
-      const adMat = await ctx.get(ctx.db, `SELECT m.id, m.media_asset_id, ma.media_type, ma.original_filename, ma.organization_id
+      WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.id=? DESC,pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id, playlistItemId]);
+    if (campaignId) {
+      // Só vale para a campanha que usa esta mídia, em qualquer status: o anúncio já foi exibido.
+      const ad = await ctx.get(ctx.db, `SELECT m.id,m.status AS material_status,ac.status,ma.media_type,ma.original_filename
         FROM ad_campaign_materials m
         JOIN ad_campaigns ac ON ac.id=m.campaign_id AND ac.organization_id=m.organization_id
         JOIN media_assets ma ON ma.id=m.media_asset_id AND ma.organization_id=m.organization_id
-        WHERE m.campaign_id=? AND m.organization_id=? AND m.media_asset_id=? AND m.status='APPROVED' AND ac.status IN ('ACTIVE','COMPLETED','PAUSED')
-        LIMIT 1`, [campaignId, active.organization_id, mediaAssetId]);
-      if (adMat) {
-        item = { id: playlistItemId || `ad:${campaignId}:${adMat.id}`, media_asset_id: adMat.media_asset_id, media_type: adMat.media_type, original_filename: adMat.original_filename, organization_id: adMat.organization_id };
+        WHERE m.campaign_id=? AND m.organization_id=? AND m.media_asset_id=? ORDER BY m.status='APPROVED' DESC LIMIT 1`, [campaignId, active.organization_id, mediaAssetId]);
+      if (!ad) campaignId = null;
+      else if (!item) {
+        item = { id: playlistItemId || `ad:${campaignId}:${ad.id}`, media_asset_id: mediaAssetId, media_type: ad.media_type, original_filename: ad.original_filename };
+        if (ad.material_status !== 'APPROVED' || !['ACTIVE', 'COMPLETED', 'PAUSED'].includes(ad.status)) offSchedule = true;
       }
     }
-    if (!item) return { ok: true, event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST', clientEventId };
-    if (item.media_asset_id !== mediaAssetId) return { ok: false, status: 400, code: 'PLAYBACK_ITEM_INVALID', message: 'Conteúdo fora da playlist ativa.', clientEventId };
-    if (campaignId) {
-      const validCamp = await ctx.get(ctx.db, 'SELECT id FROM ad_campaigns WHERE id=? AND organization_id=?', [campaignId, active.organization_id]);
-      if (!validCamp) campaignId = null;
+    if (!item) {
+      const media = await formerMedia(active.organization_id, mediaAssetId);
+      if (!media) return { ok: true, event: null, discarded: true, reason: 'MEDIA_NOT_IN_ORGANIZATION', clientEventId };
+      item = { id: playlistItemId || mediaAssetId, media_asset_id: mediaAssetId, media_type: media.media_type, original_filename: media.original_filename };
+      offSchedule = true;
     }
     const requestedDuration = payload.durationSeconds ?? payload.duration_seconds;
     const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? null : Number(requestedDuration);
@@ -752,7 +783,7 @@ module.exports = function create(ctx) {
     }
     const eventId = ctx.id();
     try {
-      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,campaign_id,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, campaignId, parsed.toISOString(), duration, ctx.nowIso()]);
+      await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,campaign_id,off_schedule,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, campaignId, offSchedule ? 1 : 0, parsed.toISOString(), duration, ctx.nowIso()]);
     } catch (error) {
       if (String(error.message || '').includes('UNIQUE') && clientEventId) {
         const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [active.organization_id, active.terminal_id, deviceUuid, clientEventId]);

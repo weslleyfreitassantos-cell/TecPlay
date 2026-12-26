@@ -785,7 +785,7 @@ class MainActivity : Activity() {
             onSuccess = { response ->
                 registrationInFlight = false
                 response.optString("deviceSecret").takeIf { it.isNotBlank() }
-                    ?.let { clearPlaybackEvents(); prefs.edit().putString("device_secret", it).apply() }
+                    ?.let { prefs.edit().putString("device_secret", it).apply() }
                 handleDeviceState(response.optJSONObject("state") ?: JSONObject())
                 scheduleActivationPoll(5_000)
             },
@@ -794,6 +794,7 @@ class MainActivity : Activity() {
                 if (error is HttpStatusException && error.deviceAuthRequired) {
                     // O servidor nao reconhece mais a credencial: recomeca como dispositivo novo.
                     prefs.edit().remove("device_uuid").remove("device_secret").apply()
+                    clearPlaybackEvents()
                     forgetPlaylist()
                 }
                 showOfflineNotice()
@@ -822,6 +823,7 @@ class MainActivity : Activity() {
             })
     }
 
+    // As exibicoes ainda nao enviadas ficam guardadas: ja aconteceram e seguem quando a TV voltar a ser autorizada.
     private fun handleDeviceState(state: JSONObject) {
         when (state.optString("status")) {
             "AUTHORIZED" -> {
@@ -832,7 +834,6 @@ class MainActivity : Activity() {
             }
             "PENDING" -> {
                 forgetPlaylist()
-                clearPlaybackEvents()
                 val code = listOf("activationCode", "activation_code", "code")
                     .firstNotNullOfOrNull { key -> state.optString(key).takeIf { it.matches(Regex("\\d{6}")) } }
                 activationCode = code
@@ -841,12 +842,10 @@ class MainActivity : Activity() {
             }
             "CUSTOMER_SUSPENDED", "LICENSE_SUSPENDED", "LICENSE_EXPIRED", "LICENSE_REVOKED" -> {
                 forgetPlaylist()
-                clearPlaybackEvents()
                 showStatus("PLAYER TEMPORARIAMENTE INDISPONÍVEL")
             }
             "REVOKED" -> {
                 forgetPlaylist()
-                clearPlaybackEvents()
                 showStatus("DISPOSITIVO NÃO AUTORIZADO\n\nAtive novamente no sistema.")
             }
             else -> if (!isPlayingMedia && currentItems.isEmpty()) showStatus("Conectando ao sistema…")

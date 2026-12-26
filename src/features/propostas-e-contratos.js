@@ -1,5 +1,7 @@
 // Gestão Comercial V3: Propostas Comerciais, Conversão em Campanha, PDF White-Label e Contratos Publicitários.
 // Segue estritamente o contrato de src/features/*.js: não lê propriedades de ctx na criação e exporta apenas funções.
+const { campaignPlaysScope } = require('../shared/campaign-plays');
+
 module.exports = function create(ctx) {
   const PROPOSAL_STAGES = new Set(['LEAD', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION', 'APPROVED', 'CONVERTED', 'LOST']);
   const CONTRACT_STATUSES = new Set(['DRAFT', 'ACTIVE', 'SUSPENDED', 'COMPLETED', 'CANCELLED']);
@@ -360,16 +362,18 @@ module.exports = function create(ctx) {
   async function enrichContract(row) {
     const termIds = safeArray(row.terminal_ids_json);
     let reportedPlays = 0;
-    if (row.campaign_playlist_id || termIds.length) {
-      const clauses = ['organization_id=?'];
+    if (row.campaign_id) {
+      const scope = await campaignPlaysScope(ctx.db, {
+        id: row.campaign_id, organization_id: row.organization_id, advertiser_profile_id: row.advertiser_profile_id,
+        playlist_id: row.campaign_playlist_id, terminal_ids_json: row.terminal_ids_json
+      });
+      const clauses = ['pe.organization_id=?'];
       const params = [row.organization_id];
       const fromIso = row.start_date ? ctx.reportBoundary(row.start_date) : null;
       const toIso = row.end_date ? ctx.reportBoundary(row.end_date, true) : null;
-      if (fromIso) { clauses.push('played_at>=?'); params.push(fromIso); }
-      if (toIso) { clauses.push('played_at<=?'); params.push(toIso); }
-      if (row.campaign_playlist_id) { clauses.push('playlist_id=?'); params.push(row.campaign_playlist_id); }
-      if (termIds.length) { clauses.push(`terminal_id IN (${termIds.map(() => '?').join(',')})`); params.push(...termIds); }
-      const stat = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events WHERE ${clauses.join(' AND ')}`, params);
+      if (fromIso) { clauses.push('pe.played_at>=?'); params.push(fromIso); }
+      if (toIso) { clauses.push('pe.played_at<=?'); params.push(toIso); }
+      const stat = await ctx.get(ctx.db, `SELECT COUNT(*) AS cnt FROM playback_events pe WHERE ${clauses.join(' AND ')} AND ${scope.where}`, [...params, ...scope.params]);
       reportedPlays = Number(stat?.cnt || 0);
     }
     const contracted = Number(row.contracted_insertions || 0);

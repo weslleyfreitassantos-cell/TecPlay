@@ -36,7 +36,9 @@ test('Relatórios têm seção própria; Loja e tema ficam no menu de perfil', (
   assert.match(app, /userProfileMenu'\)\?\.addEventListener\('click',[\s\S]*navigateAppView\(button\)/);
   assert.match(index, /data-company-switcher-search[^>]*placeholder="Buscar empresa"/);
   assert.match(app, /function filterCompanySwitcherOptions\(\)/);
-  assert.doesNotMatch(app, /\.slice\(0, 5\)/);
+  // O seletor de empresas mostra todas; o limite de 5 só vale para os alertas do Dashboard.
+  const companyPicker = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', '10-empresas-e-filtros.js'), 'utf8');
+  assert.doesNotMatch(companyPicker, /\.slice\(0, 5\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8'), /\.sidebar-collapsed \.sidebar \.sidebar-division-copy/);
 });
 

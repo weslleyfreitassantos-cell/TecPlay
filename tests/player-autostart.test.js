@@ -21,7 +21,8 @@ test('girar a tela não recria o app nem deixa tentativas antigas derrubá-lo', 
   const activity = fs.readFileSync(path.join(base, 'java', 'com', 'techplay', 'tecplayer', 'MainActivity.kt'), 'utf8');
   // Nenhuma tarefa é enviada direto a um executor que pode já ter sido encerrado.
   assert.doesNotMatch(activity, /(http|media|download)Executor\.execute\b/);
-  assert.match(activity, /if \(!executor\.isShutdown\) executor\.execute/);
+  assert.match(activity, /private fun submit\(executor: ExecutorService[\s\S]{0,120}?if \(executor\.isShutdown \|\| executor\.isTerminated\) return/);
+  assert.match(activity, /catch \(_: RejectedExecutionException\)/);
   assert.match(activity, /if \(!isDestroyed\) onSuccess\(response\)/);
   assert.match(activity, /if \(!isDestroyed\) onFailure\(error\)/);
 });

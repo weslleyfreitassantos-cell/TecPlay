@@ -136,10 +136,12 @@ test('expansão comercial: anunciantes, credenciados, isolamento, campanhas, apr
     assert.equal((await fetch(`${base}/api/org/commercial/campaigns/${camp2.id}`, { headers: { Cookie: adv1Cookie } })).status, 404);
 
     // 3. Approval Workflow: Advertiser submits material -> auto AWAITING_APPROVAL -> Manager approves -> SCHEDULED -> ACTIVE
+    await run(db, `INSERT INTO media_assets(id,organization_id,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,created_at,updated_at)
+      VALUES('ma-1',?,'IMAGE','CafeVerao.png','fake/ma-1','image/png',100,'sha-ma-1',?,?)`, [org.id, new Date().toISOString(), new Date().toISOString()]);
     const matRes = await fetch(`${base}/api/org/commercial/campaigns/${camp1.id}/materials`, {
       method: 'POST',
       headers: { Cookie: adv1Cookie, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Peça 16:9 Café Verão v1', note: 'Pronta para avaliação' })
+      body: JSON.stringify({ mediaAssetId: 'ma-1', title: 'Peça 16:9 Café Verão v1', note: 'Pronta para avaliação' })
     });
     assert.equal(matRes.status, 200);
     const mat = (await matRes.json()).material;
