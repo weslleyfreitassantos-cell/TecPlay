@@ -1727,6 +1727,14 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-progress-toggle .icon { width: 15px; height: 15px; }
 .playlist-progress-toggle.is-active,
 .playlist-progress-toggle[aria-pressed="true"] { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.playlist-progress-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.playlist-progress-clock { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.playlist-progress-state { border-radius: 999px; padding: 2px 7px; font-size: calc(10px * var(--font-scale)); font-weight: 700; line-height: 1.4; }
+.playlist-progress-toggle[aria-pressed="true"] { color: #65d9a5; border-color: #398768; background: color-mix(in srgb, #27ae75 12%, var(--panel)); }
+.playlist-progress-toggle[aria-pressed="true"] .playlist-progress-state { color: #76e3b2; background: #174b39; }
+.playlist-progress-toggle[aria-pressed="true"] .playlist-progress-clock { color: #65d9a5; }
+.playlist-progress-toggle[aria-pressed="false"] .playlist-progress-state { color: var(--muted); background: color-mix(in srgb, var(--muted) 13%, transparent); }
+.playlist-progress-toggle[aria-pressed="false"] .playlist-progress-clock::after { content: ""; position: absolute; width: 19px; height: 2px; border-radius: 2px; background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 1px var(--panel); }
 .playlist-items-heading-actions { flex-wrap: nowrap; gap: 8px; }
 .playlist-items-heading-actions .playlist-mode-toggle { min-width: 112px; }
 .playlist-remove-selected { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; font-size: calc(12px * var(--font-scale)); }
