@@ -10049,3 +10049,33 @@ button.icon-btn:has(svg.trash-icon):hover {
 @media(max-width:650px) { .media-library-grid.media-view-list .media-library-card-body { padding-right:10px; } .media-library-grid.media-view-list .media-library-card-actions { position:static; transform:none; flex-wrap:wrap; } }
 
 .media-library-row-copy > .media-row-usage { color:var(--muted); white-space:normal; overflow-wrap:anywhere; }
+
+/* The search label owns the single surface and focus indicator. */
+#appShell #content .terminal-name-search {
+  min-height: 32px;
+  padding: 0 9px;
+  gap: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--content-search-bg) !important;
+  box-shadow: none;
+}
+#appShell #content .terminal-name-search input[type="search"],
+#appShell #content .terminal-name-search input[type="search"]:focus,
+:root[data-theme="light"] #appShell #content .terminal-name-search input[type="search"]:focus,
+:root[data-theme="light"] #appShell #content .terminal-name-search input[type="search"] {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font-size: calc(12px * var(--font-scale));
+}
+#appShell #content .terminal-name-search:focus-within {
+  background: var(--content-search-hover) !important;
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
