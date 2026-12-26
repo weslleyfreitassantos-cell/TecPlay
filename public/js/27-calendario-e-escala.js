@@ -186,17 +186,19 @@ async function loadProgrammingCalendarView() {
     </div>
     ${kpiStrip}
     ${conflictHtml}
-    ${progCalState.mode === 'month' ? progCalMonthHtml(data, t) : progCalState.mode === 'week' ? `<section class="panel rpt-card pcal-panel">${progCalWeekHtml(data, t)}</section>` : `<section class="panel rpt-filterbar">
-      <div class="rpt-filterbar-grid">
+    ${progCalState.mode === 'month' ? progCalMonthHtml(data, t) : progCalState.mode === 'week' ? `<section class="panel rpt-card pcal-panel">${progCalWeekHtml(data, t)}</section>` : `<section class="panel rpt-filterbar prog-cal-controls">
+      <div class="rpt-filterbar-grid prog-cal-filters">
         <label class="rpt-field"><span>${t('Filtrar por localização')}</span><input type="text" data-prog-filter="location" value="${escapeHtml(progCalState.location)}" placeholder="${t('Ex.: Shopping Norte')}"></label>
         <label class="rpt-field"><span>${t('Versão do Player')}</span><input type="text" data-prog-filter="version" value="${escapeHtml(progCalState.version)}" placeholder="${t('Ex.: 1.5')}"></label>
-        <div class="rpt-filterbar-actions"><button type="button" class="btn btn-secondary" data-prog-apply>${icon('refresh')}${t('Aplicar filtros')}</button></div>
+        <div class="rpt-filterbar-actions"><button type="button" class="btn btn-secondary icon-btn" data-prog-apply title="${t('Aplicar filtros')}" aria-label="${t('Aplicar filtros')}">${icon('refresh')}</button></div>
       </div>
       <div class="rpt-filterbar-bottom">
-        <strong>${t('Atribuir playlist em lote')}:</strong>
-        <button type="button" class="btn btn-ghost ops-chip-btn" data-bulk-select-all>${t('Selecionar todas')}</button>
-        <select data-bulk-playlist-select style="max-width:260px;"><option value="">${t('— Playlist —')}</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select>
+        <strong>${t('Atribuir playlist em lote')}</strong>
+        <div class="prog-cal-bulk-actions">
+        <button type="button" class="btn btn-ghost icon-btn" data-bulk-select-all title="${t('Selecionar todas')}" aria-label="${t('Selecionar todas')}" aria-pressed="false">${icon('check')}</button>
+        <select data-bulk-playlist-select aria-label="${t('Atribuir playlist em lote')}"><option value="">${t('— Playlist —')}</option>${playlists.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select>
         <button type="button" class="btn btn-primary" data-bulk-apply-playlist>${icon('play')}${t('Aplicar às telas selecionadas')}</button>
+        </div>
       </div>
     </section><section class="panel rpt-card">
       ${rows ? pagedTableFromRows('prog-calendar', `<th style="width:36px;"></th><th>${t('Tela')}</th><th>Status</th><th>Playlist</th><th>${t('Janelas de exibição')}</th><th>${t('Campanhas vinculadas')}</th>`, rows, { pageSize: 10 }) : `<div class="rpt-empty-state">${icon('monitor')}<p>${t('Nenhuma tela encontrada.')}</p></div>`}
@@ -275,6 +277,7 @@ document.addEventListener('click', async (event) => {
     const boxes = [...document.querySelectorAll('[data-bulk-term]')];
     const allChecked = boxes.length > 0 && boxes.every((b) => b.checked);
     boxes.forEach((b) => { b.checked = !allChecked; });
+    document.querySelector('[data-bulk-select-all]')?.setAttribute('aria-pressed', String(boxes.length > 0 && !allChecked));
     return;
   }
   if (event.target.closest('[data-bulk-apply-playlist]')) {
@@ -302,6 +305,11 @@ localizedText("Ex.: 1.5", "e.g. 1.5", "Ej.: 1.5");
 
 document.addEventListener('change', async (event) => {
   if (!(event.target instanceof Element)) return;
+  if (event.target.matches('[data-bulk-term]')) {
+    const boxes = [...document.querySelectorAll('[data-bulk-term]')];
+    document.querySelector('[data-bulk-select-all]')?.setAttribute('aria-pressed', String(boxes.length > 0 && boxes.every((box) => box.checked)));
+    return;
+  }
   const select = event.target.closest('[data-prog-week-screen]');
   if (!select) return;
   progCalState.weekScreenId = select.value;
