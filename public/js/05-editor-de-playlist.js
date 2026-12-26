@@ -886,7 +886,8 @@ document.getElementById('content').addEventListener('drop', async (event) => { c
 document.getElementById('content').addEventListener('dragstart', (event) => { const mediaAsset = event.target.closest('[data-media-library-asset]'); if (mediaAsset) { const payload = { media_asset_id: mediaAsset.dataset.assetId, media_type: mediaAsset.dataset.assetType, original_filename: mediaAsset.dataset.assetName, mime_type: mediaAsset.dataset.assetMime, size_bytes: Number(mediaAsset.dataset.assetSize || 0), width: Number(mediaAsset.dataset.assetWidth || 0) || null, height: Number(mediaAsset.dataset.assetHeight || 0) || null, duration_seconds: mediaAsset.dataset.assetType === 'IMAGE' ? 10 : -1 }; event.dataTransfer.setData('application/x-tecplay-library-asset', JSON.stringify({ assetId: mediaAsset.dataset.assetId, orgId: mediaAsset.dataset.assetOrgId || '', ...payload })); event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copyMove'; mediaAsset.classList.add('is-dragging'); return; } const libraryAsset = event.target.closest('[data-playlist-library-asset]'); if (libraryAsset) { const payload = { media_asset_id: libraryAsset.dataset.assetId, media_type: libraryAsset.dataset.assetType, original_filename: libraryAsset.dataset.assetName, mime_type: libraryAsset.dataset.assetMime, size_bytes: Number(libraryAsset.dataset.assetSize || 0), width: Number(libraryAsset.dataset.assetWidth || 0) || null, height: Number(libraryAsset.dataset.assetHeight || 0) || null, duration_seconds: libraryAsset.dataset.assetType === 'IMAGE' ? 10 : -1, url: libraryAsset.dataset.assetUrl }; event.dataTransfer.setData('application/x-tecplay-media', JSON.stringify(payload)); event.dataTransfer.setData('text/plain', JSON.stringify(payload)); event.dataTransfer.effectAllowed = 'copy'; libraryAsset.classList.add('is-dragging'); return; } const item = event.target.closest('[data-playlist-item]'); if (item) { item.classList.add('is-dragging'); event.dataTransfer.effectAllowed = 'move'; } });
 document.getElementById('content').addEventListener('dragend', (event) => { event.target.closest('[data-playlist-item]')?.classList.remove('is-dragging'); event.target.closest('[data-playlist-library-asset]')?.classList.remove('is-dragging'); event.target.closest('[data-media-library-asset]')?.classList.remove('is-dragging'); clearMediaDropIndicators(); });
 
-function initLocationPickerMap() {
+let releaseLocationPickerMap = null;
+async function initLocationPickerMap() {
   const body = document.querySelector('#activeModal .modal-body');
   const mapRoot = body?.querySelector('[data-location-picker-map]');
   if (!body || !mapRoot || mapRoot.dataset.ready === 'true') return;
@@ -907,16 +908,51 @@ function initLocationPickerMap() {
     longitudeInput.value = Number(lngLat.lng).toFixed(6);
     latitudeInput.value = Number(lngLat.lat).toFixed(6);
   };
-  if (!window.maplibregl || !window.TECPLAY_MAP_STYLE_URL) {
+  const tools = document.createElement('div');
+  tools.className = 'location-picker-tools';
+  tools.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" data-picker-layer>${escapeHtml(translateText('Imagem de satélite'))}</button>
+    <a class="btn btn-secondary btn-sm" data-picker-google target="_blank" rel="noopener noreferrer">${escapeHtml(translateText('Abrir no Google Maps'))}</a>
+    <p class="muted-copy" data-picker-address aria-live="polite"></p>
+    <button type="button" class="btn btn-ghost btn-sm" data-picker-use-address hidden>${escapeHtml(translateText('Usar endereço'))}</button>`;
+  mapRoot.after(tools);
+  const address = tools.querySelector('[data-picker-address]');
+  const useAddress = tools.querySelector('[data-picker-use-address]');
+  const labelInput = body.querySelector('[name="locationLabel"]');
+  let lookupTimer, lookupVersion = 0, selectedAddress = '';
+  const updateAddress = (lngLat) => {
+    const version = ++lookupVersion;
+    clearTimeout(lookupTimer);
+    selectedAddress = '';
+    useAddress.hidden = true;
+    address.textContent = '';
+    tools.querySelector('[data-picker-google]').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lngLat.lat + ',' + lngLat.lng);
+    lookupTimer = setTimeout(async () => {
+      try {
+        const query = new URLSearchParams({ latitude: String(lngLat.lat), longitude: String(lngLat.lng), detail: '1' });
+        const result = await request(techPlayModulePath('weather', '/reverse-geocode?' + query.toString()));
+        if (version !== lookupVersion || !tools.isConnected) return;
+        const location = result.location || {};
+        selectedAddress = location.addressLabel || [location.neighborhood, location.city, location.state].filter(Boolean).join(', ');
+        address.textContent = selectedAddress;
+        useAddress.hidden = !selectedAddress || !labelInput;
+      } catch (_) {
+        if (version === lookupVersion) address.textContent = translateText('Endereço não disponível para este ponto.');
+      }
+    }, 700);
+  };
+  useAddress.addEventListener('click', () => { if (labelInput && selectedAddress) labelInput.value = selectedAddress.slice(0, 180); });
+  try { await ensureDashboardMapLibrary(); } catch (_) {}
+  if (!mapRoot.isConnected) return;
+  if (!window.maplibregl) {
     mapRoot.innerHTML = '<div class="map-picker-fallback">Mapa interativo indisponível no momento. Informe latitude e longitude manualmente.</div>';
     return;
   }
   try {
     const map = new window.maplibregl.Map({
       container: mapRoot,
-      style: window.TECPLAY_MAP_STYLE_URL,
+      style: dashboardMapStyleUrl(),
       center: hasLocation ? [currentLongitude, currentLatitude] : defaultCenter,
-      zoom: hasLocation ? 14 : 3.15,
+      zoom: hasLocation ? 17 : 3.15,
       minZoom: 2,
       maxZoom: 20,
       attributionControl: true
@@ -928,8 +964,14 @@ function initLocationPickerMap() {
       if (!validLngLat(lngLat)) return false;
       const normalized = { lng: Number(lngLat.lng), lat: Number(lngLat.lat) };
       marker?.remove();
-      marker = new window.maplibregl.Marker({ color: '#e31b23' }).setLngLat(normalized).addTo(map);
+      marker = new window.maplibregl.Marker({ color: '#e31b23', draggable: true }).setLngLat(normalized).addTo(map);
+      marker.on('dragend', () => {
+        const point = marker.getLngLat();
+        setInputs(point);
+        updateAddress(point);
+      });
       setInputs(normalized);
+      updateAddress(normalized);
       if (center) map.easeTo({ center: [normalized.lng, normalized.lat], zoom: Math.max(map.getZoom(), 16), duration: 250 });
       return true;
     };
@@ -943,14 +985,34 @@ function initLocationPickerMap() {
     latitudeInput.addEventListener('change', syncMarkerFromInputs);
     longitudeInput.addEventListener('change', syncMarkerFromInputs);
     map.on('click', (event) => setMarker(event.lngLat));
+    const satelliteStyle = {
+      version: 8,
+      sources: { imagery: { type: 'raster', tileSize: 256, tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: 'Imagery © Esri and contributors' } },
+      layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }]
+    };
+    let satellite = false;
+    const layer = tools.querySelector('[data-picker-layer]');
+    layer.addEventListener('click', () => {
+      satellite = !satellite;
+      map.setStyle(satellite ? satelliteStyle : dashboardMapStyleUrl());
+      layer.textContent = translateText(satellite ? 'Mapa' : 'Imagem de satélite');
+    });
     map.once('load', () => map.resize());
     window.requestAnimationFrame(() => map.resize());
+    releaseLocationPickerMap = () => {
+      if (mapRoot.isConnected) return;
+      clearTimeout(lookupTimer);
+      ++lookupVersion;
+      map.remove();
+      releaseLocationPickerMap = null;
+    };
   } catch (error) {
     mapRoot.innerHTML = '<div class="map-picker-fallback">Não foi possível carregar o mapa. Informe latitude e longitude manualmente.</div>';
   }
 }
 
 uiOnModalRender(() => {
+  releaseLocationPickerMap?.();
   const body = document.querySelector('#activeModal .modal-body');
   if (!body || body.dataset.locationPickerSkip === 'true' || body.dataset.locationPickerReady === 'true') return;
   const latitudeInput = body.querySelector('[name="latitude"]');
@@ -958,7 +1020,7 @@ uiOnModalRender(() => {
   if (!latitudeInput || !longitudeInput) return;
   body.dataset.locationPickerReady = 'true';
   const hint = body.querySelector('p.muted-copy');
-  if (hint) hint.textContent = 'Clique no mapa para marcar o ponto real da tela ou ajuste as coordenadas abaixo.';
+  if (hint) hint.textContent = translateText('Arraste o pino, clique no mapa ou informe as coordenadas. Ao salvar, a posição manual será mantida.');
   const firstField = body.querySelector('.field');
   firstField?.insertAdjacentHTML('beforebegin', '<div class="location-picker-map" data-location-picker-map aria-label="Mapa para selecionar a localização da tela"></div>');
   window.requestAnimationFrame(initLocationPickerMap);

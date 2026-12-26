@@ -234,7 +234,7 @@ module.exports = function create(ctx) {
       try { const locations = await ctx.weatherGeocodeLocations({ city: req.query.city, countryCode: req.query.countryCode, admin1: req.query.admin1 }); if (!locations.length) throw Object.assign(new Error('Cidade não encontrada. Confira o nome e o estado informados.'), { statusCode: 404, code: 'WEATHER_LOCATION_NOT_FOUND' }); return ctx.ok(res, { locations }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_GEOCODE_FAILED', error.message); }
     });
     ctx.app.get(`${prefix}/techplay/modules/weather/reverse-geocode`, ...viewerMiddleware, async (req, res) => {
-      try { return ctx.ok(res, { location: await ctx.weatherReverseGeocode({ latitude: req.query.latitude, longitude: req.query.longitude }) }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_REVERSE_GEOCODE_FAILED', error.message); }
+      try { return ctx.ok(res, { location: await ctx.weatherReverseGeocode({ latitude: req.query.latitude, longitude: req.query.longitude, detail: req.query.detail === '1' }) }); } catch (error) { return ctx.fail(res, error.statusCode || 502, error.code || 'WEATHER_REVERSE_GEOCODE_FAILED', error.message); }
     });
     ctx.app.get(`${prefix}/techplay/modules/weather/forecast`, ...viewerMiddleware, async (req, res) => {
       try {

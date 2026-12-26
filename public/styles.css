@@ -1784,6 +1784,9 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 
 .location-picker-map { width: 100%; min-height: 260px; margin: 0 0 18px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #0d1721; }
 .location-picker-map .maplibregl-canvas { outline: none; }
+.location-picker-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -8px 0 16px; }
+.location-picker-tools [data-picker-address] { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.location-picker-tools [hidden] { display: none; }
 .map-picker-fallback { min-height: 260px; display: grid; place-items: center; padding: 24px; color: var(--muted); text-align: center; }
 .modal-current-value { display: block; margin-top: 6px; color: var(--text); }
 .playlist-dropzone { display: grid; gap: 7px; min-height: 150px; place-items: center; margin-top: 14px; padding: 26px; border: 1px dashed rgba(88,185,255,.55); border-radius: 12px; background: rgba(88,185,255,.06); color: var(--muted); text-align: center; cursor: pointer; transition: border-color .18s ease, background .18s ease; }
