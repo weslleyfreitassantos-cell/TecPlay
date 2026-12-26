@@ -44,18 +44,55 @@ function restorePlaylistListView() {
   finishViewTransition();
   return true;
 }
+// Keep short-lived navigation data in memory, scoped to the current account.
+function navigationCacheScope() {
+  return JSON.stringify([state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', dashboardScopeOrganization()]);
+}
+function isNavigationDataPath(path) {
+  return /^\/api\/(?:admin|studio|org|organizations\/[^/]+)\/(?:terminals|activations|playlists|media|customers|summary|analytics)(?:[/?]|$)/.test(path);
+}
 function requestCached(path) {
-  const key = scopedNewsUrl(String(path || ''));
-  if (!key) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
+  const url = scopedNewsUrl(String(path || ''));
+  if (!url) return Promise.reject(new Error(CLIENT_ERROR_MESSAGE));
+  const scope = navigationCacheScope();
+  const key = JSON.stringify([scope, url]);
+  const now = Date.now();
   const cached = preloadedRequestCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.promise;
-  if (cached) preloadedRequestCache.delete(key);
-  const entry = { expiresAt: Date.now() + 20_000, promise: null };
-  entry.promise = request(key).catch((error) => {
+  if (cached) {
+    // Promote recently used entries for bounded eviction.
+    preloadedRequestCache.delete(key);
+    preloadedRequestCache.set(key, cached);
+    if (cached.pending || cached.expiresAt > now) return cached.promise;
+    if (isNavigationDataPath(url) && cached.value !== undefined && now < cached.staleUntil) {
+      if (!cached.refreshing) {
+        cached.refreshing = true;
+        void request(url).then(value => {
+          if (preloadedRequestCache.get(key) !== cached) return;
+          const changed = JSON.stringify(value) !== JSON.stringify(cached.value);
+          cached.value = value;
+          cached.promise = Promise.resolve(value);
+          cached.expiresAt = Date.now() + 20_000;
+          cached.staleUntil = Date.now() + 90_000;
+          if (changed) window.dispatchEvent(new CustomEvent('navigation-data-refreshed', { detail: { url, scope } }));
+        }).catch(() => {}).finally(() => { cached.refreshing = false; });
+      }
+      return cached.promise;
+    }
+    preloadedRequestCache.delete(key);
+  }
+  const entry = { expiresAt: now + 20_000, staleUntil: now + 90_000, pending: true, promise: null };
+  entry.promise = request(url).then(value => {
+    entry.value = value;
+    entry.pending = false;
+    entry.expiresAt = Date.now() + 20_000;
+    entry.staleUntil = Date.now() + 90_000;
+    return value;
+  }).catch(error => {
     if (preloadedRequestCache.get(key) === entry) preloadedRequestCache.delete(key);
     throw error;
   });
   preloadedRequestCache.set(key, entry);
+  while (preloadedRequestCache.size > 80) preloadedRequestCache.delete(preloadedRequestCache.keys().next().value);
   return entry.promise;
 }
 async function request(path, options = {}) {
@@ -524,6 +561,7 @@ function renderMainNavRoute(intent, message = 'Carregando... ', scrollSection = 
   }
   setHeader();
   renderNav();
+  schedulePrimaryNavigationWarmup();
   if (restorePlaylistListView()) return Promise.resolve();
   return renderViewQueued(message.trim()).then(() => {
     if (intent === mainNavRouteIntent && scrollSection && state.view === 'playlists') syncProgrammingScroll(scrollSection);
@@ -706,10 +744,8 @@ function handleMainNavClick(event) {
   void navigateAppView(button);
 }
 document.getElementById('mainNav')?.addEventListener('click', handleMainNavClick, true);
-const prefetchedNavigationButtons = new WeakSet();
 function warmNavigationData(button) {
-  if (!button || prefetchedNavigationButtons.has(button)) return;
-  prefetchedNavigationButtons.add(button);
+  if (!button) return;
   const view = button.dataset.view
     || (button.dataset.reportSection !== undefined ? 'reports' : '')
     || (button.dataset.playlistSection !== undefined ? 'playlists' : '')
@@ -733,9 +769,9 @@ function warmNavigationData(button) {
     warm(admin ? `/api/admin/playlists${orgId ? `?organizationId=${encodeURIComponent(orgId)}` : ''}` : '/api/org/playlists');
   } else if (view === 'contents') {
     if (admin) {
-      warm('/api/admin/customers');
-      const orgId = state.organizationId || state.playlistOrganizationId || 'all';
-      const base = orgId === 'all' ? '/api/admin' : `/api/organizations/${encodeURIComponent(orgId)}`;
+      const orgId = state.organizationId || state.playlistOrganizationId || selectedOperationsCompany()?.id;
+      if (!orgId || orgId === 'all') return;
+      const base = `/api/organizations/${encodeURIComponent(orgId)}`;
       warm(`${base}/media/folders`);
       warm(`${base}/media`);
     } else {
@@ -1748,3 +1784,62 @@ document.addEventListener('click', (event) => {
   state.navGroupExpanded[group.dataset.navGroup] = !group.open;
   try { localStorage.setItem(NAV_GROUP_STORAGE_KEY, JSON.stringify(state.navGroupExpanded)); } catch (_) {}
 }, true);
+
+
+// Repaint only read-only navigation lists after background revalidation.
+// Editors and dialogs retain their local state.
+let navigationRefreshTimer = 0;
+let navigationLastInteraction = 0;
+document.addEventListener('pointerdown', () => { navigationLastInteraction = Date.now(); }, { passive: true });
+document.addEventListener('keydown', () => { navigationLastInteraction = Date.now(); }, { passive: true });
+window.addEventListener('navigation-data-refreshed', event => {
+  const { url, scope } = event.detail;
+  const relevant = (state.view === 'terminals' && /\/(terminals|activations|playlists)(?:[/?]|$)/.test(url))
+    || (state.view === 'contents' && state.contentSection === 'files' && /\/media(?:[/?]|$)/.test(url))
+    || (state.view === 'playlists' && !state.playlistId && /\/playlists(?:[/?]|$)/.test(url));
+  if (!relevant || scope !== navigationCacheScope()) return;
+  clearTimeout(navigationRefreshTimer);
+  navigationRefreshTimer = window.setTimeout(() => {
+    if (document.hidden || document.querySelector('#modalRoot .modal') ||
+        document.activeElement?.matches('input, textarea, select, [contenteditable]') ||
+        Date.now() - navigationLastInteraction < 1500 || scope !== navigationCacheScope()) return;
+    const stillRelevant = (state.view === 'terminals' && /\/(terminals|activations|playlists)(?:[/?]|$)/.test(url))
+      || (state.view === 'contents' && state.contentSection === 'files' && /\/media(?:[/?]|$)/.test(url))
+      || (state.view === 'playlists' && !state.playlistId && /\/playlists(?:[/?]|$)/.test(url));
+    if (!stillRelevant) return;
+    const scroll = window.scrollY;
+    void renderViewQueued().then(() => window.scrollTo({ top: scroll, behavior: 'auto' }));
+  }, 200);
+});
+
+
+// Warm the most frequently opened lists during idle time, with a small budget.
+function warmPrimaryNavigation() {
+  if (document.hidden || !state.user || navigator.connection?.saveData ||
+      ['slow-2g', '2g'].includes(navigator.connection?.effectiveType)) return;
+  const nav = document.getElementById('mainNav');
+  if (!nav) return;
+  const targets = [
+    nav.querySelector('[data-view="terminals"]'),
+    nav.querySelector('[data-view="playlists"]'),
+    nav.querySelector('[data-content-section="files"]')
+  ].filter(Boolean);
+  const next = () => {
+    if (document.hidden || !targets.length) return;
+    const target = targets.shift();
+    if (target.isConnected) warmNavigationData(target);
+    window.setTimeout(next, 700);
+  };
+  next();
+}
+let primaryWarmScope = '';
+function schedulePrimaryNavigationWarmup() {
+  if (!state.user) return;
+  const scope = navigationCacheScope();
+  if (scope === primaryWarmScope) return;
+  primaryWarmScope = scope;
+  const warm = () => { if (state.user && scope === navigationCacheScope()) warmPrimaryNavigation(); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 5000 });
+  else window.setTimeout(warm, 2500);
+}
+window.addEventListener('load', schedulePrimaryNavigationWarmup, { once: true });
