@@ -2320,6 +2320,7 @@ class MainActivity : Activity() {
         }
         if (topList.isNotEmpty()) root.addView(buildRow(topList), LinearLayout.LayoutParams(-1, 0, 1f))
         if (botList.isNotEmpty()) root.addView(buildRow(botList), LinearLayout.LayoutParams(-1, 0, 1f))
+        applyFooterTypography(root, footer.optString("bannerFont"))
         container.removeAllViews()
         container.addView(root, FrameLayout.LayoutParams(-1, -1))
         if (clockViews.isNotEmpty() || dateViews.isNotEmpty()) {
@@ -2469,6 +2470,7 @@ class MainActivity : Activity() {
             if (child != null) box.addView(child, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             root.addView(box, FrameLayout.LayoutParams(wPx, hPx).apply { leftMargin = xPx; topMargin = yPx })
         }
+        applyFooterTypography(root, footer.optString("bannerFont"))
         container.removeAllViews()
         container.addView(root, FrameLayout.LayoutParams(-1, -1))
         if (clockViews.isNotEmpty() || dateViews.isNotEmpty()) {
@@ -2787,14 +2789,14 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(hPad, (h * 0.06f).toInt(), hPad, (h * 0.08f).toInt())
-                addView(topView, LinearLayout.LayoutParams(-1, (h * 0.50f).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                addView(topView, LinearLayout.LayoutParams(-1, (h * 0.46f).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL })
                 addView(bottomLabel.apply {
                     gravity = Gravity.CENTER
                     alpha = 0.88f
                     includeFontPadding = false
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(-1, (h * 0.24f).toInt()).apply { topMargin = (h * 0.03f).toInt() })
+                }, LinearLayout.LayoutParams(-1, (h * 0.30f).toInt()).apply { topMargin = (h * 0.02f).toInt() })
             }
             col
         }
@@ -3053,6 +3055,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        applyFooterTypography(container, footer.optString("bannerFont"))
         isPlayingMedia = true
     }
 

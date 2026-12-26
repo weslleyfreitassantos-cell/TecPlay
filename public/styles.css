@@ -9471,6 +9471,34 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .tvbar--split.is-ticker .tvbar-banner { font-size: calc(13.5cqh * var(--tvbar-ts)); padding: 2cqh 12cqh; line-height: 1.3; }
 .tvbar--split.is-ticker .tvbar-marquee > span { line-height: 1.3; }
 .tvbar-banner, .tvbar-mod-block .tvbar-marquee { font-family: var(--tvbar-banner-font, system-ui, sans-serif); }
+.tvbar { font-family: var(--tvbar-banner-font, system-ui, sans-serif); }
+.tvbar, .tvbar .tvbar-banner, .tvbar .tvbar-col small, .tvbar .fc-layer-stack small {
+  font-weight: var(--tvbar-normal-weight, 400);
+}
+.tvbar b { font-weight: var(--tvbar-bold-weight, 700); }
+.tvbar .tvbar-col small, .tvbar .fc-layer-stack small, .tvbar .tvbar-date b, .tvbar .tvbar-date em {
+  line-height: 1.28;
+  padding: 0 .12em .12em;
+  box-sizing: border-box;
+  overflow: visible;
+}
+.footer-font-picker { display: grid; gap: 5px; min-width: 0; }
+.footer-font-trigger {
+  width: 100%; min-height: 36px; padding: 6px 10px; text-align: left;
+  color: var(--text); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; cursor: pointer; font: inherit;
+}
+.footer-font-popup {
+  position: fixed; z-index: 20000; display: grid; overflow-y: auto;
+  padding: 4px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--panel); box-shadow: 0 8px 24px #0004;
+}
+.footer-font-popup button {
+  padding: 8px 10px; border: 0; border-radius: 5px; text-align: left;
+  color: var(--text); background: transparent; cursor: pointer; white-space: nowrap;
+}
+.footer-font-popup button:hover, .footer-font-popup button:focus-visible,
+.footer-font-popup button[aria-selected="true"] { background: color-mix(in srgb, var(--brand-primary) 20%, var(--panel)); }
 .frame-footer-tuning .footer-compact-library { display: grid; gap: 5px; max-width: 340px; min-width: 0; }
 .frame-editor-modal .frame-footer-tuning { gap: 10px; }
 .frame-editor-modal .footer-banner-quick-editor {

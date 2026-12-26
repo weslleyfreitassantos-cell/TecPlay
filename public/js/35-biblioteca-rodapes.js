@@ -810,6 +810,7 @@ window.applyFooterConfigToFrameModal = function applyFooterConfigToFrameModal(mo
   setVal('[name="footerBannerAlign"]', cfg.bannerAlign || 'left');
   setVal('[name="footerBannerMode"]', cfg.bannerMode || (layoutStyle === 'ticker-bar' ? 'ticker' : 'static'));
   setVal('[name="footerBannerFont"]', footerBannerFontKey(cfg.bannerFont));
+  syncFooterFontPickers(modal);
   setVal('[name="footerBannerRotation"]', cfg.bannerRotationSeconds || 12);
   const messages = Array.isArray(cfg.bannerMessages) && cfg.bannerMessages.length ? cfg.bannerMessages.join('\n') : (cfg.bannerText || '');
   setVal('[name="footerBannerMessages"]', messages);

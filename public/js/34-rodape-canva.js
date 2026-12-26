@@ -207,7 +207,9 @@
     const layers = Array.isArray(state.canvasLayers) ? [...state.canvasLayers].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)) : [];
     const bg = escapeHtml(state.backgroundColor || '#09223B');
     const inner = layers.map((layer) => `<span class="fc-layer fc-shape-${escapeHtml(layer.clipShape || 'rect')}" style="${layerBoxStyle(layer)}">${layerInnerMarkup(layer, state)}</span>`).join('');
-    return `<span class="tvbar tvbar--canvas" style="background:${bg}">${inner || '<em style="margin:auto;opacity:.7">Canvas vazio — adicione camadas abaixo</em>'}</span>`;
+    const font = footerBannerFonts[footerBannerFontKey(state.bannerFont)][1];
+    const weight = { light: 300, medium: 500, bold: 800 }[footerBannerFontKey(state.bannerFont)] || 400;
+    return `<span class="tvbar tvbar--canvas" style="background:${bg};--tvbar-banner-font:${escapeHtml(font)};--tvbar-normal-weight:${weight};--tvbar-bold-weight:${weight === 800 ? 900 : 700}">${inner || '<em style="margin:auto;opacity:.7">Canvas vazio — adicione camadas abaixo</em>'}</span>`;
   };
 
   window.footerCanvasEditorMarkup = function footerCanvasEditorMarkup(savedLayers = [], isVisible = false) {
@@ -275,6 +277,8 @@
     const stage = studio.querySelector('[data-fc-stage]');
     if (stage) {
       stage.style.background = bg;
+      const font = footerBannerFontKey(modal.querySelector('[name="footerBannerFont"]')?.value);
+      stage.style.fontFamily = footerBannerFonts[font][1];
       const sorted = [...layers].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
       stage.innerHTML = sorted.map((layer) => {
         const sel = layer.id === selectedId;
