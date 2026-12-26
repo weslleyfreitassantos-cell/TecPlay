@@ -631,6 +631,8 @@ class MainActivity : Activity() {
     private var currentFrameGeometrySignature: String? = null
     private var currentFooterSignature: String? = null
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
+    private val frameZoneFailureCount = mutableMapOf<String, Int>()
+    private var transitionSafetyTimer: Runnable? = null
     private val frameZonePlayers = mutableMapOf<String, ExoPlayer>()
     private val frameZoneWebViews = mutableMapOf<String, android.webkit.WebView>()
     private val zoneProgressAnimators = mutableMapOf<String, android.animation.ValueAnimator>()
@@ -1377,6 +1379,7 @@ class MainActivity : Activity() {
         fallbackVideos.clear()
         frameZoneTimers.values.forEach(mainHandler::removeCallbacks)
         frameZoneTimers.clear()
+        frameZoneFailureCount.clear()
         frameZonePlayers.values.forEach { player ->
             try { player.stop() } catch (_: Exception) { }
             try { player.release() } catch (_: Exception) { }
@@ -1840,6 +1843,8 @@ class MainActivity : Activity() {
     }
 
     private fun clearMediaTransition() {
+        transitionSafetyTimer?.let(mainHandler::removeCallbacks)
+        transitionSafetyTimer = null
         transitionCover?.animate()?.cancel()
         transitionCover?.let { cover -> (cover.parent as? android.view.ViewGroup)?.removeView(cover) }
         transitionCover = null
@@ -1848,6 +1853,8 @@ class MainActivity : Activity() {
     }
 
     private fun finishMediaTransition(revealView: View? = null) {
+        transitionSafetyTimer?.let(mainHandler::removeCallbacks)
+        transitionSafetyTimer = null
         val cover = transitionCover
         if (cover == null) {
             (revealView ?: currentMediaView)?.animate()?.alpha(1f)?.setDuration(420L)?.start()
@@ -1909,6 +1916,42 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun nextZoneRetryDelayMs(zoneId: String, itemCount: Int): Long {
+        val failures = (frameZoneFailureCount[zoneId] ?: 0) + 1
+        frameZoneFailureCount[zoneId] = failures
+        val baseMs = if (itemCount <= 1) 8_000L else 3_000L
+        return (baseMs * (1L shl (failures - 1).coerceAtMost(3))).coerceAtMost(60_000L)
+    }
+
+    private fun scheduleTransitionRevealSafety(generation: Int) {
+        transitionSafetyTimer?.let(mainHandler::removeCallbacks)
+        transitionSafetyTimer = null
+        if (pendingFrameZones == null) return
+        val fallback = Runnable {
+            if (generation == playbackGeneration && pendingFrameZones != null) {
+                Log.w("TecPlayer", "Transition cover safety timeout; revealing stage (pending=$pendingFrameZones)")
+                pendingFrameZones = null
+                finishMediaTransition(currentStage)
+            }
+        }
+        transitionSafetyTimer = fallback
+        mainHandler.postDelayed(fallback, TRANSITION_REVEAL_TIMEOUT_MS)
+    }
+
+    private fun zoneLayoutParamsFor(zone: JSONObject, stageWidth: Int, stageHeight: Int): FrameLayout.LayoutParams {
+        val x = zone.optDouble("x", 0.0).coerceIn(0.0, 100.0)
+        val y = zone.optDouble("y", 0.0).coerceIn(0.0, 100.0)
+        val zoneWidth = zone.optDouble("width", 100.0).coerceIn(1.0, 100.0)
+        val zoneHeight = zone.optDouble("height", 100.0).coerceIn(1.0, 100.0)
+        return FrameLayout.LayoutParams(
+            (stageWidth * zoneWidth / 100.0).roundToInt().coerceAtLeast(1),
+            (stageHeight * zoneHeight / 100.0).roundToInt().coerceAtLeast(1)
+        ).apply {
+            leftMargin = (stageWidth * x / 100.0).roundToInt()
+            topMargin = (stageHeight * y / 100.0).roundToInt()
+        }
+    }
+
     private fun playFrameZones(frame: JSONObject) {
         val zonesJson = frame.optJSONArray("zones") ?: JSONArray()
         if (zonesJson.length() == 0) return
@@ -1928,6 +1971,7 @@ class MainActivity : Activity() {
             if (pendingFrameZones != null) {
                 pendingFrameZones = visualFrameZones(zones, footerEnabled)
                 if (pendingFrameZones?.isEmpty() == true) frameZoneReady("", generation)
+                else scheduleTransitionRevealSafety(generation)
             }
             if (footerEnabled && footerSignature != currentFooterSignature) refreshInteractiveFrameFooter(frame)
             if (!footerEnabled) currentFooterSignature = ""
@@ -1956,31 +2000,39 @@ class MainActivity : Activity() {
         lastFrame?.let(::showTransitionCover)
         val generation = ++playbackGeneration
         val fGeneration = ++footerGeneration
-        val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val containers = zones.associate { zone ->
-            val id = zone.optString("id", "main")
-            id to FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        }
-        containers.values.forEach { stage.addView(it) }
-        stage.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            val width = (right - left).coerceAtLeast(1)
-            val height = (bottom - top).coerceAtLeast(1)
-            zones.forEach { zone ->
-                val id = zone.optString("id", "main")
-                val container = containers[id] ?: return@forEach
-                val x = zone.optDouble("x", 0.0).coerceIn(0.0, 100.0)
-                val y = zone.optDouble("y", 0.0).coerceIn(0.0, 100.0)
-                val zoneWidth = zone.optDouble("width", 100.0).coerceIn(1.0, 100.0)
-                val zoneHeight = zone.optDouble("height", 100.0).coerceIn(1.0, 100.0)
-                val params = FrameLayout.LayoutParams(
-                    (width * zoneWidth / 100.0).toInt().coerceAtLeast(1),
-                    (height * zoneHeight / 100.0).toInt().coerceAtLeast(1)
-                ).apply {
-                    leftMargin = (width * x / 100.0).toInt()
-                    topMargin = (height * y / 100.0).toInt()
+        val initialW = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val initialH = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        var lastAppliedW = initialW
+        var lastAppliedH = initialH
+        val containers = linkedMapOf<String, FrameLayout>()
+        val stage = object : FrameLayout(this@MainActivity) {
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                if (w <= 0 || h <= 0 || (w == lastAppliedW && h == lastAppliedH)) return
+                lastAppliedW = w
+                lastAppliedH = h
+                // Apply child bounds outside an active layout pass so Android 12+
+                // never drops requestLayout() on nested zone containers.
+                post {
+                    if (isDestroyed || currentStage !== this) return@post
+                    zones.forEach { zone ->
+                        val id = zone.optString("id", "main")
+                        val container = containers[id] ?: return@forEach
+                        val next = zoneLayoutParamsFor(zone, w, h)
+                        val cur = container.layoutParams as? FrameLayout.LayoutParams
+                        if (cur == null || cur.width != next.width || cur.height != next.height ||
+                            cur.leftMargin != next.leftMargin || cur.topMargin != next.topMargin) {
+                            container.layoutParams = next
+                        }
+                    }
                 }
-                container.layoutParams = params
             }
+        }.apply { setBackgroundColor(Color.BLACK) }
+        zones.forEach { zone ->
+            val id = zone.optString("id", "main")
+            val container = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            containers[id] = container
+            stage.addView(container, zoneLayoutParamsFor(zone, initialW, initialH))
         }
         currentStage = stage
         currentZoneContainers = containers
@@ -1991,6 +2043,8 @@ class MainActivity : Activity() {
         if (pendingFrameZones?.isEmpty() == true) {
             pendingFrameZones = null
             finishMediaTransition(stage)
+        } else {
+            scheduleTransitionRevealSafety(generation)
         }
         zones.forEach { zone ->
             val id = zone.optString("id", "main")
@@ -3221,6 +3275,7 @@ class MainActivity : Activity() {
         }
 
         container.addView(card, FrameLayout.LayoutParams(-1, -1))
+        frameZoneFailureCount.remove(zoneId)
         isPlayingMedia = true
         frameZoneReady(zoneId, generation)
         val durationSec = item.optInt("duration", 30).coerceIn(8, 300)
@@ -3273,6 +3328,7 @@ class MainActivity : Activity() {
     ) {
         if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player || texture.tag == "frame-zone-revealing" || texture.alpha >= 1f) return
         texture.tag = "frame-zone-revealing"
+        frameZoneFailureCount.remove(zoneId)
         frameZoneReady(zoneId, generation)
         backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
         texture.animate()
@@ -3365,10 +3421,17 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 if (!cancelled.get()) {
                     Log.e("TecPlayer", "Fallback video failed in $zoneId", error)
-                    mainHandler.postDelayed({
-                        if (!cancelled.get() && generation == playbackGeneration)
-                            playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
-                    }, 2_000)
+                    mainHandler.post {
+                        if (cancelled.get() || generation != playbackGeneration) return@post
+                        frameZoneReady(zoneId, generation)
+                        val delayMs = nextZoneRetryDelayMs(zoneId, items.size)
+                        val retry = Runnable {
+                            if (!cancelled.get() && generation == playbackGeneration)
+                                playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                        }
+                        frameZoneTimers[zoneId] = retry
+                        mainHandler.postDelayed(retry, delayMs)
+                    }
                 }
             } finally {
                 try { retriever.release() } catch (_: Exception) { }
@@ -3398,7 +3461,10 @@ class MainActivity : Activity() {
         val item = items[index.mod(items.size)]
         val url = item.optString("url")
         if (url.isBlank()) {
-            if (items.none { it.optString("url").isNotBlank() }) return
+            if (items.none { it.optString("url").isNotBlank() }) {
+                frameZoneReady(zoneId, generation)
+                return
+            }
             playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
             return
         }
@@ -3419,7 +3485,10 @@ class MainActivity : Activity() {
             // Área sem nada no horário: fica preta e confere de novo.
             container.removeAllViews()
             container.tag = null
-            mainHandler.postDelayed({ playFrameZone(zoneId, container, items, index, generation) }, SCHEDULE_CHECK_MS)
+            frameZoneReady(zoneId, generation)
+            val recheck = Runnable { if (generation == playbackGeneration) playFrameZone(zoneId, container, items, index, generation) }
+            frameZoneTimers[zoneId] = recheck
+            mainHandler.postDelayed(recheck, SCHEDULE_CHECK_MS)
             return
         }
         if (!isItemActive(item)) {
@@ -3450,10 +3519,14 @@ class MainActivity : Activity() {
                             playFrameZone(zoneId, container, items, index, generation)
                         } else {
                             Log.w("TecPlayer", "Frame video download unavailable in $zoneId")
-                            mainHandler.postDelayed({
+                            frameZoneReady(zoneId, generation)
+                            val delayMs = nextZoneRetryDelayMs(zoneId, items.size)
+                            val retry = Runnable {
                                 if (generation == playbackGeneration)
                                     playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
-                            }, 2_000)
+                            }
+                            frameZoneTimers[zoneId] = retry
+                            mainHandler.postDelayed(retry, delayMs)
                         }
                     }
                 }
@@ -3565,6 +3638,7 @@ class MainActivity : Activity() {
                         image.setImageBitmap(bitmap)
                         backdrop?.let { updateFramingBackdrop(it, bitmap) }
                         positionFrameImage(image, bitmap, zoneId)
+                        frameZoneFailureCount.remove(zoneId)
                         frameZoneReady(zoneId, generation)
                         if (hasPreviousFrame) {
                             backdrop?.animate()?.alpha(1f)?.setDuration(420)?.start()
@@ -3590,8 +3664,19 @@ class MainActivity : Activity() {
                         mainHandler.postDelayed(timer, duration * 1_000L)
                     }
                 } catch (error: Exception) {
-                    Log.e("TecPlayer", "Frame image playback failed", error)
-                    mainHandler.postDelayed({ playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) }, 2_000)
+                    Log.e("TecPlayer", "Frame image playback failed in $zoneId", error)
+                    mainHandler.post {
+                        if (generation != playbackGeneration) return@post
+                        frameZoneReady(zoneId, generation)
+                        val delayMs = nextZoneRetryDelayMs(zoneId, items.size)
+                        val retry = Runnable {
+                            if (generation == playbackGeneration) {
+                                playFrameZone(zoneId, container, items, (index + 1) % items.size, generation)
+                            }
+                        }
+                        frameZoneTimers[zoneId] = retry
+                        mainHandler.postDelayed(retry, delayMs)
+                    }
                 }
             }
         }
@@ -3887,6 +3972,7 @@ class MainActivity : Activity() {
         const val REMOTE_ENDPOINT_COOLDOWN_MS = 5 * 60_000L
         const val WATCHDOG_INTERVAL_MS = 60_000L
         const val WATCHDOG_STALL_THRESHOLD_MS = 5 * 60_000L
+        const val TRANSITION_REVEAL_TIMEOUT_MS = 3_500L
         val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
     }
 }

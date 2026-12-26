@@ -252,7 +252,15 @@ module.exports = function create(ctx) {
     let thumbnailPromise = ctx.driveThumbnailPending.get(cacheKey);
     if (!thumbnailPromise) {
       thumbnailPromise = (async () => {
-        const remote = await ctx.tecredes.fetchPublicMedia(publicToken, fileId);
+        let remote;
+        try {
+          remote = await ctx.tecredes.fetchPublicMedia(publicToken, fileId);
+        } catch (fetchErr) {
+          const error = new Error('Servidor do Google Drive indisponível no momento.');
+          error.statusCode = 502;
+          error.code = 'GOOGLE_DRIVE_MEDIA_UNAVAILABLE';
+          throw error;
+        }
         if (!remote.ok) {
           const error = new Error(remote.status === 404 ? 'Mídia não encontrada no Google Drive.' : 'Não foi possível carregar a miniatura do Google Drive.');
           error.statusCode = remote.status === 404 ? 404 : 502;
@@ -274,7 +282,13 @@ module.exports = function create(ctx) {
   async function proxyTecRedesDriveMedia(req, res, publicToken, fileId) {
     const headers = {};
     if (req.headers.range) headers.Range = req.headers.range;
-    const remote = await ctx.tecredes.fetchPublicMedia(publicToken, fileId, headers);
+    let remote;
+    try {
+      remote = await ctx.tecredes.fetchPublicMedia(publicToken, fileId, headers);
+    } catch (error) {
+      console.warn('[TechPlay][Drive media unavailable]', error?.code || error?.cause?.code || error?.message || error);
+      return ctx.fail(res, 502, 'GOOGLE_DRIVE_MEDIA_UNAVAILABLE', 'Não foi possível carregar a mídia do Google Drive.');
+    }
     if (!remote.ok) return ctx.fail(res, remote.status === 404 ? 404 : 502, remote.status === 404 ? 'MEDIA_NOT_FOUND' : 'GOOGLE_DRIVE_MEDIA_UNAVAILABLE', remote.status === 404 ? 'Mídia não encontrada no Google Drive.' : 'Não foi possível carregar a mídia do Google Drive.');
     res.status(remote.status).set('Cache-Control', 'private, max-age=600, stale-while-revalidate=3600');
     for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
