@@ -10127,10 +10127,10 @@ button.icon-btn:has(svg.trash-icon):hover {
 
 /* MCP address and copy action share a single field border. */
 .remote-mcp-address { display: grid; gap: 5px; margin: 12px 0; min-width: 0; }
-.remote-mcp-address-label { font-size: .85rem; color: var(--muted); }
+.remote-mcp-address-label { font-size: calc(13px * var(--font-scale)); color: var(--muted); }
 .remote-mcp-address-field { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 5px 4px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt, var(--surface)); }
 .remote-mcp-address-field:focus-within { border-color: var(--blue); }
 .remote-mcp-address-field code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.remote-mcp-address-field button { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 6px 10px; color: var(--text); background: rgba(110,145,170,.13); font-size: .85rem; cursor: pointer; }
+.remote-mcp-address-field button { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 6px 10px; color: var(--text); background: rgba(110,145,170,.13); font-size: calc(13px * var(--font-scale)); cursor: pointer; }
 .remote-mcp-address-field button:hover { background: rgba(110,145,170,.23); }
-.remote-mcp-address-field button.is-copied { color: #15966a; }
+.remote-mcp-address-field button.is-copied { color: var(--success, var(--green)); }
