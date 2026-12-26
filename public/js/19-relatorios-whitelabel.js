@@ -403,25 +403,73 @@ localizedText('Exibições por horário (Brasília)', 'Views by hour (Brasília)
 localizedText('Total por hora no período', 'Total per hour in the period', 'Total por hora en el período');
 localizedText('Horário', 'Hour', 'Hora');
 
-function exposureHourlyChart(hourCounts, accent) {
+localizedText('Visualização do gráfico', 'Chart view', 'Vista del gráfico');
+localizedText('Linha', 'Line', 'Línea');
+localizedText('Barras', 'Bars', 'Barras');
+localizedText('Pizza', 'Pie', 'Circular');
+localizedText('Distribuição', 'Distribution', 'Distribución');
+const exposureHourlyViews = ['Linha', 'Barras', 'Pizza', 'Distribuição'];
+function exposureHourlyViewKey() { return 'exposure-hour-view:' + (state.user?.id || 'default'); }
+function selectedExposureHourlyView() {
+  try {
+    const saved = localStorage.getItem(exposureHourlyViewKey());
+    return exposureHourlyViews.includes(saved) ? saved : 'Linha';
+  } catch (_) { return 'Linha'; }
+}
+function exposureHourlyChart(hourCounts, accent, view = selectedExposureHourlyView()) {
+  const t = text => escapeHtml(translateText(text));
   const values = Array.from({ length: 24 }, (_, hour) => Math.max(0, Number(hourCounts?.find(item => Number(item.hour) === hour)?.play_count) || 0));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const hourLabel = hour => String(hour).padStart(2, '0') + 'h';
+  const percent = value => (total ? value * 100 / total : 0).toLocaleString(undefined, { maximumFractionDigits: 1 }) + '%';
+  if (view === 'Pizza' || view === 'Distribuição') {
+    const colors = values.map((_, hour) => 'hsl(' + ((hour * 137.508 + 255) % 360).toFixed(1) + ' 70% 58%)');
+    const entries = values.map((value, hour) => ({ value, hour })).filter(item => item.value > 0);
+    if (!total) return '<div class="exposure-hour-empty">' + t('Nenhuma exibição no período e filtros escolhidos.') + '</div>';
+    let offset = 0;
+    const segments = entries.map(({ value, hour }) => {
+      const share = value * 100 / total;
+      const segment = view === 'Pizza'
+        ? '<circle cx="100" cy="100" r="72" pathLength="100" fill="none" stroke="' + colors[hour] + '" stroke-width="40" stroke-dasharray="' + share + ' ' + (100 - share) + '" stroke-dashoffset="' + (-offset) + '" transform="rotate(-90 100 100)"><title>' + hourLabel(hour) + ' · ' + percent(value) + '</title></circle>'
+        : '<span style="width:' + share + '%;background:' + colors[hour] + '" title="' + hourLabel(hour) + ' · ' + percent(value) + '"></span>';
+      offset += share;
+      return segment;
+    }).join('');
+    const legend = entries.map(({ value, hour }) => '<li><i style="background:' + colors[hour] + '"></i><span>' + hourLabel(hour) + '</span><strong>' + percent(value) + '</strong><small>' + value.toLocaleString() + '</small></li>').join('');
+    const graphic = view === 'Pizza'
+      ? '<svg class="exposure-hour-pie" viewBox="0 0 200 200" role="img" aria-label="' + t('Distribuição') + '">' + segments + '</svg>'
+      : '<div class="exposure-hour-stack" aria-hidden="true">' + segments + '</div>';
+    return '<div class="exposure-hour-distribution">' + graphic + '<ul class="exposure-hour-legend">' + legend + '</ul></div>';
+  }
   const maximum = Math.max(1, ...values);
   const magnitude = 10 ** Math.floor(Math.log10(maximum));
   const step = Math.max(1, Math.ceil(maximum / (4 * magnitude)) * magnitude);
   const ceiling = Math.ceil(maximum / step) * step;
-  const left = 58, right = 874, top = 20, bottom = 228;
-  const x = hour => left + hour * (right - left) / 23;
+  const left = 88, right = 874, top = 16, bottom = 228;
+  const x = hour => left + (hour + .5) * (right - left) / 24;
   const y = value => bottom - value * (bottom - top) / ceiling;
-  const points = values.map((value, hour) => `${x(hour)},${y(value)}`);
-  const line = `M${points.join(' L')}`;
-  const area = `${line} L${right},${bottom} L${left},${bottom} Z`;
   let grid = '';
   for (let value = 0; value <= ceiling; value += step) {
-    grid += `<line x1="${left}" y1="${y(value)}" x2="${right}" y2="${y(value)}" stroke="currentColor" opacity=".13"/><text x="${left - 12}" y="${y(value) + 4}" text-anchor="end">${value.toLocaleString()}</text>`;
+    grid += '<line x1="' + left + '" y1="' + y(value) + '" x2="' + right + '" y2="' + y(value) + '" stroke="currentColor" opacity=".13"/><text x="' + (left - 12) + '" y="' + (y(value) + 5) + '" text-anchor="end">' + value.toLocaleString() + '</text>';
   }
-  const labels = [0, 4, 8, 12, 16, 20, 23].map(hour => `<text x="${x(hour)}" y="251" text-anchor="middle">${String(hour).padStart(2, '0')}h</text>`).join('');
-  const dots = values.map((value, hour) => `<circle cx="${x(hour)}" cy="${y(value)}" r="4" fill="${accent}" stroke="var(--surface)" stroke-width="2"><title>${String(hour).padStart(2, '0')}h · ${value.toLocaleString()} ${escapeHtml(translateText('Exibições'))}</title></circle>`).join('');
-  return `<div class="exposure-hour-chart"><svg viewBox="0 0 900 282" role="img" aria-label="${escapeHtml(translateText('Exibições por horário (Brasília)'))}"><defs><linearGradient id="exposure-hour-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${accent}" stop-opacity=".48"/><stop offset="100%" stop-color="${accent}" stop-opacity=".025"/></linearGradient></defs><g class="exposure-chart-labels">${grid}${labels}<text x="15" y="124" transform="rotate(-90 15 124)" text-anchor="middle">${escapeHtml(translateText('Exibições'))}</text><text x="466" y="277" text-anchor="middle">${escapeHtml(translateText('Horário'))}</text></g><path d="${area}" fill="url(#exposure-hour-fill)"/><path d="${line}" fill="none" stroke="${accent}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg></div>`;
+  const labels = [0, 4, 8, 12, 16, 20, 23].map(hour => '<text x="' + x(hour) + '" y="253" text-anchor="middle">' + hourLabel(hour) + '</text>').join('');
+  const title = (value, hour) => '<title>' + hourLabel(hour) + ' · ' + value.toLocaleString() + ' ' + t('Exibições') + '</title>';
+  let marks;
+  if (view === 'Barras') {
+    const width = (right - left) / 24 * .72;
+    marks = values.map((value, hour) => '<rect x="' + (x(hour) - width / 2) + '" y="' + y(value) + '" width="' + width + '" height="' + (bottom - y(value)) + '" rx="3" fill="' + accent + '">' + title(value, hour) + '</rect>').join('');
+  } else {
+    const line = 'M' + values.map((value, hour) => x(hour) + ',' + y(value)).join(' L');
+    const area = line + ' L' + x(23) + ',' + bottom + ' L' + x(0) + ',' + bottom + ' Z';
+    marks = '<path d="' + area + '" fill="' + accent + '" opacity=".13"/><path d="' + line + '" fill="none" stroke="' + accent + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>' +
+      values.map((value, hour) => '<circle cx="' + x(hour) + '" cy="' + y(value) + '" r="4" fill="' + accent + '" stroke="var(--surface)" stroke-width="2">' + title(value, hour) + '</circle>').join('');
+  }
+  return '<div class="exposure-hour-chart"><div class="exposure-axis-caption">' + t('Exibições') + '</div><svg viewBox="0 0 900 282" role="img" aria-label="' + t('Exibições por horário (Brasília)') + '"><g class="exposure-chart-labels">' + grid + labels + '<text x="481" y="277" text-anchor="middle">' + t('Horário') + '</text></g>' + marks + '</svg></div>';
+}
+function exposureHourlyPanel(hourCounts, accent) {
+  const view = selectedExposureHourlyView();
+  const controls = exposureHourlyViews.map(label => '<button type="button" data-exposure-hour-view="' + label + '" aria-pressed="' + (label === view) + '" class="' + (label === view ? 'is-active' : '') + '">' + escapeHtml(translateText(label)) + '</button>').join('');
+  return '<div data-exposure-hour-panel data-accent="' + escapeHtml(accent) + '"><div class="exposure-hour-controls" role="group" aria-label="' + escapeHtml(translateText('Visualização do gráfico')) + '">' + controls + '</div><div data-exposure-hour-plot>' + exposureHourlyChart(hourCounts, accent, view) + '</div></div>';
 }
 
 loadContentExposureReport = async function loadWhiteLabelExposureReport() {
@@ -534,7 +582,7 @@ loadContentExposureReport = async function loadWhiteLabelExposureReport() {
         '</div>' +
         '<section class="panel content-report-chart">' +
           '<div class="panel-header"><h3>' + icon('chart') + ' ' + t('Exibições por horário (Brasília)') + '</h3><small>' + t('Total por hora no período') + '</small></div>' +
-          exposureHourlyChart(data.hour_counts, accent) +
+          exposureHourlyPanel(data.hour_counts, accent) +
         '</section>' +
         '<section class="panel content-report-ranking">' +
           '<div class="panel-header"><h3>' + icon('list') + ' ' + t('Ranking de conteúdos') + '</h3>' + (contentList.length > 10 ? '<button type="button" class="btn btn-ghost" data-wl-toggle-ranking>' + (whiteLabelReportPrefs.showAllRanking ? t('Mostrar top 10') : `${t('Ver todos')} (${contentList.length})`) + '</button>' : '<small>' + escapeHtml(countLabel(contentList.length, 'conteúdo', 'conteúdos')) + '</small>') + '</div>' +
@@ -557,6 +605,20 @@ downloadPlaybackReport = function downloadPlaybackReportWhiteLabel(preferredForm
 
 document.addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;
+  const hourView = event.target.closest('[data-exposure-hour-view]');
+  if (hourView) {
+    const panel = hourView.closest('[data-exposure-hour-panel]');
+    const view = hourView.dataset.exposureHourView;
+    if (!panel || !exposureHourlyViews.includes(view)) return;
+    try { localStorage.setItem(exposureHourlyViewKey(), view); } catch (_) {}
+    panel.querySelectorAll('[data-exposure-hour-view]').forEach(button => {
+      const active = button === hourView;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    panel.querySelector('[data-exposure-hour-plot]').innerHTML = exposureHourlyChart(state.reportData?.hour_counts, panel.dataset.accent, view);
+    return;
+  }
   const customize = event.target.closest('[data-wl-report-customize]');
   if (customize) { openWhiteLabelReportCustomizeModal(); return; }
   const csvBtn = event.target.closest('[data-wl-report-csv]');
