@@ -153,10 +153,8 @@ renderContentTemplatesBody = function renderContentTemplatesBodyWithAppearances(
 
 // O assistente da previsão troca o conteúdo do mesmo modal ao escolher o modelo; a barra entra quando o editor aparece.
 (function observeAppearanceModal() {
-  const root = document.getElementById('modalRoot');
-  if (!root) return;
-  new MutationObserver(() => {
+  uiOnModalRender(() => {
     const modal = document.getElementById('activeModal');
     if (modal && appearanceModalType(modal) && !modal.querySelector('[data-ap-bar]')) void appearanceInjectBar(modal);
-  }).observe(root, { childList: true, subtree: true });
+  });
 }());

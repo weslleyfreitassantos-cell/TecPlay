@@ -374,17 +374,9 @@ function renderFooterLibraryBody(root) {
 
   const sectionHtml = activeTab === 'mine'
     ? `<div class="tpl-section">
-        <div class="panel-header">
-          <div><h3>${t('Meus rodapés')}</h3><small>${t('Rodapés salvos nesta empresa e prontos para adicionar em qualquer diagramação')}</small></div>
-          <span class="rpt-stat-chip">${filteredSaved.length}</span>
-        </div>
         <div class="footer-lib-grid">${savedCards}</div>
       </div>`
     : `<div class="tpl-section">
-        <div class="panel-header">
-          <div><h3>${t('Modelos prontos')}</h3><small>${t('Exemplares pré-definidos que você pode usar direto ou personalizar no editor')}</small></div>
-          <span class="rpt-stat-chip">${filteredPresets.length}</span>
-        </div>
         <div class="footer-lib-grid">${presetCards}</div>
       </div>`;
 
@@ -860,11 +852,11 @@ loadProgrammingPlaceholder = function loadProgrammingPlaceholderWithFooterLibrar
   return footerLibBasePlaceholder(section);
 };
 
-new MutationObserver(() => {
-  document.querySelectorAll('[data-footer-library-view]').forEach((root) => {
+uiOnContentRender((rootEl) => {
+  rootEl.querySelectorAll('[data-footer-library-view]').forEach((root) => {
     if (!root.dataset.footerHydrated) void hydrateFooterLibraryView(root);
   });
-}).observe(document.getElementById('content'), { childList: true, subtree: true });
+});
 
 document.addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;

@@ -295,7 +295,7 @@ function renderContentTemplatesBody(root) {
       </div>
     </div>
     <div class="tpl-section">
-      <div class="panel-header"><div><h3>${t("Modelos prontos")}</h3><small>${t("Escolha um modelo e personalize textos, cores e logo")}</small></div><span class="rpt-stat-chip">${readyModels.length}</span></div>
+      ${inPlaylist ? `<div class="panel-header"><div><h3>${t("Modelos prontos")}</h3><small>${t("Escolha um modelo e personalize textos, cores e logo")}</small></div><span class="rpt-stat-chip">${readyModels.length}</span></div>` : ''}
       ${readyModels.length ? `<div class="tpl-model-grid">${modelCards}</div>${moreButton}` : `<div class="empty">${t("Nenhum modelo nesta combinação de filtros.")}</div>`}
     </div>
     ${platformCards ? `<div class="tpl-section"><div class="panel-header"><div><h3>${t("Modelos da plataforma")}</h3><small>${t("Publicados pela administração para a sua empresa")}</small></div></div><div class="tpl-catalog-grid">${platformCards}</div></div>` : ''}
@@ -631,11 +631,11 @@ playlistContextualSourceMarkup = function playlistContextualSourceMarkupWithTemp
   return contentTemplatesBaseContext(source);
 };
 
-new MutationObserver(() => {
-  document.querySelectorAll('[data-content-templates-view]').forEach((root) => {
+uiOnContentRender((rootEl) => {
+  rootEl.querySelectorAll('[data-content-templates-view]').forEach((root) => {
     if (!root.dataset.tplHydrated) void hydrateContentTemplatesView(root);
   });
-}).observe(document.getElementById('content'), { childList: true, subtree: true });
+});
 
 document.getElementById('content').addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;

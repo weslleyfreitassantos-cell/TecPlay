@@ -119,7 +119,7 @@ function openRemoteTools(orgId, screenId) {
       <div data-remote-logs class="remote-log-list" aria-live="polite"></div></section>
     <section data-remote-panel="shell" hidden><p>${tr('Comandos: status, memory, storage, network, refresh.')}</p>
       <pre class="remote-tools-console" aria-live="polite"></pre><form data-remote-command><input name="command" autocomplete="off" aria-label="${tr('Enviar comando')}" placeholder="status" required><button>${tr('Enviar comando')}</button></form></section>
-      <section data-remote-panel="mcp" hidden><p data-remote-mcp-desc>${tr(state.user?.role === 'SUPER_ADMIN' ? 'O token MCP é da sua conta de Super Admin e acessa todas as empresas ativas, independentemente de qual empresa esteja selecionada.' : 'O token MCP é da sua conta e respeita automaticamente todas as empresas e permissões do seu usuário.')}</p><code>${escapeHtml(location.origin + '/api/mcp')}</code>
+      <section data-remote-panel="mcp" hidden><p data-remote-mcp-desc>${tr(state.user?.role === 'SUPER_ADMIN' ? 'O token MCP é da sua conta de Super Admin e acessa todas as empresas ativas, independentemente de qual empresa esteja selecionada.' : 'O token MCP é da sua conta e respeita automaticamente todas as empresas e permissões do seu usuário.')}</p><div class="remote-token-copy-row"><code data-remote-mcp-endpoint>${escapeHtml(location.origin + '/api/mcp')}</code><button type="button" class="btn btn-secondary" data-remote-copy-endpoint>${tr('Copiar')}</button></div>
       <label class="remote-scope" data-remote-scope-wrap="write"><input type="checkbox" data-remote-write> ${tr('Permitir criar e editar campanhas')}</label>
       <label class="remote-scope" data-remote-scope-wrap="publish"><input type="checkbox" data-remote-publish disabled> ${tr('Permitir publicar em telas')}</label>
         <label class="remote-scope" data-remote-scope-wrap="insights"><input type="checkbox" data-remote-insights> ${tr('Permitir relatórios, localização e diagnósticos')}</label>
@@ -129,7 +129,7 @@ function openRemoteTools(orgId, screenId) {
           <label class="remote-scope"><input type="checkbox" data-remote-restrict> ${tr('Usar somente as ferramentas selecionadas')}</label>
           <div data-remote-catalog></div></details>
       <div class="remote-token-footer">
-        <button type="button" data-remote-token-create>${tr('Gerar token')}</button>
+        <button type="button" class="btn btn-primary" data-remote-token-create>${tr('Gerar token')}</button>
         <div data-remote-tokens class="remote-token-list"></div>
       </div>
       <div data-remote-token-secret hidden><p>${tr('Copie o token agora. Ele será exibido apenas uma vez.')}</p><div class="remote-token-copy-row"><input readonly aria-label="Token"><button type="button" data-remote-copy>${tr('Copiar')}</button></div></div></section>
@@ -269,6 +269,12 @@ function openRemoteTools(orgId, screenId) {
           const data = await post(tokenBase, { scopes, tools });
         if (closed) return;
         q('[data-remote-token-secret] input').value = data.token; q('[data-remote-token-secret]').hidden = false; await loadTokens();
+      } else if (target.hasAttribute('data-remote-copy-endpoint')) {
+        await navigator.clipboard.writeText(q('[data-remote-mcp-endpoint]')?.textContent?.trim() || (location.origin + '/api/mcp'));
+        if (closed) return;
+        clearTimeout(copyFeedbackTimer);
+        target.textContent = tr('Copiado');
+        copyFeedbackTimer = setTimeout(() => { target.textContent = tr('Copiar'); }, 1000);
       } else if (target.hasAttribute('data-remote-copy')) {
         await navigator.clipboard.writeText(q('[data-remote-token-secret] input').value);
         if (closed) return;

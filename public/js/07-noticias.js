@@ -1700,7 +1700,7 @@ const tecRedesDriveObserver = new MutationObserver(() => {
 tecRedesDriveObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
 
 function googleDriveSourceForm(source = null) {
-  return `<p class="muted-copy">A pasta precisa estar compartilhada como “qualquer pessoa com o link · leitor”. A autenticação fica no TecPlay e a sincronização pública continua no servidor do Tec Redes.</p><div class="field"><label>Nome da pasta</label><input name="name" maxlength="140" required value="${escapeHtml(source?.name || '')}" placeholder="Google Drive da empresa"></div>${source ? '' : '<div class="field"><label>Link da pasta pública</label><input name="folderUrl" type="url" maxlength="600" required placeholder="https://drive.google.com/drive/folders/..."></div>'}`;
+  return `<p class="muted-copy">A pasta precisa estar compartilhada como “qualquer pessoa com o link · leitor”. Os arquivos são sincronizados automaticamente com a integração pública do Google Drive.</p><div class="field"><label>Nome da pasta</label><input name="name" maxlength="140" required value="${escapeHtml(source?.name || '')}" placeholder="Google Drive da empresa"></div>${source ? '' : '<div class="field"><label>Link da pasta pública</label><input name="folderUrl" type="url" maxlength="600" required placeholder="https://drive.google.com/drive/folders/..."></div>'}`;
 }
 async function openTecRedesDriveSourceEditor(sourceId = '') {
   let source = null;
@@ -1831,7 +1831,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
     if (action === 'google-drive-copy-link') { await copyTextToClipboard(target.dataset.sourceLink || ''); showGoogleDriveCopyFeedback(target); return; }
     if (action === 'google-drive-sync') { target.disabled = true; await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}/sync`, { method: 'POST' }); toast('Pasta pública sincronizada.'); return await renderView(); }
     if (action === 'google-drive-order') { const next = target.dataset.orderMode === 'random' ? 'sequential' : 'random'; const openSources = googleDriveOpenSourceIds(); await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}`, { method: 'PATCH', body: JSON.stringify({ orderMode: next }) }); state.googleDriveOpenSourceIds = openSources; toast(next === 'random' ? 'Ordem aleatória ativada.' : 'Ordem sequencial ativada.'); return await renderView(); }
-    if (action === 'google-drive-delete') { if (!confirm('Excluir esta pasta pública do TecPlay? O vínculo com o servidor do Tec Redes será removido.')) return; await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' }); toast('Pasta pública excluída.'); return await renderView(); }
+    if (action === 'google-drive-delete') { if (!confirm('Excluir esta pasta pública do TecPlay? O vínculo com o Google Drive será removido.')) return; await request(`/api/org/google-drive/public-sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' }); toast('Pasta pública excluída.'); return await renderView(); }
   } catch (error) { toast(error.message, true); }
 });
 document.getElementById('content').addEventListener('change', async (event) => {

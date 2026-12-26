@@ -58,6 +58,64 @@
     </div>`;
   }
 
+  // Dispatcher central de DOM para #content e #modalRoot (Onda 4 — substitui dezenas de MutationObservers concorrentes)
+  const contentListeners = [];
+  const modalListeners = [];
+  let contentObserverInstalled = false;
+  let modalObserverInstalled = false;
+  let contentRaf = 0;
+  let modalRaf = 0;
+
+  function flushContentListeners() {
+    contentRaf = 0;
+    const root = document.getElementById('content');
+    if (!root) return;
+    for (let i = 0; i < contentListeners.length; i += 1) {
+      try { contentListeners[i](root); } catch (_) {}
+    }
+  }
+
+  function flushModalListeners() {
+    modalRaf = 0;
+    const root = document.getElementById('modalRoot');
+    if (!root) return;
+    for (let i = 0; i < modalListeners.length; i += 1) {
+      try { modalListeners[i](root); } catch (_) {}
+    }
+  }
+
+  function uiOnContentRender(fn, { immediate = false } = {}) {
+    if (typeof fn !== 'function') return;
+    contentListeners.push(fn);
+    if (!contentObserverInstalled) {
+      const root = document.getElementById('content');
+      if (root && typeof MutationObserver === 'function') {
+        contentObserverInstalled = true;
+        new MutationObserver(() => {
+          if (!contentRaf) contentRaf = requestAnimationFrame(flushContentListeners);
+        }).observe(root, { childList: true, subtree: true });
+      }
+    }
+    if (immediate) {
+      const root = document.getElementById('content');
+      if (root) { try { fn(root); } catch (_) {} }
+    }
+  }
+
+  function uiOnModalRender(fn) {
+    if (typeof fn !== 'function') return;
+    modalListeners.push(fn);
+    if (!modalObserverInstalled) {
+      const root = document.getElementById('modalRoot');
+      if (root && typeof MutationObserver === 'function') {
+        modalObserverInstalled = true;
+        new MutationObserver(() => {
+          if (!modalRaf) modalRaf = requestAnimationFrame(flushModalListeners);
+        }).observe(root, { childList: true, subtree: true });
+      }
+    }
+  }
+
   window.uiBadge = uiBadge;
   window.uiPills = uiPills;
   window.uiToolbar = uiToolbar;
@@ -65,4 +123,6 @@
   window.uiToggleRow = uiToggleRow;
   window.uiEmptyState = uiEmptyState;
   window.uiPageHeader = uiPageHeader;
+  window.uiOnContentRender = uiOnContentRender;
+  window.uiOnModalRender = uiOnModalRender;
 })();

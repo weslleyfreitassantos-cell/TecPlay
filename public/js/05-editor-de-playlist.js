@@ -22,7 +22,7 @@ function bindOrganizationControls() {
   if (heading === 'Módulos') { panel.querySelectorAll('.detail-row').forEach(row=>{const value=row.querySelector('strong'); if(value){value.innerHTML='<label><input type="checkbox" data-module-toggle> '+value.innerHTML+'</label>';}}); }
   if (heading === 'Permissões') { panel.querySelectorAll('.detail-row').forEach(row=>{const value=row.querySelector('strong'); if(value){value.innerHTML='<label><input type="checkbox" data-permission-toggle> '+value.innerHTML+'</label>';}}); }
 }
-new MutationObserver(bindOrganizationControls).observe(document.getElementById('content'),{childList:true,subtree:true});
+uiOnContentRender(bindOrganizationControls);
 new MutationObserver(() => { document.querySelectorAll('.organization-access-list .detail-row').forEach(row => { const input = row.querySelector('input[data-module-toggle], input[data-permission-toggle]'); if (!input || input.dataset.initialized) return; input.checked = Boolean(row.querySelector('.badge-active')); input.dataset.initialized = '1'; }); }).observe(document.getElementById('content'), { childList: true, subtree: true });
 new MutationObserver(() => { if(!state.organizationId)return; const panel=document.querySelector('#content .panel'); if(!panel||panel.dataset.actionsBound)return; const heading=panel.querySelector('.panel-header h3')?.textContent; if(heading==='Módulos'||heading==='Permissões'){panel.dataset.actionsBound='1';const actions=panel.querySelector('.actions');actions?.querySelectorAll('button').forEach((b,i)=>{if(b.dataset.action)return;b.dataset.action=heading==='Módulos'?(i?'modules-none':'modules-all'):(i?'permissions-none':'permissions-all');});if(actions&&!actions.querySelector('[data-action="modules-save"],[data-action="permissions-save"]')){const save=document.createElement('button');save.className='btn btn-primary';save.dataset.action=heading==='Módulos'?'modules-save':'permissions-save';save.textContent='Salvar';actions.appendChild(save);}}}).observe(document.getElementById('content'),{childList:true,subtree:true});
 document.getElementById('content').addEventListener('click',async(event)=>{const target=event.target.closest('[data-action]');if(!target||!state.organizationId)return;const action=target.dataset.action;if(!['modules-all','modules-none','modules-save','permissions-all','permissions-none','permissions-save'].includes(action))return;const panel=target.closest('.panel');const checks=[...panel.querySelectorAll('input[type=checkbox]')];if(action.endsWith('-all')||action.endsWith('-none')){checks.forEach(c=>{c.checked=action.endsWith('-all');});return;}try{const endpoint=action.startsWith('modules')?'entitlements':'permissions';const values=checks.map((c,i)=>({feature:c.closest('.detail-row')?.querySelector('span')?.textContent||String(i),enabled:c.checked}));for(const value of values)await request(`/api/org/children/${state.organizationId}/${endpoint}`,{method:'PUT',body:JSON.stringify({[endpoint==='entitlements'?'feature':'permission']:value[endpoint==='entitlements'?'feature':'feature'],enabled:value.enabled})});toast('Alterações salvas.');await renderView();}catch(error){toast(error.message,true);}});
@@ -58,8 +58,7 @@ function localizeUserRoleModal() {
   const localizedRoleLabel = translateText('Perfil');
   if (roleLabel && roleLabel.textContent.trim() !== localizedRoleLabel) roleLabel.textContent = localizedRoleLabel;
 }
-const userRoleModalObserver = new MutationObserver(localizeUserRoleModal);
-userRoleModalObserver.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
+uiOnModalRender(localizeUserRoleModal);
 function whiteLabelOrganizationId() { if (!state.organizationId) return ''; if (state.user?.role === 'SUPER_ADMIN') return state.organizationId; if (state.directoryOrganizationId === state.organizationId) return state.organizationId; return state.organizationId.startsWith('customer-') ? state.organizationId : `customer-${state.organizationId}`; }
 async function wlJson(url, options={}) { return request(url, options); }
 function wlFieldValue(input) { const key=input.dataset.wlField; const value=input.type==='number' ? Number(input.value) : input.value; return key.endsWith('_color') ? String(value || '').toUpperCase() : String(value ?? ''); }
@@ -911,7 +910,7 @@ function initLocationPickerMap() {
   }
 }
 
-const locationPickerObserver = new MutationObserver(() => {
+uiOnModalRender(() => {
   const body = document.querySelector('#activeModal .modal-body');
   if (!body || body.dataset.locationPickerSkip === 'true' || body.dataset.locationPickerReady === 'true') return;
   const latitudeInput = body.querySelector('[name="latitude"]');
@@ -924,7 +923,6 @@ const locationPickerObserver = new MutationObserver(() => {
   firstField?.insertAdjacentHTML('beforebegin', '<div class="location-picker-map" data-location-picker-map aria-label="Mapa para selecionar a localização da tela"></div>');
   window.requestAnimationFrame(initLocationPickerMap);
 });
-locationPickerObserver.observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
 
 const loadReportsWithResultPanels = loadReports;
 loadReports = async function loadReportsCompact() {
@@ -1854,9 +1852,7 @@ setHeader = function setHeaderWithPlaylistEditorContext() {
 };
 
 
-const playlistCardNavigationObserver = new MutationObserver(() => syncPlaylistCardNavigation(document.getElementById('content')));
-playlistCardNavigationObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
-syncPlaylistCardNavigation(document.getElementById('content'));
+uiOnContentRender((root) => syncPlaylistCardNavigation(root), { immediate: true });
 document.getElementById('content').addEventListener('click', (event) => {
   const card = event.target.closest('[data-playlist-card]');
   if (!card || event.target.closest('[data-action]')) return;
@@ -1973,9 +1969,7 @@ function syncPlaylistClearControl(scope = document) {
     if (actions.parentElement !== toolbar) toolbar.insertBefore(actions, save || null);
   }
 }
-const playlistClearControlObserver = new MutationObserver(() => syncPlaylistClearControl(document.getElementById('content')));
-playlistClearControlObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
-syncPlaylistClearControl(document.getElementById('content'));
+uiOnContentRender((root) => syncPlaylistClearControl(root), { immediate: true });
 document.getElementById('content').addEventListener('click', (event) => {
   const row = event.target.closest?.('[data-playlist-items] > [data-playlist-item]:not([data-playlist-hidden-drive-item]), [data-playlist-items] > [data-playlist-folder-item], [data-playlist-items] > [data-playlist-module-resource]');
   if (!row || event.target.closest('button, input, select, textarea, a, [data-action], .media-preview-trigger')) return;
@@ -2068,9 +2062,7 @@ function normalizeTopRightBackButtons(scope = document) {
     if (button.parentElement !== header && !button.closest('.playlist-editor-actions, .playlist-editor-header-actions')) header.append(button);
   });
 }
-const topRightBackButtonObserver = new MutationObserver(() => normalizeTopRightBackButtons(document.getElementById('content')));
-topRightBackButtonObserver.observe(document.getElementById('content'), { childList: true, subtree: true });
-normalizeTopRightBackButtons(document.getElementById('content'));
+uiOnContentRender((root) => normalizeTopRightBackButtons(root), { immediate: true });
 
 function canAccessTenantCustomApp() {
   return state.user?.role === 'TENANT_ADMIN' && state.user.organizationRole === 'ADMIN' && Boolean(state.user.organizationId || state.organizationId);

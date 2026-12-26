@@ -2250,6 +2250,116 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { deleted: true, id: presetId });
   }
 
+  async function refreshDynamicContentTemplates({ maxAgeMs = 15 * 60_000, limit = 20, force = false } = {}) {
+    const dynamicKeys = TEMPLATE_CATALOG.filter((t) => t.dynamic).map((t) => t.key);
+    if (!dynamicKeys.length) return { checked: 0, refreshed: 0, unchanged: 0, failed: 0 };
+    const placeholders = dynamicKeys.map(() => '?').join(',');
+    const staleBefore = new Date(Date.now() - Math.max(60_000, Number(maxAgeMs) || 15 * 60_000)).toISOString();
+    const rows = await ctx.all(
+      ctx.db,
+      `SELECT r.* FROM techplay_module_resources r
+       JOIN organizations o ON o.id = r.organization_id
+       WHERE o.status = 'ACTIVE'
+         AND r.module_key = 'template'
+         AND r.status = 'ACTIVE'
+         AND r.identifier IN (${placeholders})
+         ${force ? '' : 'AND (r.updated_at IS NULL OR r.updated_at < ?)'}
+       ORDER BY COALESCE(r.updated_at, '') ASC
+       LIMIT ?`,
+      force ? [...dynamicKeys, limit] : [...dynamicKeys, staleBefore, limit]
+    );
+
+    let refreshed = 0;
+    let unchanged = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+      try {
+        const prevConfig = ctx.parseModuleConfig(row.config_json);
+        const spec = findTemplateSpec(prevConfig.templateKey || row.identifier);
+        if (!spec || !spec.dynamic) continue;
+        const orgId = row.organization_id;
+        const orientation = prevConfig.orientation === '9:16' ? '9:16' : '16:9';
+        const fields = sanitizeTemplateFields(spec, prevConfig.fields || {});
+        const useBranding = prevConfig.useBranding !== false;
+        const brand = useBranding ? await resolveTemplateBranding(orgId) : null;
+        const accentColor = safeHex(prevConfig.accentColor, brand?.primaryColor || '#2B6FD6');
+        const backgroundColor = safeHex(prevConfig.backgroundColor, '#0B1324');
+        const img = await resolveTemplateImagePath(orgId, prevConfig.imageAssetId);
+        const liveWeather = spec.key === 'weather-forecast'
+          ? await resolveWeatherDynamicData(fields, prevConfig.liveWeather || null, true)
+          : prevConfig.liveWeather || null;
+
+        const png = await renderContentTemplatePng({
+          spec, orientation, fields, accentColor, backgroundColor, useBranding, brand,
+          imageAssetPath: img.filePath, liveWeather, layers: normalizeLayers(prevConfig.layers), orgId,
+          fontStyle: ctx.clean(prevConfig.fontStyle, 20) || 'sans',
+          headerAlign: prevConfig.headerAlign === 'center' ? 'center' : 'left'
+        });
+
+        const stamp = ctx.nowIso();
+        const digest = ctx.crypto.createHash('sha256').update(png).digest('hex');
+        const prevAsset = prevConfig.renderedAssetId
+          ? await ctx.get(ctx.db, 'SELECT id, storage_key, sha256 FROM media_assets WHERE id=? AND organization_id=?', [prevConfig.renderedAssetId, orgId])
+          : null;
+
+        if (prevAsset && prevAsset.sha256 === digest) {
+          await ctx.run(ctx.db, 'UPDATE techplay_module_resources SET updated_at=? WHERE id=? AND organization_id=?', [stamp, row.id, orgId]);
+          unchanged += 1;
+          continue;
+        }
+
+        const assetId = prevAsset?.id || ctx.id();
+        const width = orientation === '9:16' ? 720 : 1280;
+        const height = orientation === '9:16' ? 1280 : 720;
+        const durationSeconds = Number(prevConfig.durationSeconds ?? spec.defaultDuration) || 15;
+        const newStorageKey = `templates/${orgId}/${row.id}-${ctx.id().slice(0, 8)}.png`;
+        const newFilePath = ctx.mediaStoragePath(newStorageKey);
+        const oldFilePath = prevAsset?.storage_key ? ctx.mediaStoragePath(prevAsset.storage_key) : null;
+        const filename = `template-${ctx.slugify(row.name) || spec.key}.png`;
+        const nextConfig = { ...prevConfig, liveWeather, renderedAssetId: assetId, lastAutoRefreshedAt: stamp };
+
+        await ctx.fs.promises.mkdir(ctx.path.dirname(newFilePath), { recursive: true });
+        await ctx.fs.promises.writeFile(newFilePath, png);
+        await ctx.withTransaction(ctx.db, async () => {
+          if (prevAsset) {
+            await ctx.run(
+              ctx.db,
+              'UPDATE media_assets SET storage_key=?,size_bytes=?,sha256=?,width=?,height=?,updated_at=? WHERE id=? AND organization_id=?',
+              [newStorageKey, png.length, digest, width, height, stamp, assetId, orgId]
+            );
+          } else {
+            await ctx.run(
+              ctx.db,
+              `INSERT INTO media_assets(id,organization_id,folder_id,source_type,media_type,original_filename,storage_key,mime_type,size_bytes,sha256,width,height,duration,created_at,updated_at)
+               VALUES(?,?,NULL,'OTHER','IMAGE',?,?,?,?,?,?,?,?,?,?)`,
+              [assetId, orgId, filename, newStorageKey, 'image/png', png.length, digest, width, height, durationSeconds, stamp, stamp]
+            );
+          }
+          await ctx.run(
+            ctx.db,
+            'UPDATE techplay_module_resources SET config_json=?,updated_at=? WHERE id=? AND organization_id=?',
+            [JSON.stringify(nextConfig), stamp, row.id, orgId]
+          );
+          await ctx.run(
+            ctx.db,
+            `UPDATE playlists SET version=version+1,updated_at=? WHERE organization_id=? AND id IN (SELECT DISTINCT playlist_id FROM playlist_items WHERE media_asset_id=?)`,
+            [stamp, orgId, assetId]
+          );
+        });
+        if (oldFilePath && oldFilePath !== newFilePath) {
+          await ctx.fs.promises.rm(oldFilePath, { force: true }).catch(() => {});
+        }
+        refreshed += 1;
+      } catch (error) {
+        failed += 1;
+        console.error('[TechPlay][TEMPLATE_AUTO_REFRESH]', row.id, error?.message || error);
+      }
+    }
+
+    return { checked: rows.length, refreshed, unchanged, failed };
+  }
+
   return {
     getTemplateCatalog,
     platformTemplateAdminData,
@@ -2263,6 +2373,7 @@ module.exports = function create(ctx) {
     deleteContentTemplate,
     listTemplatePresets,
     saveTemplatePreset,
-    deleteTemplatePreset
+    deleteTemplatePreset,
+    refreshDynamicContentTemplates
   };
 };

@@ -2078,6 +2078,7 @@ const ICONS = {
   personalization: '<path d="M12 3a9 9 0 1 0 9 9c0-.8-.7-1.5-1.5-1.5H17a2 2 0 0 1-2-2V7.5A4.5 4.5 0 0 0 10.5 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14" cy="6.5" r="1"/>',
   'custom-app': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6M9 17h6M12 7v6M9 10h6"/>',
   domain: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z"/>',
   reports: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M8 16l2.2-2.5 2 1.5 3-4"/>',
   database: '<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/>',
   check: '<path d="m5 12 4 4L19 6"/>',

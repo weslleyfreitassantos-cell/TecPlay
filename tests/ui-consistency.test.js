@@ -25,8 +25,10 @@ test('Design System Onda 1: bloco UI-KIT PRIMITIVES existe e tem zero cores hex 
   assert.deepEqual(hardcodedHex, [], `Cores hex hardcoded proibidas no bloco UI-KIT PRIMITIVES: ${hardcodedHex.join(', ')}`);
 });
 
-test('Design System Onda 2: 00-ui-kit.js expõe os 7 primitivos oficiais no bundle', () => {
-  for (const fn of ['window.uiBadge', 'window.uiPills', 'window.uiToolbar', 'window.uiSideCard', 'window.uiToggleRow', 'window.uiEmptyState', 'window.uiPageHeader']) {
+test('Design System Onda 2 e 4: 00-ui-kit.js expõe os primitivos oficiais e dispatcher central de DOM', () => {
+  for (const fn of ['window.uiBadge', 'window.uiPills', 'window.uiToolbar', 'window.uiSideCard', 'window.uiToggleRow', 'window.uiEmptyState', 'window.uiPageHeader', 'window.uiOnContentRender', 'window.uiOnModalRender']) {
     assert.ok(app.includes(fn), `Helper obrigatório ausente em 00-ui-kit.js: ${fn}`);
   }
+  const observers = app.match(/new\s+MutationObserver\s*\(/g) || [];
+  assert.ok(observers.length <= 32, `Número de MutationObservers (${observers.length}) excedeu o teto (32). Use uiOnContentRender / uiOnModalRender.`);
 });

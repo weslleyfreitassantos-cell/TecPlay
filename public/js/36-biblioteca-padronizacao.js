@@ -59,8 +59,8 @@
     championships: {
       mainTab: 'Meus campeonatos',
       title: 'Modelos prontos para Campeonatos',
-      subtitle: 'Placares e quadros esportivos prontos para exibição em TV.',
-      keys: ['sports-scoreboard']
+      subtitle: 'Tabelas de classificação ao vivo e placares esportivos prontos para exibição em TV.',
+      keys: ['championship-standings', 'sports-scoreboard']
     },
     clock: {
       mainTab: 'Meus relógios',
@@ -215,13 +215,9 @@
     }
   }
 
-  const contentRoot = document.getElementById('content');
-  if (contentRoot) {
-    new MutationObserver(() => {
-      if (!isMutating) void syncStandardizedLibraryTab(contentRoot);
-    }).observe(contentRoot, { childList: true });
-    void syncStandardizedLibraryTab(contentRoot);
-  }
+  uiOnContentRender((contentRoot) => {
+    if (!isMutating) void syncStandardizedLibraryTab(contentRoot);
+  }, { immediate: true });
 
   document.addEventListener('click', async (event) => {
     if (!(event.target instanceof Element)) return;

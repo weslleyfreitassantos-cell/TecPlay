@@ -113,6 +113,9 @@ module.exports = function register(ctx) {
   ctx.app.put('/api/organizations/:orgId/terminals/:terminalId/name', ctx.organizationPathMiddleware(), async (req, res) => ctx.renameTerminal(req, res, req.params.orgId, req.params.terminalId));
 
   const contentTemplates = require('../features/content-templates')(ctx);
+  ctx.getTemplateCatalog = contentTemplates.getTemplateCatalog;
+  ctx.createContentTemplate = contentTemplates.createContentTemplate;
+  ctx.refreshDynamicContentTemplates = contentTemplates.refreshDynamicContentTemplates;
   const templateError = (res, error, fallback) => ctx.fail(res, error.statusCode || 500, error.code || 'CONTENT_TEMPLATE_ERROR', error.message || fallback);
   ctx.app.get('/api/admin/template-distribution', ctx.requireRole('SUPER_ADMIN'), async (_req,res) => ctx.ok(res,await contentTemplates.platformTemplateAdminData()));
   ctx.app.post('/api/admin/template-distribution/presets', ctx.requireRole('SUPER_ADMIN'), async (req,res) => {

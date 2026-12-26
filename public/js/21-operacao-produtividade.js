@@ -227,14 +227,13 @@ async function enhanceDashboardOnboardingChecklist(root) {
   } finally { delete slot.dataset.loading; }
 }
 
-new MutationObserver(() => {
-  const root = document.getElementById('content');
+uiOnContentRender((root) => {
   if (!root || !state.user) return;
   enhancePlaylistEditorProductivity(root);
   void enhanceLibraryProductivity(root);
   void enhanceFleetScreensProductivity(root);
   void enhanceDashboardOnboardingChecklist(root);
-}).observe(document.getElementById('content'), { childList: true, subtree: true });
+});
 
 document.addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;

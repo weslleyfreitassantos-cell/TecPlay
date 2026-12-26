@@ -179,6 +179,12 @@ test('biblioteca de templates: 20 modelos em 16:9 e 9:16, coleções por segment
     assert.equal(refRes.status, 200);
     assert.equal((await refRes.json()).template.live_weather?.city, 'Curitiba');
 
+    // 6b. Auto-refresh em segundo plano de templates dinâmicos
+    assert.equal(typeof runtime.refreshDynamicContentTemplates, 'function');
+    const bgRefresh = await runtime.refreshDynamicContentTemplates({ force: true, limit: 10 });
+    assert.ok(bgRefresh.checked >= 1, 'Auto-refresh deve verificar o template dinâmico ativo');
+    assert.equal(bgRefresh.failed, 0, 'Auto-refresh não deve falhar');
+
     // 7. Duplicate & Delete lifecycle
     const dupRes = await fetch(`${base}/api/org/content-templates/${encodeURIComponent(created.id)}/duplicate`, {
       method: 'POST',

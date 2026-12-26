@@ -515,6 +515,8 @@ class MainActivity : Activity() {
     private val frameZoneTimers = mutableMapOf<String, Runnable>()
     private val frameZonePlayers = mutableMapOf<String, ExoPlayer>()
     private val frameZoneWebViews = mutableMapOf<String, android.webkit.WebView>()
+    private val zoneProgressAnimators = mutableMapOf<String, android.animation.ValueAnimator>()
+    private val zoneProgressViews = mutableMapOf<String, View>()
     private val frameZoneFit = mutableMapOf<String, String>()
     private val frameZonePosition = mutableMapOf<String, Pair<Float, Float>>()
     private var currentPlaylistId: String? = null
@@ -1112,7 +1114,48 @@ class MainActivity : Activity() {
         if (requestedOrientation != effective) requestedOrientation = effective
     }
 
+    private fun clearZoneProgressBar(zoneKey: String) {
+        zoneProgressAnimators.remove(zoneKey)?.cancel()
+        zoneProgressViews.remove(zoneKey)?.let { bar ->
+            (bar.parent as? android.view.ViewGroup)?.removeView(bar)
+        }
+    }
+
+    private fun startZoneProgressBar(zoneKey: String, container: FrameLayout, durationMs: Long) {
+        val safeMs = durationMs.coerceIn(1_000L, 86_400_000L)
+        clearZoneProgressBar(zoneKey)
+        val accentHex = currentFrame?.optJSONObject("footer")?.optString("accentColor").orEmpty()
+        val fillColor = safeColor(accentHex, Color.rgb(234, 88, 12))
+        val barHeight = dp(4).coerceAtLeast(3)
+        val track = FrameLayout(this).apply {
+            tag = "zone-progress-bar"
+            setBackgroundColor(Color.argb(72, 15, 23, 42))
+            elevation = 16f
+        }
+        val fill = View(this).apply {
+            setBackgroundColor(fillColor)
+            pivotX = 0f
+            scaleX = 0f
+        }
+        track.addView(fill, FrameLayout.LayoutParams(-1, -1))
+        container.addView(track, FrameLayout.LayoutParams(-1, barHeight, Gravity.BOTTOM))
+        track.bringToFront()
+        zoneProgressViews[zoneKey] = track
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = safeMs
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { anim ->
+                val value = (anim.animatedValue as? Float) ?: 0f
+                fill.pivotX = 0f
+                fill.scaleX = value.coerceIn(0f, 1f)
+            }
+            start()
+        }
+        zoneProgressAnimators[zoneKey] = animator
+    }
+
     private fun stopFrameZone(zoneId: String) {
+        clearZoneProgressBar(zoneId)
         fallbackVideos.remove(zoneId)?.set(true)
         frameZoneTimers.remove(zoneId)?.let(mainHandler::removeCallbacks)
         frameZonePlayers.remove(zoneId)?.let { player ->
@@ -1153,6 +1196,9 @@ class MainActivity : Activity() {
             try { wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() } catch (_: Exception) { }
         }
         frameZoneWebViews.clear()
+        zoneProgressAnimators.values.forEach { it.cancel() }
+        zoneProgressAnimators.clear()
+        zoneProgressViews.clear()
         isPlayingMedia = false
     }
 
@@ -1298,6 +1344,11 @@ class MainActivity : Activity() {
                             if (hasCustomFit) fitVideo(texture, prepared, zoneId)
                             isPlayingMedia = true
                             prepared.start()
+                            val videoMs = prepared.duration.toLong().takeIf { it > 0L }
+                                ?: (item.optInt("duration", 10).coerceAtLeast(1) * 1_000L)
+                            (videoStage as? FrameLayout)?.let { st ->
+                                startZoneProgressBar("fullscreen", st, videoMs)
+                            }
                         }
                         nextPlayer.setOnCompletionListener { if (generation == playbackGeneration) { recordPlayback(item, (nextPlayer.duration / 1000).takeIf { it > 0 }); advanceToNextItem() } }
                         nextPlayer.setOnErrorListener { _, what, extra ->
@@ -1333,11 +1384,11 @@ class MainActivity : Activity() {
                     return true
                 }
             }
-            val stage = if (backdrop != null) FrameLayout(this).apply {
+            val stage = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
-                addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                backdrop?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }
                 addView(texture, FrameLayout.LayoutParams(-1, -1))
-            } else texture
+            }
             videoStage = stage
             currentMediaView = texture
             showMediaView(stage, waitForVideoFrame = true)
@@ -1347,11 +1398,11 @@ class MainActivity : Activity() {
                 scaleType = if (currentFrame?.optBoolean("sequence_mode", false) == true) imageScaleFor(zoneId) else ImageView.ScaleType.CENTER_CROP
                 if (backdrop == null) setBackgroundColor(Color.BLACK)
             }
-            val stage: View = if (backdrop != null) FrameLayout(this).apply {
+            val stage = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
-                addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+                backdrop?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }
                 addView(image, FrameLayout.LayoutParams(-1, -1))
-            } else image
+            }
             currentMediaView = stage
             submit(mediaExecutor) {
                 try {
@@ -1367,6 +1418,7 @@ class MainActivity : Activity() {
                         showMediaView(stage)
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
+                        startZoneProgressBar("fullscreen", stage, duration * 1_000L)
                         playbackTimer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); advanceToNextItem() } }
                         mainHandler.postDelayed(playbackTimer!!, duration * 1_000L)
                     }
@@ -3023,11 +3075,14 @@ class MainActivity : Activity() {
                 if (generation != playbackGeneration || frameZonePlayers[zoneId] !== player) return@withEndAction
                 for (index in container.childCount - 1 downTo 0) {
                     val child = container.getChildAt(index)
-                    if (child !== texture && child !== backdrop) container.removeViewAt(index)
+                    if (child !== texture && child !== backdrop && child.tag != "zone-progress-bar") container.removeViewAt(index)
                 }
+                zoneProgressViews[zoneId]?.bringToFront()
                 container.tag = null
             }
             .start()
+        val videoDurationMs = player.duration.takeIf { it > 0L } ?: 10_000L
+        startZoneProgressBar(zoneId, container, videoDurationMs)
     }
 
     // Alguns aparelhos esgotam os decodificadores de vídeo ao abrir várias
@@ -3296,13 +3351,15 @@ class MainActivity : Activity() {
                                     if (generation != playbackGeneration || container.indexOfChild(image) < 0) return@withEndAction
                                     for (viewIndex in container.childCount - 1 downTo 0) {
                                         val child = container.getChildAt(viewIndex)
-                                        if (child !== image && child !== backdrop) container.removeViewAt(viewIndex)
+                                        if (child !== image && child !== backdrop && child.tag != "zone-progress-bar") container.removeViewAt(viewIndex)
                                     }
+                                    zoneProgressViews[zoneId]?.bringToFront()
                                 }
                                 .start()
                         }
                         isPlayingMedia = true
                         val duration = item.optInt("duration", 10).let { if (it <= 0) 10 else it.coerceAtMost(86_400) }
+                        startZoneProgressBar(zoneId, container, duration * 1_000L)
                         val timer = Runnable { if (generation == playbackGeneration) { recordPlayback(item, duration); playFrameZone(zoneId, container, items, (index + 1) % items.size, generation) } }
                         frameZoneTimers[zoneId] = timer
                         mainHandler.postDelayed(timer, duration * 1_000L)

@@ -278,20 +278,20 @@ function renderCampaignAttentionBadges(c, t) {
   const flags = c.attention_flags || [];
   if (!flags.length) return '';
   const map = {
-    UNDER_DELIVERING: ['is-warn', 'Abaixo da meta'],
-    EXPIRING_SOON: ['is-warn', 'Vence em breve'],
-    EXPIRED_ACTIVE: ['is-danger', 'Vigência vencida'],
-    PENDING_APPROVAL: ['is-warn', 'Aprovação pendente']
+    UNDER_DELIVERING: ['warning', 'Abaixo da meta'],
+    EXPIRING_SOON: ['warning', 'Vence em breve'],
+    EXPIRED_ACTIVE: ['danger', 'Vigência vencida'],
+    PENDING_APPROVAL: ['warning', 'Aprovação pendente']
   };
   return flags.map((f) => {
-    const [cls, lbl] = map[f] || ['is-warn', f];
-    return `<span class="wl-sync-badge ${cls}">${t(lbl)}</span>`;
+    const [tone, lbl] = map[f] || ['warning', f];
+    return typeof uiBadge === 'function' ? uiBadge(translateText(lbl), tone) : `<span class="ui-badge is-${tone}">${t(lbl)}</span>`;
   }).join(' ');
 }
 
 function commercialEmptyState(label, symbol, action = '', actionLabel = '') {
   const t = (text) => escapeHtml(translateText(text));
-  return `<div class="commercial-empty"><span class="commercial-empty-icon" aria-hidden="true">${icon(symbol)}</span>
+  return `<div class="commercial-empty ui-empty"><span class="commercial-empty-icon ui-empty-icon" aria-hidden="true">${icon(symbol)}</span>
     <strong>${t(label)}</strong>${action ? `<button type="button" class="btn btn-primary" ${action}>${icon('plus')}${t(actionLabel)}</button>` : ''}</div>`;
 }
 

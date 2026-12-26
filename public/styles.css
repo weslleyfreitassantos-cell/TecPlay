@@ -9501,3 +9501,92 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .ui-modal-sm { width: min(520px, 94vw); }
 .ui-modal-md { width: min(760px, 95vw); }
 .ui-modal-lg { width: min(1040px, 96vw); }
+/* Onda 3 — Uniformização das linhas da grade do Editor de Playlist */
+[data-playlist-items] > [data-playlist-item],
+[data-playlist-items] > [data-playlist-module-resource],
+[data-playlist-items] > [data-playlist-folder-item],
+[data-playlist-items] > [data-playlist-grouping-item] {
+  min-height: 64px;
+  border-radius: var(--r-md);
+  border-color: var(--border);
+  gap: var(--space-3);
+  align-items: center;
+}
+[data-playlist-items] > [data-playlist-item] .playlist-item-copy,
+[data-playlist-items] > [data-playlist-module-resource] .playlist-item-copy,
+[data-playlist-items] > [data-playlist-folder-item] .playlist-item-copy,
+[data-playlist-items] > [data-playlist-grouping-item] .playlist-item-copy {
+  min-width: 0;
+}
+/* Auditoria visual (menos é mais) — correções de truncamento, simetria e alinhamento */
+.terminal-connection-state { white-space: nowrap; min-width: max-content; }
+.terminal-table td:nth-child(2) { min-width: 132px; }
+.terminal-table td:nth-child(2) strong,
+.terminal-table td:nth-child(2) a { white-space: nowrap; }
+.content-report-dates { grid-template-columns: minmax(0, 1fr) !important; }
+@media (min-width: 960px) {
+  .content-report-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+.commercial-crm .rpt-actions { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); }
+.commercial-crm .rpt-actions .ui-pills { flex-wrap: nowrap; flex-shrink: 0; }
+.commercial-crm .rpt-actions .ui-pill { white-space: nowrap; }
+.commercial-page .rpt-filterbar .comm-search-input { min-width: 260px; }
+.commercial-page .rpt-filterbar-grid { align-items: end; }
+.commercial-page .rpt-filterbar-grid > .rpt-filterbar-actions { grid-column: auto; padding-top: 0; }
+.license-summary-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.tpl-model-card .btn, .lib-std-tpl-pane .btn { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.terminal-table select { min-width: 185px; }
+.remote-tools-dialog button.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--brand-contrast); font-weight: 700; }
+/* Pacote Menos é Mais — Dashboard limpo, Relatórios compactos e Editor de Playlist com primeira dobra focada */
+.stat-card.tone-blue,
+.stat-card.tone-purple,
+.stat-card.tone-green,
+.stat-card.tone-amber {
+  min-height: 108px;
+  padding: var(--space-4);
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-top-width: 3px !important;
+  color: var(--text) !important;
+  box-shadow: none;
+}
+.stat-card.tone-blue { border-top-color: var(--blue) !important; }
+.stat-card.tone-purple { border-top-color: var(--purple) !important; }
+.stat-card.tone-green { border-top-color: var(--green) !important; }
+.stat-card.tone-amber { border-top-color: var(--amber) !important; }
+.stat-card.tone-blue .stat-label,
+.stat-card.tone-purple .stat-label,
+.stat-card.tone-green .stat-label,
+.stat-card.tone-amber .stat-label,
+.stat-card.tone-blue .stat-sub,
+.stat-card.tone-purple .stat-sub,
+.stat-card.tone-green .stat-sub,
+.stat-card.tone-amber .stat-sub {
+  color: var(--muted) !important;
+}
+.stat-card.tone-blue .stat-value,
+.stat-card.tone-purple .stat-value,
+.stat-card.tone-green .stat-value,
+.stat-card.tone-amber .stat-value {
+  color: var(--text) !important;
+  margin-top: var(--space-2);
+}
+.stat-card.tone-blue .stat-icon { color: var(--blue) !important; }
+.stat-card.tone-purple .stat-icon { color: var(--purple) !important; }
+.stat-card.tone-green .stat-icon { color: var(--green) !important; }
+.stat-card.tone-amber .stat-icon { color: var(--amber) !important; }
+.content-report-main .rpt-notice {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: 9px 14px;
+  font-size: calc(12px * var(--font-scale));
+}
+.playlist-editor-panel .playlist-toolbar { gap: var(--space-2); padding-block: var(--space-2); }
+.playlist-region-tabs { gap: var(--space-2); }
+.playlist-region-tabs .playlist-region-tab { padding: 8px 10px; min-height: 0; }
+.playlist-region-panel .playlist-region-head { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
+.tpl-toolbar { margin-bottom: var(--space-3); }
+.tpl-section { margin-top: var(--space-2); }

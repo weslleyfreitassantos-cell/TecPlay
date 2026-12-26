@@ -904,11 +904,32 @@ async function createApp(options = {}) {
     domainVerificationTimer.unref?.();
     void refreshPendingOrganizationDomains();
   }
+  let dynamicTemplatesTimer = null;
+  let dynamicTemplatesRunning = false;
+  const runDynamicTemplatesAutoRefresh = async (opts = {}) => {
+    if (dynamicTemplatesRunning || typeof routeContext.refreshDynamicContentTemplates !== 'function') return { skipped: true };
+    dynamicTemplatesRunning = true;
+    try {
+      return await routeContext.refreshDynamicContentTemplates(opts);
+    } catch (error) {
+      console.error('[TechPlay][DYNAMIC_TEMPLATES_AUTO_REFRESH]', error);
+      return { checked: 0, refreshed: 0, unchanged: 0, failed: 1 };
+    } finally {
+      dynamicTemplatesRunning = false;
+    }
+  };
+  if (options.dbPath !== ':memory:' && options.dynamicTemplatesAutoRefresh !== false) {
+    const refreshIntervalMs = Math.max(60_000, Number(options.dynamicTemplatesRefreshMs || process.env.DYNAMIC_TEMPLATES_REFRESH_MS || 15 * 60_000));
+    dynamicTemplatesTimer = setInterval(() => void runDynamicTemplatesAutoRefresh({ maxAgeMs: refreshIntervalMs }), refreshIntervalMs);
+    dynamicTemplatesTimer.unref?.();
+  }
   return {
     app,
     db,
+    refreshDynamicContentTemplates: runDynamicTemplatesAutoRefresh,
     close: async () => {
       if (domainVerificationTimer) clearInterval(domainVerificationTimer);
+      if (dynamicTemplatesTimer) clearInterval(dynamicTemplatesTimer);
       if (sessionStore?.db?.close) await new Promise((resolve, reject) => sessionStore.db.close((error) => error ? reject(error) : resolve()));
       await closeDatabase(db);
     }

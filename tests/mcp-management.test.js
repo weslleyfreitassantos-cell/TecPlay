@@ -45,7 +45,7 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
     // 1. tools/list inclui todas as novas ferramentas de Lote 1 e Lote 2
     const listed = await mcp(token, 'tools/list');
     const names = listed.body.result.tools.map((t) => t.name);
-    for (const expected of ['get_whoami', 'get_network_overview', 'list_operational_alerts', 'get_screen_detail', 'get_licenses_summary', 'list_footers', 'list_templates', 'get_media_usage', 'get_commercial_overview', 'list_audit_events', 'create_footer', 'apply_footer_to_campaign', 'unassign_screen_playlist']) {
+    for (const expected of ['get_whoami', 'get_network_overview', 'list_operational_alerts', 'get_screen_detail', 'get_licenses_summary', 'list_footers', 'list_templates', 'get_media_usage', 'get_commercial_overview', 'list_audit_events', 'create_footer', 'apply_footer_to_campaign', 'unassign_screen_playlist', 'list_content_templates', 'create_content_template', 'list_shared_contents', 'share_platform_content', 'validate_shared_content_usage']) {
       assert.ok(names.includes(expected), `Faltou ferramenta MCP: ${expected}`);
     }
 
@@ -113,6 +113,39 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
     assert.equal(applied.campaign_id, campaignId);
     assert.equal(applied.footer_height_percent, 24);
     assert.equal(applied.footer.timezone, 'America/Los_Angeles');
+
+    // 6. Lote 3: catálogo de templates editoriais + criação via MCP + compartilhamento Super Admin + validação
+    const catalogRes = await callTool(token, 'list_content_templates', { dynamic_only: true });
+    assert.ok(catalogRes.total >= 10, 'Deve listar templates dinâmicos de API');
+
+    const createdTpl = await callTool(token, 'create_content_template', {
+      organization_id: orgId,
+      template_key: 'editorial-cultural-agenda',
+      name: 'Agenda Cultural MCP',
+      orientation: '16:9',
+      duration_seconds: 15,
+      fields: { section: 'AGENDA', weekday: 'SÁBADO', dateBadge: '10 DE JAN', eventTitle: 'FESTIVAL DE VERÃO' },
+      campaign_id: campaignId,
+      confirm: true
+    });
+    assert.ok(createdTpl.template_id, 'Deve retornar template_id criado');
+    assert.equal(createdTpl.attached_campaign_id, campaignId);
+
+    const sharedRes = await callTool(token, 'share_platform_content', {
+      source_organization_id: orgId,
+      content_kind: 'PLAYLIST',
+      source_id: campaignId,
+      target_scope: 'ALL',
+      require_validation: true,
+      title: 'Playlist Oficial Compartilhada via MCP',
+      confirm: true
+    });
+    assert.ok(sharedRes.shared_id);
+    assert.equal(sharedRes.require_validation, true);
+    assert.equal(sharedRes.read_only, true);
+
+    const listedShared = await callTool(token, 'list_shared_contents', { include_pending_usages: true });
+    assert.ok(listedShared.items.some((s) => s.id === sharedRes.shared_id));
   } finally {
     await new Promise((resolve) => server.close(resolve));
     runtime.close();

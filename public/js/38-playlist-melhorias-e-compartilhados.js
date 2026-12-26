@@ -504,7 +504,6 @@
       if (sharedBody) void hydratePlaylistSharedPanel(sharedBody);
       markReadOnlySharedPlaylistItems(contentRoot);
     };
-    new MutationObserver(syncPanels).observe(contentRoot, { childList: true, subtree: true });
-    syncPanels();
+    uiOnContentRender(syncPanels, { immediate: true });
   }
 })();

@@ -18,7 +18,7 @@ function syncBrandingTabs() {
   const anchor = content.querySelector(':scope > .tenant-branding-inheritance') || content.querySelector(':scope > .wl-intro') || content.querySelector(':scope > .view-header');
   anchor.after(tabs);
 }
-new MutationObserver(syncBrandingTabs).observe(document.getElementById('content'), { childList: true });
+uiOnContentRender(syncBrandingTabs);
 document.getElementById('content').addEventListener('click', (event) => {
   const button = event.target.closest('[data-brand-tab-button]');
   if (!button) return;
@@ -279,7 +279,7 @@ new MutationObserver((mutations) => {
   }
   panels.forEach(panel => panel.refreshZoneFramingReference?.());
 }).observe(document.getElementById('content'), { childList: true, subtree: true });
-new MutationObserver(syncZoneFitSelects).observe(document.getElementById('content'), { childList: true, subtree: true });
+uiOnContentRender(syncZoneFitSelects);
 
 // Fluxo da tela dividida: nome preenchido pelo modelo, botão claro e, em cada área, um mapa de onde ela fica.
 function syncFrameEditorDefaults() {
@@ -297,7 +297,7 @@ function syncFrameEditorDefaults() {
 }
 document.getElementById('modalRoot').addEventListener('input', (event) => { if (event.target.matches('.frame-editor-modal input[name="name"]')) event.target.dataset.userTyped = event.target.value.trim() ? '1' : ''; });
 document.getElementById('modalRoot').addEventListener('change', (event) => { if (event.target.matches('.frame-editor-modal input[name="frameLayout"]')) syncFrameEditorDefaults(); });
-new MutationObserver(syncFrameEditorDefaults).observe(document.getElementById('modalRoot'), { childList: true, subtree: true });
+uiOnModalRender(syncFrameEditorDefaults);
 
 function zoneMapMarkup(zones, currentId, orientation = 'landscape') {
   return `<span class="zone-map${orientation === 'portrait' ? ' is-portrait' : ''}" aria-hidden="true">${zones.map((zone) => `<i class="${zone.id === currentId ? 'is-current' : ''}" style="left:${Number(zone.x) || 0}%;top:${Number(zone.y) || 0}%;width:${Number(zone.width) || 100}%;height:${Number(zone.height) || 100}%"></i>`).join('')}</span>`;
@@ -406,7 +406,7 @@ async function syncLoginTextsPanel() {
     if (scope !== loginCustomizationScopeKey() || !section.isConnected) queueMicrotask(() => { void syncLoginTextsPanel(); });
   }
 }
-new MutationObserver(() => { void syncLoginTextsPanel(); }).observe(document.getElementById('content'), { childList: true, subtree: true });
+uiOnContentRender(() => { void syncLoginTextsPanel(); });
 
 function hexLuminance(hex) {
   const [r, g, b] = studioHexToRgb(hex).map((channel) => { const v = channel / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -712,10 +712,10 @@ function syncPaletteStudio() {
   body.insertAdjacentHTML('afterbegin', `<div class="palette-studio"><div class="palette-presets">${presets}</div><div class="palette-mocks" data-palette-mocks></div><div class="palette-fields">${fields}</div><div class="palette-strip">${swatches}</div><p class="login-contrast-warning" data-palette-notice hidden></p><div class="palette-font"><strong>Tamanho da fonte</strong><div>${FONT_SIZES.map((size) => `<button type="button" class="palette-preset" data-font-size="${size.value}">${size.label}</button>`).join('')}</div></div><div class="palette-actions"><button type="button" class="btn btn-ghost" data-palette-discard>Descartar alterações</button><button type="button" class="btn btn-ghost" data-palette-default>Restaurar padrão</button><button type="button" class="btn btn-primary" data-palette-save>Salvar cores</button><span data-palette-state></span></div></div>`);
   refreshPaletteStudio();
 }
-new MutationObserver(() => {
+uiOnContentRender(() => {
   if (!document.querySelector('#content .palette-studio')) leaveUnsavedPalette();
   syncPaletteStudio();
-}).observe(document.getElementById('content'), { childList: true, subtree: true });
+});
 document.addEventListener('click', (event) => {
   const tab = event.target.closest?.('[data-brand-tab-button]');
   if (!tab || tab.dataset.brandTabButton === 'colors') return;
@@ -852,8 +852,7 @@ function observeLoginPreviews(root = document) {
     observedLoginPreviews.delete(screen);
   }
 }
-new MutationObserver(() => observeLoginPreviews(document.getElementById('content')))
-  .observe(document.getElementById('content'), { childList: true, subtree: true });
+uiOnContentRender((root) => observeLoginPreviews(root));
 observeLoginPreviews(document);
 
 localizedText("Deslize para os lados para ver a prévia completa.", "Swipe sideways to see the full preview.", "Desliza hacia los lados para ver la vista previa completa.");

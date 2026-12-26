@@ -325,13 +325,19 @@ async function loadCommercialCrmView() {
     </tr>`;
   }).join('');
 
-  return `<div class="rpt-page commercial-page commercial-crm"><div class="view-header">
+  return `<div class="rpt-page commercial-page commercial-crm">${typeof uiPageHeader === 'function'
+    ? uiPageHeader({
+        title: translateText('Vendas e contratos'),
+        subtitle: translateText('Acompanhe negociações no funil, envie propostas em PDF e controle contratos ativos.'),
+        actionsHtml: `${isManager || role === 'PARTNER' ? `<button type="button" class="btn btn-primary" data-crm-new-proposal>${icon('plus')}${t('Nova proposta')}</button>` : ''}${isManager ? `<button type="button" class="btn btn-secondary" data-crm-new-contract>${icon('plus')}${t('Novo contrato')}</button>` : ''}`
+      })
+    : `<div class="view-header">
       <div><h2>${t('Vendas e contratos')}</h2><p>${t('Acompanhe negociações no funil, envie propostas em PDF e controle contratos ativos.')}</p></div>
       <div class="actions">
         ${isManager || role === 'PARTNER' ? `<button type="button" class="btn btn-primary" data-crm-new-proposal>${icon('plus')}${t('Nova proposta')}</button>` : ''}
         ${isManager ? `<button type="button" class="btn btn-secondary" data-crm-new-contract>${icon('plus')}${t('Novo contrato')}</button>` : ''}
       </div>
-    </div>
+    </div>`}
     <section class="rpt-kpi-grid rpt-kpi-grid--4">
       <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Em negociação')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('reports')}</span></div><strong class="rpt-kpi-value">${Number(ps.open || 0)}</strong></article>
       <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Taxa de conversão')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('chart')}</span></div><strong class="rpt-kpi-value">${Number(ps.conversion_rate_pct || 0)}%</strong></article>
@@ -339,20 +345,20 @@ async function loadCommercialCrmView() {
       <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Contratos ativos')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('check')}</span></div><strong class="rpt-kpi-value">${activeContracts} / ${contracts.length}</strong></article>
     </section>
     <section class="panel rpt-filterbar">
-      <div class="rpt-filterbar-top">
-        <div class="rpt-pills" role="tablist">
-          <button type="button" class="rpt-pill${crmUiState.tab === 'proposals' ? ' is-active' : ''}" data-crm-tab="proposals" aria-pressed="${crmUiState.tab === 'proposals'}">${t('Propostas')} (${proposals.length})</button>
-          <button type="button" class="rpt-pill${crmUiState.tab === 'contracts' ? ' is-active' : ''}" data-crm-tab="contracts" aria-pressed="${crmUiState.tab === 'contracts'}">${t('Contratos')} (${contracts.length})</button>
+      <div class="rpt-filterbar-top ui-toolbar">
+        <div class="rpt-pills ui-pills" role="tablist">
+          <button type="button" class="rpt-pill ui-pill${crmUiState.tab === 'proposals' ? ' is-active' : ''}" data-crm-tab="proposals" aria-pressed="${crmUiState.tab === 'proposals'}">${t('Propostas')} (${proposals.length})</button>
+          <button type="button" class="rpt-pill ui-pill${crmUiState.tab === 'contracts' ? ' is-active' : ''}" data-crm-tab="contracts" aria-pressed="${crmUiState.tab === 'contracts'}">${t('Contratos')} (${contracts.length})</button>
         </div>
-        ${crmUiState.tab === 'proposals' ? `<div class="rpt-actions">
-          <input type="search" class="comm-search-input" data-crm-search value="${escapeHtml(crmUiState.search || '')}" placeholder="${t('Buscar proposta ou cliente')}" aria-label="${t('Buscar proposta ou cliente')}">
-          <div class="rpt-pills" role="group">
-            <button type="button" class="rpt-pill${crmUiState.viewMode !== 'list' ? ' is-active' : ''}" data-crm-view="kanban" aria-pressed="${crmUiState.viewMode !== 'list'}">${t('Kanban')}</button>
-            <button type="button" class="rpt-pill${crmUiState.viewMode === 'list' ? ' is-active' : ''}" data-crm-view="list" aria-pressed="${crmUiState.viewMode === 'list'}">${t('Lista')}</button>
+        ${crmUiState.tab === 'proposals' ? `<div class="rpt-actions ui-toolbar-actions">
+          <input type="search" class="comm-search-input ui-toolbar-search" data-crm-search value="${escapeHtml(crmUiState.search || '')}" placeholder="${t('Buscar proposta ou cliente')}" aria-label="${t('Buscar proposta ou cliente')}">
+          <div class="rpt-pills ui-pills" role="group">
+            <button type="button" class="rpt-pill ui-pill${crmUiState.viewMode !== 'list' ? ' is-active' : ''}" data-crm-view="kanban" aria-pressed="${crmUiState.viewMode !== 'list'}">${t('Kanban')}</button>
+            <button type="button" class="rpt-pill ui-pill${crmUiState.viewMode === 'list' ? ' is-active' : ''}" data-crm-view="list" aria-pressed="${crmUiState.viewMode === 'list'}">${t('Lista')}</button>
           </div>
         </div>` : ''}
       </div>
-      ${crmUiState.tab === 'proposals' && crmUiState.viewMode === 'list' ? `<div class="rpt-filterbar-bottom"><div class="rpt-pills" role="group">${stageFilters.map(([k, lbl]) => `<button type="button" class="rpt-pill${crmUiState.stageFilter === k ? ' is-active' : ''}" data-crm-stage="${k}">${t(lbl)}</button>`).join('')}</div></div>` : ''}
+      ${crmUiState.tab === 'proposals' && crmUiState.viewMode === 'list' ? `<div class="rpt-filterbar-bottom"><div class="rpt-pills ui-pills" role="group">${stageFilters.map(([k, lbl]) => `<button type="button" class="rpt-pill ui-pill${crmUiState.stageFilter === k ? ' is-active' : ''}" data-crm-stage="${k}">${t(lbl)}</button>`).join('')}</div></div>` : ''}
     </section>
     ${crmUiState.tab === 'proposals'
       ? (crmUiState.viewMode !== 'list'

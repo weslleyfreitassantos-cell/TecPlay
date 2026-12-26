@@ -53,7 +53,45 @@ const definitions = [
   tool('unassign_screen_playlist', 'Desvincula a playlist ativa de uma tela específica. Requer confirmação explícita.', {
     screen_id: str,
     confirm: yes
-  }, ['screen_id', 'confirm'], 'publish', false)
+  }, ['screen_id', 'confirm'], 'publish', false),
+  // Lote 3 — Templates Editoriais & Compartilhamento Super Admin
+  tool('list_content_templates', 'Lista o catálogo de templates visuais prontos (incluindo os 17 templates editoriais dinâmicos conectados a APIs de clima, cotações, campeonatos, loterias e RSS).', {
+    category: str,
+    dynamic_only: { type: 'boolean' }
+  }, [], 'read', true),
+  tool('create_content_template', 'Cria um template visual (editorial ao vivo ou clássico) na Biblioteca da empresa e opcionalmente já o insere em uma playlist/campanha.', {
+    template_key: str,
+    name: str,
+    orientation: { type: 'string', enum: ['16:9', '9:16'] },
+    duration_seconds: num,
+    accent_color: str,
+    background_color: str,
+    font_style: { type: 'string', enum: ['sans', 'serif', 'condensed', 'mono'] },
+    header_align: { type: 'string', enum: ['left', 'center'] },
+    fields: { type: 'object' },
+    campaign_id: str,
+    zone_id: str,
+    confirm: yes
+  }, ['template_key', 'confirm'], 'write', false),
+  tool('list_shared_contents', 'Lista conteúdos compartilhados pela plataforma (modo somente leitura) e, para Super Admin, também as solicitações pendentes de validação.', {
+    include_pending_usages: { type: 'boolean' }
+  }, [], 'read', true),
+  tool('share_platform_content', '[Super Admin] Compartilha uma playlist, campanha, template, mídia ou módulo em modo somente leitura para todas as empresas (ALL) ou para uma empresa específica, com ou sem validação prévia.', {
+    source_organization_id: str,
+    content_kind: { type: 'string', enum: ['PLAYLIST', 'CAMPAIGN', 'TEMPLATE', 'MEDIA', 'MODULE'] },
+    source_id: str,
+    target_scope: { type: 'string', enum: ['ALL', 'ORGANIZATION'] },
+    target_organization_id: str,
+    require_validation: { type: 'boolean' },
+    title: str,
+    description: str,
+    confirm: yes
+  }, ['content_kind', 'source_id', 'confirm'], 'write', true),
+  tool('validate_shared_content_usage', '[Super Admin] Aprova (APPROVE) ou rejeita (REJECT) uma solicitação de empresa para usar um conteúdo compartilhado em sua playlist.', {
+    usage_id: str,
+    decision: { type: 'string', enum: ['APPROVE', 'REJECT'] },
+    confirm: yes
+  }, ['usage_id', 'decision', 'confirm'], 'write', true)
 ];
 
 const safeId = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : null);
@@ -407,6 +445,189 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
     await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND active=1', [screenId]);
     await ctx.audit(db, actor.id, actor.customerId, 'TERMINAL', screenId, 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, via: 'mcp' });
     return { screen_id: screenId, screen_name: screen.name, playlist_assigned: null };
+  }
+
+  if (name === 'list_content_templates') {
+    const rawCatalog = typeof ctx.getTemplateCatalog === 'function' ? ctx.getTemplateCatalog() : [];
+    const catalog = Array.isArray(rawCatalog) ? rawCatalog : (Array.isArray(rawCatalog?.templates) ? rawCatalog.templates : []);
+    const catFilter = typeof args.category === 'string' && args.category.trim() ? args.category.trim().toLowerCase() : null;
+    const dynamicOnly = args.dynamic_only === true;
+    const filtered = catalog.filter((t) => {
+      if (catFilter && String(t.category || '').toLowerCase() !== catFilter) return false;
+      if (dynamicOnly && !t.dynamic) return false;
+      return true;
+    });
+    return {
+      total: filtered.length,
+      templates: filtered.map((t) => ({
+        key: t.key,
+        name: t.name,
+        category: t.category,
+        dynamic: Boolean(t.dynamic),
+        default_orientation: t.defaultOrientation || '16:9',
+        default_duration: t.defaultDuration || 15,
+        description: t.description,
+        fields: (t.fields || []).map((f) => ({ key: f.key, label: f.label, required: Boolean(f.required), placeholder: f.placeholder || '' }))
+      }))
+    };
+  }
+
+  if (name === 'create_content_template') {
+    if (typeof ctx.createContentTemplate !== 'function') fail('TEMPLATES_UNAVAILABLE');
+    const templateKey = typeof args.template_key === 'string' ? args.template_key.trim() : '';
+    if (!templateKey) fail('TEMPLATE_INVALID');
+    const rawCatalog = typeof ctx.getTemplateCatalog === 'function' ? ctx.getTemplateCatalog() : [];
+    const catalog = Array.isArray(rawCatalog) ? rawCatalog : (Array.isArray(rawCatalog?.templates) ? rawCatalog.templates : []);
+    const spec = catalog.find((t) => t.key === templateKey);
+    if (!spec) fail('TEMPLATE_INVALID');
+    const orientation = args.orientation || spec.defaultOrientation || '16:9';
+    let capturedStatus = 200;
+    let capturedPayload = null;
+    const mockReq = {
+      body: {
+        templateKey,
+        name: args.name || `${spec.name} (${orientation})`,
+        orientation,
+        durationSeconds: args.duration_seconds ?? spec.defaultDuration ?? 15,
+        accentColor: args.accent_color || undefined,
+        backgroundColor: args.background_color || undefined,
+        fontStyle: args.font_style || 'sans',
+        headerAlign: args.header_align || 'left',
+        useBranding: false,
+        fields: args.fields || {},
+        playlistId: args.campaign_id ? (safeId(args.campaign_id) || fail('INVALID_ID')) : undefined,
+        zoneId: args.zone_id || 'main'
+      },
+      session: { user: actor }
+    };
+    const mockRes = {
+      status(code) { capturedStatus = code; return this; },
+      json(payload) { capturedPayload = payload; return this; }
+    };
+    await ctx.createContentTemplate(mockReq, mockRes, orgId, '/api/org/media');
+    if (capturedStatus >= 400 || capturedPayload?.error) {
+      fail(capturedPayload?.error?.code || 'TEMPLATE_CREATE_FAILED');
+    }
+    const created = capturedPayload?.template || capturedPayload?.data?.template || capturedPayload?.data || {};
+    const renderedAssetId = created.rendered_asset_id || created.renderedAssetId || null;
+    let attachedCampaignId = null;
+    if (args.campaign_id && renderedAssetId) {
+      const cId = safeId(args.campaign_id) || fail('INVALID_ID');
+      const pl = await get(db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [cId, orgId]);
+      if (!pl) fail('CAMPAIGN_NOT_FOUND');
+      const zoneId = typeof ctx.playlistTargetZoneId === 'function'
+        ? await ctx.playlistTargetZoneId(orgId, cId, args.zone_id || 'main')
+        : (args.zone_id || 'main');
+      const maxOrder = Number((await get(db, 'SELECT COALESCE(MAX(sort_order),-1000) AS value FROM playlist_items WHERE playlist_id=?', [cId]))?.value ?? -1000);
+      const stamp = nowIso();
+      await run(db, 'INSERT INTO playlist_items(id,playlist_id,media_asset_id,sort_order,duration_seconds,muted,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)', [
+        crypto.randomUUID(), cId, renderedAssetId, maxOrder + 1000, mockReq.body.durationSeconds, 0, zoneId, stamp, stamp
+      ]);
+      await run(db, 'UPDATE playlists SET version=version+1, updated_at=? WHERE id=? AND organization_id=?', [stamp, cId, orgId]);
+      attachedCampaignId = cId;
+    }
+    return {
+      template_id: created.id || null,
+      template_key: templateKey,
+      name: created.name || mockReq.body.name,
+      orientation,
+      duration_seconds: mockReq.body.durationSeconds,
+      attached_campaign_id: attachedCampaignId,
+      rendered_asset_id: renderedAssetId
+    };
+  }
+
+  if (name === 'list_shared_contents') {
+    const isSuper = user.role === 'SUPER_ADMIN';
+    if (isSuper && !orgId) {
+      const items = await all(db, `SELECT s.*, o.name AS target_organization_name
+        FROM platform_shared_contents s
+        LEFT JOIN organizations o ON o.id=s.target_organization_id
+        WHERE s.status='ACTIVE' ORDER BY s.updated_at DESC`);
+      const pendingUsages = args.include_pending_usages !== false
+        ? await all(db, `SELECT u.id, u.shared_content_id, u.organization_id, u.playlist_id, u.zone_id, u.status, u.created_at,
+            s.title AS shared_title, s.content_kind, o.name AS organization_name, p.name AS playlist_name
+            FROM platform_shared_content_usages u
+            JOIN platform_shared_contents s ON s.id=u.shared_content_id
+            LEFT JOIN organizations o ON o.id=u.organization_id
+            LEFT JOIN playlists p ON p.id=u.playlist_id
+            WHERE u.status='PENDING_VALIDATION' ORDER BY u.created_at ASC`)
+        : [];
+      return {
+        scope: 'platform_super_admin',
+        items: items.map((r) => ({ id: r.id, title: r.title, content_kind: r.content_kind, source_id: r.source_id, target_scope: r.target_scope, target_organization_id: r.target_organization_id, target_organization_name: r.target_organization_name || null, require_validation: Boolean(r.require_validation), read_only: true })),
+        pending_validations: pendingUsages
+      };
+    }
+    const targetOrg = orgId || (userCap?.organizations?.[0]?.id) || fail('ORGANIZATION_REQUIRED');
+    const items = await all(db, `SELECT s.*,
+      (SELECT u.status FROM platform_shared_content_usages u WHERE u.shared_content_id=s.id AND u.organization_id=? ORDER BY u.updated_at DESC LIMIT 1) AS latest_usage_status
+      FROM platform_shared_contents s
+      WHERE s.status='ACTIVE' AND (s.target_scope='ALL' OR s.target_organization_id=?)
+      ORDER BY s.updated_at DESC`, [targetOrg, targetOrg]);
+    return {
+      scope: 'organization',
+      organization_id: targetOrg,
+      items: items.map((r) => ({ id: r.id, title: r.title, content_kind: r.content_kind, require_validation: Boolean(r.require_validation), latest_usage_status: r.latest_usage_status || null, read_only: true }))
+    };
+  }
+
+  if (name === 'share_platform_content') {
+    if (user.role !== 'SUPER_ADMIN') fail('SUPER_ADMIN_REQUIRED');
+    const contentKind = String(args.content_kind || '').toUpperCase();
+    if (!['PLAYLIST', 'CAMPAIGN', 'TEMPLATE', 'MEDIA', 'MODULE'].includes(contentKind)) fail('INVALID_CONTENT_KIND');
+    const sourceId = safeId(args.source_id) || fail('INVALID_ID');
+    const sourceOrgId = safeId(args.source_organization_id) || orgId || fail('SOURCE_ORGANIZATION_REQUIRED');
+    const targetScope = String(args.target_scope || 'ALL').toUpperCase() === 'ORGANIZATION' ? 'ORGANIZATION' : 'ALL';
+    const targetOrgId = targetScope === 'ORGANIZATION' ? (safeId(args.target_organization_id) || fail('TARGET_ORGANIZATION_REQUIRED')) : null;
+    const requireValidation = args.require_validation ? 1 : 0;
+
+    const meta = typeof ctx.resolveSharedSourceMetadata === 'function'
+      ? await ctx.resolveSharedSourceMetadata(sourceOrgId, contentKind, sourceId)
+      : null;
+    if (!meta) fail('SOURCE_CONTENT_NOT_FOUND');
+
+    const title = (typeof args.title === 'string' && args.title.trim()) ? args.title.trim().slice(0, 140) : meta.title;
+    const description = (typeof args.description === 'string' && args.description.trim()) ? args.description.trim().slice(0, 300) : meta.description;
+    const stamp = nowIso();
+    const sharedId = crypto.randomUUID();
+    await run(db, `INSERT INTO platform_shared_contents
+      (id,source_organization_id,content_kind,source_id,module_key,title,description,target_scope,target_organization_id,require_validation,status,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,'ACTIVE',?,?,?)`, [
+      sharedId, sourceOrgId, contentKind, sourceId, meta.module_key, title, description,
+      targetScope, targetOrgId, requireValidation, actor.id, stamp, stamp
+    ]);
+    await ctx.audit(db, actor.id, actor.customerId, 'PLATFORM_SHARED_CONTENT', sharedId, 'PLATFORM_SHARED_CONTENT_CREATED', null, { contentKind, sourceId, targetScope, targetOrgId, requireValidation: Boolean(requireValidation), via: 'mcp' });
+    return {
+      shared_id: sharedId,
+      title,
+      content_kind: contentKind,
+      target_scope: targetScope,
+      target_organization_id: targetOrgId,
+      require_validation: Boolean(requireValidation),
+      read_only: true
+    };
+  }
+
+  if (name === 'validate_shared_content_usage') {
+    if (user.role !== 'SUPER_ADMIN') fail('SUPER_ADMIN_REQUIRED');
+    const usageId = safeId(args.usage_id) || fail('INVALID_ID');
+    const decision = String(args.decision || '').toUpperCase();
+    if (!['APPROVE', 'REJECT'].includes(decision)) fail('INVALID_DECISION');
+    const usage = await get(db, 'SELECT * FROM platform_shared_content_usages WHERE id=?', [usageId]);
+    if (!usage) fail('USAGE_NOT_FOUND');
+    const shared = await get(db, "SELECT * FROM platform_shared_contents WHERE id=? AND status='ACTIVE'", [usage.shared_content_id]);
+    if (!shared) fail('SHARED_CONTENT_NOT_FOUND');
+    let attachedCount = 0;
+    if (decision === 'APPROVE') {
+      if (typeof ctx.attachSharedContentToPlaylist !== 'function') fail('SHARED_ATTACH_UNAVAILABLE');
+      attachedCount = await ctx.attachSharedContentToPlaylist(shared, usage.organization_id, usage.playlist_id, usage.zone_id);
+    }
+    const nextStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    const stamp = nowIso();
+    await run(db, 'UPDATE platform_shared_content_usages SET status=?,validated_by=?,validated_at=?,updated_at=? WHERE id=?', [nextStatus, actor.id, stamp, stamp, usageId]);
+    await ctx.audit(db, actor.id, actor.customerId, 'PLATFORM_SHARED_CONTENT', shared.id, decision === 'APPROVE' ? 'PLATFORM_SHARED_USAGE_APPROVED' : 'PLATFORM_SHARED_USAGE_REJECTED', null, { usageId, organizationId: usage.organization_id, playlistId: usage.playlist_id, attachedCount, via: 'mcp' });
+    return { usage_id: usageId, status: nextStatus, attached_count: attachedCount };
   }
 
   fail('UNKNOWN_TOOL');

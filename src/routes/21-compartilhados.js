@@ -340,6 +340,9 @@ module.exports = function registerPlatformSharedContentRoutes(ctx) {
     });
   }
 
+  ctx.resolveSharedSourceMetadata = resolveSourceMetadata;
+  ctx.attachSharedContentToPlaylist = attachSharedContentToPlaylist;
+
   registerOrgSharedRoutes('/api/org', [ctx.playlistViewer], [ctx.playlistManager]);
   registerOrgSharedRoutes('/api/organizations/:orgId', [ctx.organizationPathMiddleware()], [ctx.organizationPathMiddleware()]);
 };

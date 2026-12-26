@@ -312,10 +312,10 @@ function nowBrStrings() {
   return { weekday, dayCap, shortDate, longDate, time };
 }
 
-function progressBarSvg(W, H, color = '#EA580C', pct = 0.36) {
-  const fillW = Math.round(W * pct);
-  return `<rect x="0" y="${H - 8}" width="${W}" height="8" fill="#0F172A" fill-opacity="0.08"/>
-    <rect x="0" y="${H - 8}" width="${fillW}" height="8" fill="${color}"/>`;
+function progressBarSvg() {
+  // Barra de carregamento agora é renderizada dinamicamente pelo Player (Studio Preview e Android TecPlayer)
+  // sincronizada com a duração real do slide/vídeo — nunca congelada na imagem do template.
+  return '';
 }
 
 function weatherMiniIcon(type, cx, cy, r = 24) {
