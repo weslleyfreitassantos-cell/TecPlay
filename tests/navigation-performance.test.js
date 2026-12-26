@@ -35,7 +35,7 @@ test('Lista de playlists restaura cards montados e invalida a cópia após alter
   assert.match(app, /function rememberPlaylistListView\(\)/);
   assert.match(app, /function restorePlaylistListView\(\)/);
   assert.match(app, /rememberPlaylistListView\(\);\s*const content = document\.getElementById\('content'\)/);
-  assert.match(app, /if \(restorePlaylistListView\(\)\) return Promise\.resolve\(\)/);
+  assert.match(app, /if \(restorePlaylistListView\(\)\) \{ setHeader\(\); renderNav\(\); return Promise\.resolve\(\); \}/);
   assert.match(app, /data-playlist-list-view data-playlist-list-key=/);
   assert.match(app, /content\.replaceChildren\(\.\.\.snapshot\.nodes\.map\(\(node\) => node\.cloneNode\(true\)\)\)/);
 });

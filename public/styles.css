@@ -10259,8 +10259,96 @@ button.icon-btn:has(svg.trash-icon):hover {
 }
 
 .footer-library-editor-modal [data-frame-footer-preview] {
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  position: static;
+  z-index: auto;
   background: var(--surface);
+}
+
+/* Keep the same TV renderer and proportions in a compact editor preview. */
+.footer-library-editor-modal [data-frame-footer-preview] > .tvbar-frame {
+  flex: 0 1 840px;
+  width: min(100%, 840px);
+  max-width: 100%;
+  min-width: 0;
+  margin: 8px auto;
+}
+.footer-library-editor-modal [data-frame-footer-preview] > .frame-footer-preview-label,
+.footer-library-editor-modal [data-frame-footer-preview] > [data-footer-preview-widgets] {
+  flex-basis: 100%;
+}
+
+/* The picker is mounted on the document, outside the modal's theme. */
+.footer-font-popup {
+  --font-picker-surface: rgb(245 248 252);
+  --font-picker-text: rgb(23 48 68);
+  --font-picker-selected: rgb(214 231 250);
+  background: var(--font-picker-surface);
+  color: var(--font-picker-text);
+  border-color: rgb(155 175 193);
+  opacity: 1;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .33);
+}
+.footer-font-popup button {
+  color: var(--font-picker-text);
+  background: var(--font-picker-surface);
+  line-height: 1.35;
+  min-height: 34px;
+}
+.footer-font-popup button:hover, .footer-font-popup button:focus-visible,
+.footer-font-popup button[aria-selected="true"] {
+  color: var(--font-picker-text);
+  background: var(--font-picker-selected);
+}
+
+/* Preview and playback controls in the file editor. */
+.modal.media-edit-modal { width: min(920px, 100%); }
+.media-edit-modal .media-edit-layout {
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  gap: 20px;
+}
+.media-edit-modal .media-edit-preview {
+  height: clamp(180px, 25vw, 300px);
+  min-height: 0;
+}
+.media-edit-modal .media-edit-preview .media-preview-trigger,
+.media-edit-modal .media-edit-preview .media-thumb,
+.media-edit-modal .media-edit-preview img,
+.media-edit-modal .media-edit-preview video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.media-edit-modal .ui-toggle-row { justify-content: space-between; gap: 16px; }
+.media-edit-modal .ui-toggle-copy { order: -1; flex: 1; }
+.media-edit-modal .ui-toggle-row input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.media-edit-modal .ui-toggle-row input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform .16s ease;
+}
+.media-edit-modal .ui-toggle-row input[type="checkbox"]:checked { background: var(--brand-primary); border-color: var(--brand-primary); }
+.media-edit-modal .ui-toggle-row input[type="checkbox"]:checked::after { transform: translateX(16px); background: white; }
+.media-edit-modal .ui-toggle-row input[type="checkbox"]:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+@media (max-width: 650px) {
+  .media-edit-modal .media-edit-layout { grid-template-columns: minmax(0, 1fr); }
 }

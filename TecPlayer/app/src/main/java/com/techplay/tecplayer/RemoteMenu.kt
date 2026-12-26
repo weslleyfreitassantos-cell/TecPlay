@@ -73,6 +73,26 @@ class RemoteMenu(
 
     private fun storedPinHash(): String = prefs.getString(KEY_KIOSK_PIN_HASH, null).orEmpty()
 
+    private fun showConnectionRecovery() {
+        val recovery = ConnectionRecovery(activity.applicationContext)
+        val options = arrayOf(activity.getString(R.string.recovery_disabled),
+            activity.getString(R.string.recovery_30), activity.getString(R.string.recovery_60))
+        val selected = when (recovery.minutes()) { 30 -> 1; 60 -> 2; else -> 0 }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.recovery_title)
+            .setNegativeButton(android.R.string.cancel, null)
+        if (recovery.isDeviceOwner()) {
+            dialog.setMessage(R.string.recovery_description)
+            dialog.setSingleChoiceItems(options, selected) { d, which ->
+                recovery.configure(when (which) { 1 -> 30; 2 -> 60; else -> 0 })
+                d.dismiss()
+            }
+        } else {
+            dialog.setMessage(R.string.recovery_owner_required)
+        }
+        dialog.show()
+    }
+
     fun show() {
         if (dialog?.isShowing == true || activity.isFinishing) return
         val expectedHash = storedPinHash()
@@ -280,6 +300,7 @@ class RemoteMenu(
             activity.getString(R.string.player_system_settings) to openSettings,
             activity.getString(R.string.player_setup) to setup,
             activity.getString(R.string.player_activate_screen) to activate,
+            activity.getString(R.string.recovery_title) to { showConnectionRecovery() },
             pinLabel to { showPinConfigDialog() },
             activity.getString(R.string.player_exit) to exit
         )
