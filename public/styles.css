@@ -9812,3 +9812,25 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   color: var(--brand-contrast);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
 }
+/* Template Previsão do Tempo Horizontal (blue-horizontal): ancora faixa de 7 dias na base sem sobrepor detalhes */
+.weather-template-blue-horizontal .weather-blue-details {
+  left: 5%;
+  top: 28%;
+  gap: 8px;
+}
+.weather-template-blue-horizontal .weather-blue-hero-icon {
+  left: 50%;
+  top: 20%;
+  transform: translateX(-50%);
+}
+.weather-template-blue-horizontal .weather-blue-days {
+  left: 4% !important;
+  top: auto !important;
+  bottom: 11% !important;
+  width: 92% !important;
+  gap: 10px;
+}
+.weather-template-blue-horizontal .weather-blue-day {
+  padding: 12px 6px;
+  border-radius: var(--r-md);
+}
