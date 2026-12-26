@@ -857,13 +857,10 @@ class MainActivity : Activity() {
         }
     }
 
-    // Capture only while an authorized browser is watching. Never queue frames.
+    // Periodic low-cost snapshots (every 5 min) replace continuous MJPEG live streaming.
     private fun startLivePreviewPolling() {
-        if (livePolling || !activityResumed || !playerAuthorized ||
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            prefs.getString("device_secret", null) == null) return
-        livePolling = true
-        pollLivePreview()
+        livePolling = false
+        liveRequested = false
     }
 
     private fun pollLivePreview() {
@@ -942,15 +939,16 @@ class MainActivity : Activity() {
     }
 
     // PixelCopy reads the composed window, including TextureView video surfaces.
+    // Captures a single lightweight JPEG snapshot every 5 minutes to keep CPU and bandwidth minimal.
     private fun maybeUploadScreenCapture() {
         val now = SystemClock.elapsedRealtime()
         if (!playerAuthorized || !activityResumed || captureInFlight ||
-            (lastCaptureAttempt != 0L && now - lastCaptureAttempt < 30_000L) ||
+            (lastCaptureAttempt != 0L && now - lastCaptureAttempt < SCREEN_CAPTURE_INTERVAL_MS) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             prefs.getString("device_secret", null) == null) return
         val decor = window.decorView
         if (decor.width <= 0 || decor.height <= 0) return
-        val scale = minOf(1.0, 960.0 / maxOf(decor.width, decor.height))
+        val scale = minOf(1.0, 720.0 / maxOf(decor.width, decor.height))
         val bitmap = Bitmap.createBitmap(maxOf(1, (decor.width * scale).toInt()),
             maxOf(1, (decor.height * scale).toInt()), Bitmap.Config.ARGB_8888)
         captureInFlight = true
@@ -967,7 +965,7 @@ class MainActivity : Activity() {
                         var connection: HttpURLConnection? = null
                         try {
                             val bytes = java.io.ByteArrayOutputStream().use { output ->
-                                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, 65, output)
                                 output.toByteArray()
                             }
                             bitmap.recycle()
@@ -3985,6 +3983,7 @@ class MainActivity : Activity() {
         const val WATCHDOG_INTERVAL_MS = 60_000L
         const val WATCHDOG_STALL_THRESHOLD_MS = 5 * 60_000L
         const val TRANSITION_REVEAL_TIMEOUT_MS = 3_500L
+        const val SCREEN_CAPTURE_INTERVAL_MS = 5 * 60_000L
         val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
     }
 }

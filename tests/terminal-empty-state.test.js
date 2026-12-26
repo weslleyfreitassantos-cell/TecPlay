@@ -29,7 +29,7 @@ test('miniatura da tela usa apenas captura real e não repete o nome da playlist
     icon: (name) => `<i>${name}</i>`
   });
   const terminal = { id: 'terminal-1', playlist_name: 'Playlist MCP', preview_layout: { zones: [] } };
-  assert.match(render(terminal), /data-terminal-live-url="\/api\/studio\/terminals\/terminal-1\/live"/);
+  assert.doesNotMatch(render(terminal), /data-terminal-live-url=/);
   const html = render({ ...terminal, capture_at: '2026-12-24T12:00:00Z' });
   assert.ok(html.includes('/api/studio/terminals/terminal-1/capture'));
   assert.match(html, /terminal-preview-media/);

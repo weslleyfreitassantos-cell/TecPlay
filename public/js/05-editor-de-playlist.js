@@ -662,11 +662,15 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const at = target.dataset.captureAt || '';
       const name = target.dataset.terminalName || 'Tela';
       const fallback = at ? '<img class="terminal-live-fallback" alt="" src="' +
-        escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '">' : '';
+        escapeHtml(terminalCaptureUrl(target.dataset.terminalId, at)) + '">' :
+        '<div class="terminal-preview-empty">' + icon('terminals') + '</div>';
       const off = target.dataset.screenOff === '1';
-      const content = '<div class="terminal-live-dialog" data-screen-off="' + (off ? '1' : '0') + '">' + fallback + terminalLiveImage(target.dataset.terminalId) +
-        '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span></div>';
-      infoModal(name + ' · ' + translateText('Tela ao vivo'), content);
+      const caption = at
+        ? `<p class="muted-copy" style="margin:10px 0 0;font-size:12px;">${escapeHtml(translateText('Última captura'))}: ${escapeHtml(date(at))} · ${escapeHtml(translateText('Atualizada automaticamente a cada 5 min'))}</p>`
+        : `<p class="muted-copy" style="margin:10px 0 0;font-size:12px;">${escapeHtml(translateText('Aguardando primeira captura do aparelho (a cada 5 min).'))}</p>`;
+      const content = '<div class="terminal-live-dialog" data-screen-off="' + (off ? '1' : '0') + '">' + fallback +
+        '<span class="terminal-screen-off">' + escapeHtml(translateText('Tela desligada')) + '</span></div>' + caption;
+      infoModal(name + ' · ' + translateText('Captura da tela'), content);
     } else if (action === 'terminal-preview') {
       const url = target.dataset.url || '';
       const mediaType = target.dataset.mediaType || 'IMAGE';
