@@ -428,6 +428,10 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   const initialLayers = typeof window.footerConfigToCanvasLayers === 'function'
     ? window.footerConfigToCanvasLayers(sourceCfg)
     : (Array.isArray(sourceCfg.canvasLayers) ? sourceCfg.canvasLayers : []);
+  const hasQuotesLayer = initialLayers.some((l) => l.type === 'quotes');
+  const activeCurrencyPairs = hasQuotesLayer
+    ? (Array.isArray(sourceCfg.currencyPairs) && sourceCfg.currencyPairs.length ? sourceCfg.currencyPairs : ['USD/BRL', 'EUR/BRL'])
+    : [];
   const bg = sourceCfg.backgroundColor || '#09223B';
   const title = existingResource ? translateText('Editar rodapé') : translateText('Novo rodapé');
   const nameVal = existingResource?.name || initialName || translateText('Meu rodapé');
@@ -464,7 +468,7 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
           <select name="footerTimezone" aria-label="${t('Fuso horário')}">${timezoneOptions}</select>
         </label>
         <div class="fc-lib-field" data-footer-option-for="weather">${footerCityPickerMarkup(weatherOptions, t('Selecione uma cidade'), localizedText('Busque uma cidade ou selecione um estado para filtrar.','Search for a city or select a state to narrow the results.','Busca una ciudad o selecciona un estado para filtrar.'))}</div>
-        <fieldset class="frame-footer-quotes"><legend>${localizedText('Cotações','Exchange rates','Cotizaciones')}</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${(sourceCfg.currencyPairs || ['USD/BRL', 'EUR/BRL']).includes(pair) ? 'checked' : ''}> ${t(label)}</label>`).join('')}</fieldset>
+        <fieldset class="frame-footer-quotes"><legend>${localizedText('Cotações','Exchange rates','Cotizaciones')}</legend>${[['USD/BRL', 'Dólar (USD/BRL)'], ['EUR/BRL', 'Euro (EUR/BRL)'], ['GBP/BRL', 'Libra (GBP/BRL)']].map(([pair, label]) => `<label><input type="checkbox" name="currencyPair" value="${pair}" ${activeCurrencyPairs.includes(pair) ? 'checked' : ''}> ${t(label)}</label>`).join('')}</fieldset>
         <label class="fc-lib-field fc-lib-field--lang">
           <span>${t('Idioma')}</span>
           <select name="footerLanguage" aria-label="${t('Idioma')}">${[['pt', 'PT'], ['en', 'EN'], ['es', 'ES']].map(([v, l]) => `<option value="${v}" ${(sourceCfg.language || 'pt') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -511,15 +515,15 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
   const modal = document.getElementById('activeModal');
   if (!modal) return;
   const studio = modal.querySelector('[data-footer-canvas-studio]');
-  const syncLogoAndStage = () => {
+  const syncLogoAndStage = (changedField = null) => {
     if (!studio) return;
     const logoId = modal.querySelector('[name="footerLogo"]')?.value || '';
     const logoAsset = mediaAssets.find((a) => a.id === logoId);
     studio.dataset.logoThumbUrl = footerLogoPreviewUrl(logoAsset);
-    if (typeof window.ensureFooterCanvasLayer === 'function') {
-      if (logoId) window.ensureFooterCanvasLayer(modal, 'logo');
-      if (modal.querySelector('[name="footerWeather"]')?.value) window.ensureFooterCanvasLayer(modal, 'weather');
-      if (modal.querySelector('[name="currencyPair"]:checked')) window.ensureFooterCanvasLayer(modal, 'quotes');
+    if (changedField && typeof window.ensureFooterCanvasLayer === 'function') {
+      if (changedField === 'logo' && logoId) window.ensureFooterCanvasLayer(modal, 'logo');
+      if (changedField === 'weather' && modal.querySelector('[name="footerWeather"]')?.value) window.ensureFooterCanvasLayer(modal, 'weather');
+      if (changedField === 'quotes' && modal.querySelector('[name="currencyPair"]:checked')) window.ensureFooterCanvasLayer(modal, 'quotes');
     }
     if (typeof window.syncFooterCanvasStudio === 'function') window.syncFooterCanvasStudio(modal);
   };
@@ -558,14 +562,20 @@ async function openFooterLibraryEditorModal(existingResource = null, presetConfi
             select.append(opt);
             select.value = uploaded.id;
           }
-          syncLogoAndStage();
+          syncLogoAndStage('logo');
           toast(translateText('Logo enviada e selecionada no rodapé.'));
         })
         .catch((err) => toast(err.message, true))
         .finally(() => { target.value = ''; });
       return;
     }
-    if (target.matches('[name="footerBackground"], [name="footerLogo"], [name="footerTimezone"], [name="footerWeather"], [name="footerLanguage"], [name="currencyPair"]')) {
+    if (target.matches('[name="footerLogo"]')) {
+      syncLogoAndStage('logo');
+    } else if (target.matches('[name="footerWeather"]')) {
+      syncLogoAndStage('weather');
+    } else if (target.matches('[name="currencyPair"]')) {
+      syncLogoAndStage(target.checked ? 'quotes' : null);
+    } else if (target.matches('[name="footerBackground"], [name="footerTimezone"], [name="footerLanguage"]')) {
       syncLogoAndStage();
     }
   });
