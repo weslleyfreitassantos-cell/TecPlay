@@ -297,7 +297,7 @@ function refreshTerminalDisplayState(row, terminal) {
   button.dataset.screenUnknown = unknown;
   button.dispatchEvent(new CustomEvent('terminal-display-change', { bubbles: true, detail: { id: terminal.id, off: value, unknown } }));
 }
-document.addEventListener('terminal-display-change', (event) => {
+if (typeof document !== 'undefined') document.addEventListener('terminal-display-change', (event) => {
   document.querySelectorAll('.terminal-live-dialog[data-terminal-id]').forEach((dialog) => {
     if (dialog.dataset.terminalId !== event.detail.id) return;
     dialog.dataset.screenOff = event.detail.off;
