@@ -836,13 +836,13 @@ module.exports = function create(ctx) {
       MAX(pe.played_at) AS last_played_at
       FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
       GROUP BY pe.media_asset_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id),COALESCE(ma.media_type,pe.media_type,'UNKNOWN') ORDER BY play_count DESC,last_played_at DESC`, params);
-    const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,pe.playlist_id,pe.playlist_item_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,pe.terminal_id,t.name AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
-      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id LEFT JOIN playlists p ON p.id=pe.playlist_id JOIN terminals t ON t.id=pe.terminal_id
+    const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,pe.playlist_id,pe.playlist_item_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,pe.terminal_id,COALESCE(t.name,pe.terminal_id) AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
+      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id LEFT JOIN playlists p ON p.id=pe.playlist_id LEFT JOIN terminals t ON t.id=pe.terminal_id
       WHERE ${where} ORDER BY pe.played_at DESC LIMIT ?`, [...params, limit]);
-    const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, t.name AS terminal_name, COUNT(*) AS play_count,
+    const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, COALESCE(t.name,pe.terminal_id) AS terminal_name, COUNT(*) AS play_count,
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
       MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
-      FROM playback_events pe JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,t.name ORDER BY play_count DESC`, params);
+      FROM playback_events pe LEFT JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,COALESCE(t.name,pe.terminal_id) ORDER BY play_count DESC`, params);
     // Group identical instants in SQL, then resolve calendar days with the same IANA
     // zone used by reportBoundary, including historical daylight-saving offsets.
     const instants = await ctx.all(ctx.db, `SELECT pe.played_at, COUNT(*) AS play_count,

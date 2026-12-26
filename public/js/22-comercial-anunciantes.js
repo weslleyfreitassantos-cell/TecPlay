@@ -108,6 +108,10 @@ localizedText("Link de Prova de Exibição revogado.", "Proof-of-Play link revok
 localizedText("Auto-injeção SOV", "SOV auto-injection", "Autoinyección SOV");
 localizedText("Meta atingida", "Goal reached", "Meta alcanzada");
 localizedText("Participação na capacidade", "Capacity share", "Participación en capacidad");
+localizedText("Link do Portal", "Portal link", "Enlace del Portal");
+localizedText("Abrir portal", "Open portal", "Abrir portal");
+localizedText("Link do Portal do Anunciante copiado.", "Advertiser Portal link copied.", "Enlace del Portal del Anunciante copiado.");
+localizedText("Link do Portal do Anunciante revogado.", "Advertiser Portal link revoked.", "Enlace del Portal del Anunciante revocado.");
 
 const COMMERCIAL_STATUS_LABELS = {
   DRAFT: 'Rascunho',
@@ -227,7 +231,7 @@ async function loadCommercialProfilesView() {
       <td>${escapeHtml(p.contact_phone || '—')}</td>
       <td class="rpt-num"><strong>${Number(p.campaign_count || 0)}</strong></td>
       <td>${badge(p.status)}</td>
-      <td>${['SUPER_ADMIN', 'ADMIN', 'EDITOR'].includes(role) ? `<div class="actions"><button type="button" class="btn btn-ghost ops-chip-btn" data-comm-toggle-profile="${escapeHtml(p.id)}" data-comm-status="${p.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'}">${p.status === 'ACTIVE' ? t('Suspender') : t('Reativar')}</button><button type="button" class="btn btn-danger icon-btn" data-comm-delete-profile="${escapeHtml(p.id)}" aria-label="${t('Excluir')}">${icon('trash')}</button></div>` : '—'}</td>
+      <td>${['SUPER_ADMIN', 'ADMIN', 'EDITOR'].includes(role) ? `<div class="actions">${p.profile_type === 'ADVERTISER' ? (p.portal_share_url ? `<a class="btn btn-ghost ops-chip-btn" href="${escapeHtml(p.portal_share_url)}" target="_blank" rel="noopener">${t('Abrir portal')}</a>` : `<button type="button" class="btn btn-ghost ops-chip-btn" data-comm-portal-link="${escapeHtml(p.id)}">${t('Link do Portal')}</button>`) : ''}<button type="button" class="btn btn-ghost ops-chip-btn" data-comm-toggle-profile="${escapeHtml(p.id)}" data-comm-status="${p.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'}">${p.status === 'ACTIVE' ? t('Suspender') : t('Reativar')}</button><button type="button" class="btn btn-danger icon-btn" data-comm-delete-profile="${escapeHtml(p.id)}" aria-label="${t('Excluir')}">${icon('trash')}</button></div>` : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -991,6 +995,19 @@ document.addEventListener('click', async (event) => {
       });
       toast(translateText('Link de Prova de Exibição revogado.'));
       await openCampaignDetailModal(popRevokeBtn.dataset.commPopRevoke);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const portalLinkBtn = event.target.closest('[data-comm-portal-link]');
+  if (portalLinkBtn) {
+    try {
+      const res = await request(commercialApiUrl(`/api/org/commercial/profiles/${encodeURIComponent(portalLinkBtn.dataset.commPortalLink)}/portal-link`), {
+        method: 'POST', body: JSON.stringify({})
+      });
+      const fullUrl = res.public_url ? `${window.location.origin}${res.public_url}` : '';
+      if (fullUrl && navigator.clipboard?.writeText) await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      toast(translateText('Link do Portal do Anunciante copiado.'));
+      await renderView();
     } catch (err) { toast(err.message, true); }
     return;
   }

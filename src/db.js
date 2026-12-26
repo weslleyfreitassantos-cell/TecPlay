@@ -1412,6 +1412,56 @@ async function migrateLegacy(db) {
   await addColumn('ad_campaigns', 'pop_share_token', 'TEXT');
   await addColumn('ad_campaigns', 'pop_share_enabled', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_ad_campaigns_pop_token ON ad_campaigns(pop_share_token) WHERE pop_share_token IS NOT NULL');
+  // Portal do Anunciante (link público white-label por perfil anunciante — #221)
+  await addColumn('commercial_profiles', 'portal_share_token', 'TEXT');
+  await addColumn('commercial_profiles', 'portal_share_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_commercial_profiles_portal_token ON commercial_profiles(portal_share_token) WHERE portal_share_token IS NOT NULL');
+  // Mobilidade: histórico de trajetórias GPS com throttle e geofencing ENTER/EXIT (#223)
+  await run(db, `CREATE TABLE IF NOT EXISTS device_location_history (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    device_uuid TEXT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    accuracy_m REAL,
+    method TEXT NOT NULL DEFAULT 'GPS',
+    captured_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_device_loc_hist_org_term_time ON device_location_history(organization_id, terminal_id, captured_at DESC)');
+  await run(db, `CREATE TABLE IF NOT EXISTS mobility_geofences (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    radius_meters REAL NOT NULL CHECK (radius_meters >= 20 AND radius_meters <= 50000),
+    terminal_ids_json TEXT NOT NULL DEFAULT '[]',
+    action_type TEXT NOT NULL DEFAULT 'LOG_ONLY' CHECK (action_type IN ('LOG_ONLY','TAG_ALERT','PLAYLIST_OVERRIDE')),
+    target_playlist_id TEXT REFERENCES playlists(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_mobility_geofences_org_status ON mobility_geofences(organization_id, status)');
+  await run(db, `CREATE TABLE IF NOT EXISTS geofence_events (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    geofence_id TEXT NOT NULL REFERENCES mobility_geofences(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    device_uuid TEXT,
+    event_type TEXT NOT NULL CHECK (event_type IN ('ENTER','EXIT')),
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    distance_meters REAL NOT NULL,
+    occurred_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_geofence_events_org_term_time ON geofence_events(organization_id, terminal_id, occurred_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_geofence_events_fence_term ON geofence_events(geofence_id, terminal_id, occurred_at DESC)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminals_location ON terminals(organization_id, latitude, longitude)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_assets_org_sha ON media_assets(organization_id, sha256)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_media_folders_org_parent ON media_folders(organization_id, parent_id, name COLLATE NOCASE)');

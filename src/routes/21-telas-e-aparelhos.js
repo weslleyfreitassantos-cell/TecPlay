@@ -3,6 +3,7 @@
 module.exports = function register(ctx) {
   const { livePreview } = require('../shared/device-live-preview');
   const { deviceDisplayState } = require('../shared/device-display-state');
+  const mobility = require('../features/mobilidade')(ctx);
   const onboardedOrgIds = new Set();
   async function liveDevice(req) {
     const device = await ctx.get(ctx.db, 'SELECT * FROM devices WHERE device_uuid=?', [req.params.deviceUuid]);
@@ -140,6 +141,16 @@ module.exports = function register(ctx) {
         AND location_source IS NOT 'MANUAL' AND (device_location_method IS NOT 'GPS' OR location_updated_at IS NULL OR location_updated_at < ?)`,
         [fix.latitude, fix.longitude, fix.accuracy, capturedAt, capturedAt, now,
           device.terminal_id, device.organization_id, capturedAt]);
+      await mobility.recordLocationAndEvaluateGeofences({
+        organizationId: device.organization_id,
+        terminalId: device.terminal_id,
+        deviceUuid: device.device_uuid,
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracy: fix.accuracy,
+        method: 'GPS',
+        capturedAt
+      }).catch(() => {});
     }
     if (device.status === 'AUTHORIZED' && device.terminal_id && device.organization_id && !onboardedOrgIds.has(device.organization_id)) {
       await ctx.run(ctx.db, `INSERT INTO organization_onboarding_progress (organization_id,first_connected_at)
@@ -210,4 +221,27 @@ module.exports = function register(ctx) {
     if (workPath.startsWith(`${artifactsRoot}${ctx.path.sep}`)) await ctx.fs.promises.rm(workPath, { recursive: true, force: true }).catch(() => {});
     return ctx.ok(res, { deleted: true, jobId: job.id });
   });
+
+  // Mobilidade: cercas geográficas (geofencing) e histórico de trajetórias GPS (#223)
+  const withMobilityOrg = (handler) => async (req, res) => {
+    try {
+      let orgId = ctx.organizationId(req);
+      if (req.session.user?.role === 'SUPER_ADMIN') {
+        const reqOrg = ctx.clean(req.query.organizationId || req.body?.organizationId, 100);
+        if (reqOrg) {
+          if (!(await ctx.organizationExists(reqOrg))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+          orgId = reqOrg;
+        }
+      }
+      if (!orgId) return ctx.fail(res, 403, 'ORGANIZATION_FORBIDDEN', 'Empresa ativa obrigatória.');
+      return await handler(req, res, orgId);
+    } catch (error) {
+      return ctx.fail(res, error.statusCode || 500, error.code || 'MOBILITY_ERROR', error.message || 'Erro no módulo de mobilidade.');
+    }
+  };
+  ctx.app.get('/api/org/mobility/geofences', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.listGeofences(req, res, orgId)));
+  ctx.app.post('/api/org/mobility/geofences', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.createGeofence(req, res, orgId)));
+  ctx.app.patch('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.updateGeofence(req, res, orgId, req.params.geofenceId)));
+  ctx.app.delete('/api/org/mobility/geofences/:geofenceId', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.deleteGeofence(req, res, orgId, req.params.geofenceId)));
+  ctx.app.get('/api/org/mobility/terminals/:terminalId/history', ctx.requireTenant, withMobilityOrg((req, res, orgId) => mobility.terminalMobilityHistory(req, res, orgId, req.params.terminalId)));
 };

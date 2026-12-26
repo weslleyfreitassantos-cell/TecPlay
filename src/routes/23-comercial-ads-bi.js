@@ -47,6 +47,7 @@ module.exports = function register(ctx) {
   ctx.app.post('/api/org/commercial/profiles', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.createCommercialProfile(req, res, orgId)));
   ctx.app.patch('/api/org/commercial/profiles/:profileId', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.updateCommercialProfile(req, res, orgId, req.params.profileId)));
   ctx.app.delete('/api/org/commercial/profiles/:profileId', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.deleteCommercialProfile(req, res, orgId, req.params.profileId)));
+  ctx.app.post('/api/org/commercial/profiles/:profileId/portal-link', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.manageAdvertiserPortalLink(req, res, orgId, req.params.profileId)));
 
   // Campanhas Publicitárias + Aprovação de Material + Histórico + Duplicação/Renovação + Notificações
   ctx.app.get('/api/org/commercial/campaigns', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.listAdCampaigns(req, res, orgId)));
@@ -65,6 +66,8 @@ module.exports = function register(ctx) {
   const popRateLimit = require('express-rate-limit').rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: true, legacyHeaders: false });
   ctx.app.get('/api/public/pop/:token', popRateLimit, (req, res) => commercial.publicCampaignPopJson(req, res));
   ctx.app.get('/pop/:token', popRateLimit, (req, res) => commercial.publicCampaignPopHtml(req, res));
+  ctx.app.get('/api/public/advertiser/:token', popRateLimit, (req, res) => commercial.publicAdvertiserPortalJson(req, res));
+  ctx.app.get('/portal/advertiser/:token', popRateLimit, (req, res) => commercial.publicAdvertiserPortalHtml(req, res));
   ctx.app.get('/api/org/commercial/notifications', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.listCommercialNotifications(req, res, orgId)));
   ctx.app.get('/api/org/commercial/partner-summary', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.partnerCommercialSummary(req, res, orgId)));
 
@@ -81,8 +84,9 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/org/commercial/contracts/:contractId/document', ...requireCommercialScope, withOrg((req, res, orgId) => proposalsContracts.getContractDocument(req, res, orgId, req.params.contractId)));
   ctx.app.patch('/api/org/commercial/contracts/:contractId', ...requireCommercialScope, withOrg((req, res, orgId) => proposalsContracts.updateCommercialContract(req, res, orgId, req.params.contractId)));
 
-  // Inventário Publicitário
+  // Inventário Publicitário e Previsão de Ocupação SOV (#221)
   ctx.app.get('/api/org/commercial/inventory', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.adInventoryOverview(req, res, orgId)));
+  ctx.app.get('/api/org/commercial/forecast', ...requireCommercialScope, withOrg((req, res, orgId) => commercial.adInventoryForecast(req, res, orgId)));
 
   // TecPlay Audience (Opt-in Privacy-by-Design + Ingestão Edge + Simulador Sintético)
   ctx.app.get('/api/org/audience/sensors', ...requireCommercialScope, withOrg((req, res, orgId) => audience.listAudienceSensorConfigs(req, res, orgId)));

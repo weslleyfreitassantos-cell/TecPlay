@@ -86,6 +86,8 @@ module.exports = function create(ctx) {
       notes: row.notes || '',
       status: row.status,
       campaign_count: Number(row.campaign_count || 0),
+      portal_share_enabled: Boolean(row.portal_share_enabled),
+      portal_share_url: row.portal_share_enabled && row.portal_share_token ? `/portal/advertiser/${row.portal_share_token}` : null,
       created_at: row.created_at,
       updated_at: row.updated_at
     };
@@ -1267,6 +1269,241 @@ module.exports = function create(ctx) {
     return res.status(200).type('text/html; charset=utf-8').send(html);
   }
 
+  async function adInventoryForecast(req, res, orgId) {
+    const user = req.session.user;
+    const role = commercialAccessRole(user);
+    if (role === 'ADVERTISER') return ctx.fail(res, 403, 'INVENTORY_FORBIDDEN', 'Previsão de inventário não disponível para perfil anunciante.');
+
+    const today = new Date().toISOString().slice(0, 10);
+    const in30 = new Date(Date.now() + 29 * 86400_000).toISOString().slice(0, 10);
+    const startDate = ctx.clean(req.query.startDate || req.query.from, 10) || today;
+    const endDate = ctx.clean(req.query.endDate || req.query.to, 10) || in30;
+    const startMs = Date.parse(`${startDate}T00:00:00Z`);
+    const endMs = Date.parse(`${endDate}T00:00:00Z`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+      return ctx.fail(res, 400, 'INVALID_FORECAST_PERIOD', 'Período de previsão inválido (startDate <= endDate).');
+    }
+    const requestedSovPercent = Math.max(0, Math.min(100, Number(req.query.requestedSovPercent ?? req.query.sovPercent ?? 20) || 0));
+    const slotSeconds = Math.max(5, Math.min(300, Math.round(Number(req.query.slotSeconds || 15) || 15)));
+    const operatingHoursPerDay = Math.max(1, Math.min(24, Number(req.query.operatingHoursPerDay || 14) || 14));
+    const rawTermFilter = req.query.terminalIds || req.query.terminalId || '';
+    const requestedTerminals = new Set(
+      (Array.isArray(rawTermFilter) ? rawTermFilter.join(',') : String(rawTermFilter))
+        .split(',').map((s) => s.trim()).filter(Boolean)
+    );
+
+    const totalDays = Math.min(62, Math.max(1, Math.round((endMs - startMs) / 86400_000) + 1));
+    const slotsPerScreenPerDay = Math.floor((operatingHoursPerDay * 3600) / slotSeconds);
+    const operatingSlotsPerScreen = slotsPerScreenPerDay * totalDays;
+
+    const allScreens = await ctx.all(ctx.db, `SELECT id AS terminal_id, name AS terminal_name, location_label, status
+      FROM terminals WHERE organization_id=? AND status='ACTIVE' ORDER BY name COLLATE NOCASE`, [orgId]);
+    const partnerScope = role === 'PARTNER' ? new Set(user.commercialProfile.scopeTerminalIds || []) : null;
+    const targetScreens = allScreens.filter((sc) => {
+      if (partnerScope && partnerScope.size && !partnerScope.has(sc.terminal_id)) return false;
+      if (requestedTerminals.size && !requestedTerminals.has(sc.terminal_id)) return false;
+      return true;
+    });
+
+    const activeCampaigns = await ctx.all(ctx.db, `SELECT id, name, status, start_date, end_date, sov_percent, target_plays, terminal_ids_json
+      FROM ad_campaigns WHERE organization_id=? AND status IN ('ACTIVE','SCHEDULED')`, [orgId]);
+    const overlapping = activeCampaigns.filter((c) => (!c.end_date || c.end_date >= startDate) && (!c.start_date || c.start_date <= endDate));
+
+    const screenForecasts = targetScreens.map((sc) => {
+      let committedSov = 0;
+      let overlappingCount = 0;
+      for (const camp of overlapping) {
+        const targets = safeJsonArray(camp.terminal_ids_json);
+        if (targets.length && !targets.includes(sc.terminal_id)) continue;
+        overlappingCount += 1;
+        let campSov = Number(camp.sov_percent || 0);
+        if (campSov <= 0 && Number(camp.target_plays || 0) > 0 && operatingSlotsPerScreen > 0) {
+          const denom = targets.length || Math.max(1, allScreens.length);
+          const cStart = camp.start_date ? Date.parse(`${camp.start_date}T00:00:00Z`) : startMs;
+          const cEnd = camp.end_date ? Date.parse(`${camp.end_date}T00:00:00Z`) : endMs;
+          const campDays = Math.max(1, Math.round((cEnd - cStart) / 86400_000) + 1);
+          const playsPerDay = Number(camp.target_plays) / denom / campDays;
+          campSov = slotsPerScreenPerDay > 0 ? Math.min(100, (playsPerDay / slotsPerScreenPerDay) * 100) : 0;
+        }
+        committedSov += campSov;
+      }
+      committedSov = Math.round(committedSov * 10) / 10;
+      const projectedSov = Math.round((committedSov + requestedSovPercent) * 10) / 10;
+      const availableSov = Math.max(0, Math.round((100 - committedSov) * 10) / 10);
+      const deliverableSov = Math.min(requestedSovPercent, availableSov);
+      const estimatedPlays = Math.round((operatingSlotsPerScreen * deliverableSov) / 100);
+      return {
+        terminal_id: sc.terminal_id,
+        terminal_name: sc.terminal_name,
+        location_label: sc.location_label || '',
+        operating_slots_in_period: operatingSlotsPerScreen,
+        overlapping_campaigns: overlappingCount,
+        committed_sov_pct: committedSov,
+        available_sov_pct: availableSov,
+        projected_sov_pct: projectedSov,
+        overbooked: projectedSov > 100,
+        estimated_deliverable_plays: estimatedPlays
+      };
+    });
+
+    const dailyForecast = [];
+    const screenIds = new Set(targetScreens.map((s) => s.terminal_id));
+    for (let i = 0; i < totalDays; i += 1) {
+      const dayStr = new Date(startMs + i * 86400_000).toISOString().slice(0, 10);
+      let sumSov = 0;
+      let maxScreenSov = 0;
+      for (const sc of targetScreens) {
+        let daySov = 0;
+        for (const camp of overlapping) {
+          if (camp.start_date && camp.start_date > dayStr) continue;
+          if (camp.end_date && camp.end_date < dayStr) continue;
+          const targets = safeJsonArray(camp.terminal_ids_json);
+          if (targets.length && !targets.includes(sc.terminal_id)) continue;
+          let campSov = Number(camp.sov_percent || 0);
+          if (campSov <= 0 && Number(camp.target_plays || 0) > 0 && slotsPerScreenPerDay > 0) {
+            const denom = targets.length || Math.max(1, screenIds.size);
+            const cStart = camp.start_date ? Date.parse(`${camp.start_date}T00:00:00Z`) : startMs;
+            const cEnd = camp.end_date ? Date.parse(`${camp.end_date}T00:00:00Z`) : endMs;
+            const campDays = Math.max(1, Math.round((cEnd - cStart) / 86400_000) + 1);
+            campSov = Math.min(100, ((Number(camp.target_plays) / denom / campDays) / slotsPerScreenPerDay) * 100);
+          }
+          daySov += campSov;
+        }
+        sumSov += daySov;
+        if (daySov > maxScreenSov) maxScreenSov = daySov;
+      }
+      const avgCommitted = targetScreens.length ? Math.round((sumSov / targetScreens.length) * 10) / 10 : 0;
+      const peakProjected = Math.round((maxScreenSov + requestedSovPercent) * 10) / 10;
+      dailyForecast.push({
+        date: dayStr,
+        avg_committed_sov_pct: avgCommitted,
+        peak_committed_sov_pct: Math.round(maxScreenSov * 10) / 10,
+        peak_projected_sov_pct: peakProjected,
+        available_sov_pct: Math.max(0, Math.round((100 - maxScreenSov) * 10) / 10),
+        feasible: peakProjected <= 100
+      });
+    }
+
+    const overbookedScreens = screenForecasts.filter((s) => s.overbooked).length;
+    const maxProjectedSov = screenForecasts.reduce((m, s) => Math.max(m, s.projected_sov_pct), 0);
+    const avgCommittedSov = screenForecasts.length
+      ? Math.round((screenForecasts.reduce((a, s) => a + s.committed_sov_pct, 0) / screenForecasts.length) * 10) / 10
+      : 0;
+    const estimatedDeliverablePlays = screenForecasts.reduce((a, s) => a + s.estimated_deliverable_plays, 0);
+
+    return ctx.ok(res, {
+      period: { start_date: startDate, end_date: endDate, days: totalDays, slot_seconds: slotSeconds, operating_hours_per_day: operatingHoursPerDay },
+      requested_sov_percent: requestedSovPercent,
+      feasible: targetScreens.length > 0 && overbookedScreens === 0,
+      summary: {
+        screens_evaluated: screenForecasts.length,
+        overbooked_screens: overbookedScreens,
+        avg_committed_sov_pct: avgCommittedSov,
+        max_projected_sov_pct: maxProjectedSov,
+        estimated_deliverable_plays: estimatedDeliverablePlays
+      },
+      screens: screenForecasts,
+      daily_forecast: dailyForecast
+    });
+  }
+
+  async function manageAdvertiserPortalLink(req, res, orgId, profileId) {
+    const user = req.session.user;
+    if (!isCommercialManager(user)) return ctx.fail(res, 403, 'COMMERCIAL_FORBIDDEN', 'Somente gestores podem gerar ou revogar links do Portal do Anunciante.');
+    const existing = await ctx.get(ctx.db, 'SELECT * FROM commercial_profiles WHERE id=? AND organization_id=?', [profileId, orgId]);
+    if (!existing) return ctx.fail(res, 404, 'COMMERCIAL_PROFILE_NOT_FOUND', 'Perfil comercial não encontrado.');
+    if (existing.profile_type !== 'ADVERTISER') return ctx.fail(res, 400, 'NOT_ADVERTISER_PROFILE', 'O Portal do Anunciante está disponível apenas para perfis do tipo Anunciante.');
+    const revoke = req.body?.revoke === true;
+    const stamp = ctx.nowIso();
+    if (revoke) {
+      await ctx.run(ctx.db, 'UPDATE commercial_profiles SET portal_share_token=NULL, portal_share_enabled=0, updated_at=? WHERE id=? AND organization_id=?', [stamp, profileId, orgId]);
+      await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'ADVERTISER_PORTAL_LINK_REVOKED', null, { organizationId: orgId, profileId });
+      return ctx.ok(res, { enabled: false, token: null, public_url: null, api_url: null });
+    }
+    const token = ctx.crypto.randomBytes(24).toString('hex');
+    await ctx.run(ctx.db, 'UPDATE commercial_profiles SET portal_share_token=?, portal_share_enabled=1, updated_at=? WHERE id=? AND organization_id=?', [token, stamp, profileId, orgId]);
+    await ctx.audit(ctx.db, user.id, user.customerId, 'ORGANIZATION', orgId, 'ADVERTISER_PORTAL_LINK_GENERATED', null, { organizationId: orgId, profileId });
+    return ctx.ok(res, { enabled: true, token, public_url: `/portal/advertiser/${token}`, api_url: `/api/public/advertiser/${token}` });
+  }
+
+  async function buildAdvertiserPortalData(orgId, profileId) {
+    const profile = await ctx.get(ctx.db, `SELECT cp.*, o.name AS organization_name
+      FROM commercial_profiles cp LEFT JOIN organizations o ON o.id=cp.organization_id
+      WHERE cp.id=? AND cp.organization_id=? AND cp.profile_type='ADVERTISER'`, [profileId, orgId]);
+    if (!profile) return null;
+    const rows = await ctx.all(ctx.db, `SELECT ac.*, adv.display_name AS advertiser_name, par.display_name AS partner_name, p.name AS playlist_name
+      FROM ad_campaigns ac
+      LEFT JOIN commercial_profiles adv ON adv.id=ac.advertiser_profile_id
+      LEFT JOIN commercial_profiles par ON par.id=ac.partner_profile_id
+      LEFT JOIN playlists p ON p.id=ac.playlist_id
+      WHERE ac.organization_id=? AND ac.advertiser_profile_id=?
+      ORDER BY ac.created_at DESC`, [orgId, profileId]);
+    const campaigns = [];
+    let totalReportedPlays = 0;
+    let totalTargetPlays = 0;
+    let activeCount = 0;
+    for (const row of rows) {
+      const enriched = await enrichCampaignMetrics(row);
+      if (enriched.status === 'ACTIVE') activeCount += 1;
+      totalReportedPlays += Number(enriched.reported_plays || 0);
+      totalTargetPlays += Number(enriched.target_plays || 0);
+      campaigns.push({
+        id: enriched.id,
+        name: enriched.name,
+        status: enriched.status,
+        start_date: enriched.start_date,
+        end_date: enriched.end_date,
+        sov_percent: enriched.sov_percent,
+        target_plays: enriched.target_plays,
+        reported_plays: enriched.reported_plays,
+        attainment_pct: enriched.attainment_pct,
+        active_screens_reporting: enriched.active_screens_reporting,
+        pop_url: row.pop_share_enabled && row.pop_share_token ? `/pop/${row.pop_share_token}` : null
+      });
+    }
+    const overallAttainment = totalTargetPlays > 0 ? Math.min(100, Math.round((totalReportedPlays / totalTargetPlays) * 1000) / 10) : null;
+    const canonical = {
+      organization_name: profile.organization_name || 'TecPlay',
+      advertiser_name: profile.display_name,
+      summary: {
+        total_campaigns: campaigns.length,
+        active_campaigns: activeCount,
+        total_reported_plays: totalReportedPlays,
+        total_target_plays: totalTargetPlays,
+        overall_attainment_pct: overallAttainment
+      },
+      campaigns
+    };
+    const integritySha256 = ctx.crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+    return { ...canonical, generated_at: ctx.nowIso(), integrity_sha256: integritySha256 };
+  }
+
+  async function publicAdvertiserPortalJson(req, res) {
+    const token = ctx.clean(req.params.token, 120);
+    if (!/^[a-f0-9]{32,96}$/i.test(token)) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal do anunciante não encontrado ou revogado.');
+    const prof = await ctx.get(ctx.db, "SELECT id, organization_id FROM commercial_profiles WHERE portal_share_token=? AND portal_share_enabled=1 AND profile_type='ADVERTISER'", [token]);
+    if (!prof) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal do anunciante não encontrado ou revogado.');
+    const portal = await buildAdvertiserPortalData(prof.organization_id, prof.id);
+    if (!portal) return ctx.fail(res, 404, 'PORTAL_LINK_NOT_FOUND', 'Portal não encontrado.');
+    res.set('Cache-Control', 'no-store');
+    return ctx.ok(res, { portal });
+  }
+
+  async function publicAdvertiserPortalHtml(req, res) {
+    const token = ctx.clean(req.params.token, 120);
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    if (!/^[a-f0-9]{32,96}$/i.test(token)) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal do anunciante não encontrado ou revogado.</h1>');
+    const prof = await ctx.get(ctx.db, "SELECT id, organization_id FROM commercial_profiles WHERE portal_share_token=? AND portal_share_enabled=1 AND profile_type='ADVERTISER'", [token]);
+    if (!prof) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal do anunciante não encontrado ou revogado.</h1>');
+    const p = await buildAdvertiserPortalData(prof.organization_id, prof.id);
+    if (!p) return res.status(404).type('text/html; charset=utf-8').send('<h1>Portal não encontrado.</h1>');
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    const rowsHtml = (p.campaigns || []).map((c) => `<tr><td><strong>${esc(c.name)}</strong><br><small style="color:#64748b">${esc(c.start_date || '—')} até ${esc(c.end_date || '—')}</small></td><td>${esc(c.status)}</td><td style="text-align:right">${Number(c.sov_percent || 0)}%</td><td style="text-align:right">${Number(c.reported_plays || 0).toLocaleString('pt-BR')} / ${Number(c.target_plays || 0).toLocaleString('pt-BR')}</td><td style="text-align:right">${c.attainment_pct != null ? `${c.attainment_pct}%` : '—'}</td><td>${c.pop_url ? `<a href="${esc(c.pop_url)}" target="_blank" rel="noopener">Abrir PoP</a>` : '—'}</td></tr>`).join('') || '<tr><td colspan="6">Nenhuma campanha cadastrada para este anunciante.</td></tr>';
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal do Anunciante · ${esc(p.advertiser_name)}</title><style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fb;color:#0f172a;margin:0;padding:24px}.sheet{max-width:980px;margin:0 auto;background:#fff;border:1px solid #dbe5f0;border-radius:14px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.06)}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #e2e8f0;padding-bottom:16px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}.kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px}.kpi span{display:block;font-size:12px;color:#475569}.kpi strong{font-size:22px;color:#0f172a}table{width:100%;border-collapse:collapse;margin:12px 0 22px}th,td{padding:10px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:left}th{background:#f8fafc;color:#475569;font-weight:700}.seal{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:12px 14px;font-size:12px;word-break:break-all}.btn{background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}a{color:#1d4ed8;font-weight:600;text-decoration:none}@media print{body{background:#fff;padding:0}.sheet{box-shadow:none;border:0}.no-print{display:none}}</style></head><body><article class="sheet"><header class="head"><div><div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase">${esc(p.organization_name)} · Portal do Anunciante</div><h1 style="margin:6px 0 4px;font-size:22px">${esc(p.advertiser_name)}</h1><div style="font-size:13px;color:#475569">Acompanhamento auditado de campanhas e comprovação de exibição (Proof-of-Play)</div></div><button class="btn no-print" onclick="window.print()">Imprimir / Salvar PDF</button></header><section class="kpis"><div class="kpi"><span>Campanhas ativas</span><strong>${Number(p.summary.active_campaigns || 0)} / ${Number(p.summary.total_campaigns || 0)}</strong></div><div class="kpi"><span>Exibições reportadas</span><strong>${Number(p.summary.total_reported_plays || 0).toLocaleString('pt-BR')}</strong></div><div class="kpi"><span>Meta contratada total</span><strong>${Number(p.summary.total_target_plays || 0).toLocaleString('pt-BR')}</strong></div><div class="kpi"><span>Atingimento global</span><strong>${p.summary.overall_attainment_pct != null ? `${p.summary.overall_attainment_pct}%` : '—'}</strong></div></section><h3>Campanhas</h3><table><thead><tr><th>Campanha</th><th>Status</th><th style="text-align:right">SOV</th><th style="text-align:right">Entregue / Meta</th><th style="text-align:right">Atingimento</th><th>Comprovante</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="seal"><strong>Selo de Integridade SHA-256:</strong> ${esc(p.integrity_sha256)}<br>Gerado em: ${esc(p.generated_at)}</div></article></body></html>`;
+    return res.status(200).type('text/html; charset=utf-8').send(html);
+  }
+
   return {
     listCommercialProfiles,
     createCommercialProfile,
@@ -1286,10 +1523,14 @@ module.exports = function create(ctx) {
     reviewCampaignMaterial,
     requestCampaignChange,
     adInventoryOverview,
+    adInventoryForecast,
     buildCampaignPopReport,
     getCampaignPopReport,
     manageCampaignPopLink,
     publicCampaignPopJson,
-    publicCampaignPopHtml
+    publicCampaignPopHtml,
+    manageAdvertiserPortalLink,
+    publicAdvertiserPortalJson,
+    publicAdvertiserPortalHtml
   };
 };
