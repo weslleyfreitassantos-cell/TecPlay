@@ -10202,3 +10202,41 @@ button.icon-btn:has(svg.trash-icon):hover {
   z-index: 5;
   background: var(--surface);
 }
+
+/* Contraste das regiões na edição de diagramação. */
+.frame-editor-modal .frame-custom-zone {
+  color: var(--text);
+}
+.frame-editor-modal .frame-custom-zone :is(.frame-custom-zone-heading, .frame-custom-zone-fields > label) {
+  color: var(--text);
+}
+.frame-editor-modal .frame-custom-zone :is(.frame-custom-zone-dims, .frame-zone-pixel-size) {
+  color: var(--muted);
+  opacity: 1;
+}
+.frame-editor-modal .frame-custom-zone :is(input, select) {
+  color: var(--text);
+  background-color: var(--surface);
+}
+:root[data-theme="light"] .frame-editor-modal .frame-custom-stage .frame-layout-canvas-zone:not(.is-footer-preview) {
+  color: #152a3d;
+  background: color-mix(in srgb, var(--zone-color, #2b6fd6) 17%, #f2f6fa);
+  border-color: var(--zone-color, #2b6fd6);
+  filter: none;
+}
+:root[data-theme="light"] .frame-editor-modal .frame-custom-stage .frame-layout-canvas-zone:not(.is-footer-preview) .frame-zone-title {
+  color: #152a3d;
+}
+:root[data-theme="light"] .frame-editor-modal .frame-custom-stage .frame-layout-canvas-zone.is-active:not(.is-footer-preview) {
+  outline-color: #194c91;
+  box-shadow: 0 0 0 3px #194c91;
+}
+
+:root:not([data-theme="light"]) .frame-editor-modal .frame-custom-stage .frame-layout-canvas-zone:not(.is-footer-preview) {
+  color: #f5f8fc;
+  background: color-mix(in srgb, var(--zone-color, #2b6fd6) 20%, #17283a);
+  border-color: var(--zone-color, #2b6fd6);
+}
+:root:not([data-theme="light"]) .frame-editor-modal .frame-custom-stage .frame-layout-canvas-zone:not(.is-footer-preview) .frame-zone-title {
+  color: #f5f8fc;
+}
