@@ -21,6 +21,7 @@ import java.security.MessageDigest
 
 /** Dialogs return to playback after 30 seconds without user interaction. */
 class InactivityDialog(context: Context, private val timeoutMs: Long = 30_000L) : AlertDialog(context) {
+    var navigationHandler: ((KeyEvent) -> Boolean)? = null
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { if (isShowing) dismiss() }
     private fun touchActivity() {
@@ -31,6 +32,7 @@ class InactivityDialog(context: Context, private val timeoutMs: Long = 30_000L) 
     override fun dismiss() { handler.removeCallbacks(timeout); super.dismiss() }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) touchActivity()
+        if (navigationHandler?.invoke(event) == true) return true
         return super.dispatchKeyEvent(event)
     }
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -53,6 +55,16 @@ class RemoteMenu(
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + .5f).toInt()
     private fun background(color: Int, stroke: Int = color) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(12).toFloat(); setStroke(dp(1), stroke)
+    }
+    private fun focusBackground(isButton: Boolean) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+            setColor(if (isButton) Color.rgb(31, 100, 174) else Color.rgb(38, 65, 92))
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(3), Color.rgb(135, 215, 255))
+        })
+        addState(intArrayOf(), background(
+            if (isButton) Color.rgb(31, 100, 174) else Color.rgb(31, 46, 66),
+            if (isButton) Color.rgb(58, 116, 168) else Color.rgb(58, 79, 101)))
     }
 
     private fun hashPin(pin: String): String =
@@ -186,7 +198,10 @@ class RemoteMenu(
             isAllCaps = false
             textSize = 16f
             setTextColor(Color.WHITE)
-            background = background(Color.rgb(31, 100, 174), Color.rgb(110, 200, 255))
+            background = focusBackground(true)
+            backgroundTintList = null
+            isFocusable = true
+            isFocusableInTouchMode = true
             setOnClickListener {
                 val value = input.text?.toString()?.trim().orEmpty()
                 if (value.isEmpty()) {
@@ -200,6 +215,37 @@ class RemoteMenu(
                 }
             }
         }
+        input.id = android.view.View.generateViewId()
+        saveBtn.id = android.view.View.generateViewId()
+        input.background = focusBackground(false)
+        input.backgroundTintList = null
+        input.nextFocusDownId = saveBtn.id
+        saveBtn.nextFocusUpId = input.id
+        saveBtn.setOnFocusChangeListener { _, focused ->
+            if (focused) {
+                val keyboard = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                keyboard.hideSoftInputFromWindow(input.windowToken, 0)
+            }
+        }
+        var handledDirection: Int? = null
+        cfg.navigationHandler = { event ->
+            if (event.keyCode == handledDirection) {
+                if (event.action == KeyEvent.ACTION_UP) handledDirection = null
+                true
+            } else {
+            val destination = when {
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && input.hasFocus() -> saveBtn
+                event.keyCode == KeyEvent.KEYCODE_DPAD_UP && saveBtn.hasFocus() -> input
+                else -> null
+            }
+            if (destination != null && event.action == KeyEvent.ACTION_DOWN) {
+                handledDirection = event.keyCode
+                destination.requestFocus()
+                true
+            } else false
+            }
+        }
+        input.setOnEditorActionListener { _, _, _ -> saveBtn.requestFocus(); true }
         panel.addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         panel.addView(err)
         panel.addView(saveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(6) })
