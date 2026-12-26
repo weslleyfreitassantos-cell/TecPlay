@@ -140,7 +140,8 @@ module.exports = function register(ctx) {
         WHERE organization_onboarding_progress.first_connected_at IS NULL`, [ctx.nowIso(), device.terminal_id]);
     }
     const state = await ctx.playerState(ctx.db, deviceUuid);
-    return ctx.ok(res, { authorization: state.status, reason: state.reason, state });
+    const serverTimeMs = Date.now();
+    return ctx.ok(res, { authorization: state.status, reason: state.reason, state, server_time_ms: serverTimeMs, server_time_iso: new Date(serverTimeMs).toISOString() });
   });
 
   ctx.app.post('/api/admin/organizations/:orgId/android-builds', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {

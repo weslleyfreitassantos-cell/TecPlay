@@ -3,11 +3,21 @@ package com.techplay.tecplayer
 import android.content.Context
 import android.graphics.Canvas
 import android.os.SystemClock
+import android.view.View
 import android.widget.TextView
 
-/** Draws a single continuous line at a steady, readable speed. */
+/** Draws a single continuous line at a steady, readable speed, pausing automatically when hidden. */
 internal class ScrollingBannerView(context: Context) : TextView(context) {
     private var startedAt = 0L
+    private var tickerPaused = false
+
+    fun setTickerPaused(paused: Boolean) {
+        if (tickerPaused == paused) return
+        tickerPaused = paused
+        if (!paused && isAttachedToWindow && windowVisibility == View.VISIBLE) {
+            postInvalidateOnAnimation()
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         val line = text?.toString().orEmpty()
@@ -29,7 +39,16 @@ internal class ScrollingBannerView(context: Context) : TextView(context) {
             x += length
         }
         canvas.restoreToCount(save)
-        postInvalidateOnAnimation()
+        if (!tickerPaused && isAttachedToWindow && windowVisibility == View.VISIBLE) {
+            postInvalidateOnAnimation()
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == View.VISIBLE && !tickerPaused && isAttachedToWindow) {
+            postInvalidateOnAnimation()
+        }
     }
 
     override fun onDetachedFromWindow() {

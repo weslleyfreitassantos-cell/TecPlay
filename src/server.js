@@ -261,6 +261,7 @@ async function createApp(options = {}) {
     get readVideoMetadata() { return readVideoMetadata; },
     get reconcileTecRedesDriveSourcePlaylists() { return reconcileTecRedesDriveSourcePlaylists; },
     get recordPlayback() { return recordPlayback; },
+    get recordPlaybackBatch() { return recordPlaybackBatch; },
     get refreshPlatformManagedOrganizationDomain() { return refreshPlatformManagedOrganizationDomain; },
     get refreshWeatherResource() { return refreshWeatherResource; },
     get regenerateColorDependentDerived() { return regenerateColorDependentDerived; },
@@ -377,7 +378,7 @@ async function createApp(options = {}) {
   const { mediaRows, mediaAssetsByIds, mediaFolders, mediaPublic, sendMediaThumbnail, saveMediaUploads, importMediaFromUrl, createMediaFolder, updateMediaFolder, deleteMediaFolder, emptyMediaLibrary, moveMediaAsset, updateMediaAsset, replaceMediaAssetFile, deleteMediaAsset, duplicateMediaAsset, importMediaAssetToOrganization, failMediaUpload, mediaUploadCleanup, whiteLabelAssetRoot, whiteLabelAssetPath, studioBrandingAssetPath, organizationBrandingAssetPath, sendOrganizationBrandingAsset, saveStudioBrandingAsset, saveOrganizationBrandingAsset, saveWhiteLabelAsset } = require('./features/midias')(routeContext);
   const { parseModuleConfig, moduleResourceConfig, moduleResourcePublic, moduleResourceType, moduleResourceRows, moduleRouteOrganizationId, registerTechPlayModuleRoutes, techPlayTikTokXmlEscape } = require('./features/modulos')(routeContext);
   const { newsData, newsEditorData, newsHex, newsXml, newsLines, newsTitleLayout, newsFont, newsFontSize, newsSourceFontSize, newsLogoSize, newsQrSize, newsDecodeXml, newsStripHtml, newsXmlTag, newsXmlAttribute, newsFeedEntries, firstNewsFeedEntry, newsFeedLink, parseNewsFeedEntry, parseNewsFeed, loadExternalSourceContent, downloadNewsImageAsset, downloadNewsImage, createNewsQrCode, newsStoredConfig, normalizeNewsLayout, newsAssetForOrganization, renderNewsImage, ensureNewsRenderedAsset, repairNewsRows, normalizeNewsInput, publicNews, createNews, updateNews } = require('./features/noticias')(routeContext);
-  const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
+  const { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, recordPlaybackBatch, playbackReport, assignTerminalPlaylist } = require('./features/playlists')(routeContext);
   const { weatherJson, weatherLocationFromResult, weatherGeocodeLocations, weatherGeocode, weatherReverseGeocode, weatherForecast, refreshWeatherResource } = require('./features/previsao-do-tempo')(routeContext);
   const { reportBoundary, analyticsForOrganization, advertisingCapacityForOrganization } = require('./features/relatorios')(routeContext);
   const { terminalGroups, saveTerminalGroup, deleteTerminalGroup, terminalAssignment, saveTerminalLocation, renameTerminal, terminalMapForOrganization, endTrialLicenses } = require('./features/telas-e-aparelhos')(routeContext);
@@ -877,6 +878,8 @@ async function createApp(options = {}) {
   }
   let domainVerificationTimer = null;
   let domainVerificationRunning = false;
+  const domainFailureStreak = new Map();
+  const DOMAIN_DOWNGRADE_THRESHOLD = 3;
   const refreshPendingOrganizationDomains = async () => {
     if (domainVerificationRunning) return;
     domainVerificationRunning = true;
@@ -890,9 +893,27 @@ async function createApp(options = {}) {
         if (isPlatformManagedSubdomain(domain.hostname)) continue;
         const checkedAt = nowIso();
         const result = await verifyOrganizationDomain(domain);
-        await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=?,last_checked_at=?,updated_at=? WHERE id=?`, [
-          result.status, result.lastError, result.status === 'VERIFIED' ? checkedAt : null, checkedAt, checkedAt, domain.id
-        ]);
+        if (result.status === 'VERIFIED') {
+          domainFailureStreak.delete(domain.id);
+          await run(db, `UPDATE organization_domains SET status='VERIFIED',last_error=NULL,verified_at=COALESCE(verified_at,?),last_checked_at=?,updated_at=? WHERE id=?`, [
+            checkedAt, checkedAt, checkedAt, domain.id
+          ]);
+        } else if (domain.status === 'VERIFIED') {
+          const streak = (domainFailureStreak.get(domain.id) || 0) + 1;
+          domainFailureStreak.set(domain.id, streak);
+          if (streak >= DOMAIN_DOWNGRADE_THRESHOLD) {
+            domainFailureStreak.delete(domain.id);
+            await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=NULL,last_checked_at=?,updated_at=? WHERE id=?`, [
+              result.status, result.lastError, checkedAt, checkedAt, domain.id
+            ]);
+          } else {
+            await run(db, `UPDATE organization_domains SET last_checked_at=?,updated_at=? WHERE id=?`, [checkedAt, checkedAt, domain.id]);
+          }
+        } else {
+          await run(db, `UPDATE organization_domains SET status=?,last_error=?,verified_at=NULL,last_checked_at=?,updated_at=? WHERE id=?`, [
+            result.status, result.lastError, checkedAt, checkedAt, domain.id
+          ]);
+        }
       }
     } catch (error) {
       console.error('[TechPlay][DOMAIN_AUTO_VERIFY]', error);

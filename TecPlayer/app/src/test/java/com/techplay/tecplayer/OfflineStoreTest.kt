@@ -84,4 +84,28 @@ class OfflineStoreTest {
         assertEquals("2", store().file("b")!!.readText(Charsets.UTF_8))
         assertEquals("m", store().loadManifest())
     }
+
+    @Test fun captivePortalHtmlRejectedBySha256() {
+        val validSha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" // sha256("hello")
+        store().save("ok", ByteArrayInputStream("hello".toByteArray()), 5L, validSha)
+        assertEquals("hello", store().file("ok")!!.readText(Charsets.UTF_8))
+
+        val captivePortal = "<html><body>Login Wi-Fi</body></html>"
+        assertTrue(runCatching {
+            store().save("bad", ByteArrayInputStream(captivePortal.toByteArray()), captivePortal.length.toLong(), validSha)
+        }.isFailure)
+        assertNull(store().file("bad"))
+    }
+
+    @Test fun prunePreservesInFlightPartFilesAndManifestRecoversFromBackup() {
+        val partFile = java.io.File(java.io.File(folder.root, "media").apply { mkdirs() }, "downloading.part")
+        partFile.writeText("partial-bytes")
+        store().prune(emptySet())
+        assertTrue(partFile.isFile)
+
+        store().saveManifest("v1")
+        store().saveManifest("v2")
+        java.io.File(folder.root, "manifest.json").delete()
+        assertEquals("v1", store().loadManifest())
+    }
 }

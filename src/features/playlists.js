@@ -686,20 +686,18 @@ module.exports = function create(ctx) {
     return ctx.ok(res, { playlist: await playlistDetail(orgId, playlistId), importedAssetId: asset.id });
   }
 
-  async function recordPlayback(req, res) {
-    const deviceUuid = ctx.clean(req.body.deviceUuid, 100);
-    const terminal = await ctx.get(ctx.db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id
-      FROM devices d JOIN terminals t ON t.id=d.terminal_id
-      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE'`, [deviceUuid]);
-    if (!terminal) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
-    const playedAt = req.body.playedAt || req.body.played_at || ctx.nowIso(); const parsed = new Date(playedAt);
-    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) return ctx.fail(res, 400, 'INVALID_PLAYED_AT', 'Horário de reprodução inválido.');
-    const clientEventId = ctx.clean(req.body.eventId || req.body.clientEventId || req.body.client_event_id, 180) || null;
+  async function recordSinglePlaybackEvent(terminal, deviceUuid, payload = {}) {
+    const playedAt = payload.playedAt || payload.played_at || ctx.nowIso();
+    const parsed = new Date(playedAt);
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() + 5 * 60 * 1000 || parsed.getTime() < Date.now() - 90 * 24 * 60 * 60 * 1000) {
+      return { ok: false, status: 400, code: 'INVALID_PLAYED_AT', message: 'Horário de reprodução inválido.' };
+    }
+    const clientEventId = ctx.clean(payload.eventId || payload.clientEventId || payload.client_event_id, 180) || null;
     if (clientEventId) {
       const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [terminal.organization_id, terminal.terminal_id, deviceUuid, clientEventId]);
-      if (existing) return ctx.ok(res, { event: existing, duplicate: true });
+      if (existing) return { ok: true, event: existing, duplicate: true, clientEventId };
     }
-    const requestedPlaylist = ctx.clean(req.body.playlistId || req.body.playlist_id, 100);
+    const requestedPlaylist = ctx.clean(payload.playlistId || payload.playlist_id, 100);
     const active = await ctx.get(ctx.db, `SELECT a.playlist_id,p.name AS playlist_name FROM terminal_playlist_assignments a
       JOIN playlists p ON p.id=a.playlist_id AND p.organization_id=a.organization_id
       WHERE a.terminal_id=? AND a.organization_id=? AND
@@ -707,33 +705,78 @@ module.exports = function create(ctx) {
        OR (a.active=0 AND a.unassigned_at IS NOT NULL AND a.playlist_id=? AND a.assigned_at<=? AND a.unassigned_at>?))
       ORDER BY a.assigned_at DESC LIMIT 1`,
       [terminal.terminal_id, terminal.organization_id, requestedPlaylist, requestedPlaylist, parsed.toISOString(), requestedPlaylist, parsed.toISOString(), parsed.toISOString()]);
-    if (!active) return ctx.fail(res, 400, 'PLAYBACK_PLAYLIST_NOT_ASSIGNED', 'Playlist fora do período atribuído à tela.');
+    if (!active) return { ok: false, status: 400, code: 'PLAYBACK_PLAYLIST_NOT_ASSIGNED', message: 'Playlist fora do período atribuído à tela.', clientEventId };
     Object.assign(active, terminal);
-    const playlistItemId = ctx.clean(req.body.playlistItemId || req.body.playlist_item_id, 100);
-    const mediaAssetId = ctx.clean(req.body.mediaAssetId || req.body.media_asset_id, 100);
+    const playlistItemId = ctx.clean(payload.playlistItemId || payload.playlist_item_id, 100);
+    const mediaAssetId = ctx.clean(payload.mediaAssetId || payload.media_asset_id, 100);
     let item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.id=? AND pi.playlist_id=? AND ma.organization_id=?`, [playlistItemId, active.playlist_id, active.organization_id]);
     if (!item && mediaAssetId) item = await ctx.get(ctx.db, `SELECT pi.id,pi.media_asset_id,ma.media_type,ma.original_filename,ma.organization_id
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id
       WHERE pi.playlist_id=? AND pi.media_asset_id=? AND ma.organization_id=? ORDER BY pi.sort_order,pi.created_at LIMIT 1`, [active.playlist_id, mediaAssetId, active.organization_id]);
-    if (!item) return ctx.ok(res, { event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST' });
-    if (item.media_asset_id !== mediaAssetId) return ctx.fail(res, 400, 'PLAYBACK_ITEM_INVALID', 'Conteúdo fora da playlist ativa.');
-    const requestedDuration = req.body.durationSeconds ?? req.body.duration_seconds;
+    if (!item) return { ok: true, event: null, discarded: true, reason: 'MEDIA_NOT_IN_ACTIVE_PLAYLIST', clientEventId };
+    if (item.media_asset_id !== mediaAssetId) return { ok: false, status: 400, code: 'PLAYBACK_ITEM_INVALID', message: 'Conteúdo fora da playlist ativa.', clientEventId };
+    const requestedDuration = payload.durationSeconds ?? payload.duration_seconds;
     const duration = requestedDuration === null || requestedDuration === undefined || requestedDuration === '' ? null : Number(requestedDuration);
-    if (duration !== null && (!Number.isFinite(duration) || (duration !== -1 && duration < 0) || duration > 86400)) return ctx.fail(res, 400, 'INVALID_DURATION', 'Duração inválida.');
+    if (duration !== null && (!Number.isFinite(duration) || (duration !== -1 && duration < 0) || duration > 86400)) {
+      return { ok: false, status: 400, code: 'INVALID_DURATION', message: 'Duração inválida.', clientEventId };
+    }
     const eventId = ctx.id();
     try {
       await ctx.run(ctx.db, `INSERT INTO playback_events(id,client_event_id,organization_id,terminal_id,device_uuid,playlist_id,playlist_item_id,media_asset_id,media_original_filename,media_type,playlist_name,played_at,duration_seconds,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [eventId, clientEventId, active.organization_id, active.terminal_id, deviceUuid, active.playlist_id, item.id, item.media_asset_id, item.original_filename, item.media_type, active.playlist_name, parsed.toISOString(), duration, ctx.nowIso()]);
     } catch (error) {
       if (String(error.message || '').includes('UNIQUE') && clientEventId) {
         const existing = await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE organization_id=? AND terminal_id=? AND device_uuid=? AND client_event_id=?', [active.organization_id, active.terminal_id, deviceUuid, clientEventId]);
-        if (existing) return ctx.ok(res, { event: existing, duplicate: true });
-        return ctx.fail(res, 409, 'PLAYBACK_EVENT_CONFLICT', 'Identificador de reprodução já utilizado.');
+        if (existing) return { ok: true, event: existing, duplicate: true, clientEventId };
+        return { ok: false, status: 409, code: 'PLAYBACK_EVENT_CONFLICT', message: 'Identificador de reprodução já utilizado.', clientEventId };
       }
       throw error;
     }
-    return ctx.ok(res, { event: await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE id=?', [eventId]) });
+    return { ok: true, event: await ctx.get(ctx.db, 'SELECT * FROM playback_events WHERE id=?', [eventId]), clientEventId };
+  }
+
+  async function recordPlayback(req, res) {
+    const deviceUuid = ctx.clean(req.body.deviceUuid, 100);
+    const terminal = await ctx.get(ctx.db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id
+      FROM devices d JOIN terminals t ON t.id=d.terminal_id
+      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE'`, [deviceUuid]);
+    if (!terminal) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
+    const outcome = await recordSinglePlaybackEvent(terminal, deviceUuid, req.body || {});
+    if (!outcome.ok) return ctx.fail(res, outcome.status, outcome.code, outcome.message);
+    if (outcome.duplicate) return ctx.ok(res, { event: outcome.event, duplicate: true });
+    if (outcome.discarded) return ctx.ok(res, { event: null, discarded: true, reason: outcome.reason });
+    return ctx.ok(res, { event: outcome.event });
+  }
+
+  async function recordPlaybackBatch(req, res) {
+    const deviceUuid = ctx.clean(req.body?.deviceUuid, 100);
+    const events = Array.isArray(req.body?.events) ? req.body.events : null;
+    if (!events || !events.length) return ctx.fail(res, 400, 'EVENTS_REQUIRED', 'Informe uma lista de eventos de reprodução.');
+    if (events.length > 100) return ctx.fail(res, 400, 'BATCH_TOO_LARGE', 'O lote aceita no máximo 100 eventos por requisição.');
+    const terminal = await ctx.get(ctx.db, `SELECT d.device_uuid,t.id AS terminal_id,t.organization_id
+      FROM devices d JOIN terminals t ON t.id=d.terminal_id
+      WHERE d.device_uuid=? AND d.status='AUTHORIZED' AND t.status='ACTIVE'`, [deviceUuid]);
+    if (!terminal) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'Player não está autorizado para registrar reprodução.');
+    let processed = 0, duplicates = 0, discarded = 0, failed = 0;
+    const acceptedIds = [], droppedIds = [];
+    for (const raw of events) {
+      const payload = raw && typeof raw === 'object' ? raw : {};
+      const evId = ctx.clean(payload.eventId || payload.clientEventId || payload.client_event_id, 180) || null;
+      const outcome = await recordSinglePlaybackEvent(terminal, deviceUuid, payload);
+      if (outcome.ok) {
+        if (outcome.duplicate) duplicates += 1;
+        else if (outcome.discarded) discarded += 1;
+        else processed += 1;
+        if (evId) acceptedIds.push(evId);
+      } else {
+        failed += 1;
+        if (evId && outcome.status >= 400 && outcome.status < 500 && outcome.status !== 408 && outcome.status !== 429) {
+          droppedIds.push(evId);
+        }
+      }
+    }
+    return ctx.ok(res, { processed, duplicates, discarded, failed, accepted_ids: acceptedIds, dropped_ids: droppedIds, server_time_ms: Date.now() });
   }
 
   async function playbackReport(orgId, query = {}) {
@@ -904,5 +947,5 @@ module.exports = function create(ctx) {
     await ctx.audit(ctx.db, req.session.user.id, terminal.customer_id, 'TERMINAL', terminal.id, playlistId ? 'TERMINAL_PLAYLIST_ASSIGNED' : 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, playlistId });
   }
 
-  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, playbackReport, assignTerminalPlaylist };
+  return { playlistViewer, playlistManager, playlistRows, playlistDetail, validateContentSchedule, savePlaylistEntrySchedule, savePlaylistItemSchedule, saveMediaAssetSchedule, listPlayableGroupingResources, playlistGroupingRows, syncPlaylistGroupingInstances, savePlaylistGrouping, duplicatePlaylistGrouping, deletePlaylistGrouping, attachPlaylistGrouping, normalizePlaybackMode, normalizePlaylistDuration, assertPlaylistItems, saveItemSchedule, createPlaylistForOrganization, updatePlaylistForOrganization, clearPlaylistContents, duplicatePlaylistForOrganization, deletePlaylistForOrganization, addMediaAssetToPlaylist, recordPlayback, recordPlaybackBatch, playbackReport, assignTerminalPlaylist };
 };

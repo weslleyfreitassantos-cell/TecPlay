@@ -10,10 +10,14 @@ import android.os.Build
 import android.provider.Settings
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 
 /** Guided setup uses Android's own consent screens. No permission is granted silently. */
 class PlayerSetup(private val activity: MainActivity) {
     private var dialog: AlertDialog? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoDismiss = Runnable { close() }
     private fun isHome(): Boolean {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return activity.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -54,8 +58,13 @@ class PlayerSetup(private val activity: MainActivity) {
             }
             .setNegativeButton("Concluir", null)
             .create()
-        dialog?.setOnDismissListener { dialog = null }
+        dialog?.setOnDismissListener {
+            handler.removeCallbacks(autoDismiss)
+            dialog = null
+        }
         dialog?.show()
+        handler.removeCallbacks(autoDismiss)
+        handler.postDelayed(autoDismiss, 60_000L)
     }
     private fun chooseHome() {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -70,5 +79,9 @@ class PlayerSetup(private val activity: MainActivity) {
     private fun open(intent: Intent) {
         activity.openSetupSettings(intent)
     }
-    fun close() { dialog?.dismiss(); dialog = null }
+    fun close() {
+        handler.removeCallbacks(autoDismiss)
+        dialog?.dismiss()
+        dialog = null
+    }
 }

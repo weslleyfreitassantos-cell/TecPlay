@@ -99,7 +99,7 @@ module.exports = function register(ctx) {
         SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS day_count,
         SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS hour_count,
         SUM(CASE WHEN played_at>=? THEN 1 ELSE 0 END) AS month_count
-        FROM playback_events WHERE media_asset_id=? AND terminal_id=?`, [localMidnightUtc, localHourUtc, localMonthUtc, item.media_id, row.terminal_id]);
+        FROM playback_events WHERE terminal_id=? AND media_asset_id=? AND played_at>=?`, [localMidnightUtc, localHourUtc, localMonthUtc, row.terminal_id, item.media_id, localMonthUtc]);
       return (schedule.maxPerDay == null || Number(counts[0]?.day_count || 0) < schedule.maxPerDay)
         && (schedule.maxPerHour == null || Number(counts[0]?.hour_count || 0) < schedule.maxPerHour)
         && (schedule.maxPerMonth == null || Number(counts[0]?.month_count || 0) < schedule.maxPerMonth);
@@ -202,10 +202,23 @@ module.exports = function register(ctx) {
     if (!snapshot) return ctx.fail(res, 404, 'DEVICE_NOT_FOUND', 'Dispositivo não encontrado.');
     if (snapshot.denied) return ctx.fail(res, 403, 'PLAYER_NOT_AUTHORIZED', 'O aparelho não está autorizado para reproduzir conteúdo.', { reason: snapshot.denied });
     if (snapshot.manifest?.frame?.footer) snapshot.manifest.frame.footer = await ctx.playerFrameFooter(snapshot.manifest.frame.footer, snapshot.organizationId, deviceUuid);
-    return ctx.ok(res, { manifest: snapshot.manifest });
+    const serverTimeMs = Date.now();
+    const manifestHash = ctx.crypto.createHash('sha256').update(JSON.stringify(snapshot.manifest || null)).digest('hex').slice(0, 24);
+    const etag = `W/"${manifestHash}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('X-Server-Time-Ms', String(serverTimeMs));
+    res.setHeader('Cache-Control', 'no-cache');
+    const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+    if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `"${manifestHash}"`)) {
+      return res.status(304).end();
+    }
+    return ctx.ok(res, { manifest: snapshot.manifest, server_time_ms: serverTimeMs, manifest_etag: etag });
   });
   ctx.app.post('/api/player/playback', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => {
-    try { return await ctx.recordPlayback(req, res); } catch (error) { return ctx.fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.', { detail: error.message }); }
+    try { return await ctx.recordPlayback(req, res); } catch (error) { return ctx.fail(res, 500, 'PLAYBACK_RECORD_FAILED', 'Não foi possível registrar a reprodução.'); }
+  });
+  ctx.app.post('/api/player/playback/batch', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => {
+    try { return await ctx.recordPlaybackBatch(req, res); } catch (error) { return ctx.fail(res, 500, 'PLAYBACK_BATCH_FAILED', 'Não foi possível registrar o lote de reproduções.'); }
   });
   ctx.app.get('/api/player/media/:deviceUuid/:assetId', ctx.deviceAuth.requireDevice, requireAuthorizedPlayer, async (req, res) => { const asset = await ctx.get(ctx.db, `SELECT ma.* FROM media_assets ma JOIN playlist_items pi ON pi.media_asset_id=ma.id JOIN terminal_playlist_assignments tpa ON tpa.playlist_id=pi.playlist_id AND tpa.active=1 JOIN devices d ON d.terminal_id=tpa.terminal_id WHERE d.device_uuid=? AND ma.id=?`, [ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)]) || await ctx.footerLogoAsset(ctx.clean(req.params.deviceUuid, 100), ctx.clean(req.params.assetId, 100)); if (!asset) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); if (ctx.isRemoteMediaAsset(asset)) return ctx.proxyTecRedesDriveMedia(req, res, asset.remote_public_token, asset.remote_file_id); const file = ctx.mediaStoragePath(asset.storage_key); if (!file || !ctx.fs.existsSync(file)) return ctx.fail(res, 404, 'MEDIA_NOT_FOUND', 'Mídia não encontrada.'); return res.type(ctx.mediaExtension(asset.mime_type) ? asset.mime_type : 'application/octet-stream').sendFile(ctx.path.basename(file), { root: ctx.path.dirname(file) }); });
 };
