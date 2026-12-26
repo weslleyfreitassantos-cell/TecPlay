@@ -9553,3 +9553,5 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
 .playlist-region-panel .playlist-region-head { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
 .tpl-toolbar { margin-bottom: var(--space-3); }
 .tpl-section { margin-top: var(--space-2); }
+.weather-resource-list { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 440px)); }
+.weather-resource-card .weather-preview { aspect-ratio: 16 / 9; min-height: 0; }
