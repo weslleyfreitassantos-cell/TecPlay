@@ -21,4 +21,5 @@
     <string name="player_guard_title">Proteção de saída</string>
     <string name="player_guard_description">Permita a acessibilidade do aplicativo para retornar ao player quando alguém sair da tela. A proteção pode ser desligada nas configurações de acessibilidade.</string>
     <string name="player_guard_enable">Abrir configurações</string>
+    <string name="player_setup">Configurar proteção</string>
 </resources>

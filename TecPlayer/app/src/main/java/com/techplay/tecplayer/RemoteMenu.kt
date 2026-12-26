@@ -42,7 +42,8 @@ class RemoteMenu(
     private val localIp: () -> String?,
     private val openSettings: () -> Unit,
     private val activate: () -> Unit,
-    private val exit: () -> Unit
+    private val exit: () -> Unit,
+    private val setup: () -> Unit
 ) {
     private var dialog: InactivityDialog? = null
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + .5f).toInt()
@@ -71,6 +72,7 @@ class RemoteMenu(
             Color.rgb(199, 216, 232)).apply { setPadding(0, dp(3), 0, dp(14)) })
         val actions = listOf(
             R.string.player_system_settings to openSettings,
+            R.string.player_setup to setup,
             R.string.player_activate_screen to activate,
             R.string.player_exit to exit
         )
