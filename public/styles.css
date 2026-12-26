@@ -1723,6 +1723,10 @@ input, select, textarea { background: color-mix(in srgb, var(--surface) 88%, #00
 .playlist-items-heading { align-items: center; }
 .playlist-mode-toggle { min-height: 32px; padding: 6px 10px; font-size: calc(12px * var(--font-scale)); }
 .playlist-mode-toggle .icon { width: 15px; height: 15px; }
+.playlist-progress-toggle { min-height: 32px; padding: 6px 10px; font-size: calc(12px * var(--font-scale)); }
+.playlist-progress-toggle .icon { width: 15px; height: 15px; }
+.playlist-progress-toggle.is-active,
+.playlist-progress-toggle[aria-pressed="true"] { color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--line)); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
 .playlist-items-heading-actions { flex-wrap: nowrap; gap: 8px; }
 .playlist-items-heading-actions .playlist-mode-toggle { min-width: 112px; }
 .playlist-remove-selected { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; font-size: calc(12px * var(--font-scale)); }

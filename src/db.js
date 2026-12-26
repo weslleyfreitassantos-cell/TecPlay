@@ -859,6 +859,7 @@ async function migrateLegacy(db) {
   await addColumn('playlists', 'playback_mode', "TEXT NOT NULL DEFAULT 'LOOP'");
   await addColumn('playlists', 'zone_fit_json', 'TEXT');
   await addColumn('playlists', 'zone_position_json', 'TEXT');
+  await addColumn('playlists', 'show_progress_bar', 'INTEGER NOT NULL DEFAULT 0');
   await run(db, `CREATE TABLE IF NOT EXISTS playlist_items (
     id TEXT PRIMARY KEY,
     playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -875,6 +876,7 @@ async function migrateLegacy(db) {
   await addColumn('playlist_items', 'volume_percent', 'INTEGER NOT NULL DEFAULT 100');
   await addColumn('playlist_items', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");
   await addColumn('playlist_items', 'schedule_json', 'TEXT');
+  await addColumn('playlist_items', 'show_progress_bar', 'INTEGER');
   await addColumn('playlist_google_drive_instances', 'schedule_json', 'TEXT');
   await addColumn('playlist_techplay_module_resources', 'schedule_json', 'TEXT');
   await addColumn('playlist_techplay_module_resources', 'zone_id', "TEXT NOT NULL DEFAULT 'main'");

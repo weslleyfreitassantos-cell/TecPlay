@@ -451,7 +451,9 @@ module.exports = function create(ctx) {
       const folderInstanceId = ctx.clean(item.folderInstanceId || item.folder_instance_id, 120) || null;
       const requestedZoneId = ctx.clean(item.zoneId || item.zone_id, 60) || defaultPlayableZoneId;
       const zoneId = requestedZoneId.toLowerCase() === 'footer' || (playableFrameZones?.length && !playableFrameZones.some((zone) => zone.id === requestedZoneId)) ? defaultPlayableZoneId : requestedZoneId;
-      return { id: ctx.clean(item.mediaAssetId || item.media_asset_id, 100), playlistItemId: ctx.clean(item.playlistItemId || item.playlist_item_id, 100) || null, folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: ctx.normalizeBooleanFlag(item.muted, false) ? 1 : 0, volume: item.volumePercent != null || item.volume_percent != null ? (Number.isFinite(Number(item.volumePercent ?? item.volume_percent)) ? Math.max(0, Math.min(100, Math.round(Number(item.volumePercent ?? item.volume_percent)))) : null) : null };
+      const rawProgress = item.showProgressBar !== undefined ? item.showProgressBar : item.show_progress_bar;
+      const showProgressBar = rawProgress === undefined || rawProgress === null || rawProgress === '' ? null : (ctx.normalizeBooleanFlag(rawProgress, false) ? 1 : 0);
+      return { id: ctx.clean(item.mediaAssetId || item.media_asset_id, 100), playlistItemId: ctx.clean(item.playlistItemId || item.playlist_item_id, 100) || null, folderInstanceId, zoneId, sortOrder: Number.isInteger(Number(item.sortOrder ?? item.sort_order)) ? Number(item.sortOrder ?? item.sort_order) : index, duration, muted: ctx.normalizeBooleanFlag(item.muted, false) ? 1 : 0, volume: item.volumePercent != null || item.volume_percent != null ? (Number.isFinite(Number(item.volumePercent ?? item.volume_percent)) ? Math.max(0, Math.min(100, Math.round(Number(item.volumePercent ?? item.volume_percent)))) : null) : null, showProgressBar };
     });
   }
 
@@ -475,11 +477,12 @@ module.exports = function create(ctx) {
     const org = await ctx.organizationExists(orgId); if (!org) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const name = ctx.clean(req.body.name, 160); if (!name) return ctx.fail(res, 400, 'INVALID_PLAYLIST', 'Informe o nome da playlist.');
     const stamp = ctx.nowIso(); const playlistId = ctx.id(); const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode);
+    const showProgressBar = ctx.normalizeBooleanFlag(req.body.showProgressBar ?? req.body.show_progress_bar, false) ? 1 : 0;
     try {
       const items = await assertPlaylistItems(orgId, req.body.items);
       await ctx.withTransaction(ctx.db, async () => {
-        await ctx.run(ctx.db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, ctx.clean(req.body.description, 500) || null, playbackMode, req.session.user.id, stamp, stamp]);
-        for (const item of items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume ?? 100, item.zoneId, stamp, stamp]);
+        await ctx.run(ctx.db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,show_progress_bar,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [playlistId, orgId, name, ctx.clean(req.body.description, 500) || null, playbackMode, showProgressBar, req.session.user.id, stamp, stamp]);
+        for (const item of items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,show_progress_bar,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume ?? 100, item.zoneId, item.showProgressBar, stamp, stamp]);
         await ctx.audit(ctx.db, req.session.user.id, req.session.user.customerId, 'PLAYLIST', playlistId, 'PLAYLIST_CREATED', null, { organizationId: orgId, itemCount: items.length });
       });
       return ctx.ok(res, { playlist: await playlistDetail(orgId, playlistId) });
@@ -531,17 +534,21 @@ module.exports = function create(ctx) {
         return { ...item, volume: item.volume ?? existing?.volume_percent ?? 100, playlistItemId: existing?.id || ctx.id() };
       });
       const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, current.playback_mode);
+      const rawPlaylistProgress = req.body.showProgressBar !== undefined ? req.body.showProgressBar : req.body.show_progress_bar;
+      const showProgressBar = rawPlaylistProgress !== undefined
+        ? (ctx.normalizeBooleanFlag(rawPlaylistProgress, false) ? 1 : 0)
+        : (Number(current.show_progress_bar) === 1 ? 1 : 0);
       const stamp = ctx.nowIso();
       await ctx.withTransaction(ctx.db, async () => {
-        await ctx.run(ctx.db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.clean(req.body.description ?? current.description, 500) || null, playbackMode, stamp, playlistId, orgId]);
+        await ctx.run(ctx.db, 'UPDATE playlists SET name=?,description=?,playback_mode=?,show_progress_bar=?,version=version+1,updated_at=? WHERE id=? AND organization_id=?', [name, ctx.clean(req.body.description ?? current.description, 500) || null, playbackMode, showProgressBar, stamp, playlistId, orgId]);
         if (req.body.items !== undefined) {
           const retainedIds = [];
           for (const item of playlistItems) {
             retainedIds.push(item.playlistItemId);
             if (matchedCurrentItemIds.has(item.playlistItemId)) {
-              await ctx.run(ctx.db, `UPDATE playlist_items SET drive_folder_instance_id=?,sort_order=?,duration_seconds=?,muted=?,volume_percent=?,zone_id=?,updated_at=? WHERE id=? AND playlist_id=?`, [item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume, item.zoneId, stamp, item.playlistItemId, playlistId]);
+              await ctx.run(ctx.db, `UPDATE playlist_items SET drive_folder_instance_id=?,sort_order=?,duration_seconds=?,muted=?,volume_percent=?,zone_id=?,show_progress_bar=?,updated_at=? WHERE id=? AND playlist_id=?`, [item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume, item.zoneId, item.showProgressBar, stamp, item.playlistItemId, playlistId]);
             } else {
-              await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [item.playlistItemId, playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume, item.zoneId, stamp, stamp]);
+              await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,show_progress_bar,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [item.playlistItemId, playlistId, item.id, item.folderInstanceId, item.sortOrder, item.duration, item.muted, item.volume, item.zoneId, item.showProgressBar, stamp, stamp]);
             }
           }
           if (retainedIds.length) await ctx.run(ctx.db, `DELETE FROM playlist_items WHERE playlist_id=? AND id NOT IN (${retainedIds.map(() => '?').join(',')})`, [playlistId, ...retainedIds]);
@@ -623,14 +630,14 @@ module.exports = function create(ctx) {
     const source = await playlistDetail(orgId, playlistId); if (!source) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
     const newId = ctx.id(); const stamp = ctx.nowIso(); const name = ctx.clean(req.body.name, 160) || `${source.name} (cópia)`; const playbackMode = normalizePlaybackMode(req.body.playbackMode ?? req.body.playback_mode, source.playback_mode);
     await ctx.withTransaction(ctx.db, async () => {
-      await ctx.run(ctx.db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [newId, orgId, name, source.description || null, playbackMode, req.session.user.id, stamp, stamp]);
+      await ctx.run(ctx.db, `INSERT INTO playlists(id,organization_id,name,description,playback_mode,show_progress_bar,status,version,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?, 'ACTIVE',1,?,?,?)`, [newId, orgId, name, source.description || null, playbackMode, Number(source.show_progress_bar) === 1 ? 1 : 0, req.session.user.id, stamp, stamp]);
       const folderInstanceIds = new Map();
       for (const folder of (source.google_drive_instances || [])) {
         const newFolderId = ctx.id();
         folderInstanceIds.set(folder.id, newFolderId);
         await ctx.run(ctx.db, 'INSERT INTO playlist_google_drive_instances(id,playlist_id,organization_id,source_id,source_name,playback_mode,items_per_turn,muted,sort_order,duration_seconds,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [newFolderId, newId, orgId, folder.source_id, folder.source_name, ctx.normalizeDrivePlaylistPlaybackMode(folder.playback_mode), ctx.normalizeDriveItemsPerTurn(folder.items_per_turn), ctx.normalizeBooleanFlag(folder.muted) ? 1 : 0, Number(folder.sort_order || 0), Number(folder.duration_seconds || 0), folder.schedule_json || null, stamp, stamp]);
       }
-      for (const item of source.items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,created_at,updated_at,schedule_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, ctx.normalizeBooleanFlag(item.muted) ? 1 : 0, item.volume_percent ?? 100, item.zone_id || 'main', stamp, stamp, item.schedule ? JSON.stringify(item.schedule) : null]);
+      for (const item of source.items) await ctx.run(ctx.db, `INSERT INTO playlist_items(id,playlist_id,media_asset_id,drive_folder_instance_id,sort_order,duration_seconds,muted,volume_percent,zone_id,show_progress_bar,created_at,updated_at,schedule_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), newId, item.media_asset_id, folderInstanceIds.get(item.drive_folder_instance_id) || null, item.sort_order, item.duration_seconds, ctx.normalizeBooleanFlag(item.muted) ? 1 : 0, item.volume_percent ?? 100, item.zone_id || 'main', item.show_progress_bar === null || item.show_progress_bar === undefined ? null : (Number(item.show_progress_bar) === 1 ? 1 : 0), stamp, stamp, item.schedule ? JSON.stringify(item.schedule) : null]);
       if (source.zone_positions) await ctx.run(ctx.db, 'UPDATE playlists SET zone_position_json=? WHERE id=?', [JSON.stringify(source.zone_positions), newId]);
       if (source.zone_fit) await ctx.run(ctx.db, 'UPDATE playlists SET zone_fit_json=? WHERE id=?', [JSON.stringify(source.zone_fit), newId]);
       for (const resource of source.module_resources || []) if (resource.module_key !== 'frame') await ctx.run(ctx.db, `INSERT INTO playlist_techplay_module_resources(id,playlist_id,organization_id,resource_id,sort_order,duration_seconds,zone_id,schedule_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, [ctx.id(), newId, orgId, resource.resource_id, resource.sort_order, resource.duration_seconds, resource.zone_id || 'main', resource.schedule_json || null, stamp, stamp]);

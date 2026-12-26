@@ -66,7 +66,7 @@ module.exports = function register(ctx) {
     // A leitura inteira observa uma única versão, inclusive durante uma troca de playlist.
     const snapshot = await ctx.withTransaction(ctx.db, async () => {
     const row = await ctx.get(ctx.db, `SELECT d.id AS device_id,d.status AS device_status,t.id AS terminal_id,t.organization_id,
-      p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.zone_position_json,p.playback_mode,p.version,p.updated_at AS playlist_updated_at
+      p.id AS playlist_id,p.name AS playlist_name,p.zone_fit_json,p.zone_position_json,p.playback_mode,COALESCE(p.show_progress_bar,0) AS show_progress_bar,p.version,p.updated_at AS playlist_updated_at
       FROM devices d LEFT JOIN terminals t ON t.id=d.terminal_id
       LEFT JOIN terminal_playlist_assignments tpa ON tpa.terminal_id=t.id AND tpa.active=1
       LEFT JOIN playlists p ON p.id=tpa.playlist_id WHERE d.device_uuid=?`, [deviceUuid]);
@@ -75,7 +75,7 @@ module.exports = function register(ctx) {
     if (!state || (state.status !== 'AUTHORIZED' && !(state.status === 'PENDING' && !row.playlist_id))) {
       return { denied: state?.reason || state?.status || 'DEVICE_NOT_FOUND' };
     }
-    const items = row.playlist_id ? await ctx.all(ctx.db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,COALESCE(pi.volume_percent,100) AS volume_percent,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted,COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS schedule_json
+    const items = row.playlist_id ? await ctx.all(ctx.db, `SELECT pi.id AS playlist_item_id,ma.id AS media_id,ma.media_type AS type,ma.original_filename AS name,CASE WHEN COALESCE(pgi.duration_seconds,0)>0 THEN pgi.duration_seconds WHEN pi.duration_seconds IS NULL OR pi.duration_seconds < 0 THEN ma.duration ELSE pi.duration_seconds END AS duration,COALESCE(pi.muted,0) AS item_muted,COALESCE(pi.volume_percent,100) AS volume_percent,CASE WHEN COALESCE(pgi.muted,pgds.muted,0)=1 THEN 1 ELSE COALESCE(pi.muted,0) END AS muted,COALESCE(pi.zone_id,'main') AS zone_id,pi.show_progress_bar AS item_show_progress_bar,ma.sha256,ma.mime_type,ma.remote_source_id AS source_id,pi.drive_folder_instance_id AS folder_instance_id,COALESCE(pgi.source_id,ma.remote_source_id) AS folder_source_id,COALESCE(pgi.playback_mode,pgds.playback_mode,'ALL') AS source_playback_mode,COALESCE(pgi.items_per_turn,pgds.items_per_turn,0) AS source_items_per_turn,COALESCE(pgi.muted,pgds.muted,0) AS source_muted,COALESCE(pgi.schedule_json,pi.schedule_json,ma.schedule_json) AS schedule_json
       FROM playlist_items pi JOIN media_assets ma ON ma.id=pi.media_asset_id LEFT JOIN playlist_google_drive_instances pgi ON pgi.id=pi.drive_folder_instance_id AND pgi.playlist_id=pi.playlist_id LEFT JOIN playlist_google_drive_sources pgds ON pgds.playlist_id=pi.playlist_id AND pgds.organization_id=ma.organization_id AND pgds.source_id=ma.remote_source_id WHERE pi.playlist_id=? ORDER BY pi.sort_order,pi.created_at`, [row.playlist_id]) : [];
     const clock = new Date();
     const localParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(clock).map((part) => [part.type, part.value]));
@@ -140,11 +140,16 @@ module.exports = function register(ctx) {
         }
       } catch (_) {}
     }
+    const playlistProgressBar = Number(row.show_progress_bar) === 1;
     let manifestItems = [];
     for (const item of items) {
       if (String(item.zone_id || '').toLowerCase() === 'footer' || !await scheduleAllowed(item)) continue;
       const ytShowcase = ytShowcaseByAsset.get(item.media_id) || null;
-      manifestItems.push({ ...item, schedule: androidSchedule(item.schedule), ...(ytShowcase ? { youtube_showcase: ytShowcase } : {}), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
+      const itemProgressBar = item.item_show_progress_bar === null || item.item_show_progress_bar === undefined
+        ? playlistProgressBar
+        : Number(item.item_show_progress_bar) === 1;
+      delete item.item_show_progress_bar;
+      manifestItems.push({ ...item, show_progress_bar: itemProgressBar, schedule: androidSchedule(item.schedule), ...(ytShowcase ? { youtube_showcase: ytShowcase } : {}), url: `/api/player/media/${encodeURIComponent(deviceUuid)}/${encodeURIComponent(item.media_id)}` });
     }
     // Motor DOOH (Fase 2): injeção automática por SOV / frequência sem destruir a playlist editorial da tela.
     if (row.organization_id && row.terminal_id && manifestItems.length) {
@@ -250,9 +255,9 @@ module.exports = function register(ctx) {
           const ordered = manifestItems.map((item, index) => ({ item, index })).sort((x, y) => blockNumber(x.item) - blockNumber(y.item) || x.index - y.index).map(({ item }) => ({ ...item, zone_fit: zoneFit[item.zone_id] || 'contain', zone_position: positions[item.zone_id] || { x: 50, y: 50 } }));
           const height = Math.min(40, Math.max(5, Number(footerZone.height) || 12));
           const blocks = { id: 'sequence-1', label: 'Blocos', x: 0, y: 0, width: 100, height: 100 - height, fit: zoneFit['sequence-1'] || 'contain', position: positions['sequence-1'] || { x: 50, y: 50 }, items: ordered };
-          frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: false, zones: [blocks, { ...footerZone, x: 0, y: 100 - height, width: 100, height, fit: 'fill', items: [] }], footer };
+          frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: false, show_progress_bar: playlistProgressBar, zones: [blocks, { ...footerZone, x: 0, y: 100 - height, width: 100, height, fit: 'fill', items: [] }], footer };
         } else {
-          frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: sequenceMode, zones, ...(footer ? { footer } : {}) };
+          frame = { layout_key: layout.layoutKey, layout_label: layout.layoutLabel, orientation: layout.orientation, aspect_ratio: layout.aspectRatio, sequence_mode: sequenceMode, show_progress_bar: playlistProgressBar, zones, ...(footer ? { footer } : {}) };
         }
       }
     }
@@ -260,7 +265,7 @@ module.exports = function register(ctx) {
     if (!frame && row.playlist_id && manifestItems.length) {
       const fit = ctx.parseZoneFit(row.zone_fit_json);
       const positions = ctx.parseZonePositions(row.zone_position_json);
-      frame = { sequence_mode: true, zones: [...new Set(manifestItems.map((item) => item.zone_id || 'main'))].map((id) => ({ id, fit: fit[id] || 'contain', position: positions[id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => (item.zone_id || 'main') === id) })) };
+      frame = { sequence_mode: true, show_progress_bar: playlistProgressBar, zones: [...new Set(manifestItems.map((item) => item.zone_id || 'main'))].map((id) => ({ id, fit: fit[id] || 'contain', position: positions[id] || { x: 50, y: 50 }, items: manifestItems.filter((item) => (item.zone_id || 'main') === id) })) };
     }
     const playbackSlots = [];
     const driveSourceSlots = new Map();
