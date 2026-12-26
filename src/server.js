@@ -652,7 +652,8 @@ async function createApp(options = {}) {
   // Como cada área da tela dividida exibe o conteúdo: preencher (corta), inteiro (sobra faixa) ou esticar.
   const ZONE_FITS = new Set(['fill', 'contain', 'stretch']);
 
-  const mediaUpload = multer({ defParamCharset: 'utf8',  storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30 }, fileFilter: (req, file, callback) => callback(null, true) });
+  const maxUploadBytes = Math.max(10 * 1024 * 1024, Number(process.env.TECPLAY_MAX_UPLOAD_BYTES || 250 * 1024 * 1024));
+  const mediaUpload = multer({ defParamCharset: 'utf8',  storage: multer.diskStorage({ destination: (req, file, callback) => { const incoming = path.join(MEDIA_ROOT, '.incoming'); fs.promises.mkdir(incoming, { recursive: true }).then(() => callback(null, incoming), callback); }, filename: (req, file, callback) => callback(null, crypto.randomUUID()) }), limits: { files: 30, fileSize: maxUploadBytes }, fileFilter: (req, file, callback) => callback(null, true) });
   const newsLogoUpload = multer({ defParamCharset: 'utf8',  storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) });
   require('./routes/04-noticias')(routeContext);
   require('./routes/04-noticias')(routeContext, true);
@@ -930,6 +931,7 @@ async function createApp(options = {}) {
     close: async () => {
       if (domainVerificationTimer) clearInterval(domainVerificationTimer);
       if (dynamicTemplatesTimer) clearInterval(dynamicTemplatesTimer);
+      if (typeof app.locals.buildWorker?.stop === 'function') app.locals.buildWorker.stop();
       if (sessionStore?.db?.close) await new Promise((resolve, reject) => sessionStore.db.close((error) => error ? reject(error) : resolve()));
       await closeDatabase(db);
     }
@@ -937,8 +939,21 @@ async function createApp(options = {}) {
 }
 
 async function start() {
-  const { app } = await createApp({ seed: false });
-  app.listen(PORT, HOST, () => console.log(`[TechPlay] http://${HOST}:${PORT}`));
+  const { app, close } = await createApp({ seed: false });
+  const server = app.listen(PORT, HOST, () => console.log(`[TechPlay] http://${HOST}:${PORT}`));
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[TechPlay] Recebido ${signal}, encerrando com segurança...`);
+    server.close(async () => {
+      try { await close(); } catch (err) { console.error('[TechPlay][Shutdown]', err); }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 15_000).unref?.();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (require.main === module) start().catch((error) => { console.error('[TechPlay][Startup]', error); process.exitCode = 1; });

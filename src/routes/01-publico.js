@@ -2,7 +2,14 @@
 // ctx dá acesso às variáveis e funções internas de createApp no momento do uso.
 module.exports = function register(ctx) {
   ctx.app.get('/player-simulator', (req, res) => res.sendFile(ctx.path.join(ctx.PUBLIC_DIR, 'player-simulator.html')));
-  ctx.app.get('/health', (req, res) => ctx.ok(res, { app: 'Sistema', status: 'ok', database: 'local-sqlite', timestamp: ctx.nowIso() }));
+  ctx.app.get('/health', async (req, res) => {
+    try {
+      await ctx.get(ctx.db, 'SELECT 1 AS ok');
+      return ctx.ok(res, { app: 'Sistema', status: 'ok', database: 'local-sqlite', timestamp: ctx.nowIso() });
+    } catch (error) {
+      return res.status(503).json({ app: 'Sistema', status: 'error', database: 'unavailable', timestamp: ctx.nowIso() });
+    }
+  });
   ctx.app.get('/api/public/platform-host/resolve', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const hostname = ctx.normalizeDomainHostname(req.query?.hostname);

@@ -86,7 +86,14 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/org/licenses', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{licenses:await ctx.all(ctx.db,'SELECT * FROM licenses WHERE allocated_organization_id=? ORDER BY license_number',[req.session.user.organizationId])}));
   ctx.app.get('/api/org/entitlements', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{entitlements:await ctx.all(ctx.db,'SELECT feature,enabled FROM organization_entitlements WHERE organization_id=? ORDER BY feature',[req.session.user.organizationId])}));
   ctx.app.get('/api/org/permissions', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{permissions:await ctx.all(ctx.db,'SELECT permission,enabled FROM organization_permissions WHERE organization_id=? ORDER BY permission',[req.session.user.organizationId])}));
-  ctx.app.get('/api/org/audit', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>ctx.ok(res,{audit:await ctx.all(ctx.db,'SELECT * FROM audit_logs WHERE customer_id=? AND (metadata LIKE ? OR customer_id=?) ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${ctx.organizationId(req)}%`,req.session.user.customerId])}));
+  ctx.app.get('/api/org/audit', ctx.requireOrganizationRole('ADMIN','EDITOR'), async(req,res)=>{
+    const orgId = ctx.organizationId(req);
+    const rootOrgId = req.session.user.customerId ? `customer-${req.session.user.customerId}` : '';
+    const rows = orgId === rootOrgId
+      ? await ctx.all(ctx.db,'SELECT * FROM audit_logs WHERE customer_id=? ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId])
+      : await ctx.all(ctx.db,'SELECT * FROM audit_logs WHERE customer_id=? AND metadata LIKE ? ORDER BY created_at DESC LIMIT 100',[req.session.user.customerId,`%${orgId}%`]);
+    return ctx.ok(res,{audit:rows});
+  });
   ctx.app.get('/api/org/users', ctx.requireOrganizationRole('ADMIN'), async(req,res)=>{
     const { listOrganizationUsers } = require('../shared/organization-user-lifecycle');
     return ctx.ok(res,{users:await listOrganizationUsers(ctx,ctx.organizationId(req),ctx.clean(req.query.status,20).toUpperCase())});

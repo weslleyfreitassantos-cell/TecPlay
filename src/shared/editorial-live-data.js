@@ -13,8 +13,13 @@ const LIVE_DISABLED = process.env.NODE_ENV === 'test' || Boolean(process.env.TEC
 function cacheGet(key) {
   const hit = CACHE.get(key);
   if (!hit) return null;
-  if (Date.now() > hit.expiresAt) { CACHE.delete(key); return null; }
+  if (Date.now() > hit.expiresAt) return null;
   return hit.value;
+}
+
+function cacheGetStale(key) {
+  const hit = CACHE.get(key);
+  return hit ? hit.value : null;
 }
 
 function cacheSet(key, value, ttlMs = 15 * 60 * 1000) {
@@ -23,32 +28,51 @@ function cacheSet(key, value, ttlMs = 15 * 60 * 1000) {
   return value;
 }
 
-async function fetchJsonSafe(url, timeoutMs = 4500) {
-  if (LIVE_DISABLED || typeof fetch !== 'function') return null;
+async function fetchJsonSafe(url, timeoutMs = 4500, ctx = null) {
+  if (LIVE_DISABLED) return null;
+  const fetcher = typeof ctx?.externalFetch === 'function' ? ctx.externalFetch : (typeof fetch === 'function' ? fetch : null);
+  if (!fetcher) return null;
   try {
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       headers: { Accept: 'application/json', 'User-Agent': 'TecPlay/1.0' },
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(timeoutMs),
+      maxBytes: 512 * 1024
     });
-    if (!res.ok) return null;
+    if (!res?.ok) return null;
     return await res.json();
   } catch (_) {
     return null;
   }
 }
 
-async function fetchTextSafe(url, timeoutMs = 4500) {
-  if (LIVE_DISABLED || typeof fetch !== 'function') return null;
+async function fetchTextSafe(url, timeoutMs = 4500, ctx = null) {
+  if (LIVE_DISABLED) return null;
+  // Proteção SSRF obrigatória para URLs externas informadas por usuários (ex.: RSS customizado)
+  const fetcher = typeof ctx?.externalFetch === 'function' ? ctx.externalFetch : null;
+  if (!fetcher) return null;
   try {
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       headers: { Accept: 'application/rss+xml, application/xml, text/xml, */*;q=0.5', 'User-Agent': 'TecPlay/1.0' },
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(timeoutMs),
+      maxBytes: 512 * 1024
     });
-    if (!res.ok) return null;
-    return await res.text();
+    if (!res?.ok) return null;
+    const text = await res.text();
+    return text.length > 512 * 1024 ? text.slice(0, 512 * 1024) : text;
   } catch (_) {
     return null;
   }
+}
+
+function wmoCodeToText(code) {
+  const n = Number(code);
+  if (!Number.isFinite(n)) return 'Ensolarado';
+  if (n === 0) return 'Céu limpo';
+  if (n <= 2) return 'Parcialmente nublado';
+  if (n === 3 || n === 45 || n === 48) return 'Nublado';
+  if ((n >= 51 && n <= 67) || (n >= 80 && n <= 82)) return 'Chuva';
+  if (n >= 95) return 'Tempestade';
+  return 'Parcialmente nublado';
 }
 
 function mapWeatherIconType(conditionText = '') {
@@ -82,27 +106,35 @@ async function resolveLiveWeather(ctx, cityQuery) {
     if (!days.length) return null;
     const today = days[0];
     const fmt = (n) => (Number.isFinite(Number(n)) ? `${Math.round(Number(n))}°C` : '—');
+    const todayMax = today.max ?? today.tempMax;
+    const todayMin = today.min ?? today.tempMin;
+    const currentTemp = fc.currentTemp ?? today.tempCurrent ?? todayMax;
+    const todayCondition = today.condition || wmoCodeToText(fc.currentCode ?? today.code);
     const out = {
       city: [loc.city || city, loc.admin1].filter(Boolean).slice(0, 2).join(' · '),
-      temp: fmt(today.tempMax ?? today.tempCurrent ?? 27),
-      condition: today.condition || 'Ensolarado',
-      iconType: mapWeatherIconType(today.condition),
-      max: fmt(today.tempMax),
-      min: fmt(today.tempMin),
-      rain: `${Math.round(Number(today.precipitationProbability ?? 10))}%`,
-      days: days.slice(1, 5).map((d) => ({
-        day: shortBrDay(d.date),
-        max: fmt(d.tempMax),
-        min: fmt(d.tempMin),
-        desc: `${d.condition || 'Nublado'} · ${Math.round(Number(d.precipitationProbability ?? 15))}%`,
-        type: mapWeatherIconType(d.condition)
-      })),
+      temp: fmt(currentTemp),
+      condition: todayCondition,
+      iconType: mapWeatherIconType(todayCondition),
+      max: fmt(todayMax),
+      min: fmt(todayMin),
+      rain: `${Math.round(Number(today.precipitationProbability ?? (Number(today.code) >= 51 ? 70 : 10)))}%`,
+      days: days.slice(1, 5).map((d) => {
+        const cond = d.condition || wmoCodeToText(d.code);
+        const rainPct = Math.round(Number(d.precipitationProbability ?? (Number(d.code) >= 51 ? 65 : 15)));
+        return {
+          day: shortBrDay(d.date),
+          max: fmt(d.max ?? d.tempMax),
+          min: fmt(d.min ?? d.tempMin),
+          desc: `${cond} · ${rainPct}%`,
+          type: mapWeatherIconType(cond)
+        };
+      }),
       source: 'Open-Meteo',
       fetchedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
     };
     return cacheSet(ck, out, 15 * 60 * 1000);
   } catch (_) {
-    return null;
+    return cacheGetStale(ck);
   }
 }
 
@@ -206,13 +238,13 @@ function decodeXmlEntities(str) {
     .trim();
 }
 
-async function resolveLiveNewsRss(feedUrl) {
+async function resolveLiveNewsRss(ctx, feedUrl) {
   const url = String(feedUrl || 'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml').trim();
   const ck = `rss:${url}`;
   const cached = cacheGet(ck);
   if (cached) return cached;
-  const xml = await fetchTextSafe(url, 5000);
-  if (!xml) return null;
+  const xml = await fetchTextSafe(url, 5000, ctx);
+  if (!xml) return cacheGetStale(ck);
   const items = [];
   const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   for (const raw of itemMatches.slice(0, 6)) {
@@ -234,7 +266,7 @@ async function resolveEditorialLiveData(ctx, specKey, fields) {
   if (specKey === 'financial-market-day') {
     const [financial, news] = await Promise.all([
       resolveLiveFinancial(),
-      resolveLiveNewsRss(fields?.rssUrl)
+      resolveLiveNewsRss(ctx, fields?.rssUrl)
     ]);
     return { financial, news };
   }
@@ -245,12 +277,12 @@ async function resolveEditorialLiveData(ctx, specKey, fields) {
     const [weather, financial, news] = await Promise.all([
       resolveLiveWeather(ctx, fields?.city),
       resolveLiveFinancial(),
-      resolveLiveNewsRss(fields?.rssUrl)
+      resolveLiveNewsRss(ctx, fields?.rssUrl)
     ]);
     return { weather, financial, news };
   }
   if (specKey === 'news-frontpage-light' || specKey === 'news-featured-full') {
-    return { news: await resolveLiveNewsRss(fields?.rssUrl) };
+    return { news: await resolveLiveNewsRss(ctx, fields?.rssUrl) };
   }
   if (specKey === 'championship-standings') {
     return { championship: await resolveLiveChampionship(fields?.league) };

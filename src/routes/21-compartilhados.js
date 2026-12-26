@@ -39,8 +39,8 @@ module.exports = function registerPlatformSharedContentRoutes(ctx) {
       return { title: row.name, description: `Conteúdo (${row.module_key})`, module_key: row.module_key || moduleKeyInput || null };
     }
     if (contentKind === 'CAMPAIGN') {
-      // Campanhas podem ser do ecossistema comercial (commercial_campaigns) ou módulos/playlists de campanha
-      const row = await ctx.get(ctx.db, 'SELECT id, name, notes FROM commercial_campaigns WHERE id=? AND organization_id=?', [sourceId, sourceOrgId]).catch(() => null);
+      // Campanhas podem ser do ecossistema comercial (ad_campaigns) ou playlists de campanha
+      const row = await ctx.get(ctx.db, 'SELECT id, name, notes FROM ad_campaigns WHERE id=? AND organization_id=?', [sourceId, sourceOrgId]).catch(() => null);
       if (row) return { title: row.name, description: row.notes || 'Campanha comercial compartilhada', module_key: 'campaign' };
       const pl = await ctx.get(ctx.db, 'SELECT id, name, description FROM playlists WHERE id=? AND organization_id=?', [sourceId, sourceOrgId]);
       if (pl) return { title: pl.name, description: pl.description || 'Campanha compartilhada', module_key: 'campaign' };
@@ -139,8 +139,8 @@ module.exports = function registerPlatformSharedContentRoutes(ctx) {
           WHERE pmr.playlist_id=? AND r.status='ACTIVE' AND r.module_key NOT IN ('frame','footer') ORDER BY pmr.sort_order`, [shared.source_id]);
         if (!sourceItems.length && !sourceMods.length && shared.content_kind === 'CAMPAIGN') {
           sourceItems = await ctx.all(ctx.db, `SELECT 10 AS duration_seconds, 0 AS muted, ma.*
-            FROM commercial_campaign_creatives cc JOIN media_assets ma ON ma.id=cc.media_asset_id
-            WHERE cc.campaign_id=? ORDER BY cc.created_at`, [shared.source_id]).catch(() => []);
+            FROM ad_campaign_materials cc JOIN media_assets ma ON ma.id=cc.media_asset_id
+            WHERE cc.campaign_id=? AND cc.status='APPROVED' ORDER BY cc.created_at`, [shared.source_id]).catch(() => []);
         }
         for (const asset of sourceItems) {
           const targetAssetId = targetOrgId === shared.source_organization_id ? asset.id : await ensureLockedSharedMediaCopy(shared.id, asset, targetOrgId, stamp);
@@ -208,7 +208,7 @@ module.exports = function registerPlatformSharedContentRoutes(ctx) {
       return ctx.ok(res, { sources: rows.map((r) => ({ id: r.id, name: r.name, subtitle: r.module_key, moduleKey: r.module_key })) });
     }
     if (kind === 'CAMPAIGN') {
-      const campRows = await ctx.all(ctx.db, 'SELECT id, name, status FROM commercial_campaigns WHERE organization_id=? ORDER BY updated_at DESC', [orgId]).catch(() => []);
+      const campRows = await ctx.all(ctx.db, 'SELECT id, name, status FROM ad_campaigns WHERE organization_id=? ORDER BY updated_at DESC', [orgId]).catch(() => []);
       const plRows = await ctx.all(ctx.db, 'SELECT id, name FROM playlists WHERE organization_id=? ORDER BY updated_at DESC', [orgId]);
       const combined = [
         ...campRows.map((r) => ({ id: r.id, name: r.name, subtitle: `Campanha Ads (${r.status || 'ATIVA'})` })),
@@ -262,6 +262,9 @@ module.exports = function registerPlatformSharedContentRoutes(ctx) {
     if (!['APPROVE', 'REJECT'].includes(decision)) return ctx.fail(res, 400, 'INVALID_DECISION', 'Informe APPROVE ou REJECT.');
     const usage = await ctx.get(ctx.db, 'SELECT * FROM platform_shared_content_usages WHERE id=?', [usageId]);
     if (!usage) return ctx.fail(res, 404, 'USAGE_NOT_FOUND', 'Solicitação não encontrada.');
+    if (usage.status !== 'PENDING_VALIDATION') {
+      return ctx.fail(res, 409, 'USAGE_ALREADY_VALIDATED', 'Esta solicitação já foi processada anteriormente.');
+    }
     const shared = await ctx.get(ctx.db, "SELECT * FROM platform_shared_contents WHERE id=? AND status='ACTIVE'", [usage.shared_content_id]);
     if (!shared) return ctx.fail(res, 404, 'SHARED_CONTENT_NOT_FOUND', 'Conteúdo compartilhado não está mais ativo.');
     const stamp = ctx.nowIso();

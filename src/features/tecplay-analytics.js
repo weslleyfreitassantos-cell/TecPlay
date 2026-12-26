@@ -35,7 +35,9 @@ module.exports = function create(ctx) {
   }
 
   async function resolveScopedCampaignConstraints(orgId, user, query = {}) {
-    const advertiserId = ctx.clean(query.advertiserId, 100) || (user?.commercialProfile?.profileType === 'ADVERTISER' ? user.commercialProfile.id : '');
+    const advertiserId = user?.commercialProfile?.profileType === 'ADVERTISER'
+      ? user.commercialProfile.id
+      : ctx.clean(query.advertiserId, 100);
     const campaignId = ctx.clean(query.campaignId, 100) || '';
     const partnerId = user?.commercialProfile?.profileType === 'PARTNER' ? user.commercialProfile.id : ctx.clean(query.partnerId, 100);
 
@@ -102,8 +104,10 @@ module.exports = function create(ctx) {
           subClauses.push(`pe.terminal_id IN (${scope.scopedTerminalIds.map(() => '?').join(',')})`);
           params.push(...scope.scopedTerminalIds);
         }
-        if (subClauses.length) clauses.push(`(${subClauses.join(' OR ')})`);
-        else clauses.push('1=0');
+        if (subClauses.length) {
+          const isAdvScoped = user?.commercialProfile?.profileType === 'ADVERTISER' || Boolean(scope.advertiserId);
+          clauses.push(`(${subClauses.join(isAdvScoped ? ' AND ' : ' OR ')})`);
+        } else clauses.push('1=0');
       }
       return { where: clauses.join(' AND '), params };
     };
@@ -376,6 +380,42 @@ module.exports = function create(ctx) {
     const branding = await resolveReportBranding(orgId);
 
     if (category === 'playback') {
+      if (isAdv || isPartner) {
+        const allowedPl = scope.scopedPlaylistIds || [];
+        const allowedTerm = scope.scopedTerminalIds || [];
+        const where = ['pe.organization_id=?'];
+        const params = [orgId];
+        if (from) { where.push('pe.played_at>=?'); params.push(ctx.reportBoundary(from)); }
+        if (to) { where.push('pe.played_at<=?'); params.push(ctx.reportBoundary(to, true)); }
+        const sub = [];
+        if (allowedPl.length) { sub.push(`pe.playlist_id IN (${allowedPl.map(() => '?').join(',')})`); params.push(...allowedPl); }
+        if (allowedTerm.length) { sub.push(`pe.terminal_id IN (${allowedTerm.map(() => '?').join(',')})`); params.push(...allowedTerm); }
+        where.push(sub.length ? `(${sub.join(isAdv ? ' AND ' : ' OR ')})` : '1=0');
+        const scopedRows = await ctx.all(ctx.db, `SELECT pe.media_asset_id, COALESCE(ma.original_filename, pe.media_original_filename, pe.media_asset_id) AS original_filename,
+          COALESCE(ma.media_type, pe.media_type, 'IMAGE') AS media_type, COUNT(*) AS play_count, COUNT(DISTINCT pe.terminal_id) AS terminal_count,
+          COALESCE(SUM(pe.duration_seconds), 0) AS total_duration_seconds
+          FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id
+          WHERE ${where.join(' AND ')} GROUP BY pe.media_asset_id ORDER BY play_count DESC LIMIT 200`, params);
+        const totalPlays = scopedRows.reduce((acc, r) => acc + Number(r.play_count || 0), 0);
+        const totalDur = scopedRows.reduce((acc, r) => acc + Number(r.total_duration_seconds || 0), 0);
+        return {
+          category,
+          title: 'Relatório de Exibição de Conteúdo',
+          period: { from, to },
+          timezone: 'America/Sao_Paulo',
+          branding,
+          methodology: 'Baseado apenas nas exibições das suas campanhas/telas autorizadas.',
+          truncated: false,
+          truncation_note: '',
+          kpis: [
+            { label: 'Total de exibições', value: String(totalPlays) },
+            { label: 'Tempo total (s)', value: String(Math.round(totalDur)) },
+            { label: 'Conteúdos exibidos', value: String(scopedRows.length) }
+          ],
+          columns: ['Conteúdo', 'Tipo', 'Exibições', 'Telas', 'Duração total (s)'],
+          rows: scopedRows.map((c) => [c.original_filename || c.media_asset_id, c.media_type || '—', Number(c.play_count || 0), Number(c.terminal_count || 0), Math.round(Number(c.total_duration_seconds || 0))])
+        };
+      }
       const rep = await ctx.playbackReport(orgId, { ...query, from, to, limit: 200 });
       return {
         category,
@@ -616,7 +656,7 @@ module.exports = function create(ctx) {
     const category = ctx.clean(req.query.category, 30).toLowerCase() || 'playback';
     const { from, to } = localDateRangeDefault(req.query);
 
-    if (category === 'playback') {
+    if (category === 'playback' && !user?.commercialProfile) {
       const wl = require('./whitelabel-reports')(ctx);
       const { csv, filename } = await wl.buildPlaybackReportCsv(orgId, { ...req.query, from, to });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');

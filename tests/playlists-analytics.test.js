@@ -683,7 +683,7 @@ test('UI de playlists declara drag and drop, gráfico de licenças, MapLibre e e
   assert.match(app, /new Error\(CLIENT_ERROR_MESSAGE\)/);
   assert.doesNotMatch(app, /\$\{escapeHtml\(error\.message\)\}/);
   assert.match(server, /function isWithinFullHd/);
-  assert.match(server, /limits: \{ files: 30 \}/);
+  assert.match(server, /limits: \{ files: 30, fileSize:/);
   assert.doesNotMatch(server, /fileSize: 200 \* 1024 \* 1024/);
   assert.match(server, /metadata\.duration \|\| null/);
   assert.match(server, /normalizePlaylistDuration/);

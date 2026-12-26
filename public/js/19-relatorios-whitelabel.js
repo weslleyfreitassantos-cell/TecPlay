@@ -334,13 +334,14 @@ function openWhiteLabelPrintablePdf(data) {
     return;
   }
   const html = buildWhiteLabelPrintableReportHtml(reportData);
-  const popup = window.open('', '_blank', 'noopener,noreferrer');
+  const popup = window.open('', '_blank');
   if (!popup) {
     // Fallback via Blob HTML download so user always gets UTF-8 white-label report even if pop-ups are blocked
     downloadReportBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `relatorio-whitelabel-${new Date().toISOString().slice(0, 10)}.html`);
     toast(translateText('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.'), true);
     return;
   }
+  try { popup.opener = null; } catch (_) {}
   popup.document.open();
   popup.document.write(html);
   popup.document.close();

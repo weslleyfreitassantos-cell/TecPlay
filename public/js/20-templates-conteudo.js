@@ -527,8 +527,11 @@ async function openContentTemplateEditorModal(templateKey, existingItem = null) 
       const payload = collectPayload(modal);
       stage.classList.toggle('is-portrait', payload.orientation === '9:16');
       const res = await request(`${basePath}/preview`, { method: 'POST', body: JSON.stringify(payload) });
-      if (res.preview_data_url) {
-        stage.innerHTML = `<img src="${res.preview_data_url}" alt="${escapeHtml(payload.name || spec.name)}">`;
+      const safePreviewUrl = typeof res.preview_data_url === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/i.test(res.preview_data_url)
+        ? res.preview_data_url
+        : '';
+      if (safePreviewUrl) {
+        stage.innerHTML = `<img src="${escapeHtml(safePreviewUrl)}" alt="${escapeHtml(payload.name || spec.name)}">`;
       }
       drawOverlay();
     } catch (error) {

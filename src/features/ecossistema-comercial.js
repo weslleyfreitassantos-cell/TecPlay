@@ -476,15 +476,33 @@ module.exports = function create(ctx) {
     const endDate = body.endDate !== undefined ? (ctx.clean(body.endDate, 10) || null) : existing.end_date;
     if (startDate && endDate && startDate > endDate) return ctx.fail(res, 400, 'CAMPAIGN_PERIOD_INVALID', 'Período inválido.');
     const targetPlays = body.targetPlays !== undefined ? Math.max(0, Math.round(Number(body.targetPlays) || 0)) : existing.target_plays;
-    const terminalIds = body.terminalIds !== undefined ? safeJsonArray(body.terminalIds) : safeJsonArray(existing.terminal_ids_json);
+    let terminalIds = body.terminalIds !== undefined ? safeJsonArray(body.terminalIds) : safeJsonArray(existing.terminal_ids_json);
+    if (body.terminalIds !== undefined && terminalIds.length) {
+      const owned = await ctx.all(ctx.db, `SELECT id FROM terminals WHERE organization_id=? AND id IN (${terminalIds.map(() => '?').join(',')})`, [orgId, ...terminalIds]);
+      terminalIds = owned.map((r) => r.id);
+    }
     const playlistId = body.playlistId !== undefined ? (ctx.clean(body.playlistId, 100) || null) : existing.playlist_id;
+    if (playlistId && playlistId !== existing.playlist_id) {
+      const pl = await ctx.get(ctx.db, 'SELECT id FROM playlists WHERE id=? AND organization_id=?', [playlistId, orgId]);
+      if (!pl) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada nesta empresa.');
+    }
+    const advertiserProfileId = body.advertiserProfileId !== undefined ? (ctx.clean(body.advertiserProfileId, 100) || null) : existing.advertiser_profile_id;
+    if (advertiserProfileId && advertiserProfileId !== existing.advertiser_profile_id) {
+      const adv = await ctx.get(ctx.db, 'SELECT id FROM commercial_profiles WHERE id=? AND organization_id=?', [advertiserProfileId, orgId]);
+      if (!adv) return ctx.fail(res, 404, 'ADVERTISER_NOT_FOUND', 'Anunciante não encontrado nesta empresa.');
+    }
+    const partnerProfileId = body.partnerProfileId !== undefined ? (ctx.clean(body.partnerProfileId, 100) || null) : existing.partner_profile_id;
+    if (partnerProfileId && partnerProfileId !== existing.partner_profile_id) {
+      const par = await ctx.get(ctx.db, 'SELECT id FROM commercial_profiles WHERE id=? AND organization_id=?', [partnerProfileId, orgId]);
+      if (!par) return ctx.fail(res, 404, 'PARTNER_NOT_FOUND', 'Credenciado não encontrado nesta empresa.');
+    }
     const stamp = ctx.nowIso();
 
     await ctx.withTransaction(ctx.db, async () => {
       await ctx.run(
         ctx.db,
         `UPDATE ad_campaigns SET name=?, advertiser_profile_id=?, partner_profile_id=?, commercial_owner=?, objective=?, start_date=?, end_date=?, target_plays=?, playlist_id=?, terminal_ids_json=?, region_label=?, notes=?, updated_at=? WHERE id=? AND organization_id=?`,
-        [name, body.advertiserProfileId !== undefined ? (ctx.clean(body.advertiserProfileId, 100) || null) : existing.advertiser_profile_id, body.partnerProfileId !== undefined ? (ctx.clean(body.partnerProfileId, 100) || null) : existing.partner_profile_id, ctx.clean(body.commercialOwner ?? existing.commercial_owner, 100) || null, ctx.clean(body.objective ?? existing.objective, 200) || null, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel ?? existing.region_label, 100) || null, ctx.clean(body.notes ?? existing.notes, 500) || null, stamp, campaignId, orgId]
+        [name, advertiserProfileId, partnerProfileId, ctx.clean(body.commercialOwner ?? existing.commercial_owner, 100) || null, ctx.clean(body.objective ?? existing.objective, 200) || null, startDate, endDate, targetPlays, playlistId, JSON.stringify(terminalIds), ctx.clean(body.regionLabel ?? existing.region_label, 100) || null, ctx.clean(body.notes ?? existing.notes, 500) || null, stamp, campaignId, orgId]
       );
       await ctx.run(
         ctx.db,

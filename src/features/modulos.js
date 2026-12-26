@@ -532,11 +532,14 @@ module.exports = function create(ctx) {
       const playlistId = ctx.clean(req.body.playlistId || req.body.playlist_id, 100);
       const source = await ctx.get(ctx.db, `SELECT pmr.id AS association_id,pmr.sort_order,pmr.duration_seconds,pmr.zone_id,
         COALESCE(r.schedule_json,pmr.schedule_json) AS effective_schedule_json,
-        r.id AS resource_id,r.organization_id,r.module_key,r.resource_type,r.name,r.url,r.identifier,r.config_json,r.status
+        r.id AS resource_id,r.organization_id,r.module_key,r.resource_type,r.name,r.url,r.identifier,r.config_json,r.status,r.shared_origin_id
         FROM playlist_techplay_module_resources pmr
         JOIN techplay_module_resources r ON r.id=pmr.resource_id
         WHERE pmr.playlist_id=? AND pmr.organization_id=? AND pmr.resource_id=? AND r.module_key=? AND r.status='ACTIVE'`, [playlistId, orgId, resourceId, module.key]);
       if (!source) return ctx.fail(res, 404, 'TECHPLAY_MODULE_RESOURCE_NOT_ATTACHED', 'Este conteúdo não está associado à playlist.');
+      if (source.shared_origin_id) {
+        return ctx.fail(res, 403, 'SHARED_CONTENT_READ_ONLY', 'Conteúdos compartilhados pela plataforma não podem ser copiados ou alterados.');
+      }
       const playlist = await ctx.get(ctx.db, 'SELECT id FROM playlists WHERE id=? AND organization_id=? AND status=?', [playlistId, orgId, 'ACTIVE']);
       if (!playlist) return ctx.fail(res, 404, 'PLAYLIST_NOT_FOUND', 'Playlist não encontrada.');
       const newResourceId = ctx.id();

@@ -126,10 +126,39 @@ async function executeCampaign(ctx, name, args, orgId, actor, canPublish) {
     const result = finish();
     return { assets: result.assets.map(a => ({ id: a.id, filename: a.original_filename, type: a.media_type })) };
   }
-  if (name === 'list_campaigns') return { campaigns: await all(ctx.db,
-    "SELECT id,name,description,playback_mode,status,version,updated_at FROM playlists WHERE organization_id=? ORDER BY updated_at DESC LIMIT 500", [orgId]) };
-  if (name === 'list_media') return { media: await all(ctx.db,
-    "SELECT id,original_filename,media_type,mime_type,size_bytes,duration FROM media_assets WHERE organization_id=? ORDER BY created_at DESC LIMIT 500", [orgId]) };
+  if (name === 'list_campaigns') {
+    if (actor?.commercialProfile) {
+      const cp = actor.commercialProfile;
+      const col = cp.profile_type === 'PARTNER' ? 'partner_profile_id' : 'advertiser_profile_id';
+      return {
+        campaigns: await all(ctx.db,
+          `SELECT DISTINCT p.id,p.name,p.description,p.playback_mode,p.status,p.version,p.updated_at
+           FROM playlists p
+           JOIN ad_campaigns c ON c.playlist_id=p.id AND c.organization_id=p.organization_id
+           WHERE p.organization_id=? AND c.${col}=?
+           ORDER BY p.updated_at DESC LIMIT 500`, [orgId, cp.id])
+      };
+    }
+    return { campaigns: await all(ctx.db,
+      "SELECT id,name,description,playback_mode,status,version,updated_at FROM playlists WHERE organization_id=? ORDER BY updated_at DESC LIMIT 500", [orgId]) };
+  }
+  if (name === 'list_media') {
+    if (actor?.commercialProfile) {
+      const cp = actor.commercialProfile;
+      const col = cp.profile_type === 'PARTNER' ? 'partner_profile_id' : 'advertiser_profile_id';
+      return {
+        media: await all(ctx.db,
+          `SELECT DISTINCT ma.id,ma.original_filename,ma.media_type,ma.mime_type,ma.size_bytes,ma.duration
+           FROM media_assets ma
+           JOIN ad_campaign_materials m ON m.media_asset_id=ma.id
+           JOIN ad_campaigns c ON c.id=m.campaign_id AND c.organization_id=ma.organization_id
+           WHERE ma.organization_id=? AND c.${col}=?
+           ORDER BY ma.created_at DESC LIMIT 500`, [orgId, cp.id])
+      };
+    }
+    return { media: await all(ctx.db,
+      "SELECT id,original_filename,media_type,mime_type,size_bytes,duration FROM media_assets WHERE organization_id=? ORDER BY created_at DESC LIMIT 500", [orgId]) };
+  }
   if (name === 'create_campaign') {
     req.body = playlistBody(args, true);
     await ctx.createPlaylistForOrganization(req, res, orgId);

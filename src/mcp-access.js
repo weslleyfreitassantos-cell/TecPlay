@@ -5,7 +5,7 @@ const { get, all } = require('./db');
 // to descendants. An EDITOR membership applies to its own organization.
 // Commercial profiles (ADVERTISER / PARTNER) are scoped to their own organization with read-only access.
 async function principal(db, userId) {
-  const user = userId && await get(db, "SELECT id,role,customer_id,organization_id FROM users WHERE id=? AND status='ACTIVE' AND deleted_at IS NULL", [userId]);
+  const user = userId && await get(db, "SELECT id,name,email,role,customer_id,organization_id FROM users WHERE id=? AND status='ACTIVE' AND deleted_at IS NULL", [userId]);
   if (!user) return null;
   if (user.role === 'SUPER_ADMIN') return { ...user, access: 'SUPER_ADMIN', commercialProfile: null };
   if (user.role !== 'TENANT_ADMIN' || !user.customer_id) return null;

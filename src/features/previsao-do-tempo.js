@@ -3,7 +3,10 @@
 module.exports = function create(ctx) {
   async function weatherJson(url) {
     if (typeof ctx.weatherFetch !== 'function') throw Object.assign(new Error('A integração meteorológica não está disponível.'), { statusCode: 503, code: 'WEATHER_PROVIDER_UNAVAILABLE' });
-    const response = await ctx.weatherFetch(url, { headers: { accept: 'application/json', 'user-agent': 'TechPlay/1.0 weather-location' } });
+    const response = await ctx.weatherFetch(url, {
+      headers: { accept: 'application/json', 'user-agent': 'TechPlay/1.0 weather-location' },
+      signal: AbortSignal.timeout(10_000)
+    });
     if (!response?.ok) throw Object.assign(new Error('Não foi possível consultar os dados meteorológicos.'), { statusCode: 502, code: 'WEATHER_PROVIDER_ERROR' });
     return response.json();
   }

@@ -328,34 +328,35 @@ module.exports = function create(ctx) {
 
       const svcClause = allowedServices.length ? `AND t.service_id IN (${allowedServices.map(() => '?').join(',')})` : '';
       const svcParams = allowedServices.length ? allowedServices : [];
-      const waiting = await ctx.all(ctx.db, `SELECT t.*, s.priority_policy, s.name AS service_name
-        FROM queue_tickets t JOIN queue_services s ON s.id=t.service_id
-        WHERE t.organization_id=? AND t.unit_id=? AND t.status='WAITING' ${svcClause}
-        ORDER BY t.issued_at ASC, t.seq_number ASC LIMIT 60`, [orgId, desk.unit_id, ...svcParams]);
+      const baseWhere = `t.organization_id=? AND t.unit_id=? AND t.status='WAITING' ${svcClause}`;
+      const baseParams = [orgId, desk.unit_id, ...svcParams];
+      const [p80, prio, norm, oldest] = await Promise.all([
+        ctx.get(ctx.db, `SELECT t.*, s.priority_policy, s.name AS service_name FROM queue_tickets t JOIN queue_services s ON s.id=t.service_id WHERE ${baseWhere} AND t.priority='PRIORITY_80_PLUS' ORDER BY t.issued_at ASC, t.seq_number ASC LIMIT 1`, baseParams),
+        ctx.get(ctx.db, `SELECT t.*, s.priority_policy, s.name AS service_name FROM queue_tickets t JOIN queue_services s ON s.id=t.service_id WHERE ${baseWhere} AND t.priority='PRIORITY' ORDER BY t.issued_at ASC, t.seq_number ASC LIMIT 1`, baseParams),
+        ctx.get(ctx.db, `SELECT t.*, s.priority_policy, s.name AS service_name FROM queue_tickets t JOIN queue_services s ON s.id=t.service_id WHERE ${baseWhere} AND t.priority='NORMAL' ORDER BY t.issued_at ASC, t.seq_number ASC LIMIT 1`, baseParams),
+        ctx.get(ctx.db, `SELECT t.*, s.priority_policy, s.name AS service_name FROM queue_tickets t JOIN queue_services s ON s.id=t.service_id WHERE ${baseWhere} ORDER BY t.issued_at ASC, t.seq_number ASC LIMIT 1`, baseParams)
+      ]);
 
-      if (!waiting.length) {
+      if (!oldest) {
         await ctx.run(ctx.db, 'UPDATE queue_desks SET current_ticket_id=NULL, updated_at=? WHERE id=?', [stamp, deskId]);
         return;
       }
 
       // Política de prioridade: 80+ sempre primeiro (Lei 13.466/2017); depois intercala 2 prioritárias para 1 comum ou prioridade estrita ou FIFO
-      const policy = waiting[0].priority_policy || 'INTERLEAVE_2_TO_1';
+      const policy = (p80 || prio || norm || oldest).priority_policy || 'INTERLEAVE_2_TO_1';
       let chosen = null;
-      const p80 = waiting.find((t) => t.priority === 'PRIORITY_80_PLUS');
-      const prio = waiting.find((t) => t.priority === 'PRIORITY');
-      const norm = waiting.find((t) => t.priority === 'NORMAL');
 
       if (p80) {
         chosen = p80;
       } else if (policy === 'FIFO') {
-        chosen = waiting[0];
+        chosen = oldest;
       } else if (policy === 'PRIORITY_FIRST') {
-        chosen = prio || norm || waiting[0];
+        chosen = prio || norm || oldest;
       } else {
         // INTERLEAVE_2_TO_1: verifica as 2 últimas chamadas da unidade
         const recent = await ctx.all(ctx.db, `SELECT priority FROM queue_tickets WHERE organization_id=? AND unit_id=? AND called_at IS NOT NULL ORDER BY called_at DESC LIMIT 2`, [orgId, desk.unit_id]);
         const lastTwoPriority = recent.length === 2 && recent.every((r) => r.priority !== 'NORMAL');
-        chosen = (lastTwoPriority && norm) ? norm : (prio || norm || waiting[0]);
+        chosen = (lastTwoPriority && norm) ? norm : (prio || norm || oldest);
       }
 
       const upd = await ctx.run(
@@ -473,11 +474,18 @@ module.exports = function create(ctx) {
       if (ticket.desk_id) {
         await ctx.run(ctx.db, 'UPDATE queue_desks SET current_ticket_id=NULL, updated_at=? WHERE id=? AND current_ticket_id=?', [stamp, ticket.desk_id, ticketId]);
       }
-      await ctx.run(ctx.db, "UPDATE queue_tickets SET service_id=?, desk_id=NULL, status='WAITING', updated_at=? WHERE id=?", [targetServiceId, stamp, ticketId]);
+      await ctx.run(ctx.db, "UPDATE queue_tickets SET service_id=?, desk_id=NULL, called_at=NULL, service_started_at=NULL, status='WAITING', updated_at=? WHERE id=?", [targetServiceId, stamp, ticketId]);
       await ctx.run(ctx.db, `INSERT INTO queue_ticket_events(id,organization_id,ticket_id,desk_id,actor_user_id,actor_name,event_type,note,created_at) VALUES(?,?,?,?,?,?,'TRANSFERRED',?,?)`,
         [ctx.id(), orgId, ticketId, ticket.desk_id, user.id, user.name || user.email, `Transferida para ${targetService.name}`, stamp]);
     });
     const updated = await ctx.get(ctx.db, 'SELECT * FROM queue_tickets WHERE id=?', [ticketId]);
+    broadcastQueueEvent(ticket.unit_id, 'ticket_transferred', {
+      ticket_id: ticketId,
+      ticket_code: ticket.display_code,
+      target_service_id: targetServiceId,
+      target_service_name: targetService.name,
+      emitted_at: stamp
+    });
     return ctx.ok(res, { ticket: updated });
   }
 

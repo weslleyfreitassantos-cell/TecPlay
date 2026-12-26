@@ -208,7 +208,8 @@ function registerRemoteTools(ctx) {
     req.mcpCapabilities = capabilities;
     next();
   };
-  const allMcpTools = () => [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions];
+  const superAdminOnlyTools = new Set(['share_platform_content', 'validate_shared_content_usage']);
+  const allMcpTools = () => [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions, ...managementTools.definitions];
   const toolCatalogForCapabilities = (cap) => {
     const allowed = new Set(['list_organizations']);
     if (!cap.isCommercial) {
@@ -223,7 +224,13 @@ function registerRemoteTools(ctx) {
       if (t.scope === 'read' && (!cap.isCommercial || !['list_screens', 'screen_health', 'screen_locations', 'remote_logs'].includes(t.name))) allowed.add(t.name);
       else if (t.scope === 'write' && cap.canWrite) allowed.add(t.name);
       else if (t.scope === 'publish' && cap.canPublish) allowed.add(t.name);
-      else if (t.scope === 'insights' && cap.canInsights && (!cap.isCommercial || t.name === 'playback_report')) allowed.add(t.name);
+      else if (t.scope === 'insights' && cap.canInsights && !cap.isCommercial) allowed.add(t.name);
+    }
+    for (const t of managementTools.definitions) {
+      if (superAdminOnlyTools.has(t.name) && !cap.isSuperAdmin) continue;
+      if (t.scope === 'read' && (!cap.isCommercial || ['get_whoami', 'get_commercial_overview'].includes(t.name))) allowed.add(t.name);
+      else if (t.scope === 'write' && cap.canWrite) allowed.add(t.name);
+      else if (t.scope === 'publish' && cap.canPublish) allowed.add(t.name);
     }
     if (cap.canManageOrgs) for (const t of organizationTools.definitions) allowed.add(t.name);
     if (cap.canDeviceCommand) allowed.add(commandTool.name);
@@ -305,7 +312,7 @@ function registerRemoteTools(ctx) {
     const scopes = [...new Set(['read', ...requested])];
     if (req.mcpRole === 'SUPER_ADMIN') scopes.push('platform:all');
     const selected = req.body?.tools ?? null;
-    const catalog = [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions].map(t => t.name);
+    const catalog = allMcpTools().filter(t => req.mcpRole === 'SUPER_ADMIN' || !superAdminOnlyTools.has(t.name)).map(t => t.name);
     if (selected !== null && (!Array.isArray(selected) || !selected.length || selected.some(t => !catalog.includes(t))))
       return reject(res, 400, 'INVALID_TOOLS');
     for (const [scope, permission] of [['campaigns:write','playlists.manage'], ['campaigns:publish','terminals.view'],
@@ -325,7 +332,7 @@ function registerRemoteTools(ctx) {
       WHERE organization_id=? AND revoked_at IS NULL AND expires_at>? AND (? <> 'EDITOR' OR created_by=?)
       AND (?='SUPER_ADMIN' OR NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scopes_json) THEN scopes_json ELSE '[]' END) WHERE value='platform:all'))
       ORDER BY created_at DESC`, [req.params.orgId, nowIso(), req.mcpRole, req.session.user.id, req.mcpRole]);
-    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: [...tools, commandTool, ...organizationTools.definitions, ...campaignTools, ...operations.definitions].map(t => t.name) });
+    return res.set('Cache-Control', 'no-store').json({ tokens, toolCatalog: allMcpTools().filter(t => req.mcpRole === 'SUPER_ADMIN' || !superAdminOnlyTools.has(t.name)).map(t => t.name) });
   });
   app.post(base + '/agent-token/:id/revoke', tokenAdmin, async (req, res) => {
     const result = await run(db, `UPDATE remote_agent_tokens SET revoked_at=? WHERE id=? AND organization_id=? AND revoked_at IS NULL
@@ -372,7 +379,7 @@ function registerRemoteTools(ctx) {
     if (!user || !userCap || (global ? user.role !== 'SUPER_ADMIN' : (accountScoped ? (!userCap.organizations.length || !userCap.canRead) : !rootRole))) {
       return reject(res, 401, 'AGENT_AUTH_REQUIRED');
     }
-    const actor = { id: user.id, customerId: user.customer_id };
+    const actor = { id: user.id, customerId: user.customer_id, commercialProfile: user.commercialProfile || null };
     const canWrite = scopes.includes('campaigns:write') && (accountScoped
       ? userCap.canWrite
       : await mcpAccess.permission(db, rootRole || (global ? 'SUPER_ADMIN' : null), token.organization_id, 'playlists.manage'));
@@ -388,11 +395,12 @@ function registerRemoteTools(ctx) {
       ...operations.definitions.filter(t => (t.scope === 'read' && (!isCommercial || !['screen_health','screen_locations','remote_logs'].includes(t.name))) ||
         (t.scope === 'write' && canWrite) ||
         (t.scope === 'publish' && canPublish) ||
-        (t.scope === 'insights' && scopes.includes('insights:read') && (!isCommercial || t.name === 'playback_report')))
+        (t.scope === 'insights' && scopes.includes('insights:read') && !isCommercial))
         .map(({ scope, ...definition }) => definition),
-      ...managementTools.definitions.filter(t => (t.scope === 'read' && (!isCommercial || ['get_whoami', 'get_network_overview', 'get_commercial_overview'].includes(t.name))) ||
+      ...managementTools.definitions.filter(t => (!superAdminOnlyTools.has(t.name) || (global && user.role === 'SUPER_ADMIN')) && (
+        (t.scope === 'read' && (!isCommercial || ['get_whoami', 'get_commercial_overview'].includes(t.name))) ||
         (t.scope === 'write' && canWrite) ||
-        (t.scope === 'publish' && canPublish))
+        (t.scope === 'publish' && canPublish)))
         .map(({ scope, accountLevel, ...definition }) => definition)
     ];
     availableTools = availableTools.map(t => ['list_organizations', 'get_whoami'].includes(t.name) ? t : ({
@@ -426,7 +434,7 @@ function registerRemoteTools(ctx) {
       const orgTool = organizationTools.definitions.some(t => t.name === name);
       const mgmtTool = managementTools.definitions.find(t => t.name === name);
       const rootCreation = global && name === 'create_organization' && args.organization_id === undefined;
-      const listingOrgs = name === 'list_organizations' || name === 'get_whoami' || (name === 'get_network_overview' && args.organization_id === undefined);
+      const listingOrgs = name === 'list_organizations' || name === 'get_whoami' || (Boolean(mgmtTool?.accountLevel) && args.organization_id === undefined);
       let target = null;
       if (!rootCreation && !listingOrgs) {
         if (args.organization_id !== undefined) {
@@ -454,7 +462,7 @@ function registerRemoteTools(ctx) {
       const operation = operations.definitions.find(t => t.name === name);
       const campaignCall = campaignTools.some(t => t.name === name);
       const readTools = ['list_campaigns','list_media'];
-      const permissionKey = ['list_organizations', 'get_whoami', 'get_network_overview'].includes(name) || orgTool ? null :
+      const permissionKey = ['list_organizations', 'get_whoami', 'get_network_overview'].includes(name) || orgTool || (Boolean(mgmtTool?.accountLevel) && !target) ? null :
         ['list_screens','get_screen_diagnostics','get_screen_detail','list_operational_alerts','get_licenses_summary','screen_health','screen_locations','remote_logs','request_screen_command','unassign_screen_playlist'].includes(name) ? 'terminals.view' :
         ['list_media','search_media','get_media_usage','list_footers','list_templates'].includes(name) ? 'content.view' :
         name === 'update_media' ? 'content.edit' : name === 'delete_media' ? 'content.delete' :

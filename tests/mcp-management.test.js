@@ -49,9 +49,11 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
       assert.ok(names.includes(expected), `Faltou ferramenta MCP: ${expected}`);
     }
 
-    // 2. get_whoami sem organization_id
+    // 2. get_whoami sem organization_id (inclui name e email do principal)
     const who = await callTool(token, 'get_whoami');
     assert.equal(who.user.role, 'SUPER_ADMIN');
+    assert.equal(who.user.email, 'admin@techplay.local');
+    assert.ok(who.user.name);
     assert.ok(who.organizations.length >= 1);
     const orgId = who.organizations[0].id;
 
@@ -102,6 +104,11 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
     const campaignId = camp.campaign?.id || camp.id;
     assert.ok(campaignId);
 
+    // Exige confirm: true nas ferramentas mutantes/live
+    const unconfirmedFooter = await mcp(token, 'tools/call', { name: 'apply_footer_to_campaign', arguments: { organization_id: orgId, campaign_id: campaignId, footer_id: createdFooter.footer_id } });
+    assert.equal(unconfirmedFooter.body.result?.isError, true);
+    assert.equal(unconfirmedFooter.body.result?.content?.[0]?.text, 'CONFIRMATION_REQUIRED');
+
     const applied = await callTool(token, 'apply_footer_to_campaign', {
       organization_id: orgId,
       campaign_id: campaignId,
@@ -118,6 +125,10 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
     const catalogRes = await callTool(token, 'list_content_templates', { dynamic_only: true });
     assert.ok(catalogRes.total >= 10, 'Deve listar templates dinâmicos de API');
 
+    const unconfirmedTpl = await mcp(token, 'tools/call', { name: 'create_content_template', arguments: { organization_id: orgId, template_key: 'editorial-cultural-agenda' } });
+    assert.equal(unconfirmedTpl.body.result?.isError, true);
+    assert.equal(unconfirmedTpl.body.result?.content?.[0]?.text, 'CONFIRMATION_REQUIRED');
+
     const createdTpl = await callTool(token, 'create_content_template', {
       organization_id: orgId,
       template_key: 'editorial-cultural-agenda',
@@ -130,6 +141,10 @@ test('MCP Lote 1 e Lote 2: macro e microgerenciamento + rodapé via MCP', async 
     });
     assert.ok(createdTpl.template_id, 'Deve retornar template_id criado');
     assert.equal(createdTpl.attached_campaign_id, campaignId);
+
+    const unconfirmedShare = await mcp(token, 'tools/call', { name: 'share_platform_content', arguments: { source_organization_id: orgId, content_kind: 'PLAYLIST', source_id: campaignId } });
+    assert.equal(unconfirmedShare.body.result?.isError, true);
+    assert.equal(unconfirmedShare.body.result?.content?.[0]?.text, 'CONFIRMATION_REQUIRED');
 
     const sharedRes = await callTool(token, 'share_platform_content', {
       source_organization_id: orgId,

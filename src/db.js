@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const sqlite3 = require('sqlite3').verbose();
+const sqlite3Raw = require('sqlite3');
+const sqlite3 = process.env.NODE_ENV === 'production' ? sqlite3Raw : sqlite3Raw.verbose();
 const { AsyncLocalStorage } = require('node:async_hooks');
 const transactionContext = new AsyncLocalStorage();
 const transactionQueues = new WeakMap();
@@ -619,8 +620,11 @@ function openDatabase(databasePath) {
   return new Promise((resolve, reject) => {
     const db = new sqlite3.Database(resolved, (error) => {
       if (error) return reject(error);
-      db.configure('busyTimeout', 5000);
-      db.exec(SCHEMA, async (schemaError) => {
+      db.configure('busyTimeout', 15000);
+      const pragmas = resolved === ':memory:'
+        ? 'PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;'
+        : 'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000;';
+      db.exec(`${pragmas}\n${SCHEMA}`, async (schemaError) => {
         if (schemaError) return reject(schemaError);
         try { await migrateLegacy(db); resolve(db); } catch (migrationError) { reject(migrationError); }
       });
@@ -1411,6 +1415,18 @@ async function migrateLegacy(db) {
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_techplay_module_resources_playlist ON playlist_techplay_module_resources(playlist_id, sort_order, created_at)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_org_played ON playback_events(organization_id, played_at DESC)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_asset_played ON playback_events(media_asset_id, played_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_terminal_latest ON playback_events(terminal_id, played_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playback_events_terminal_asset_played ON playback_events(terminal_id, media_asset_id, played_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_platform_shared_contents_scope ON platform_shared_contents(status, target_scope, target_organization_id, updated_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_platform_shared_usages_org ON platform_shared_content_usages(shared_content_id, organization_id, status, updated_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_playlist_items_media_asset ON playlist_items(media_asset_id)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_devices_org_status ON devices(organization_id, status, last_seen_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_organizations_parent ON organizations(parent_organization_id, status)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_memberships_org_role ON memberships(organization_id, role)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_licenses_alloc_status ON licenses(allocated_organization_id, status)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminal_playlist_playlist_active ON terminal_playlist_assignments(playlist_id, active)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC)');
+  await run(db, 'CREATE INDEX IF NOT EXISTS idx_news_items_rendered_asset ON news_items(rendered_asset_id)');
   await run(db, 'CREATE INDEX IF NOT EXISTS idx_terminal_playlist_org_active ON terminal_playlist_assignments(organization_id, terminal_id, active)');
   await run(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_one_active_playlist ON terminal_playlist_assignments(terminal_id) WHERE active = 1');
   const customers = await all(db, 'SELECT id, name, status, created_at, updated_at FROM customers');
@@ -1434,7 +1450,14 @@ async function migrateLegacy(db) {
   await run(db, `CREATE UNIQUE INDEX IF NOT EXISTS idx_activation_one_pending_device ON activation_requests(device_uuid) WHERE status = 'PENDING'`);
 }
 
-function run(db, sql, params = []) {
+async function run(db, sql, params = []) {
+  // Evita interleaving de escritas avulsas dentro de uma transação ativa de outra requisição na conexão única SQLite
+  const current = transactionContext.getStore();
+  if (!(current?.db === db && current.active)) {
+    while (transactionQueues.has(db)) {
+      await transactionQueues.get(db);
+    }
+  }
   return new Promise((resolve, reject) => {
     db.run(sql, params, function onRun(error) {
       if (error) return reject(error);

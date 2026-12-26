@@ -178,7 +178,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
         WHERE t.organization_id=? AND tpa.active=1
           AND (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id=p.id)=0`, [orgId]),
       all(db, `SELECT rc.id, rc.terminal_id, rc.command, rc.status, rc.created_at
-        FROM remote_commands rc JOIN terminals t ON t.id=rc.terminal_id
+        FROM remote_device_commands rc JOIN terminals t ON t.id=rc.terminal_id
         WHERE t.organization_id=? AND rc.status IN ('PENDING','FAILED')
         ORDER BY rc.created_at DESC LIMIT 15`, [orgId]).catch(() => [])
     ]);
@@ -218,8 +218,8 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
       get(db, `SELECT pe.played_at, pe.duration_seconds, ma.id AS media_id, ma.original_filename, ma.media_type
         FROM playback_events pe JOIN media_assets ma ON ma.id=pe.media_asset_id
         WHERE pe.terminal_id=? ORDER BY pe.played_at DESC LIMIT 1`, [screenId]),
-      get(db, `SELECT * FROM terminal_diagnostics WHERE terminal_id=? ORDER BY created_at DESC LIMIT 1`, [screenId]).catch(() => null),
-      all(db, `SELECT id, command, status, created_at, completed_at FROM remote_commands WHERE terminal_id=? ORDER BY created_at DESC LIMIT 8`, [screenId]).catch(() => [])
+      get(db, `SELECT id, terminal_id, telemetry_json, reported_at FROM remote_device_samples WHERE terminal_id=? ORDER BY reported_at DESC LIMIT 1`, [screenId]).catch(() => null),
+      all(db, `SELECT id, command, status, created_at, completed_at FROM remote_device_commands WHERE terminal_id=? ORDER BY created_at DESC LIMIT 8`, [screenId]).catch(() => [])
     ]);
     const online = Boolean(t.last_seen_at && t.last_seen_at >= onlineCutoff);
     return {
@@ -249,22 +249,6 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
   }
 
   if (name === 'list_footers') {
-    const orphanFrames = await all(db, `SELECT r.id, r.name, r.config_json,
-      (SELECT p.name FROM playlist_techplay_module_resources pmr JOIN playlists p ON p.id=pmr.playlist_id WHERE pmr.resource_id=r.id LIMIT 1) AS playlist_name
-      FROM techplay_module_resources r WHERE r.organization_id=? AND r.module_key='frame' AND r.status='ACTIVE'`, [orgId]);
-    for (const fr of orphanFrames) {
-      let fc = {};
-      try { fc = JSON.parse(fr.config_json || '{}'); } catch (_) { continue; }
-      if (!fc?.footer?.enabled) continue;
-      const existingId = String(fc.footer.footerResourceId || '').trim();
-      const hasLinked = existingId && await get(db, "SELECT id FROM techplay_module_resources WHERE id=? AND organization_id=? AND module_key='footer' AND status='ACTIVE'", [existingId, orgId]);
-      if (hasLinked) continue;
-      const newFid = crypto.randomUUID(), st = nowIso();
-      const fName = `Rodapé · ${(fr.playlist_name || fr.name || 'Playlist').slice(0, 120)}`;
-      const syncedFooter = { ...fc.footer, enabled: true, footerResourceId: newFid };
-      await run(db, `INSERT INTO techplay_module_resources (id,organization_id,module_key,resource_type,name,url,identifier,config_json,status,created_at,updated_at) VALUES(?,?,'footer','footer',?,NULL,NULL,?,'ACTIVE',?,?)`, [newFid, orgId, fName, JSON.stringify(syncedFooter), st, st]);
-      await run(db, "UPDATE techplay_module_resources SET config_json=?, updated_at=? WHERE id=? AND organization_id=?", [JSON.stringify({ ...fc, footer: syncedFooter }), st, fr.id, orgId]);
-    }
     const saved = await all(db, `SELECT id, name, config_json, created_at, updated_at FROM techplay_module_resources
       WHERE organization_id=? AND module_key='footer' AND status='ACTIVE' ORDER BY updated_at DESC`, [orgId]);
     return {
@@ -311,11 +295,21 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
   }
 
   if (name === 'get_commercial_overview') {
+    const cp = user?.commercialProfile || null;
+    if (cp) {
+      const col = cp.profile_type === 'PARTNER' ? 'partner_profile_id' : 'advertiser_profile_id';
+      const [proposals, contracts, campaigns] = await Promise.all([
+        all(db, `SELECT stage, COUNT(*) AS cnt, COALESCE(SUM(proposed_value_cents),0) AS value_cents, ROUND(COALESCE(SUM(proposed_value_cents),0) / 100.0, 2) AS value FROM commercial_proposals WHERE organization_id=? AND ${col}=? GROUP BY stage`, [orgId, cp.id]).catch(() => []),
+        all(db, `SELECT status, COUNT(*) AS cnt FROM commercial_contracts WHERE organization_id=? AND ${col}=? GROUP BY status`, [orgId, cp.id]).catch(() => []),
+        all(db, `SELECT id, name, status, start_date, end_date, target_plays FROM ad_campaigns WHERE organization_id=? AND ${col}=? ORDER BY created_at DESC LIMIT 25`, [orgId, cp.id]).catch(() => [])
+      ]);
+      return { organization_id: orgId, scope: cp.profile_type, profiles: [{ profile_type: cp.profile_type, cnt: 1 }], proposals_by_stage: proposals, contracts_by_status: contracts, recent_ad_campaigns: campaigns };
+    }
     const [profiles, proposals, contracts, campaigns] = await Promise.all([
       all(db, `SELECT profile_type, COUNT(*) AS cnt FROM commercial_profiles WHERE organization_id=? AND status='ACTIVE' GROUP BY profile_type`, [orgId]).catch(() => []),
-      all(db, `SELECT stage, COUNT(*) AS cnt, COALESCE(SUM(total_value),0) AS value FROM commercial_proposals WHERE organization_id=? GROUP BY stage`, [orgId]).catch(() => []),
+      all(db, `SELECT stage, COUNT(*) AS cnt, COALESCE(SUM(proposed_value_cents),0) AS value_cents, ROUND(COALESCE(SUM(proposed_value_cents),0) / 100.0, 2) AS value FROM commercial_proposals WHERE organization_id=? GROUP BY stage`, [orgId]).catch(() => []),
       all(db, `SELECT status, COUNT(*) AS cnt FROM commercial_contracts WHERE organization_id=? GROUP BY status`, [orgId]).catch(() => []),
-      all(db, `SELECT id, name, status, start_date, end_date, target_insertions FROM ad_campaigns WHERE organization_id=? ORDER BY created_at DESC LIMIT 25`, [orgId]).catch(() => [])
+      all(db, `SELECT id, name, status, start_date, end_date, target_plays FROM ad_campaigns WHERE organization_id=? ORDER BY created_at DESC LIMIT 25`, [orgId]).catch(() => [])
     ]);
     return { organization_id: orgId, profiles, proposals_by_stage: proposals, contracts_by_status: contracts, recent_ad_campaigns: campaigns };
   }
@@ -355,6 +349,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
   }
 
   if (name === 'apply_footer_to_campaign') {
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
     const campaignId = safeId(args.campaign_id) || fail('INVALID_ID');
     const playlist = await get(db, 'SELECT id, name FROM playlists WHERE id=? AND organization_id=?', [campaignId, orgId]);
     if (!playlist) fail('CAMPAIGN_NOT_FOUND');
@@ -434,15 +429,16 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
       await run(db, `INSERT INTO playlist_techplay_module_resources (id,playlist_id,organization_id,resource_id,created_at,updated_at) VALUES(?,?,?,?,?,?)`, [crypto.randomUUID(), campaignId, orgId, frameId, stamp, stamp]);
       frameRow = { id: frameId };
     }
-    await run(db, 'UPDATE playlists SET updated_at=? WHERE id=?', [stamp, campaignId]);
+    await run(db, 'UPDATE playlists SET version=version+1, updated_at=? WHERE id=? AND organization_id=?', [stamp, campaignId, orgId]);
     return { campaign_id: campaignId, frame_id: frameRow.id, footer_height_percent: idealHeight, footer: frameCfg.footer };
   }
 
   if (name === 'unassign_screen_playlist') {
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
     const screenId = safeId(args.screen_id) || fail('INVALID_ID');
     const screen = await get(db, 'SELECT id, name FROM terminals WHERE id=? AND organization_id=? AND status=?', [screenId, orgId, 'ACTIVE']);
     if (!screen) fail('SCREEN_NOT_FOUND');
-    await run(db, 'UPDATE terminal_playlist_assignments SET active=0 WHERE terminal_id=? AND active=1', [screenId]);
+    await run(db, 'UPDATE terminal_playlist_assignments SET active=0, unassigned_at=? WHERE terminal_id=? AND active=1', [nowIso(), screenId]);
     await ctx.audit(db, actor.id, actor.customerId, 'TERMINAL', screenId, 'TERMINAL_PLAYLIST_UNASSIGNED', null, { organizationId: orgId, via: 'mcp' });
     return { screen_id: screenId, screen_name: screen.name, playlist_assigned: null };
   }
@@ -473,6 +469,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
   }
 
   if (name === 'create_content_template') {
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
     if (typeof ctx.createContentTemplate !== 'function') fail('TEMPLATES_UNAVAILABLE');
     const templateKey = typeof args.template_key === 'string' ? args.template_key.trim() : '';
     if (!templateKey) fail('TEMPLATE_INVALID');
@@ -574,6 +571,7 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
 
   if (name === 'share_platform_content') {
     if (user.role !== 'SUPER_ADMIN') fail('SUPER_ADMIN_REQUIRED');
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
     const contentKind = String(args.content_kind || '').toUpperCase();
     if (!['PLAYLIST', 'CAMPAIGN', 'TEMPLATE', 'MEDIA', 'MODULE'].includes(contentKind)) fail('INVALID_CONTENT_KIND');
     const sourceId = safeId(args.source_id) || fail('INVALID_ID');
@@ -611,11 +609,13 @@ async function execute(ctx, name, args, { orgId, actor, user, userCap, scopes, g
 
   if (name === 'validate_shared_content_usage') {
     if (user.role !== 'SUPER_ADMIN') fail('SUPER_ADMIN_REQUIRED');
+    if (args.confirm !== true) fail('CONFIRMATION_REQUIRED');
     const usageId = safeId(args.usage_id) || fail('INVALID_ID');
     const decision = String(args.decision || '').toUpperCase();
     if (!['APPROVE', 'REJECT'].includes(decision)) fail('INVALID_DECISION');
     const usage = await get(db, 'SELECT * FROM platform_shared_content_usages WHERE id=?', [usageId]);
     if (!usage) fail('USAGE_NOT_FOUND');
+    if (usage.status !== 'PENDING_VALIDATION') fail('USAGE_ALREADY_VALIDATED');
     const shared = await get(db, "SELECT * FROM platform_shared_contents WHERE id=? AND status='ACTIVE'", [usage.shared_content_id]);
     if (!shared) fail('SHARED_CONTENT_NOT_FOUND');
     let attachedCount = 0;

@@ -34,14 +34,30 @@ const sha = file => new Promise((resolve, reject) => {
   fs.createReadStream(file).on('data', data => hash.update(data)).on('error', reject).on('end', () => resolve(hash.digest('hex').toUpperCase()));
 });
 
-function command(cmd, args, cwd, env, onLine) {
+const DEFAULT_COMMAND_TIMEOUT_MS = Math.max(60_000, Number(process.env.TECPLAY_ANDROID_BUILD_TIMEOUT_MS || 20 * 60_000));
+const activeBuildChildren = new Set();
+
+function command(cmd, args, cwd, env, onLine, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const windowsBatch = process.platform === 'win32' && /\.bat$/i.test(cmd);
     const executable = windowsBatch ? 'cmd.exe' : cmd;
     const finalArgs = windowsBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
     const child = spawn(executable, finalArgs, { cwd, env, shell: false });
+    activeBuildChildren.add(child);
     const stdout = [], stderr = [];
     let pendingLine = '';
+    let settled = false;
+    let timedOut = false;
+    const timer = timeoutMs > 0 ? setTimeout(() => {
+      timedOut = true;
+      try { child.kill('SIGTERM'); } catch (_) {}
+      setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) {} }, 5000).unref();
+    }, timeoutMs) : null;
+    if (timer?.unref) timer.unref();
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      activeBuildChildren.delete(child);
+    };
     child.stdout.on('data', data => {
       stdout.push(data);
       if (!onLine) return;
@@ -50,11 +66,18 @@ function command(cmd, args, cwd, env, onLine) {
       for (const line of lines) onLine(line);
     });
     child.stderr.on('data', data => { stderr.push(data); });
-    child.on('error', reject);
+    child.on('error', err => {
+      cleanup();
+      if (!settled) { settled = true; reject(err); }
+    });
     child.on('close', code => {
+      cleanup();
+      if (settled) return;
+      settled = true;
       const out = Buffer.concat(stdout).toString('utf8');
       const err = Buffer.concat(stderr).toString('utf8');
-      if (code === 0) resolve(out + err);
+      if (timedOut) reject(new Error(`${cmd} excedeu o tempo limite de ${Math.round(timeoutMs / 1000)}s: ${(err || out).slice(-500)}`));
+      else if (code === 0) resolve(out + err);
       else reject(new Error(`${cmd} terminou com código ${code}: ${(err || out).slice(-500)}`));
     });
   });
@@ -343,10 +366,24 @@ function createBuildWorker(db) {
 
   async function start() {
     await run(db, "UPDATE android_build_jobs SET status='FAILED',finished_at=?,error_summary=?,progress_phase=? WHERE status='BUILDING'", [nowIso(), 'Build interrompido por reinÃ­cio do Studio.', 'Build interrompido']);
+    try {
+      const workRoot = path.join(artifacts, '.work');
+      if (fs.existsSync(workRoot)) {
+        for (const entry of fs.readdirSync(workRoot)) {
+          fs.rmSync(path.join(workRoot, entry), { recursive: true, force: true });
+        }
+      }
+    } catch (_) { /* ignore cleanup error on boot */ }
     pump();
   }
 
-  return { start, pump };
+  function stop() {
+    for (const child of activeBuildChildren) {
+      try { child.kill('SIGTERM'); } catch (_) {}
+    }
+  }
+
+  return { start, pump, stop };
 }
 
 module.exports = { gradleTaskProgress, createBuildWorker, prepareWorkspaceResources, publicBuildError, safeArtifactPart, validateAndroidResourceNames, commercialBuildConfiguration, gradleInvocation, signingFingerprint, renderDerivedTvBanner };

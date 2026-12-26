@@ -14,8 +14,8 @@
   --brand-primary-hover: #4be0ad;
   --brand-contrast: #062117;
   --studio-primary: var(--brand-primary);
-  --green: var(--brand-primary);
-  --green-soft: color-mix(in srgb, var(--brand-primary) 14%, transparent);
+  --green: #22c55e;
+  --green-soft: color-mix(in srgb, var(--green) 14%, transparent);
   --blue: #70c8f3;
   --blue-soft: color-mix(in srgb, var(--blue) 14%, transparent);
   --amber: #f5bd57;
@@ -56,7 +56,8 @@
   --brand-primary-hover: #066e53;
   --brand-contrast: #ffffff;
   --studio-primary: var(--brand-primary);
-  --green: var(--brand-primary);
+  --green: #15803d;
+  --green-soft: color-mix(in srgb, var(--green) 10%, transparent);
   --blue: #1379ac;
   --blue-soft: color-mix(in srgb, var(--blue) 10%, transparent);
   --amber: #9a6100;
