@@ -159,9 +159,11 @@ function infoModal(title, body, modalClass = '') {
   });
   backdrop.querySelector('[data-close-modal]')?.focus();
 }
-function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '') {
+function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary', modalClass = '', stack = false) {
   const root = document.getElementById('modalRoot');
   const opener = document.activeElement;
+  const previous = stack && root.childNodes.length ? document.createDocumentFragment() : null;
+  if (previous) previous.append(...root.childNodes);
   const footer = submitLabel === 'Fechar'
     ? '<button type="button" class="btn ' + escapeHtml(submitTone) + '" data-close-modal>Fechar</button>'
     : '<button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn ' + escapeHtml(submitTone) + '">' + escapeHtml(submitLabel) + '</button>';
@@ -173,7 +175,7 @@ function openModal(title, body, submitLabel, onSubmit, submitTone = 'btn-primary
   const focusable = () => [...modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
     .filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
   const close = () => {
-    if (backdrop.parentElement === root) root.replaceChildren();
+    if (backdrop.parentElement === root) root.replaceChildren(...(previous ? [previous] : []));
     if (opener?.isConnected) opener.focus();
   };
   backdrop.addEventListener('click', event => {

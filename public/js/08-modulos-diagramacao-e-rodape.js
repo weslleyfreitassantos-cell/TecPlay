@@ -992,9 +992,10 @@ function frameFooterEditorMarkup(config = {}, mediaAssets = [], weatherResources
       </div></details>`;
   return `<section class="frame-editor-section frame-footer-editor" aria-labelledby="frame-footer-heading">
     <div class="frame-editor-section-heading" ${standalone ? 'hidden' : ''}><div><h4 id="frame-footer-heading">Rodapé da diagramação</h4><p>Ajuste os avisos, a logo, o fuso horário e a previsão para esta tela.</p></div><label class="frame-footer-enable frame-toggle-switch"><input type="checkbox" name="footerEnabled" ${(standalone || footer.enabled) ? 'checked' : ''}><span class="frame-toggle-track" aria-hidden="true"></span><span>Ativar rodapé</span></label></div>
-    <div class="frame-footer-fields" data-frame-footer-fields ${(standalone || footer.enabled) ? '' : 'hidden'}>
+    <div class="frame-footer-fields" data-frame-footer-fields data-footer-resource-id="${escapeHtml(footer.footerResourceId || '')}" ${(standalone || footer.enabled) ? '' : 'hidden'}>
       <div class="frame-footer-preview frame-footer-preview--tv" data-frame-footer-preview><div class="frame-footer-preview-label"><strong>Prévia na TV</strong><small>Igual à faixa da TV. Arraste ou use as setas para reordenar</small><button type="button" class="btn btn-secondary btn-sm footer-preview-expand" data-footer-preview-expand>${escapeHtml(translateText('Prévia ampliada'))}</button></div><div class="tvbar-frame${['split-banner', 'ticker-bar', 'modular', 'canvas'].includes(layoutStyle) ? ' is-split-banner' : ''}" data-footer-tv-bar></div><div class="frame-footer-preview-widgets" data-footer-preview-widgets role="list"></div></div>
       ${footerTuningMarkup}
+      ${standalone ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-footer-full-customize>${icon('edit')}<span>${escapeHtml(translateText('Personalização completa'))}</span></button>`}
       ${standalone ? advancedGroupsHtml : `<details class="frame-footer-group frame-footer-advanced-wrap" data-footer-advanced-wrap hidden><summary><strong>Edição avançada do rodapé</strong><small>Cores, avisos, blocos ou layout completo (para reutilizar em várias telas, edite em Biblioteca → Rodapés)</small></summary><div class="frame-footer-group-body">${advancedGroupsHtml}</div></details>`}
     </div>
     <p class="frame-footer-region-warning" data-frame-footer-warning hidden>Ativar o rodapé também adicionará uma faixa inferior à diagramação.</p>
@@ -1170,6 +1171,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
           ...(selectedLayoutKey === 'custom' ? { baseLayoutKey: formElement.querySelector('[data-frame-base-layout]')?.value || 'footer', zones } : {}),
           footer: {
             enabled: footerEnabled,
+            footerResourceId: formElement.querySelector('[data-frame-footer-fields]')?.dataset.footerResourceId || null,
             templateKey: formElement.querySelector('[name="footerTemplate"]')?.value || 'custom',
             layoutStyle: footerLayoutStyle,
             backgroundColor: formElement.querySelector('[name="footerBackground"]')?.value || '#0F172A',
@@ -1761,6 +1763,31 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
       updateFramePreview([...footerWidgetGrid.querySelectorAll('[data-frame-footer-widget-item]')].map((item) => item.dataset.frameFooterWidgetItem));
     });
     modal?.addEventListener('click', (event) => {
+      if (event.target.closest('[data-footer-full-customize]')) {
+        event.preventDefault();
+        const id = modal.querySelector('[data-frame-footer-fields]')?.dataset.footerResourceId || '';
+        const existing = footerResources.find(item => item.id === id) || null;
+        try {
+          const config = collectFooterConfigFromModal(modal);
+          const selected = modal.querySelector('[data-frame-footer-library-pick]');
+          const preset = (window.FOOTER_LIBRARY_PRESETS || []).find(item => selected?.value === 'preset:' + item.key);
+          void openFooterLibraryEditorModal(existing, config, existing?.name || preset?.name || '', {
+            apply(resource) {
+              const index = footerResources.findIndex(item => item.id === resource.id);
+              if (index < 0) footerResources.push(resource); else footerResources[index] = resource;
+              const picker = modal.querySelector('[data-frame-footer-library-pick]');
+              if (picker) {
+                let option = [...picker.options].find(item => item.value === 'res:' + resource.id);
+                if (!option) { option = document.createElement('option'); option.value = 'res:' + resource.id; picker.append(option); }
+                option.textContent = resource.name;
+                picker.value = option.value;
+              }
+              window.applyFooterConfigToFrameModal(modal, { ...resource.config, footerResourceId: resource.id }, updateFramePreview);
+            }
+          }).catch(error => toast(error.message, true));
+        } catch (error) { toast(error.message, true); }
+        return;
+      }
       if (event.target.closest('[data-action="frame-zones-tidy"]')) { event.preventDefault(); tidyZonesWithoutOverlap(); return; }
       if (event.target.closest('[data-action="footer-logo-upload"]')) { event.preventDefault(); modal.querySelector('[data-footer-logo-file]')?.click(); return; }
       const pickerToggle = event.target.closest('[data-footer-picker-toggle]');
@@ -1803,7 +1830,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         let chosenCfg = null;
         if (val.startsWith('res:')) {
           const found = footerResources.find((item) => item.id === val.slice(4));
-          chosenCfg = found?.config || null;
+          chosenCfg = found?.config ? { ...found.config, footerResourceId: found.id } : null;
         } else if (val.startsWith('preset:')) {
           const found = (window.FOOTER_LIBRARY_PRESETS || []).find((p) => p.key === val.slice(7));
           chosenCfg = found?.config || null;
@@ -1940,7 +1967,7 @@ async function openTechPlayModuleEditor(moduleKey, resourceId = '', preferredTyp
         let chosenCfg = null;
         if (val.startsWith('res:')) {
           const found = footerResources.find((item) => item.id === val.slice(4));
-          chosenCfg = found?.config || null;
+          chosenCfg = found?.config ? { ...found.config, footerResourceId: found.id } : null;
         } else if (val.startsWith('preset:')) {
           const found = (window.FOOTER_LIBRARY_PRESETS || []).find((p) => p.key === val.slice(7));
           chosenCfg = found?.config || null;
