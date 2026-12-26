@@ -34,11 +34,17 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/admin/terminal-map', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, { terminals: await ctx.terminalMapForOrganization(target) }); });
   ctx.app.get('/api/studio/analytics', ctx.requireTenant, async (req, res) => ctx.ok(res, await ctx.analyticsForOrganization(ctx.organizationId(req))));
   ctx.app.get('/api/studio/terminal-map', ctx.requireTenant, async (req, res) => ctx.ok(res, { terminals: await ctx.terminalMapForOrganization(ctx.organizationId(req)) }));
-  ctx.app.get('/api/admin/reports/playback', ctx.requireRole('SUPER_ADMIN'), async (req, res) => { const target = ctx.clean(req.query.organizationId, 100) || null; if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.'); return ctx.ok(res, { ...(await ctx.playbackReport(target, req.query)), can_export: true }); });
+  ctx.app.get('/api/admin/reports/playback', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
+    const target = ctx.clean(req.query.organizationId, 100);
+    if (!target) return ctx.fail(res, 400, 'ORGANIZATION_REQUIRED', 'Selecione uma empresa para consultar o relatório.');
+    if (!(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    return ctx.ok(res, { ...(await ctx.playbackReport(target, req.query)), can_export: true });
+  });
   ctx.app.get('/api/studio/reports/playback', ctx.requireTenant, ctx.requirePermission('reports.view'), async (req, res) => { const [report, canExport] = await Promise.all([ctx.playbackReport(ctx.organizationId(req), req.query), userCanExportPlaybackReport(req)]); return ctx.ok(res, { ...report, can_export: canExport }); });
   ctx.app.get('/api/admin/reports/playback/export.csv', ctx.requireRole('SUPER_ADMIN'), async (req, res) => {
-    const target = ctx.clean(req.query.organizationId, 100) || null;
-    if (target && !(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
+    const target = ctx.clean(req.query.organizationId, 100);
+    if (!target) return ctx.fail(res, 400, 'ORGANIZATION_REQUIRED', 'Selecione uma empresa para consultar o relatório.');
+    if (!(await ctx.organizationExists(target))) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
     const { csv, filename } = await buildPlaybackReportCsv(target, req.query);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

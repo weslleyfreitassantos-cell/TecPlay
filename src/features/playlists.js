@@ -843,8 +843,9 @@ module.exports = function create(ctx) {
   }
 
   async function playbackReport(orgId, query = {}) {
+    if (!orgId) throw Object.assign(new Error('Selecione uma empresa para consultar o relatório.'), { statusCode: 400, code: 'ORGANIZATION_REQUIRED' });
     const clauses = ['1=1']; const params = [];
-    if (orgId) { clauses.push('pe.organization_id=?'); params.push(orgId); }
+    clauses.push('pe.organization_id=?'); params.push(orgId);
     const from = ctx.reportBoundary(query.from); const to = ctx.reportBoundary(query.to, true);
     if (from) { clauses.push('pe.played_at>=?'); params.push(from); }
     if (to) { clauses.push('pe.played_at<=?'); params.push(to); }
@@ -870,16 +871,16 @@ module.exports = function create(ctx) {
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
       MIN(pe.played_at) AS first_played_at,
       MAX(pe.played_at) AS last_played_at
-      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id WHERE ${where}
+      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id AND ma.organization_id=pe.organization_id WHERE ${where}
       GROUP BY pe.media_asset_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id),COALESCE(ma.media_type,pe.media_type,'UNKNOWN') ORDER BY play_count DESC,last_played_at DESC`, params);
     const offset = Math.max(0, Math.floor(Number(query.offset) || 0));
     const events = await ctx.all(ctx.db, `SELECT pe.id,pe.client_event_id,pe.media_asset_id,pe.playlist_id,pe.playlist_item_id,COALESCE(ma.original_filename,pe.media_original_filename,pe.media_asset_id) AS original_filename,COALESCE(ma.media_type,pe.media_type,'UNKNOWN') AS media_type,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,pe.terminal_id,COALESCE(t.name,pe.terminal_id) AS terminal_name,pe.device_uuid,pe.played_at,pe.duration_seconds
-      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id LEFT JOIN playlists p ON p.id=pe.playlist_id LEFT JOIN terminals t ON t.id=pe.terminal_id
+      FROM playback_events pe LEFT JOIN media_assets ma ON ma.id=pe.media_asset_id AND ma.organization_id=pe.organization_id LEFT JOIN playlists p ON p.id=pe.playlist_id AND p.organization_id=pe.organization_id LEFT JOIN terminals t ON t.id=pe.terminal_id AND t.organization_id=pe.organization_id
       WHERE ${where} ORDER BY pe.played_at DESC, pe.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
     const terminals = await ctx.all(ctx.db, `SELECT pe.terminal_id, COALESCE(t.name,pe.terminal_id) AS terminal_name, COUNT(*) AS play_count,
       COALESCE(SUM(CASE WHEN pe.duration_seconds > 0 THEN pe.duration_seconds ELSE 0 END), 0) AS total_duration_seconds,
       MIN(pe.played_at) AS first_played_at, MAX(pe.played_at) AS last_played_at
-      FROM playback_events pe LEFT JOIN terminals t ON t.id=pe.terminal_id WHERE ${where} GROUP BY pe.terminal_id,COALESCE(t.name,pe.terminal_id) ORDER BY play_count DESC`, params);
+      FROM playback_events pe LEFT JOIN terminals t ON t.id=pe.terminal_id AND t.organization_id=pe.organization_id WHERE ${where} GROUP BY pe.terminal_id,COALESCE(t.name,pe.terminal_id) ORDER BY play_count DESC`, params);
     // Group identical instants in SQL, then resolve calendar days with the same IANA
     // zone used by reportBoundary, including historical daylight-saving offsets.
     const instants = await ctx.all(ctx.db, `SELECT pe.played_at, COUNT(*) AS play_count,
@@ -902,7 +903,7 @@ module.exports = function create(ctx) {
     const days = [...dayCounts].sort(([a], [b]) => a.localeCompare(b)).map(([day, play_count]) => ({ day, play_count }));
     const day_durations = [...dayCounts].sort(([a], [b]) => a.localeCompare(b)).map(([day, play_count]) => ({ day, play_count, total_duration_seconds: dayDurations.get(day) || 0 }));
     const playlists = await ctx.all(ctx.db, `SELECT pe.playlist_id,COALESCE(p.name,pe.playlist_name,pe.playlist_id) AS playlist_name,COUNT(*) AS play_count
-      FROM playback_events pe LEFT JOIN playlists p ON p.id=pe.playlist_id
+      FROM playback_events pe LEFT JOIN playlists p ON p.id=pe.playlist_id AND p.organization_id=pe.organization_id
       WHERE ${where} AND pe.playlist_id IS NOT NULL GROUP BY pe.playlist_id,COALESCE(p.name,pe.playlist_name,pe.playlist_id) ORDER BY playlist_name`, params);
 
     const fleetClauses = ["t.status IN ('ACTIVE','SUSPENDED')"];
