@@ -6,6 +6,8 @@ const source = fs.readFileSync('public/js/19-relatorios-whitelabel.js', 'utf8');
 const section = source.slice(source.indexOf("localizedText('Visualização do gráfico'"), source.indexOf('loadContentExposureReport =', source.indexOf('function exposureHourlyPanel')));
 const storage = new Map();
 const context = vm.createContext({
+  safeReportHexColor: color => /^#[0-9a-f]{6}$/i.test(color) ? color : '#2B6FD6',
+  reportPrintOptions: { chart: '' },
   localizedText() {}, translateText: text => text, escapeHtml: text => String(text),
   state: { user: { id: 'test' } },
   localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }
