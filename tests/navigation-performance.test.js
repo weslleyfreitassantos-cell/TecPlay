@@ -8,7 +8,11 @@ const app = readAppSource();
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 
 test('Navegação antecipa os dados e limita o cache de leituras', () => {
-  assert.match(app, /expiresAt: Date\.now\(\) \+ 20_000/);
+  assert.match(app, /entry\.expiresAt = Date\.now\(\) \+ 20_000/);
+  assert.match(app, /cached\.staleUntil/);
+  assert.match(app, /function navigationCacheScope\(\)/);
+  assert.match(app, /preloadedRequestCache\.size > 80/);
+  assert.match(app, /function warmPrimaryNavigation\(\)/);
   assert.match(app, /if \(method !== 'GET'\) clearPreloadedRequestCache\(\)/);
   assert.match(app, /function warmNavigationData\(button\)/);
   assert.match(app, /addEventListener\('pointerover', \(event\) => \{[\s\S]*?warmNavigationData\(button\)/);
