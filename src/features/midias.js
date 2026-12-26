@@ -194,6 +194,13 @@ module.exports = function create(ctx) {
         if (mediaType === 'AUDIO' && !/\.mp3$/i.test(file.originalname || '')) {
           const error = new Error('Envie arquivos de áudio MP3.'); error.statusCode = 400; error.code = 'UNSUPPORTED_AUDIO_FORMAT'; throw error;
         }
+        const sigCheck = await require('../shared/ops-maintenance').validateMediaSignature(file.path, mimeType);
+        if (!sigCheck.ok) {
+          const error = new Error('O conteúdo real do arquivo não corresponde a uma mídia válida.');
+          error.statusCode = 400;
+          error.code = 'INVALID_MEDIA_SIGNATURE';
+          throw error;
+        }
         let metadata = {};
         if (mediaType === 'IMAGE') metadata = await ctx.sharp(file.path).metadata();
         if (mediaType === 'VIDEO') {

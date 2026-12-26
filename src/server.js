@@ -431,6 +431,12 @@ async function createApp(options = {}) {
   const deviceAuth = createDeviceAuth(db, { mode: options.deviceAuth || process.env.TECPLAY_DEVICE_AUTH });
 
   const app = express();
+  const opsController = require('./shared/ops-maintenance').createOpsController({
+    db, dbPath: options.dbPath || process.env.TECHPLAY_DB_PATH || path.join(__dirname, '..', 'data', 'techplay.sqlite'), backupDir: options.backupDir,
+    artifactsRoot: path.join(__dirname, '..', 'artifacts', 'android'),
+    requireRole, connectionWindowMs: CONNECTION_WINDOW_MS
+  });
+  app.use(opsController.middleware);
   app.locals.db = db;
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -945,11 +951,15 @@ async function createApp(options = {}) {
     dynamicTemplatesTimer = setInterval(() => void runDynamicTemplatesAutoRefresh({ maxAgeMs: refreshIntervalMs }), refreshIntervalMs);
     dynamicTemplatesTimer.unref?.();
   }
+  opsController.registerRoutes(app);
+  opsController.startTimers();
   return {
     app,
     db,
     refreshDynamicContentTemplates: runDynamicTemplatesAutoRefresh,
+    runOpsMaintenance: opsController.runMaintenance,
     close: async () => {
+      opsController.stopTimers();
       if (domainVerificationTimer) clearInterval(domainVerificationTimer);
       if (dynamicTemplatesTimer) clearInterval(dynamicTemplatesTimer);
       if (typeof app.locals.buildWorker?.stop === 'function') app.locals.buildWorker.stop();

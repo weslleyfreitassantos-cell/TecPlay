@@ -139,9 +139,10 @@ module.exports = function register(ctx) {
     const duplicate = await ctx.get(ctx.db, 'SELECT id FROM users WHERE email=? AND id<>?', [email,user.id]);
     if (duplicate) return ctx.fail(res, 409, 'EMAIL_IN_USE', 'Este usuário ou e-mail já pertence a outra conta.');
     const hash = password ? await ctx.bcrypt.hash(password, 10) : null;
+    const revokeSessions = Boolean(hash) || (status !== user.status && status === 'SUSPENDED');
     await ctx.withTransaction(ctx.db, async () => {
-      await ctx.run(ctx.db, 'UPDATE users SET name=?,email=?,status=?,password_hash=COALESCE(?,password_hash),updated_at=? WHERE id=?', [name,email,status,hash,ctx.nowIso(),user.id]);
-      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_UPDATED', null, { previousStatus:user.status, status, passwordChanged:Boolean(hash) });
+      await ctx.run(ctx.db, `UPDATE users SET name=?,email=?,status=?,password_hash=COALESCE(?,password_hash),session_version=CASE WHEN ? THEN COALESCE(session_version,0)+1 ELSE COALESCE(session_version,0) END,updated_at=? WHERE id=?`, [name,email,status,hash,revokeSessions ? 1 : 0,ctx.nowIso(),user.id]);
+      await ctx.audit(ctx.db, req.session.user.id, user.customer_id, 'USER', user.id, 'USER_UPDATED', null, { previousStatus:user.status, status, passwordChanged:Boolean(hash), sessionsRevoked:revokeSessions });
     });
     return ctx.ok(res, { user: { id:user.id,name,email,status } });
   });
