@@ -1205,6 +1205,10 @@ function createTvPreviewClock(seconds, advance, clock = {
   return { pause, resume, dispose() { disposed = true; pause(); } };
 }
 
+function tvPreviewProgressEnabled(itemValue, playlistValue) {
+  const enabled = value => value === true || value === 1 || value === '1';
+  return itemValue === null || itemValue === undefined || itemValue === '' ? enabled(playlistValue) : enabled(itemValue);
+}
 function setTvPreviewVideoAudio(video, enabled, resume = false) {
   video.defaultMuted = !enabled;
   video.muted = !enabled;
@@ -1217,10 +1221,6 @@ function setTvPreviewVideoAudio(video, enabled, resume = false) {
   return Promise.resolve();
 }
 
-function tvPreviewProgressEnabled(itemValue, playlistValue) {
-  const enabled = value => value === true || value === 1 || value === '1';
-  return itemValue === null || itemValue === undefined || itemValue === '' ? enabled(playlistValue) : enabled(itemValue);
-}
 function openPlaylistTvPreviewModal(editor) {
   const frameConfig = currentPlaylistFrameResource?.config || {};
   const configuredZones = Array.isArray(frameConfig.zones) && frameConfig.zones.length

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 test('prévia respeita a barra de progresso do item e da playlist', () => {
   const source = fs.readFileSync('public/js/07-noticias.js','utf8');
-  const code = source.slice(source.indexOf('function tvPreviewProgressEnabled('),source.indexOf('function openPlaylistTvPreviewModal('));
+  const code = source.slice(source.indexOf('function tvPreviewProgressEnabled('),source.indexOf('function setTvPreviewVideoAudio('));
   const context = {};
   vm.runInNewContext(code,context);
   const enabled = context.tvPreviewProgressEnabled;
