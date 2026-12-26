@@ -9641,3 +9641,92 @@ body:has(.frame-editor-modal) { overflow-x: clip; }
   gap: var(--space-2);
   margin-inline-start: auto;
 }
+/* Calendário e escala — layout em 2 colunas (Calendário + O que cada tela está exibindo) */
+.pcal-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 1080px) {
+  .pcal-split-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.pcal-main-panel .pcal-cell {
+  min-height: 74px;
+}
+.pcal-empty-note {
+  margin: var(--space-3) 0 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  font-size: calc(12.5px * var(--font-scale));
+}
+.pcal-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.pcal-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.pcal-side-head h4 {
+  margin: 0;
+  font-size: calc(14px * var(--font-scale));
+}
+.pcal-screen-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pcal-screen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.pcal-screen-card:hover {
+  border-color: var(--accent);
+}
+.pcal-screen-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pcal-screen-card .pcal-screen-pl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12.5px * var(--font-scale));
+  color: var(--text);
+  min-width: 0;
+}
+.pcal-screen-card .pcal-screen-pl span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcal-screen-card .pcal-screen-when {
+  font-size: calc(11.5px * var(--font-scale));
+  color: var(--muted);
+}
+.pcal-side-footnote {
+  margin: 0;
+  font-size: calc(11.5px * var(--font-scale));
+  line-height: 1.45;
+}

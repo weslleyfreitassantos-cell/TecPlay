@@ -75,12 +75,33 @@ function progCalMonthHtml(data, t) {
   while (cells.length > 35 && cells.slice(-7).every((cell) => cell.includes('is-empty'))) cells.length -= 7;
   const legend = campaigns.length
     ? `<ul class="pcal-legend">${campaigns.map((camp) => `<li><span class="pcal-dot is-c${camp.color}"></span><strong>${escapeHtml(camp.name)}</strong><small class="muted">${escapeHtml(formatPeriod(camp.start_date, camp.end_date))}</small></li>`).join('')}</ul>`
-    : `<p class="muted">${t('Nenhuma campanha ativa ou agendada neste período.')}</p>`;
+    : `<p class="pcal-empty-note muted">${t('Nenhuma campanha ativa ou agendada neste período.')}</p>`;
   const dayLabels = { mon: 'Seg', tue: 'Ter', wed: 'Qua', thu: 'Qui', fri: 'Sex', sat: 'Sáb', sun: 'Dom' };
-  const screensNow = (data.screens || []).map((sc) => `<li><span class="pcal-screen-name"><strong>${escapeHtml(sc.name || '')}</strong></span><span class="pcal-screen-pl">${escapeHtml(sc.active_playlist_name || translateText('Sem playlist'))}</span><span class="pcal-screen-when">${sc.has_playlist ? scheduleSummaryHtml(sc, dayLabels, t) : ''}</span></li>`).join('');
-  const screensBlock = screensNow ? `<div class="pcal-screens"><h4>${t('O que cada tela está exibindo')}</h4><ul>${screensNow}</ul><p class="muted">${t('As faixas coloridas do calendário são campanhas publicitárias; as playlists das telas aparecem nesta lista e na visão Semana.')}</p></div>` : '';
-  return `<div class="pcal-head"><div class="actions"><button type="button" class="btn btn-ghost icon-btn" data-prog-month="prev" aria-label="${t('Mês anterior')}">‹</button><h3 class="pcal-title">${escapeHtml(title)}</h3><button type="button" class="btn btn-ghost icon-btn" data-prog-month="next" aria-label="${t('Próximo mês')}">›</button></div><button type="button" class="btn btn-ghost" data-prog-month="today">${t('Hoje')}</button></div>
-    <div class="pcal-grid" role="grid"><div class="pcal-weekdays">${PROG_CAL_DAY_KEYS.map((_, i) => `<span>${progCalDayLabel(i, t)}</span>`).join('')}</div><div class="pcal-cells">${cells.join('')}</div></div>${legend}${screensBlock}`;
+  const screensList = data.screens || [];
+  const screensNow = screensList.map((sc) => `<li class="pcal-screen-card" data-pcal-open-week="${escapeHtml(sc.id)}" title="${t('Semana')}">
+    <div class="pcal-screen-card-head">
+      <strong class="pcal-screen-name">${escapeHtml(sc.name || '')}</strong>
+      ${typeof uiBadge === 'function' ? uiBadge(sc.is_online ? 'Online' : 'Offline', sc.is_online ? 'success' : 'danger') : badge(sc.is_online ? 'ONLINE' : 'OFFLINE')}
+    </div>
+    <div class="pcal-screen-pl">${icon('playlists')}<span>${escapeHtml(sc.active_playlist_name || translateText('Sem playlist'))}</span></div>
+    <div class="pcal-screen-when">${sc.has_playlist ? scheduleSummaryHtml(sc, dayLabels, t) : `<small class="muted">${t('Sem playlist')}</small>`}</div>
+  </li>`).join('');
+  const screensBlock = `<aside class="panel rpt-card pcal-side-panel">
+    <div class="pcal-side-head">
+      <div><h4>${t('O que cada tela está exibindo')}</h4><small class="muted">${screensList.length} ${t(screensList.length === 1 ? 'tela' : 'telas')}</small></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-prog-mode="table">${t('Tabela e ações em lote')}</button>
+    </div>
+    ${screensNow ? `<ul class="pcal-screen-cards">${screensNow}</ul>` : `<div class="ui-empty">${t('Nenhuma tela encontrada.')}</div>`}
+    <p class="pcal-side-footnote muted">${t('As faixas coloridas do calendário são campanhas publicitárias; as playlists das telas aparecem nesta lista e na visão Semana.')}</p>
+  </aside>`;
+  return `<div class="pcal-split-layout">
+    <section class="panel rpt-card pcal-panel pcal-main-panel">
+      <div class="pcal-head"><div class="actions"><button type="button" class="btn btn-ghost icon-btn" data-prog-month="prev" aria-label="${t('Mês anterior')}">‹</button><h3 class="pcal-title">${escapeHtml(title)}</h3><button type="button" class="btn btn-ghost icon-btn" data-prog-month="next" aria-label="${t('Próximo mês')}">›</button></div><button type="button" class="btn btn-ghost" data-prog-month="today">${t('Hoje')}</button></div>
+      <div class="pcal-grid" role="grid"><div class="pcal-weekdays">${PROG_CAL_DAY_KEYS.map((_, i) => `<span>${progCalDayLabel(i, t)}</span>`).join('')}</div><div class="pcal-cells">${cells.join('')}</div></div>
+      ${legend}
+    </section>
+    ${screensBlock}
+  </div>`;
 }
 
 function progCalParseWindow(text) {
@@ -146,14 +167,26 @@ async function loadProgrammingCalendarView() {
     <td>${sc.campaigns.length ? sc.campaigns.map((c) => `<span class="ops-mini-badge is-active">${escapeHtml(c.name)}</span>`).join(' ') : '<small class="muted">—</small>'}</td>
   </tr>`).join('');
 
+  const withPlaylistCount = screens.filter((sc) => sc.has_playlist).length;
+  const onlineCount = screens.filter((sc) => sc.is_online).length;
+  const campaignsCount = (data.campaigns || []).length;
+  const withoutPlaylistCount = screens.length - withPlaylistCount;
+  const kpiStrip = `<section class="rpt-kpi-grid rpt-kpi-grid--4 pcal-kpi-strip">
+    <article class="rpt-kpi rpt-kpi--brand"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Telas com playlist')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('playlists')}</span></div><strong class="rpt-kpi-value">${withPlaylistCount} / ${screens.length}</strong></article>
+    <article class="rpt-kpi rpt-kpi--green"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Telas online')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('monitor')}</span></div><strong class="rpt-kpi-value">${onlineCount} / ${screens.length}</strong></article>
+    <article class="rpt-kpi rpt-kpi--indigo"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Campanhas ativas')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('clock')}</span></div><strong class="rpt-kpi-value">${campaignsCount}</strong></article>
+    <article class="rpt-kpi rpt-kpi--teal"><div class="rpt-kpi-top"><span class="rpt-kpi-label">${t('Sem playlist')}</span><span class="rpt-kpi-icon" aria-hidden="true">${icon('alert')}</span></div><strong class="rpt-kpi-value">${withoutPlaylistCount}</strong></article>
+  </section>`;
+
   return `<div class="rpt-page prog-cal-page"><div class="view-header">
       <div><h2>${t('Calendário e escala')}</h2><p>${t('Veja o que cada tela está exibindo e aplique uma playlist a várias telas de uma vez.')}</p></div>
       <div class="actions">
         <div class="rpt-pills" role="group" aria-label="${t('Calendário e escala')}">${[['month', 'Mês'], ['week', 'Semana'], ['table', 'Tabela e ações em lote']].map(([key, label]) => `<button type="button" class="rpt-pill${progCalState.mode === key ? ' is-active' : ''}" data-prog-mode="${key}" aria-pressed="${progCalState.mode === key}">${t(label)}</button>`).join('')}</div>
       </div>
     </div>
+    ${kpiStrip}
     ${conflictHtml}
-    ${progCalState.mode === 'month' ? `<section class="panel rpt-card pcal-panel">${progCalMonthHtml(data, t)}</section>` : progCalState.mode === 'week' ? `<section class="panel rpt-card pcal-panel">${progCalWeekHtml(data, t)}</section>` : `<section class="panel rpt-filterbar">
+    ${progCalState.mode === 'month' ? progCalMonthHtml(data, t) : progCalState.mode === 'week' ? `<section class="panel rpt-card pcal-panel">${progCalWeekHtml(data, t)}</section>` : `<section class="panel rpt-filterbar">
       <div class="rpt-filterbar-grid">
         <label class="rpt-field"><span>${t('Filtrar por localização')}</span><input type="text" data-prog-filter="location" value="${escapeHtml(progCalState.location)}" placeholder="${t('Ex.: Shopping Norte')}"></label>
         <label class="rpt-field"><span>${t('Versão do Player')}</span><input type="text" data-prog-filter="version" value="${escapeHtml(progCalState.version)}" placeholder="${t('Ex.: 1.5')}"></label>
@@ -208,6 +241,13 @@ renderView = async function renderViewWithProgrammingCalendar(requestedGeneratio
 
 document.addEventListener('click', async (event) => {
   if (!(event.target instanceof Element)) return;
+  const openWeek = event.target.closest('[data-pcal-open-week]');
+  if (openWeek) {
+    progCalState.weekScreenId = openWeek.dataset.pcalOpenWeek || '';
+    progCalState.mode = 'week';
+    await renderView();
+    return;
+  }
   const modeButton = event.target.closest('[data-prog-mode]');
   if (modeButton) { progCalState.mode = modeButton.dataset.progMode; await renderView(); return; }
   if (event.target.closest('[data-prog-fix-unassigned]')) {
@@ -278,3 +318,4 @@ localizedText("Faixas em que a playlist da tela está no ar.", "Time ranges when
 localizedText("Há itens sem horário: a playlist toca o dia todo, e as faixas fortes mostram os itens com horário.", "Some items have no schedule: the playlist plays all day, and the strong bands show the scheduled items.", "Hay elementos sin horario: la playlist suena todo el día y las franjas fuertes muestran los elementos con horario.");
 localizedText("Esta tela não tem playlist atribuída.", "This screen has no playlist assigned.", "Esta pantalla no tiene playlist asignada.");
 localizedText("item(ns) com horário", "scheduled item(s)", "elemento(s) con horario");
+localizedText("Telas com playlist", "Screens with playlist", "Pantallas con playlist");
