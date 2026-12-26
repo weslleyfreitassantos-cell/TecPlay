@@ -191,7 +191,7 @@ module.exports = function register(ctx) {
   ctx.app.get('/api/studio/summary', ctx.requireTenant, async (req, res) => {
     const customer = await ctx.getCustomer(ctx.db, ctx.tenantId(req));
     const scopeOrganization = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id = ?', [ctx.organizationId(req)]);
-    const counts = await require('../shared/license-summary').organizationLicenseSummary(ctx, scopeOrganization);
+    const counts = await require('../shared/license-summary').organizationLicenseSummary(ctx, scopeOrganization, { individual: true });
     const terminals = await ctx.get(ctx.db, "SELECT COUNT(*) AS active_terminals FROM terminals WHERE organization_id=? AND status='ACTIVE'", [ctx.organizationId(req)]);
     // Cada empresa tem seu próprio ambiente: o armazenamento não inclui o pai
     // nem as subempresas. A troca de empresa precisa iniciar em zero e contar

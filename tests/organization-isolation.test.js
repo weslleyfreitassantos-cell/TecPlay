@@ -39,17 +39,18 @@ test('resumo do Studio respeita o escopo da organização Pepsi',()=>withSetup(a
   assert.equal(response.body.customer.id,child.id);
   assert.equal(response.body.summary.total_licenses,0);
 }));
-test('alocação para empresa filha não reduz o total contratado do pai',()=>withSetup(async({api,runtime})=>{
+test('dashboard conta apenas licenças alocadas à empresa atual',()=>withSetup(async({api,runtime})=>{
   const parent=await login(api,'admin@cocacola.local');
   const {jar,child}=await createPepsi(api,parent,'contracted-total');
   const license=await scalar(runtime,"SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");
   assert.equal((await api(parent,`/api/org/children/${child.id}/allocate`,{method:'POST',body:JSON.stringify({licenseIds:[license.id]})})).status,200);
   const parentSummary=await api(parent,'/api/studio/summary');
   assert.equal(parentSummary.status,200);
-  assert.equal(parentSummary.body.summary.total_licenses,10);
+  assert.equal(parentSummary.body.summary.total_licenses,9);
   const parentAnalytics=await api(parent,'/api/studio/analytics');
   assert.equal(parentAnalytics.status,200);
-  assert.equal(parentAnalytics.body.summary.licenses,10);
+  assert.equal(parentAnalytics.body.summary.licenses,9);
+  assert.deepEqual(parentAnalytics.body.organizations.map(o=>o.id),[(await scalar(runtime,"SELECT id FROM organizations WHERE name='Coca-Cola'")).id]);
   const childSummary=await api(jar,'/api/studio/summary');
   assert.equal(childSummary.status,200);
   assert.equal(childSummary.body.summary.total_licenses,1);
@@ -112,3 +113,29 @@ test('bulk validity atualiza expires_at e registra auditoria',()=>withSetup(asyn
 test('TRIAL sem validade é rejeitado e TRIAL válido cria múltiplas licenças',()=>withSetup(async({api,runtime})=>{const admin=await login(api,'admin@techplay.local');const customer=await scalar(runtime,"SELECT id FROM customers WHERE slug='coca-cola'");let result=await api(admin,`/api/admin/customers/${customer.id}/licenses`,{method:'POST',body:JSON.stringify({quantity:1,type:'TRIAL'})});assert.equal(result.status,400);const expiresAt=new Date(Date.now()+86400000).toISOString();result=await api(admin,`/api/admin/customers/${customer.id}/licenses`,{method:'POST',body:JSON.stringify({quantity:2,type:'TRIAL',expiresAt})});assert.equal(result.status,200);const count=await scalar(runtime,"SELECT COUNT(*) AS count FROM licenses WHERE customer_id=? AND license_type='TRIAL' AND expires_at=?",[customer.id,expiresAt]);assert.equal(count.count,2);}));
 test('recolhimento ACTIVE exige preview, confirmação e revoga de forma consistente',()=>withSetup(async({api,runtime})=>{const parent=await login(api,'admin@cocacola.local');const {child,jar}=await createPepsi(api,parent,'active-reclaim');const license=await scalar(runtime,"SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");assert.equal((await api(parent,`/api/org/children/${child.id}/allocate`,{method:'POST',body:JSON.stringify({licenseIds:[license.id]})})).status,200);const uuid='active-reclaim-device';const registration=await api({},'/api/player/register',{method:'POST',body:JSON.stringify({deviceUuid:uuid,manufacturer:'Test',model:'Active',androidVersion:'14'})});assert.equal(registration.status,200);assert.equal((await api(jar,'/api/studio/activate',{method:'POST',body:JSON.stringify({activationCode:registration.body.state.activationCode,licenseId:license.id,terminalName:'Active Reclaim'})})).status,200);let result=await api(parent,`/api/org/children/${child.id}/reclaim`,{method:'POST',body:JSON.stringify({quantity:1})});assert.equal(result.status,200);assert.equal(result.body.requiresConfirmation,true);assert.equal(result.body.impact.players,1);assert.equal((await scalar(runtime,'SELECT status FROM devices WHERE device_uuid=?',[uuid])).status,'AUTHORIZED');result=await api(parent,`/api/org/children/${child.id}/reclaim`,{method:'POST',body:JSON.stringify({quantity:1,confirm:true})});assert.equal(result.status,200);assert.equal((await scalar(runtime,'SELECT status,terminal_id FROM devices WHERE device_uuid=?',[uuid])).status,'REVOKED');assert.equal((await scalar(runtime,'SELECT allocated_organization_id,owner_organization_id FROM licenses WHERE id=?',[license.id])).allocated_organization_id,(await scalar(runtime,'SELECT allocated_organization_id,owner_organization_id FROM licenses WHERE id=?',[license.id])).owner_organization_id);assert.ok(await scalar(runtime,"SELECT id FROM audit_logs WHERE entity_type='LICENSE' AND entity_id=? AND action='LICENSE_UNALLOCATED'",[license.id]));}));
 test('pai administra bulk da filha e alvo externo é bloqueado',()=>withSetup(async({api,runtime})=>{const parent=await login(api,'admin@cocacola.local');const {child}=await createPepsi(api,parent,'bulk-child');const license=await scalar(runtime,"SELECT id FROM licenses WHERE status='AVAILABLE' LIMIT 1");assert.equal((await api(parent,`/api/org/children/${child.id}/allocate`,{method:'POST',body:JSON.stringify({licenseIds:[license.id]})})).status,200);let result=await api(parent,`/api/organizations/${child.id}/licenses/bulk-suspend`,{method:'POST',body:JSON.stringify({licenseIds:[license.id]})});assert.equal(result.status,200);assert.equal((await scalar(runtime,'SELECT status FROM licenses WHERE id=?',[license.id])).status,'SUSPENDED');result=await api(parent,'/api/organizations/external/licenses/bulk-suspend',{method:'POST',body:JSON.stringify({licenseIds:[license.id]})});assert.equal(result.status,403);}));
+
+
+test('mapa e indicadores não incluem telas da empresa mãe ou filha',()=>withSetup(async({api,runtime})=>{
+  const parent=await login(api,'admin@cocacola.local');
+  const admin=await login(api,'admin@techplay.local');
+  const {child,jar}=await createPepsi(api,parent,'map-scope');
+  const parentOrg=await scalar(runtime,"SELECT id FROM organizations WHERE name='Coca-Cola'");
+  const license=await scalar(runtime,"SELECT id FROM licenses WHERE license_number='CC-000010'");
+  const registered=await api({},'/api/player/register',{method:'POST',body:JSON.stringify({deviceUuid:'map-parent-scope',manufacturer:'Test',model:'A',androidVersion:'14'})});
+  const activated=await api(parent,'/api/studio/activate',{method:'POST',body:JSON.stringify({activationCode:registered.body.state.activationCode,licenseId:license.id,terminalName:'Parent screen'})});
+  assert.equal(activated.status,200);
+  const terminalId=activated.body.activation.terminalId;
+  assert.equal((await api(parent,`/api/org/terminals/${terminalId}/location`,{method:'PUT',body:JSON.stringify({latitude:-12.94,longitude:-38.49})})).status,200);
+  const parentMap=await api(admin,`/api/admin/terminal-map?organizationId=${parentOrg.id}`);
+  assert.equal(parentMap.status,200);
+  assert.ok(parentMap.body.terminals.some(t=>t.id===terminalId));
+  assert.ok(parentMap.body.terminals.every(t=>t.organization_id===parentOrg.id));
+  for(const response of [await api(jar,'/api/studio/terminal-map'),await api(admin,`/api/admin/terminal-map?organizationId=${child.id}`)]){
+    assert.equal(response.status,200);
+    assert.deepEqual(response.body.terminals,[]);
+  }
+  const summary=await api(admin,`/api/admin/summary?organizationId=${child.id}`);
+  assert.equal(summary.status,200);
+  assert.equal(summary.body.summary.active_terminals,0);
+  assert.equal(summary.body.summary.total_licenses,0);
+}));

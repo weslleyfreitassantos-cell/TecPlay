@@ -65,8 +65,7 @@ module.exports = function create(ctx) {
   }
 
   async function analyticsForOrganization(orgId = null) {
-    const scopeOrganization = orgId ? await ctx.get(ctx.db, 'SELECT parent_organization_id FROM organizations WHERE id=?', [orgId]) : null;
-    const licenseScopeColumn = scopeOrganization?.parent_organization_id ? 'allocated_organization_id' : 'owner_organization_id';
+    const licenseScopeColumn = 'allocated_organization_id';
     const terminalWhere = orgId ? 'WHERE t.organization_id=?' : 'WHERE 1=1'; const licenseWhere = orgId ? `WHERE l.${licenseScopeColumn}=?` : 'WHERE 1=1';
     const summary = await ctx.get(ctx.db, `SELECT
       (SELECT COUNT(*) FROM playlists p ${orgId ? 'WHERE p.organization_id=?' : ''}) AS playlists,
@@ -79,7 +78,7 @@ module.exports = function create(ctx) {
       (SELECT COUNT(*) FROM licenses l ${licenseWhere} AND l.status='AVAILABLE') AS available_licenses`, orgId ? [orgId, orgId, orgId, orgId, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString(), orgId, orgId, orgId, orgId] : []);
     const organizations = await ctx.all(ctx.db, `WITH RECURSIVE scope(id) AS (
       SELECT id FROM organizations WHERE (? IS NULL AND parent_organization_id IS NULL) OR id=?
-      UNION ALL SELECT child.id FROM organizations child JOIN scope parent ON child.parent_organization_id=parent.id
+      UNION ALL SELECT child.id FROM organizations child JOIN scope parent ON child.parent_organization_id=parent.id ${orgId ? 'WHERE 1=0' : ''}
     ) SELECT o.id,o.name,
       COUNT(DISTINCT CASE WHEN l.allocated_organization_id=o.id THEN l.id END) AS licenses,
       COUNT(DISTINCT CASE WHEN l.status='ACTIVE' AND (l.allocated_organization_id=o.id) THEN l.id END) AS used_licenses,

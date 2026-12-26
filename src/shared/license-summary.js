@@ -2,9 +2,9 @@ const licenseAvailability = "l.status='AVAILABLE' AND (l.valid_from IS NULL OR l
 
 // A root's contracted total includes its transfers. Only licenses still allocated
 // to that root can be distributed again.
-async function organizationLicenseSummary(ctx, organization) {
+async function organizationLicenseSummary(ctx, organization, { individual = false } = {}) {
   const root = !organization.parent_organization_id;
-  const column = root ? 'owner_organization_id' : 'allocated_organization_id';
+  const column = root && !individual ? 'owner_organization_id' : 'allocated_organization_id';
   const now = ctx.nowIso();
   return ctx.get(ctx.db, `SELECT COUNT(*) AS total_licenses,
     COUNT(CASE WHEN l.status='ACTIVE' THEN 1 END) AS used_licenses,

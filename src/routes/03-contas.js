@@ -158,11 +158,11 @@ module.exports = function register(ctx) {
     if (target) {
       const organization = await ctx.get(ctx.db, 'SELECT * FROM organizations WHERE id=? AND status=\'ACTIVE\'', [target]);
       if (!organization) return ctx.fail(res, 404, 'ORGANIZATION_NOT_FOUND', 'Empresa não encontrada.');
-      const licenses = await require('../shared/license-summary').organizationLicenseSummary(ctx, organization);
+      const licenses = await require('../shared/license-summary').organizationLicenseSummary(ctx, organization, { individual: true });
       const summary = await ctx.get(ctx.db, `SELECT
         (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='ACTIVE') AS active_terminals,
         (SELECT COUNT(*) FROM terminals WHERE organization_id=? AND status='SUSPENDED') AS suspended_terminals,
-        (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id WHERE t.organization_id=? AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_devices`,
+        (SELECT COUNT(*) FROM devices d JOIN terminals t ON t.id=d.terminal_id AND d.organization_id=t.organization_id WHERE t.organization_id=? AND d.status='AUTHORIZED' AND d.last_seen_at IS NOT NULL AND d.last_seen_at > ?) AS online_devices`,
         [target, target, target, new Date(Date.now() - ctx.CONNECTION_WINDOW_MS).toISOString()]);
       const storage = await ctx.get(ctx.db, 'SELECT COALESCE(SUM(size_bytes),0) AS used_bytes FROM media_assets WHERE organization_id=?', [target]);
       return ctx.ok(res, { customer: organization, summary: { ...summary, ...licenses, active_customers: 1, suspended_customers: 0, pending_activations: 0, storage_used_bytes: Number(storage?.used_bytes || 0), storage_limit_bytes: await ctx.organizationStorageQuota(target) } });
