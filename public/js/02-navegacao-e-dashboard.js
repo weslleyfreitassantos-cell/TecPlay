@@ -106,7 +106,7 @@ function prepareViewTransition(message = 'Carregando...') {
   setLoading(message);
   return generation;
 }
-function activeViewDataScope() { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', state.organizationId || ''].join(':'); }
+function activeViewDataScope() { return [state.user?.id || '', state.user?.role || '', state.user?.organizationId || '', dashboardScopeOrganization()].join(':'); }
 function beginViewTransition(message = 'Carregando...') {
   rememberPlaylistListView();
   const content = document.getElementById('content');
@@ -888,9 +888,9 @@ function dashboardFleetPanel(analytics) {
 }
 
 function dashboardSetupChecklist({ admin, playlists, onlineTerminals }) {
-  if (admin && !state.organizationId) return '';
+  if (admin && !dashboardScopeOrganization()) return '';
   // The operational checklist enriches this slot with company readiness.
-  return `<div data-dashboard-onboarding-slot data-organization-id="${escapeHtml(state.organizationId || state.user?.organizationId || '')}" data-playlists="${playlists}" data-online-terminals="${onlineTerminals}"></div>`;
+  return `<div data-dashboard-onboarding-slot data-organization-id="${escapeHtml(dashboardScopeOrganization())}" data-playlists="${playlists}" data-online-terminals="${onlineTerminals}"></div>`;
 }
 
 function dashboardQuickActions(admin) {
@@ -1316,9 +1316,14 @@ let dashboardWidgetData = { analytics: null, map: null, mapNeedsRefresh: true };
 const dashboardScopeSnapshots = new Map();
 const dashboardMapRequests = new Map();
 let dashboardRenderedScope = null;
+function dashboardScopeOrganization() {
+  return state.user?.role === 'SUPER_ADMIN'
+    ? selectedOperationsCompany()?.id || state.organizationId || state.platformAdminOrganizationId || state.user?.organizationId || ''
+    : state.user?.organizationId || '';
+}
 function dashboardScopeKey() {
   return JSON.stringify([state.user?.id || '', state.user?.role || '',
-    state.user?.organizationId || '', state.organizationId || '']);
+    state.user?.organizationId || '', dashboardScopeOrganization()]);
 }
 function dashboardScopeSnapshot(key) {
   if (!dashboardScopeSnapshots.has(key)) {
@@ -1489,7 +1494,8 @@ async function loadDashboardMap(admin, refresh = false) {
     dashboardWidgetData.mapNeedsRefresh = false;
     return snapshot.map;
   }
-  const endpoint = admin ? `/api/admin/terminal-map${state.organizationId ? `?organizationId=${encodeURIComponent(state.organizationId)}` : ''}` : '/api/studio/terminal-map';
+  const organizationId = dashboardScopeOrganization();
+  const endpoint = admin ? `/api/admin/terminal-map${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}` : '/api/studio/terminal-map';
   if (!dashboardMapRequests.has(scope)) {
     const pending = request(endpoint, { cache: 'no-store' }).then(map => {
       snapshot.map = map;
@@ -1509,13 +1515,14 @@ let dashboardMapPollInFlight = false;
 window.setInterval(async () => {
   if (document.hidden || state.view !== 'overview' || !state.user || dashboardMapPollInFlight || !document.getElementById('terminalMap')) return;
   dashboardMapPollInFlight = true;
-  const scope = state.organizationId;
+  const scope = dashboardScopeKey();
+  const organizationId = dashboardScopeOrganization();
   try {
     const endpoint = state.user.role === 'SUPER_ADMIN'
-      ? `/api/admin/terminal-map${scope ? `?organizationId=${encodeURIComponent(scope)}` : ''}`
+      ? `/api/admin/terminal-map${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}`
       : '/api/studio/terminal-map';
     const fresh = await request(endpoint, { cache: 'no-store' });
-    if (state.view !== 'overview' || state.organizationId !== scope || !dashboardWidgetData.map ||
+    if (state.view !== 'overview' || dashboardScopeKey() !== scope || !dashboardWidgetData.map ||
         JSON.stringify(fresh) === JSON.stringify(dashboardWidgetData.map)) return;
     const positions = value => JSON.stringify((value?.terminals || []).map(p => [p.id, p.latitude, p.longitude]));
     const samePositions = positions(fresh) === positions(dashboardWidgetData.map);
@@ -1576,12 +1583,13 @@ function renderAdminOverview(data) { return renderDashboard(data, dashboardWidge
 function renderTenantOverview(data) { return renderDashboard(data, dashboardWidgetData.analytics, dashboardWidgetData.map, false); }
 async function loadOverview() {
   const admin = state.user.role === 'SUPER_ADMIN';
-  const organizationId = state.organizationId || '';
+  const organizationId = dashboardScopeOrganization();
   const query = admin && organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
   const scope = dashboardScopeKey();
   const snapshot = dashboardScopeSnapshot(scope);
   if (dashboardRenderedScope !== scope) {
     resetDashboardMapState();
+    if (dashboardRenderedScope !== null) document.getElementById('content')?.replaceChildren();
     dashboardRenderedScope = scope;
   }
   const refresh = () => {

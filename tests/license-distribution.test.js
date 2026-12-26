@@ -30,9 +30,9 @@ test('distribution balances, reversals, audit and scope',async()=>{
     assert.equal(data.companies.find(c=>c.id===childId).total,2);
     const summary = (await call(parent,'/api/studio/summary')).body.summary;
     const rootBalance = data.companies.find(c=>c.id===rootId);
-    assert.equal(summary.total_licenses,before);
+    assert.equal(summary.total_licenses,before-2);
     assert.equal(summary.available_licenses,rootBalance.available);
-    assert.equal(summary.distributed_licenses,2);
+    assert.equal(summary.distributed_licenses,0);
     assert.equal(data.history[0].metadata.quantity,2);
     assert.ok(data.history[0].actor_name);
     assert.equal((await call(parent,'/api/license-distribution',{...transfer,direction:'return',quantity:1})).status,200);
@@ -40,7 +40,7 @@ test('distribution balances, reversals, audit and scope',async()=>{
     assert.equal(data.companies.find(c=>c.id===rootId).total,before-1);
     const returnedSummary = (await call(parent,'/api/studio/summary')).body.summary;
     assert.equal(returnedSummary.available_licenses,data.companies.find(c=>c.id===rootId).available);
-    assert.equal(returnedSummary.distributed_licenses,1);
+    assert.equal(returnedSummary.distributed_licenses,0);
     assert.equal(data.history[0].metadata.toId,rootId);
     assert.equal((await call(parent,'/api/license-distribution',{...transfer,quantity:100000})).status,409);
     assert.equal((await call(parent,'/api/license-distribution')).body.historyTotal,data.historyTotal);

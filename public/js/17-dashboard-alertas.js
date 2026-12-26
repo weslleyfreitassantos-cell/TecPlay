@@ -89,7 +89,8 @@ document.addEventListener('click', async event => {
   event.preventDefault(); event.stopImmediatePropagation();
   if (!state.user || dashboardAlertState.scope !== activeViewDataScope()) return;
   if (retry) {
-    startDashboardAlerts(state.user.role === 'SUPER_ADMIN', state.user.role === 'SUPER_ADMIN' && state.organizationId ? '?organizationId=' + encodeURIComponent(state.organizationId) : '');
+    const organizationId = dashboardScopeOrganization();
+    startDashboardAlerts(state.user.role === 'SUPER_ADMIN', state.user.role === 'SUPER_ADMIN' && organizationId ? '?organizationId=' + encodeURIComponent(organizationId) : '');
     const root = document.querySelector('[data-dashboard-alerts]'); if (root) root.innerHTML = dashboardAlertsMarkup();
     return;
   }
