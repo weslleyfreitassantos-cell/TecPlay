@@ -10037,3 +10037,15 @@ button.icon-btn:has(svg.trash-icon):hover {
 .terminal-location-modal {
   width: min(680px, calc(100vw - 24px));
 }
+
+/* Keep playlist usage visible beside each file in list view. */
+.media-library-grid.media-view-list .media-library-card-body { display:flex; flex-direction:column; align-items:flex-start; position:relative; padding-right:180px; gap:5px; }
+.media-library-grid.media-view-list .media-library-card-body > strong { order:-2; max-width:100%; }
+.media-library-grid.media-view-list .media-library-card-body > .ops-media-usage { order:-1; }
+.media-library-grid.media-view-list .media-library-card-body > .media-usage-names { order:0; }
+.media-library-grid.media-view-list .media-library-card-actions { position:absolute; right:12px; top:50%; transform:translateY(-50%); display:flex; }
+.media-usage-names { color:var(--muted); overflow-wrap:anywhere; }
+.media-library-grid:not(.media-view-list) .media-usage-names { text-align:center; }
+@media(max-width:650px) { .media-library-grid.media-view-list .media-library-card-body { padding-right:10px; } .media-library-grid.media-view-list .media-library-card-actions { position:static; transform:none; flex-wrap:wrap; } }
+
+.media-library-row-copy > .media-row-usage { color:var(--muted); white-space:normal; overflow-wrap:anywhere; }
