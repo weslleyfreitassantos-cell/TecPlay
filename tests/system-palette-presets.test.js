@@ -76,6 +76,7 @@ test('com fundo escolhido, mapa e gráfico do dashboard seguem a cor dos outros 
     const document = { documentElement: root };
     const DEFAULT_SYSTEM_PALETTE = {}, activeSystemPalette = { sharedBackground: background, enabled: { dark: !background, light: !background } };
     const systemSurfaceColor = (base) => base, studioHexToRgb = () => [0, 0, 0], studioContrastColor = (c) => c;
+    ${fs.readFileSync(path.join(__dirname, '..', 'public', 'js', '00-color-contrast.js'), 'utf8')}
     ${slice('function applySystemBackgroundForTheme(', 'function applySystemPaletteForTheme(')}
     applySystemBackgroundForTheme('light');
     return root.attrs.has('data-custom-bg');

@@ -11,7 +11,8 @@
     "seed": "node src/seed.js",
     "create-admin": "node scripts/create-admin.js",
     "test": "node --test tests/*.test.js",
-    "i18n:check": "node scripts/audit-interface-translations.js --check"
+    "i18n:check": "node scripts/audit-interface-translations.js --check",
+    "colors:audit": "node scripts/audit-color-contrast.cjs"
   },
   "engines": {
     "node": ">=20"
